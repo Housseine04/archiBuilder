@@ -1,0 +1,83 @@
+import type { Id, OutputId, Project } from '../../core/types'
+import { elevationDrawing, missingForSheets, pageOf, pageSvg, pagesPdf, picturePage, planDrawing, sectionDrawing } from '../../draw'
+import type { Drawing, NotYet, Page } from '../../draw'
+import { isProposed } from '../../draw/project'
+import { analyse } from '../../project'
+import type { Shape } from '../../shapes'
+import type { Asks, Sheet } from './messages'
+
+interface Made {
+  page: Page | NotYet
+  sheet: Sheet | NotYet
+}
+
+const JPEG_QUALITY = 0.92
+
+/** The drawings asked for, each kept until something that it shows changes. */
+export function createDrawings(shapes: () => ReadonlyMap<Id, Shape>) {
+  const kept = new Map<string, Made>()
+  let written = ''
+  let checked: Project | null = null
+
+  function make(project: Project, id: Drawing['id']): Made {
+    const [kind, of] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)]
+    const drawing = kind === 'plan' ? planDrawing(project, of) : kind === 'section' ? sectionDrawing(project, of, shapes()) : elevationDrawing(project, of, shapes())
+    if ('missing' in drawing) {
+      // Everything that is missing is said at once.
+      const missing = { ...drawing, missing: [...drawing.missing, ...missingForSheets(project.settings)] }
+      return { page: missing, sheet: missing }
+    }
+    const page = pageOf(project, drawing)
+    if ('missing' in page) return { page, sheet: page }
+    const { title, scale, notes } = drawing
+    return { page, sheet: { id, title, scale, notes, width: page.width, height: page.height, svg: pageSvg(page) } }
+  }
+
+  function get(project: Project, id: Drawing['id']): Made {
+    // Names, open questions and proposed values are printed on drawings, and change without changing what is drawn.
+    if (checked !== project) {
+      const now = wordsOf(project)
+      if (now !== written) kept.clear()
+      written = now
+      checked = project
+    }
+    const made = kept.get(id) ?? make(project, id)
+    kept.set(id, made)
+    return made
+  }
+
+  return {
+    forget(changed: readonly OutputId[] | null) {
+      if (changed) for (const id of changed) kept.delete(id)
+      else kept.clear()
+    },
+    sheet: (project: Project, id: Drawing['id']) => get(project, id).sheet,
+
+    async pdf(project: Project, { drawings, pictures }: Asks['pdf']['ask']): Promise<Asks['pdf']['answer']> {
+      const all = drawings.map((id) => get(project, id).page)
+      const pages = all.filter((page): page is Page => !('missing' in page))
+      const notes = analyse(project).questions.map(({ text }) => text)
+      for (const { title, image } of pictures) {
+        const page = picturePage(project, { title, notes, ...(await jpegOf(image)) })
+        if (page) pages.push(page)
+      }
+      return { pdf: pages.length > 0 ? await pagesPdf(pages) : null, left: all.filter((page): page is NotYet => 'missing' in page) }
+    },
+  }
+}
+
+const wordsOf = (project: Project) => JSON.stringify([
+  analyse(project).questions.map(({ text, concerns }) => [text, concerns]),
+  Object.values(project.elements).map((element) => [element.id, element.name, isProposed(project, element)]),
+])
+
+/** Much smaller in a PDF than the same picture without loss. */
+async function jpegOf(image: Blob): Promise<{ jpeg: Uint8Array; width: number; height: number }> {
+  const picture = await createImageBitmap(image)
+  const { width, height } = picture
+  const canvas = new OffscreenCanvas(width, height)
+  canvas.getContext('2d')!.drawImage(picture, 0, 0)
+  picture.close()
+  const jpeg = await canvas.convertToBlob({ type: 'image/jpeg', quality: JPEG_QUALITY })
+  return { jpeg: new Uint8Array(await jpeg.arrayBuffer()), width, height }
+}

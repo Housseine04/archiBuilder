@@ -1,0 +1,70 @@
+/// <reference lib="webworker" />
+import type { Id, Project } from '../../core/types'
+import { textureOf } from '../../library'
+import { createShaper, type Shape } from '../../shapes'
+import { createDrawings } from './drawings'
+import { storeyMap } from './map'
+import type { About, Asks, FromWorker, ToWorker } from './messages'
+import { keepSame } from './same'
+
+/** Volumes, drawings and textures are calculated here, away from the page that shows them. */
+const page = self as unknown as DedicatedWorkerGlobalScope
+const starting = createShaper()
+let project: Project | null = null
+
+const reply = (message: FromWorker, transfer: Transferable[] = []) => page.postMessage(message, transfer)
+const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+async function handle(message: ToWorker): Promise<void> {
+  if (message.kind === 'project') {
+    const shaper = await starting
+    project = keepSame(project, message.project)
+    drawings.forget(message.changed)
+    const shapes = copied(shaper.update(project, message.changed ?? undefined))
+    reply({ kind: 'shapes', shapes }, buffersOf(shapes))
+    // What an export needs is there before the connection can be lost.
+    void import('jspdf').catch(() => undefined)
+    return
+  }
+  try {
+    const answer = await ANSWERS[message.about](message.what as never)
+    const transfer = message.about === 'texture' ? texels(answer as Asks['texture']['answer']) : []
+    reply({ kind: 'answer', number: message.number, answer }, transfer)
+  } catch (error) {
+    reply({ kind: 'failed', number: message.number, reason: reasonOf(error) })
+  }
+}
+
+let shown: ReadonlyMap<Id, Shape> = new Map()
+void starting.then((shaper) => { shown = shaper.all() }, () => undefined)
+const drawings = createDrawings(() => shown)
+
+const current = (): Project => {
+  if (!project) throw new Error('No project yet')
+  return project
+}
+
+const ANSWERS: { [K in About]: (what: Asks[K]['ask']) => Asks[K]['answer'] | Promise<Asks[K]['answer']> } = {
+  texture: ({ finish, pixels }) => textureOf(finish, pixels),
+  sheet: ({ id }) => drawings.sheet(current(), id),
+  map: ({ storey }) => storeyMap(current(), storey),
+  pdf: (what) => drawings.pdf(current(), what),
+}
+
+/** The volumes stay here for the sections and façades, so the page gets copies. */
+function copied(shapes: ReadonlyMap<Id, Shape | null>): Map<Id, Shape | null> {
+  return new Map([...shapes].map(([id, shape]) => [id, shape && {
+    ...shape, pieces: shape.pieces.map((piece) => ({ ...piece, positions: piece.positions.slice(), indices: piece.indices.slice() })),
+  }]))
+}
+
+const buffersOf = (shapes: ReadonlyMap<Id, Shape | null>) =>
+  [...shapes.values()].flatMap((shape) => shape?.pieces.flatMap(({ positions, indices }) => [positions.buffer as ArrayBuffer, indices.buffer as ArrayBuffer]) ?? [])
+
+const texels = ({ colour, normal }: Asks['texture']['answer']) => [colour.buffer as ArrayBuffer, ...(normal ? [normal.buffer as ArrayBuffer] : [])]
+
+// One message after the other: a drawing is never made from a building that is being changed.
+let last: Promise<void> = Promise.resolve()
+page.addEventListener('message', ({ data }: MessageEvent<ToWorker>) => {
+  last = last.then(() => handle(data)).catch((error: unknown) => reply({ kind: 'failed', number: null, reason: reasonOf(error) }))
+})
