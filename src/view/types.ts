@@ -1,5 +1,5 @@
 import type { Finish, Id } from '../core/types'
-import type { TextureOf } from '../library/types'
+import type { Texture, TextureOf } from '../library/types'
 import type { Shape } from '../shapes/types'
 
 /** What the viewer needs to know about the building beside its shapes. */
@@ -20,7 +20,7 @@ export type Mode = 'maquette' | 'visit'
 export interface Display {
   furniture: boolean
   labels: boolean
-  /** Only this storey is shown. */
+  /** What is above this storey is hidden, with its own roofs. The storeys below stay, paler. */
   storey: Id | null
   /** Extra height between storeys, in metres. */
   apart: number
@@ -60,6 +60,8 @@ export interface Viewer {
   /** Any size: large images are made in tiles. `soft` calculates soft light, with progress from 0 to 1. */
   image(options: { width: number; height: number; soft: boolean; progress?: (done: number) => void; signal?: AbortSignal }): Promise<Blob>
   glb(): Promise<Blob>
+  /** Nothing is drawn while something else covers the whole picture. Images can still be made. */
+  cover(isCovered: boolean): void
   /** For tests and for the speed panel. */
   stats(): { triangles: number; drawCalls: number; frameTime: number; textures: number; geometries: number }
   dispose(): void
@@ -80,4 +82,7 @@ export interface ViewerEvents {
   restored: void
 }
 
-export type CreateViewer = (canvas: HTMLCanvasElement, options: { texture: TextureOf }) => Viewer
+/** Textures may come later, from a worker. */
+export type TextureSource = (...asked: Parameters<TextureOf>) => Texture | Promise<Texture>
+
+export type CreateViewer = (canvas: HTMLCanvasElement, options: { texture: TextureSource }) => Viewer
