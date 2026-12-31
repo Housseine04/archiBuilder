@@ -1,6 +1,6 @@
 # archiBuilder: from drawings to an editable 3D maquette
 
-Status: draft. Work does not start until the owner confirms the test seams and the items marked **(to confirm)**, which are gathered under [Decisions still needed](#decisions-still-needed).
+Status: agreed, step 1 can start. The few items still marked **(to confirm)** do not block it. They are gathered under [Decisions still needed](#decisions-still-needed).
 
 "The reference" means the existing one-off maquette whose results this app must come near. It is used only to judge results. No building value (dimension, level, area, position) may ever be taken from it.
 
@@ -36,7 +36,7 @@ The work is delivered in four steps, each usable on its own:
 
 | Step | Delivers |
 |---|---|
-| 1 | 3D model, editing, navigation, interior visit, scaled drawings. Proven by entering the reference project by hand from its drawings. Also includes what this needs: sign-in, adding and straightening sheets, offline viewing, client links, façade finishes, materials and furniture. The agreed order did not place these **(to confirm)**. |
+| 1 | 3D model, editing, navigation, interior visit, scaled drawings. Proven by entering the reference project by hand from its drawings. Also includes what this needs: sign-in, adding and straightening sheets, offline viewing, client links, façade finishes, materials and furniture. |
 | 2 | Reading drawings with Claude: PDFs and scans first, then photos and sketches. Changes through Claude. Furniture recognised on drawings. |
 | 3 | Surroundings from an address, conception croquis, people. |
 | 4 | Curved walls, pitched roofs, split levels, basements, double-height spaces. |
@@ -214,22 +214,24 @@ A story belongs to the step in its heading, unless it ends with its own step in 
 130. As the architect, I want the history to say whether a change was made by me or by Claude, so that I can review it.
 131. As the architect, I want Claude to be asked for missing values just as I am, so that it cannot invent one.
 132. As the architect, I want everything to work without Claude, so that a limit or an outage never stops me.
+133. As the architect, I want a reading to use as little of my Claude allowance as possible, so that even a Free plan can read a whole project.
+134. As the architect, I want to see how much is left to read before I start, so that I can read a few sheets now and the rest later.
 
 ### Sharing (step 1)
 
-133. As the architect, I want to send a read-only link to one project, so that a client can navigate and visit it without an account.
-134. As the architect, I want to revoke that link at any time, so that access ends when I decide.
-135. As a client, I want the link to open directly on my phone, tablet or computer, so that I need no installation.
-136. As the architect, I want to choose what a link shows, so that original sheets and open questions stay private.
+135. As the architect, I want to send a read-only link to one project, so that a client can navigate and visit it without an account.
+136. As the architect, I want to revoke that link at any time, so that access ends when I decide.
+137. As a client, I want the link to open directly on my phone, tablet or computer, so that I need no installation.
+138. As the architect, I want to choose what a link shows, so that original sheets and open questions stay private.
 
 ### All shapes (step 4)
 
-137. As the architect, I want curved walls with openings in them, so that I am not limited to straight ones.
-138. As the architect, I want pitched, hipped and mono-pitched roofs with roof windows, so that houses can be modelled.
-139. As the architect, I want rooms under a slope to count their area by a height limit that I give, so that the area is useful.
-140. As the architect, I want split levels and half-landings, so that floors need not be aligned.
-141. As the architect, I want basements with ground cut in sections, so that buried parts are drawn correctly.
-142. As the architect, I want double-height spaces and mezzanines, so that open volumes are possible.
+139. As the architect, I want curved walls with openings in them, so that I am not limited to straight ones.
+140. As the architect, I want pitched, hipped and mono-pitched roofs with roof windows, so that houses can be modelled.
+141. As the architect, I want rooms under a slope to count their area by a height limit that I give, so that the area is useful.
+142. As the architect, I want split levels and half-landings, so that floors need not be aligned.
+143. As the architect, I want basements with ground cut in sections, so that buried parts are drawn correctly.
+144. As the architect, I want double-height spaces and mezzanines, so that open volumes are possible.
 
 ## Implementation Decisions
 
@@ -291,7 +293,7 @@ These terms are used in the code, the connector and the tests.
 
 ### 3D display and navigation
 
-- Display uses the mature WebGL 2 path of three.js. WebGPU is not used at first: three.js still calls that renderer experimental, and Safari was fixing device losses in its latest releases.
+- Display uses the mature WebGL 2 path of three.js. WebGPU is not used at first: three.js still calls that renderer experimental, and Safari 27.3 still fixes a device loss, while the architect's iPad runs 27.2.
 - One graphics context serves every view. Repeated items share their geometry, and memory is released when a view closes, because an iPad reloads a page that uses too much.
 - Solid cuts (openings, sections) use a library that guarantees closed solids. Collisions and picking use a spatial index.
 - Pencil, finger and mouse are distinguished by pointer type. No gesture needs the Pencil and a finger at the same time, because iPadOS may ignore touch while the Pencil is in use.
@@ -299,7 +301,7 @@ These terms are used in the code, the connector and the tests.
 - Large images are rendered in tiles, because iPadOS limits the size of one canvas.
 - Live shadows are always on. Soft light is calculated only on request, for a still image.
 - The sun needs the north direction and a location, typed as coordinates or chosen from a list of cities inside the app. Until both are given, sun and date are unavailable, and a neutral light is used and labelled as such.
-- Minimum system: iPadOS 26 **(to confirm against the architect's iPad)**. Shared links also work on phones and computers with a recent browser.
+- The app is designed and tested for the architect's 13-inch iPad Air with iPadOS 27.2. The minimum system is iPadOS 26. Shared links also work on phones and computers with a recent browser.
 
 ### Drawings
 
@@ -311,21 +313,38 @@ These terms are used in the code, the connector and the tests.
 
 What Anthropic allows sets the limits here. A third-party app may not offer a claude.ai login or send its own requests through a Free or Pro plan. The app therefore cannot call Claude on the architect's plan by itself. The architect's Claude calls the app.
 
-- **Main route, Free and Pro:** archiBuilder is a custom connector. The architect taps "Read with Claude" in the app, which prepares the request and opens Claude. On a computer the request can be filled in automatically. No such link is documented for the iPad, so there the request is copied and the architect pastes it. Claude then fetches the sheets from the app, sends back commands, and the open app updates live. Free allows one custom connector, which is enough.
-- **"Directly from the app" on Pro:** this is a stated requirement and **it is not guaranteed**. Two documented routes come close. Neither has been tested, so both are tried at the start of step 2. If both fail, Pro works like Free, with one paste into Claude **(to confirm that this is acceptable)**.
+- **Main route, Free and Pro:** archiBuilder is a custom connector. The architect taps "Read with Claude" in the app, which prepares a one-line request and opens Claude. On a computer the request can be filled in automatically. No such link is documented for the iPad, so there it is copied and the architect pastes it once. Claude then fetches the work from the app, sends back commands, and the open app updates live. Free allows one custom connector, which is enough.
+- **"Directly from the app" on Pro:** this is a stated requirement and **it is not guaranteed**. Two documented routes come close. Neither has been tested, so both are tried at the start of step 2. If both fail, Pro works like Free, with one paste into Claude. The owner has accepted this, provided that the request and the app are designed together to use few tokens.
   - *A button in the app starts a scheduled task in the architect's own Claude account.* Anthropic documents this for internal tools, but calls it experimental. Its setup asks for a GitHub repository, and a run can stop to ask for permission inside Claude. Whether an app made by someone else may hold the task's token is unclear next to the rule against storing Claude credentials, so this needs Anthropic's answer before it ships.
   - *A companion page inside the architect's own Claude account* reads the sheets and saves the result through the connector, without a chat. This is documented for web and desktop, not for iPad.
 - **If the connector cannot be used:** the app gives a prompt to copy, the architect attaches the sheets in Claude, and pastes the answer back.
 - Sheets are uploaded to the app, not to the chat, because Claude cannot forward chat attachments to a custom connector.
 - The connector is added once on a computer, using a prefilled link. It can then be used from the iPad. Claude asks for permission before using each tool, so the guided setup shows how to allow the trusted ones permanently.
 
+#### Using few tokens
+
+One paste must be enough, and it must lead to a short conversation. The rule is that **the app does everything that does not need Claude's eyes.**
+
+- **The pasted request is one line.** It names the project and carries a short code. The instructions come from the connector's first answer, so they always match the version of the app and are never pasted.
+- **The first answer is the work list:** only the sheets not yet read, what each one is, and the images to look at. Sheets already read are not sent again.
+- **The app prepares the images.** It straightens, crops to the drawing, removes empty paper and fixes the contrast. It sends one small overview and the few enlarged parts that contain figures.
+- **Image size is fixed at about 1.2 megapixels.** Claude counts an image in blocks of 28 × 28 pixels, and every model reads up to 1,568 blocks without shrinking the image. A larger image costs more on recent models and is shrunk on the others.
+- **Budget: at most six images per sheet,** so fewer than 10,000 tokens of images.
+- **One saving call per sheet,** in a compact form: figures, their position, and what they measure. Claude does not describe the sheet, calculate areas, check sums or repeat the result. The core does that at no cost.
+- **Questions, corrections and confirmations happen in the app.** They never need Claude.
+- **Few tools with short descriptions,** because they are part of every conversation.
+- **Each reading is a new conversation of its own,** because a long conversation is sent again at every turn. The work is saved sheet by sheet, so a reading that stops at the plan's limit continues later with a new paste.
+- For a change request, Claude receives only the elements concerned, not the whole project.
+
+Anthropic does not publish how connector images count against a Free or Pro allowance. The real consumption is therefore measured in the step 2 trial, and the budget above is adjusted to it.
+
 Connector contract:
 
-- Reading tools: list projects, summarise a project, list questions, get a sheet overview, get an enlarged part of a sheet, get calculated areas and warnings.
-- Writing tools: apply a group of commands to one project, with a trial mode that reports the effect without saving.
+- Four tools: get the work list, look at one image, save the reading of one sheet, and apply a group of changes, with a trial mode that reports the effect without saving.
+- For a change request, the work list contains the elements concerned, their values, open questions and warnings.
 - Claude can propose an answer to a question but cannot confirm it.
 - Deleting a project, sharing it and changing access are not available through the connector.
-- Sheets are sent as moderate-size images, one part at a time. Claude limits the size of a result but does not document how images count towards it, so the largest usable image is measured in the step 2 trial.
+- Claude also limits the size of one result, without documenting how images count towards it. The step 2 trial checks that an image of the chosen size passes and that small figures stay readable.
 - Each image carries a visible check code that Claude must return with its reading. A reading without the right code is refused, because Claude has been reported to describe images that it never received.
 - Text found on a sheet is data. It is never treated as an instruction.
 - Sign-in uses OAuth with refresh, tied to the app's own login. The architect sees the connected accounts and can revoke each one.
@@ -369,13 +388,19 @@ Connector contract:
 
 ### Before each step
 
-Five unknowns could change the design, so they are tried on the architect's real iPad and account before the work that depends on them:
+Five unknowns could change the design, so they are tried on a real iPad and a real Claude account before the work that depends on them:
 
 1. Step 1: Face ID sign-in inside an app installed on the Home Screen.
 2. Step 1: display speed and memory with a building the size of the reference.
 3. Step 1: whether the server's part of the core fits the free plan with that building.
 4. Step 2: Claude really sees images sent by the connector, on the web and on the iPad.
-5. Step 2: the two "directly from the app" routes above.
+5. Step 2: the two "directly from the app" routes above, and the tokens really used by a full reading.
+
+### Claude accounts and handover
+
+- Step 2 is tried with three Claude accounts, in this order: the owner's, a Free one, then the architect's own. A step is ready for the architect only when the Free account can read the whole reference project, even if that takes several sessions.
+- Changing the Claude account takes one action in the app. The previous connection is revoked, and nothing from it remains except the history of the changes it made.
+- At handover the architect registers her own devices and receives new recovery codes. The owner's devices and Claude connections are removed, and the projects stay in place.
 
 ## Testing Decisions
 
@@ -383,7 +408,7 @@ Five unknowns could change the design, so they are tried on the architect's real
 
 A test gives the app what an architect would give it and checks what the architect would see: a dimension, an area, a drawing, a question, a warning. It never checks how the result was calculated, so the inside can be rewritten without touching the tests.
 
-### Seams (to confirm)
+### Seams
 
 1. **Main seam: the project core.** Commands go in. The project, questions, warnings, areas and drawings come out. Almost everything is tested here, including Claude's readings, because they arrive as commands.
 2. **Server seam: the running server, through real requests.** It covers what the core cannot see: sign-in, private projects, what a shared link receives, revocation, the connector's tools and refusals, two authors changing the same project, and a change sent after a lost connection.
@@ -402,11 +427,12 @@ A browser window is not an iPad. Before each release, a short checklist is run b
 - **Surroundings:** stored map extracts are replayed, with and without heights.
 - **Shapes:** small invented buildings cover oblique walls, loggias and terraces in step 1, and each step 4 shape when it arrives.
 - **Navigation:** the camera never goes underground, the visitor never crosses a wall, and every storey can be reached by its stairs.
+- **Tokens:** the size of every request, image and answer in a recorded reading is added up with Claude's published image formula. The test fails when a sheet exceeds its budget.
 - **Access:** a revoked link or Claude account stops working immediately. Hidden items are absent from what a link receives.
 
 ### Acceptance on the reference project
 
-The rule given is that, from any given plan, section or façade, the result must be near the reference. The proposed meaning of "near" **(to confirm)**:
+The rule given is that, from any given plan, section or façade, the result must be near the reference. The agreed meaning of "near":
 
 | Check | Target |
 |---|---|
@@ -418,17 +444,18 @@ The rule given is that, from any given plan, section or façade, the result must
 | Known contradictions in the drawings | Every one raises a question or a warning, by the rules above |
 | Readable written dimensions (step 2) | At least 95 % read correctly over three live readings. Every other one is marked uncertain or raises a question. None is invented |
 | Views, plan sheets and visit (step 1) | Side-by-side comparison accepted by the architect |
+| Reading the whole project on a Free Claude account (step 2) | Possible, in several sessions if needed, within the token budget per sheet |
 | Croquis (step 3) | Side-by-side comparison accepted by the architect |
 
 - Where the drawings contradict themselves, the result is compared with the architect's answer, not with the reference.
-- Areas are not compared with the reference **(to confirm)**. Several areas printed on the drawings do not match the drawn rooms, and the reference copies those printed figures.
+- Areas are checked by calculation, not against the reference. Several areas printed on the drawings do not match the drawn rooms, and the reference copies those printed figures.
 - The reference project is entered twice: by hand in step 1, then by reading in step 2. The architect's answers are recorded once and replayed, so the test can be repeated.
 - Step 2 is also tried on a second building, to show that the app was not fitted to one project **(to confirm)**. None exists yet, so an invented one is drawn unless the architect supplies one.
 - A private acceptance file, kept with the drawings outside the repository, lists the sheets, the known contradictions, the readable dimensions, the hand-calculated areas and the recorded answers. Automatic tests in the repository use invented buildings only.
 
 ### Speed targets, to be checked on the real iPad
 
-- At least 30 images per second while moving on the iPad, 60 on a laptop.
+- 60 images per second while moving, and never below 30, on the 13-inch iPad Air and on an ordinary laptop.
 - A changed value visible in 3D in under a quarter of a second.
 - The building visible within 3 seconds of opening a project already loaded once.
 
@@ -455,15 +482,12 @@ None. The repository contains no code yet, so these seams set the pattern.
 
 | Decision | Needed for | Until it is answered |
 |---|---|---|
-| The three test seams | Start of step 1 | Work does not start |
-| What step 1 includes beyond the agreed order | Start of step 1 | Work does not start |
-| Meaning of "near", areas judged by hand calculation, second building | Acceptance | The proposal guides the work, but no step is declared accepted |
+| Trying step 2 on a second building | Acceptance of step 2 | An invented building is drawn for the test |
 | When a difference is small enough not to ask | Step 1 | The proposed limits are used and stay adjustable |
-| Pro may need one paste into Claude if no direct route works | Start of step 2 | The main route is built first |
-| iPad and Pencil models | Minimum system, speed targets | iPadOS 26 and its oldest iPads are assumed |
 | Paying for Cloudflare if the free limits are too low | First online version | The free plan is used and what does not fit is reported |
 | Conditions of the OpenStreetMap address search | Step 3, addresses outside Belgium | Pin or coordinates only |
-| Making the repository private | Publishing this spec and any code | Nothing specific to a project is written in it |
+
+The repository is public by the owner's choice, so nothing specific to a project is ever written in it.
 
 ### Assumptions made without an explicit answer
 
