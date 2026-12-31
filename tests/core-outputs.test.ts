@@ -163,8 +163,8 @@ describe('changing something else', () => {
     expect(result).toContain('solid:south0')
   })
 
-  test('a room name is in the plan and the tables, but the room keeps its shape', () => {
-    expect(changed(building(2), set('living0', ['name'], 'Salon'))).toEqual(['plan:S0', 'tables'])
+  test('a room name is in the plan, the sections and the tables, but the room keeps its shape', () => {
+    expect(changed(building(2), set('living0', ['name'], 'Salon'))).toEqual(['plan:S0', 'section:A', 'section:B', 'tables'])
   })
 
   test('a room replaced by the same one under another identifier changes the tables, whose rows carry it', () => {
@@ -288,4 +288,11 @@ describe('the façades that show an element', () => {
     const project = after(building(1), [set('south0', ['top', 'offset'], unknown)])
     expect(showing(project, 'partition0')).toEqual(['elevation:south'])
   })
+})
+
+test.each([10_000, 1_000_000, 100_000_000])('a level typed at %i m is answered at once, and every façade is made again', (height) => {
+  const start = performance.now()
+  const result = changed(building(2), set('L2', ['elevation'], given(height), 'levels'))
+  expect(performance.now() - start).toBeLessThan(1000)
+  expect(result).toEqual(expect.arrayContaining(['elevation:east', 'elevation:north', 'elevation:south', 'elevation:west']))
 })

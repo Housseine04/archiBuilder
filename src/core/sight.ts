@@ -19,6 +19,8 @@ export interface Curtain {
 const SLIVER = 0.001
 /** Size of the cells of a view in which faces are looked up. */
 const CELL = 3
+/** A face over more cells than this comes from a typing error. It hides nothing and is always seen, which only costs a redraw. */
+const MOST_CELLS = 100_000
 
 /** A face as a view sees it: `u` goes across the view, `v` away from the viewer. */
 interface Seen {
@@ -72,6 +74,7 @@ function lookingTowards(degrees: number, curtains: readonly Curtain[]): Sight {
   const cells = new Map<string, Seen[]>()
   /** Whether something holds for the part of a face in every cell. A strip that comes from rounding is left out. */
   const everywhere = ({ u0, u1, low, high }: Seen, holds: (cell: string, part: Panel) => boolean) => {
+    if (((u1 - u0) / CELL + 1) * ((high - low) / CELL + 1) > MOST_CELLS) return false
     for (let i = Math.floor(u0 / CELL); i * CELL < u1; i++) {
       const [from, to] = [Math.max(u0, i * CELL), Math.min(u1, (i + 1) * CELL)]
       if (to - from < SLIVER) continue

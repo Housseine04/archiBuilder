@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { assemblyThickness } from '../src/plan'
 import { analyse, apply, area, heightOf, outputs, storeyPlan, tables } from '../src/project'
 import type { Element, ElementType, Id, Param, Project } from '../src/project'
 import { incompleteVilla, sampleVilla } from '../src/samples/villa'
@@ -173,6 +174,16 @@ describe('getting around', () => {
 
   test('the parapet of the terrace stands on its floor, also above the loggia', () => {
     expect(heightOf(villa, element('second-terrace-floor', 'slab').top)).toBe(heightOf(villa, element('second-parapet', 'wall').base))
+  })
+
+  // 6.30 - 0.30 = 6.00 m: a thinner floor would leave a slit above the walls.
+  test('the walls of the first floor reach the floors above them', () => {
+    for (const id of ['second-terrace-floor', 'second-floor']) {
+      const { assembly, top } = element(id, 'slab')
+      const under = heightOf(villa, top)! - assemblyThickness(villa, assembly)!
+      expect(under).toBeCloseTo(6, 9)
+      expect(heightOf(villa, element('first-loggia-north', 'wall').top)).toBeCloseTo(under, 9)
+    }
   })
 })
 

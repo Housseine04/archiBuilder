@@ -1,10 +1,11 @@
 import { hash } from './hash'
+import { highestPoint } from './highest'
 import { joinsOf, type Joins } from './joins'
 import { memo } from './memo'
 import { extentOf, isInSection, type Extent } from './sections'
 import { sightOf, type Curtain, type Placed } from './sight'
 import { ceilingsOf, edgesOf, solidOf, wallSolid, type Solid, type Upright } from './solids'
-import type { Element, Height, Id, Item, Opening, OutputId, Param, Point, Project, Roof, Slab, Wall } from './types'
+import type { Element, ElevationView, Height, Id, Item, Lift, Opening, OutputId, Param, Point, Project, Roof, Slab, Storey, Wall } from './types'
 import { byId, find, groupBy, heightOf, layersOf, resolve } from './values'
 
 /**
@@ -39,21 +40,25 @@ export function outputs(project: Project): Map<OutputId, string> {
     result.set(`plan:${storey.id}`, sign([
       sheet, settings.scales.plan, settings.planCut, resolve(project, settings.north), storey.name, height,
       shown.map((element) => (element.type === 'room' ? [element.name, element.use, rooms.get(element.id)] : drawn.get(element.id)?.signature)),
+      aroundOf(project, storey, elements, onStorey),
       sections.map(({ name, from, to }) => [name, from, to]),
     ]))
   }
 
   const levels = Object.values(project.levels).sort(byId).map((level) => [level.name, resolve(project, level.elevation)])
+  const highest = highestPoint(project)
+  // Sections print the names of the rooms that they cross.
+  const named = elements.flatMap((element) => (element.type === 'room' ? [[element.name, rooms.get(element.id)]] : []))
   const visible = (isShown: (id: Id, one: Drawn) => boolean) => [...drawn].flatMap(([id, one]) => (isShown(id, one) ? [one.signature] : []))
   for (const section of sections) {
     const shown = visible((_, { extent }) => isInSection(extent, section))
-    result.set(`section:${section.id}`, sign([sheet, settings.scales.section, section.name, section.from, section.to, levels, shown]))
+    result.set(`section:${section.id}`, sign([sheet, settings.scales.section, section.name, section.from, section.to, levels, highest, named, shown]))
   }
-  const curtains = [...drawn.values()].flatMap(({ curtain }) => curtain ?? [])
+  const curtains = curtainsOf(drawn)
   for (const elevation of Object.values(project.elevations).sort(byId)) {
     const isSeen = sightOf(elevation, curtains)
     const shown = visible((id, { body }) => isSeen(id, body))
-    result.set(`elevation:${elevation.id}`, sign([sheet, settings.scales.elevation, elevation.name, elevation.towards, levels, shown]))
+    result.set(`elevation:${elevation.id}`, sign([sheet, settings.scales.elevation, elevation.name, elevation.towards, levels, highest, shown]))
   }
 
   result.set('tables', sign([
@@ -64,6 +69,43 @@ export function outputs(project: Project): Map<OutputId, string> {
     }),
   ]))
   return result
+}
+
+/** Whether a façade can show an element, as decided for `outputs`: what it says about hidden elements would go out of date. */
+export function seenFrom(project: Project, elevation: ElevationView): (id: Id) => boolean {
+  const { drawn } = describe(project, Object.values(project.elements).sort(byId))
+  const isSeen = sightOf(elevation, curtainsOf(drawn))
+  return (id) => {
+    const body = drawn.get(id)?.body
+    return body !== undefined && isSeen(id, body)
+  }
+}
+
+const curtainsOf = (drawn: Map<Id, Drawn>) => [...drawn.values()].flatMap(({ curtain }) => curtain ?? [])
+
+/** What a plan shows of the other storeys: the floors above, the roofs below, the lifts, and the holes left for stairs. */
+function aroundOf(project: Project, storey: Storey, elements: Element[], onStorey: Map<Id, Element[]>): unknown[] {
+  const sorted = Object.values(project.storeys).sort((a, b) => a.order - b.order)
+  const above = sorted.find(({ order }) => order > storey.order)
+  const below = sorted.findLast(({ order }) => order < storey.order)
+  const on = (one: Storey | undefined) => (one ? (onStorey.get(one.id) ?? []) : [])
+  const floor = heightOf(project, { level: storey.level })
+  const cut = floor === undefined || project.settings.planCut === null ? undefined : floor + project.settings.planCut
+  /** Whether the lift goes through the plan. Undefined when it cannot be told. */
+  const passes = ({ base, top }: Lift) => {
+    const [low, high] = [heightOf(project, base), heightOf(project, top)]
+    if (cut === undefined) return undefined
+    if ((low !== undefined && low > cut) || (high !== undefined && high <= cut)) return false
+    return low === undefined || high === undefined ? undefined : true
+  }
+  return [
+    on(above).flatMap((element) => (element.type === 'slab' ? [[element.outline, element.holes]] : [])),
+    on(below).flatMap((element) => (element.type === 'roof' ? [[element.outline, element.holes, heightOf(project, element.top)]] : [])),
+    elements.flatMap((element) => {
+      if (element.type === 'lift') return [[element.outline, passes(element) ?? null]]
+      return element.type === 'stair' ? [element.path] : []
+    }),
+  ]
 }
 
 const INPUTS = [

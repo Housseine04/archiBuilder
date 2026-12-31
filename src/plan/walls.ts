@@ -3,12 +3,15 @@ import { byId, find, groupBy, resolve, wallHeight } from '../core/values'
 import { layersOf, merge, outlineOf, spanOf, widthOf, type Body, type Piece } from './body'
 import { joinWalls, shapesOf, type Joint } from './joints'
 import { causeOf, withoutRepeats, type Missing } from './missing'
+import { lengthOf } from '../core/geometry'
 import { segmentsOf } from '../core/path'
 import type { Polygon } from './polygon'
 import { stripOf } from './strip'
 
 /** Ends this close are the same point. */
 const SAME = 0.001
+/** Sums of decimal metres are not exact: an opening may pass the edge of its wall by this much. */
+const NEAR = 1e-4
 
 interface PlacedOpening {
   id: Id
@@ -28,7 +31,7 @@ export type WallShape =
       thickness: number
       /** `sill` and `head` are heights above the base of the wall. */
       openings: (PlacedOpening & { sill: number; head: number })[]
-      /** Openings that can be drawn in plan but whose sill or height is unknown. */
+      /** Openings that have a place in plan but are not cut: their sill or height is unknown, or they do not fit in the wall. */
       incomplete: PlacedOpening[]
       missing: Missing[]
     }
@@ -129,6 +132,7 @@ function shapeOf(project: Project, wall: Wall, body: Body, pieces: Piece[], open
     return polygon ? [{ layer, polygon }] : []
   })
 
+  const length = lengthOf(wall.path)
   const missing: Missing[] = []
   const complete: (PlacedOpening & { sill: number; head: number })[] = []
   const incomplete: PlacedOpening[] = []
@@ -147,7 +151,9 @@ function shapeOf(project: Project, wall: Wall, body: Body, pieces: Piece[], open
     const polygon = between(body, pieces, from, to)
     if (!polygon) continue
     const placed = { id: opening.id, polygon, from, to }
-    if (sill === undefined || height === undefined) incomplete.push(placed)
+    const isTooHigh = sill !== undefined && height !== undefined && body.height !== undefined && sill + height > body.height + NEAR
+    const isInside = from >= -NEAR && to <= length + NEAR && !isTooHigh && !(sill !== undefined && sill < -NEAR)
+    if (sill === undefined || height === undefined || !isInside) incomplete.push(placed)
     else complete.push({ ...placed, sill, head: sill + height })
   }
   const inOrder = (a: PlacedOpening, b: PlacedOpening) => a.from - b.from || (a.id < b.id ? -1 : 1)

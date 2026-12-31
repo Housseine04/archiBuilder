@@ -380,6 +380,18 @@ describe('openings', () => {
   })
 })
 
+test('an opening that passes the edge of its wall is placed apart, inside the wall', () => {
+  const { walls } = plan([thick], [
+    wall('w', straight([0, 0], [5, 0]), 'thick'),
+    // From 4.50 to 5.70 m along a wall of 5.00 m, and 0.30 m under its base.
+    opening('beyond', 'w', known(4.5), known(1.2)),
+    opening('lower', 'w', known(1), known(1.2), { sill: known(-0.3) }),
+  ])
+  expect(walls[0]!.openings).toEqual([])
+  expect(walls[0]!.incomplete.map(({ id }) => id).sort()).toEqual(['beyond', 'lower'])
+  expect(Math.max(...walls[0]!.incomplete.flatMap(({ polygon }) => polygon.outer.map(([x]) => x)))).toBeCloseTo(5, 9)
+})
+
 describe('unknown values', () => {
   test('a wall without a known thickness has no shape, and says which layer is missing', () => {
     const open = assembly('open', layer('finish', 0.02), layer('structure', unknown), layer('finish', 0.02))

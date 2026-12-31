@@ -84,6 +84,9 @@ function shared(): Command[] {
     // 0.04 + 0.06 + 0.18 = 0.28 m.
     assembly('terrace', 'Plancher de terrasse',
       layer('Dalles sur plots', 'finish', 0.04, 'stone'), layer('Isolant', 'insulation', 0.06), layer('Béton', 'structure', 0.18)),
+    // 0.04 + 0.08 + 0.18 = 0.30 m: as thick as the other floors, so that the walls below it reach it.
+    assembly('roof-terrace', 'Plancher de terrasse au-dessus de pièces',
+      layer('Dalles sur plots', 'finish', 0.04, 'stone'), layer('Isolant', 'insulation', 0.08), layer('Béton', 'structure', 0.18)),
     // 0.02 + 0.18 + 0.20 = 0.40 m.
     assembly('flat-roof', 'Toiture plate',
       layer('Étanchéité', 'finish', 0.02), layer('Isolant', 'insulation', 0.18), layer('Béton', 'structure', 0.2)),
@@ -321,7 +324,7 @@ function structure(): Command[] {
     slab('second', 'floor', 'Plancher du R+2', 'floor', at('second'),
       line([0, 4.15], [14, 4.15], [14, 9], [12.5, 11], [0, 11]), [STAIR_HOLE, LIFT_SHAFT]),
     // It reaches the outside face above the loggia, where it carries the parapet.
-    slab('second', 'terrace-floor', 'Sol de la terrasse', 'terrace', at('second'),
+    slab('second', 'terrace-floor', 'Sol de la terrasse', 'roof-terrace', at('second'),
       line([0, 0], [5.05, 0], [5.05, -0.45], [7.95, -0.45], [7.95, 0], [11, 0], [14, 4], [14, 4.15], [0, 4.15])),
     add('elements', {
       id: 'roof', type: 'roof', storey: 'second', name: 'Toiture', assembly: 'flat-roof', top: at('roof'), slopes: {}, holes: [],

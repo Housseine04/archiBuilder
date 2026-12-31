@@ -4,7 +4,10 @@ import { flatten } from './path'
 import type { Element, Item, Opening, Path, Point, Project, Roof, Slab, Stair, Wall } from './types'
 import { find, heightOf, layersOf, resolve, wallHeight } from './values'
 
-/** What an element looks like from the side: upright faces, from one height to another. An unknown height has no end. */
+/**
+ * What an element looks like from the side: upright faces, from one height to another. An unknown height has no end,
+ * and neither has an element whose top is not above its base.
+ */
 export interface Solid {
   faces: Array<readonly [from: Point, to: Point]>
   low: number
@@ -28,8 +31,7 @@ export type Upright = Exclude<Element, Wall | Opening | Item | { type: 'room' }>
 
 export function solidOf(project: Project, element: Upright): Solid {
   const [height, value] = [heightOf.bind(null, project), resolve.bind(null, project)]
-  const between = (faces: Solid['faces'], low: number | undefined, high: number | undefined): Solid =>
-    ({ faces, low: low ?? -Infinity, high: high ?? Infinity })
+  const between = (faces: Solid['faces'], low: number | undefined, high: number | undefined): Solid => ({ faces, ...spanOf(low, high) })
   switch (element.type) {
     case 'slab': case 'roof': {
       const [top, thickness] = [height(element.top), depthOf(project, element)]
@@ -48,6 +50,8 @@ export function solidOf(project: Project, element: Upright): Solid {
     }
   }
 }
+
+const spanOf = (low = -Infinity, high = Infinity) => ({ low, high: high > low ? high : Infinity })
 
 /** The edges of a floor or of a flat roof hide what is behind them. Null when it is not known where they are. */
 export function edgesOf(project: Project, element: Slab | Roof): Screen[] {
@@ -166,7 +170,7 @@ export function wallSolid(project: Project, wall: Wall, { ends }: Joins, voids: 
   const [left, right] = offsetsOf(project, wall)
   const points = flatten(wall.path, false, ARC_GAP)
   const parts = along(points).map(([from, to]) => ({ forth: armOf(from, to, left, right), back: armOf(to, from, -right, -left), length: Math.hypot(to[0] - from[0], to[1] - from[1]) }))
-  if (parts.length === 0) return { faces: [], low: low ?? -Infinity, high: high ?? Infinity, screens: [] }
+  if (parts.length === 0) return { faces: [], ...spanOf(low, high), screens: [] }
 
   /** Where the faces start and end along each part, when the ends of the wall are cut as given. */
   const spansOf = (start: [left: number, right: number], end: [left: number, right: number]) => parts.map(({ forth, back, length }, i) => {
@@ -211,7 +215,7 @@ export function wallSolid(project: Project, wall: Wall, { ends }: Joins, voids: 
       distance += length
     })
   }
-  return { faces, low: low ?? -Infinity, high: high ?? Infinity, screens }
+  return { faces, ...spanOf(low, high), screens }
 }
 
 interface Panel { from: number; to: number; low: number; high: number }
