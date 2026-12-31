@@ -1,0 +1,103 @@
+import { isObject } from './check'
+import { copyStorey } from './copy'
+import { Draft } from './draft'
+import { capital, elementName, fieldName, quoted } from './french'
+import { differences } from './outputs'
+import { entryOf, fieldOf, put, putSettings, refuse, Refused, remove, withField } from './put'
+import { answerTo } from './questions'
+import { commandProblem } from './shape'
+import type { Accepted, Author, Command, Element, Id, Path, Point, Project, Refusal, Value } from './types'
+import { clean, find } from './values'
+
+/** Applies a group of commands, or none of them. The given project is never modified. */
+export function apply(project: Project, commands: Command[], author: Author): Accepted | Refusal {
+  if (!Array.isArray(commands)) return { ok: false, index: 0, reason: 'Il faut une liste de commandes.' }
+  const draft = new Draft(project)
+  for (const [index, command] of commands.entries()) {
+    try {
+      const problem = commandProblem(command)
+      if (problem) refuse(`Commande non valable. ${capital(problem)}.`)
+      applyOne(draft, command, author)
+    } catch (error) {
+      if (error instanceof Refused) return { ok: false, index, reason: error.message }
+      throw error
+    }
+  }
+  return { ok: true, project: draft.project, changed: differences(project, draft.project) }
+}
+
+function applyOne(draft: Draft, command: Command, author: Author): void {
+  const { project } = draft
+  switch (command.do) {
+    case 'add': {
+      const { to, entry } = command
+      if (isObject(entry) && Object.hasOwn(project[to], entry.id)) refuse(`L'identifiant ${quoted(entry.id)} est déjà utilisé.`)
+      return put(draft, to, entry?.id, entry, author)
+    }
+    case 'set': {
+      const entry = entryOf(project, command.in, command.id)
+      return put(draft, command.in, command.id, withField(entry, command.field, command.to), author)
+    }
+    case 'remove':
+      return remove(draft, command.from, command.id, author)
+    case 'move':
+      return move(draft, new Set(command.ids), command.by)
+    case 'copy-storey':
+      return copyStorey(draft, command.from, command.to, command.ids, author)
+    case 'settings':
+      return putSettings(draft, withField(project.settings, command.field, command.to, true), author)
+    case 'rename':
+      project.name = command.name
+      return
+    case 'answer':
+      return answer(draft, command.question, command.value, author)
+    case 'accept':
+      if (author !== 'architect') refuse("Seul l'architecte peut confirmer une valeur.")
+      for (const { in: collection, id, field } of command.values) {
+        const entry = entryOf(project, collection, id)
+        const value = fieldOf(entry, field) as Value | undefined
+        if (value?.status !== 'proposed') refuse(`Il n'y a pas de valeur proposée ici (${fieldName(field)}).`)
+        const confirmed: Value = { status: 'confirmed', value: value.value, origin: value.origin }
+        put(draft, collection, id, withField(entry, field, confirmed), author)
+      }
+  }
+}
+
+function answer(draft: Draft, question: Id, choice: number | 'keep', author: Author): void {
+  const { project } = draft
+  if (author !== 'architect') refuse("Claude ne peut pas répondre à la place de l'architecte. Il peut proposer une valeur.")
+  const outcome = answerTo(project, question, choice)
+  if ('refused' in outcome) refuse(outcome.refused)
+  for (const { in: collection, id, field, value } of outcome.writes) {
+    const given: Value = { status: 'confirmed', value, origin: { kind: 'architect' } }
+    put(draft, collection, id, withField(entryOf(project, collection, id), field, given), author)
+  }
+  project.settled = { ...project.settled, ...Object.fromEntries(outcome.settle.map((id) => [id, { choice }])) }
+}
+
+function move(draft: Draft, ids: Set<Id>, by: Point): void {
+  for (const id of ids) {
+    const element = find(draft.project.elements, id) ?? refuse(`L'élément ${quoted(id)} n'existe pas.`)
+    if (element.type === 'opening' && !ids.has(element.wall)) {
+      refuse(`Pour déplacer ${elementName(draft.project, element)}, changez sa position sur le mur.`)
+    }
+    draft.write('elements', id, moved(element, by))
+  }
+}
+
+function moved(element: Element, by: Point): Element {
+  const point = ([x, y]: Point): Point => [clean(x + by[0]), clean(y + by[1])]
+  const path = (line: Path): Path => ({ ...line, points: line.points.map(point) })
+  switch (element.type) {
+    case 'wall': case 'stair': case 'railing':
+      return { ...element, path: path(element.path) }
+    case 'slab': case 'roof':
+      return { ...element, outline: path(element.outline), holes: element.holes.map(path) }
+    case 'pillar': case 'lift': case 'footing':
+      return { ...element, outline: path(element.outline) }
+    case 'room': case 'item':
+      return { ...element, at: point(element.at) }
+    case 'opening':
+      return element
+  }
+}

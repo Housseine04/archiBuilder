@@ -1,0 +1,102 @@
+import { uncertainHeights } from './contradictions'
+import { capital, elementName, metres, of, quoted } from './french'
+import { lengthOf } from './geometry'
+import type { Element, Height, Id, Opening, Project, Wall, Warning } from './types'
+import { byId, clean, groupBy, heightOf, resolve } from './values'
+
+/** What cannot work together in the building. Nothing is corrected, and what is unknown is not judged. */
+export function warnings(project: Project): Warning[] {
+  const elements = Object.values(project.elements).sort(byId)
+  const openings = groupBy(elements.filter((element) => element.type === 'opening'), (opening) => opening.wall)
+  return [
+    ...storeyOrder(project),
+    ...uncertainHeights(project),
+    ...elements.flatMap((element) => upsideDown(project, element)),
+    ...elements.flatMap((element) =>
+      element.type === 'wall' ? openingsOnWall(project, element, openings.get(element.id) ?? []) : []),
+  ]
+}
+
+function storeyOrder(project: Project): Warning[] {
+  const storeys = Object.values(project.storeys)
+    .flatMap((storey) => {
+      const height = heightOf(project, { level: storey.level })
+      return height === undefined ? [] : [{ ...storey, height }]
+    })
+    .sort((a, b) => a.order - b.order || byId(a, b))
+  return storeys.flatMap((upper, i) => {
+    const lower = storeys[i - 1]
+    if (!lower || lower.order === upper.order || upper.height > lower.height) return []
+    return [{
+      id: `order:${lower.id}:${upper.id}`,
+      text: `L'étage ${quoted(upper.name)} est placé au-dessus de ${quoted(lower.name)}, mais son niveau (${metres(upper.height)}) n'est pas plus haut (${metres(lower.height)}).`,
+      concerns: [lower.id, upper.id],
+    }]
+  })
+}
+
+function upsideDown(project: Project, element: Element): Warning[] {
+  const check = (low: Height, high: Height, text: string): Warning[] => {
+    const [bottom, top] = [heightOf(project, low), heightOf(project, high)]
+    if (bottom === undefined || top === undefined || clean(top - bottom) > 0) return []
+    return [{
+      id: `upside-down:${element.id}`,
+      text: `${capital(elementName(project, element))} ${text} (de ${metres(bottom)} à ${metres(top)}).`,
+      concerns: [element.id],
+    }]
+  }
+  switch (element.type) {
+    case 'wall': case 'pillar': case 'lift': return check(element.base, element.top, "n'a pas de hauteur : son haut n'est pas au-dessus de son bas")
+    case 'stair': return check(element.from, element.to, "n'arrive pas plus haut que son départ")
+    default: return []
+  }
+}
+
+type Span = [from: number, to: number]
+
+function openingsOnWall(project: Project, wall: Wall, openings: Opening[]): Warning[] {
+  const length = lengthOf(wall.path)
+  const [base, top] = [heightOf(project, wall.base), heightOf(project, wall.top)]
+  const wallHeight = base === undefined || top === undefined ? undefined : top - base
+  const wallName = elementName(project, wall)
+
+  const found: Warning[] = []
+  const warn = (kind: string, concerns: Id[], text: string) => found.push({ id: `${kind}:${concerns.join(':')}`, text: `${capital(text)}.`, concerns })
+
+  const placed = openings.map((opening) => {
+    const [position, width, sill, height] = [opening.position, opening.width, opening.sill, opening.height].map((p) => resolve(project, p))
+    const along: Span | undefined = position === undefined || width === undefined ? undefined : [position, position + width]
+    const upwards: Span | undefined = sill === undefined || height === undefined ? undefined : [sill, sill + height]
+    const name = elementName(project, opening)
+
+    if (width !== undefined && isOver(width, length)) {
+      warn('wider', [opening.id, wall.id], `${name} (${metres(width)}) est plus large que ${wallName} (${metres(length)})`)
+    } else if (position !== undefined && isOver(0, position)) {
+      warn('beyond', [opening.id, wall.id], `${name} commence ${metres(-position)} avant le début ${of(wallName)}`)
+    } else if (along ? isOver(along[1], length) : position !== undefined && isOver(position, length)) {
+      warn('beyond', [opening.id, wall.id], `${name} dépasse la fin ${of(wallName)} de ${metres((along?.[1] ?? position ?? length) - length)}`)
+    }
+
+    const highest = upwards?.[1] ?? height
+    if (wallHeight !== undefined && wallHeight > 0 && highest !== undefined && isOver(highest, wallHeight)) {
+      warn('higher', [opening.id, wall.id], `${name} dépasse le haut ${of(wallName)} de ${metres(highest - wallHeight)}`)
+    }
+    if (sill !== undefined && isOver(0, sill)) {
+      warn('lower', [opening.id, wall.id], `${name} descend ${metres(-sill)} sous le bas ${of(wallName)}`)
+    }
+    return { opening, along, upwards, name }
+  })
+
+  placed.forEach((a, i) => {
+    for (const b of placed.slice(i + 1)) {
+      if (!overlap(a.along, b.along) || !overlap(a.upwards, b.upwards)) continue
+      warn('overlap', [a.opening.id, b.opening.id], `${a.name} et ${b.name} se chevauchent sur ${wallName}`)
+    }
+  })
+  return found
+}
+
+/** Longer by more than a tenth of a millimetre: sums of decimal metres are not exact. */
+const isOver = (a: number, b: number) => a - b > 1e-4
+
+const overlap = (a: Span | undefined, b: Span | undefined) => !!a && !!b && isOver(a[1], b[0]) && isOver(b[1], a[0])

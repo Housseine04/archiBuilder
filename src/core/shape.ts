@@ -1,0 +1,187 @@
+import {
+  anything, bySide, choice, filled, flag, height, identifier, isObject, line, list, number, object, orNull,
+  outline, param, point, positive, printedArea, ref, RULES, text, value, variant,
+} from './check'
+import type { Check, Found } from './check'
+import type { Collection, ElementType, GlobalValue, Path } from './types'
+
+const wholeNumber = number(Number.isInteger, 'il faut un nombre entier')
+const count = number(RULES.count.accepts, RULES.count.needs)
+
+const element = (required: Record<string, Check>, optional: Record<string, Check> = {}): Check =>
+  object({ id: identifier, type: anything, storey: ref('storeys'), ...required }, { name: text, ...optional })
+
+const roof: Check = (data, at, found) => {
+  const sides = isObject(data) ? ((data.outline as Path | undefined)?.points?.length ?? 0) : 0
+  return element({
+    outline, holes: list(outline), assembly: ref('assemblies'), top: height, slopes: bySide(sides, param('slope')),
+  })(data, at, found)
+}
+
+const ELEMENTS: Record<ElementType, Check> = {
+  wall: element(
+    { path: line, assembly: ref('assemblies'), line: choice('left', 'centre', 'right'), base: height, top: height, external: flag },
+    { finish: ref('finishes') },
+  ),
+  opening: element(
+    {
+      wall: ref('elements', 'wall'),
+      kind: choice('window', 'door', 'glazed', 'void'),
+      position: param('distance'),
+      width: param('size'),
+      sill: param('distance'),
+      height: param('size'),
+    },
+    {
+      leaf: object({ hinge: choice('start', 'end'), side: choice('left', 'right') }, { double: flag }),
+      panels: count,
+      finish: ref('finishes'),
+    },
+  ),
+  slab: element({ outline, holes: list(outline), assembly: ref('assemblies'), top: height }),
+  roof,
+  stair: element({
+    path: line, width: param('size'), risers: param('count'), from: height, to: height, thickness: param('size'),
+  }),
+  pillar: element({ outline, base: height, top: height }, { finish: ref('finishes') }),
+  railing: element(
+    { path: line, base: height, height: param('size'), style: choice('bars', 'glass', 'solid') },
+    { finish: ref('finishes') },
+  ),
+  lift: element({ outline, base: height, top: height }),
+  footing: element({ outline, top: height, depth: param('size') }),
+  room: element({ at: point, use: choice('interior', 'terrace') }, { printedArea }),
+  item: element(
+    { model: identifier, at: point, rotation: number() },
+    { scale: list(positive, 3), colour: filled, variant: filled },
+  ),
+}
+
+const globalValue = (unit: GlobalValue['unit'], rule: 'distance' | 'direction' | 'count') =>
+  object({ id: identifier, name: filled, unit: choice(unit), value: value(rule) })
+
+const distinctEnds = (check: Check): Check => (data, at, found) => {
+  const problem = check(data, at, found)
+  if (problem) return problem
+  const { from, to } = data as { from: unknown; to: unknown }
+  return String(from) === String(to) ? "le départ et l'arrivée sont identiques" : undefined
+}
+
+const ENTRIES: Record<Collection, Check> = {
+  globals: variant('unit', {
+    m: globalValue('m', 'distance'),
+    deg: globalValue('deg', 'direction'),
+    count: globalValue('count', 'count'),
+  }),
+  levels: object({ id: identifier, name: filled, elevation: value('distance') }),
+  storeys: object({ id: identifier, name: filled, order: wholeNumber, level: ref('levels') }),
+  assemblies: object({
+    id: identifier,
+    name: filled,
+    layers: list(
+      object(
+        { name: filled, role: choice('structure', 'insulation', 'cavity', 'finish'), thickness: param('size') },
+        { material: ref('finishes') },
+      ),
+      1,
+      'il faut au moins une couche',
+    ),
+  }),
+  finishes: object({
+    id: identifier,
+    name: filled,
+    pattern: choice('brick', 'concrete', 'render', 'wood', 'metal', 'glass', 'tiles', 'plain'),
+    colour: filled,
+  }),
+  elements: variant('type', ELEMENTS),
+  sheets: object({
+    id: identifier,
+    name: filled,
+    shows: variant('kind', {
+      plan: object({ kind: anything, storey: ref('storeys') }),
+      section: object({ kind: anything, section: ref('sections') }),
+      elevation: object({ kind: anything, side: ref('elevations') }),
+      unknown: object({ kind: anything }),
+    }),
+  }),
+  dimensions: object({
+    id: identifier,
+    sheet: ref('sheets'),
+    value: positive,
+    measures: variant('kind', {
+      levels: distinctEnds(object({ kind: anything, from: ref('levels'), to: ref('levels') })),
+      chain: object({ kind: anything, parts: list(ref('dimensions'), 1, 'il faut au moins une cote') }),
+      length: object({ kind: anything, label: filled }),
+    }),
+  }),
+  sections: distinctEnds(object({ id: identifier, name: filled, from: point, to: point })),
+  elevations: object({ id: identifier, name: filled, towards: number() }),
+}
+
+const scale = orNull(positive)
+const limit = number((v) => v >= 0, 'il faut une valeur positive')
+
+const SETTINGS = object({
+  north: value('direction'),
+  location: orNull(
+    object(
+      {
+        latitude: number((v) => Math.abs(v) <= 90, 'il faut un nombre entre -90 et 90'),
+        longitude: number((v) => Math.abs(v) <= 180, 'il faut un nombre entre -180 et 180'),
+      },
+      { name: text },
+    ),
+  ),
+  areaRule: orNull(choice('finished-faces', 'structure-faces')),
+  sheetFormat: orNull(choice('A4', 'A3', 'A2', 'A1', 'A0')),
+  scales: object({ plan: scale, section: scale, elevation: scale }),
+  titleBlock: orNull(object({ project: text, client: text, author: text })),
+  tolerance: object({ length: limit, ratio: limit, uncertain: limit, area: limit }),
+})
+
+const field = list(
+  (data, at) => (typeof data === 'string' || Number.isInteger(data) ? undefined : `${at.join('.')} : champ non valable`),
+  1,
+  'il faut indiquer un champ',
+)
+const collection = choice(...Object.keys(ENTRIES))
+
+const COMMAND = variant('do', {
+  add: object({ do: anything, to: collection, entry: anything }),
+  set: object({ do: anything, in: collection, id: identifier, field }, { to: anything }),
+  remove: object({ do: anything, from: collection, id: identifier }),
+  move: object({ do: anything, ids: list(identifier), by: point }),
+  'copy-storey': object({ do: anything, from: identifier, to: identifier, ids: (data) => (isObject(data) ? undefined : 'il faut la liste des nouveaux identifiants') }),
+  settings: object({ do: anything, field }, { to: anything }),
+  rename: object({ do: anything, name: filled }),
+  answer: object({ do: anything, question: filled, value: (data, at, found) => (data === 'keep' ? undefined : number()(data, at, found)) }),
+  accept: object({ do: anything, values: list(object({ in: collection, id: identifier, field })) }),
+})
+
+export interface Inspection extends Found {
+  problem: string | undefined
+}
+
+function inspect(check: Check, data: unknown): Inspection {
+  const found: Found = { refs: [], values: [], claims: [] }
+  const problem = check(data, [], found)
+  return { problem, ...found }
+}
+
+export const commandProblem = (command: unknown) => inspect(COMMAND, command).problem
+
+export const inspectSettings = (settings: unknown) => inspect(SETTINGS, settings)
+
+/** Checks data that may become an entry. */
+export const inspectData = (collection: Collection, data: unknown) => inspect(ENTRIES[collection], data)
+
+const inspected = new WeakMap<object, { collection: Collection; result: Inspection }>()
+
+/** The references and values of an entry of a project. Entries are never modified in place, so this is kept. */
+export function contentsOf(collection: Collection, entry: object): Inspection {
+  const seen = inspected.get(entry)
+  if (seen?.collection === collection) return seen.result
+  const result = inspectData(collection, entry)
+  inspected.set(entry, { collection, result })
+  return result
+}
