@@ -1,0 +1,40 @@
+import { expect, test } from 'vitest'
+import { siteOf } from '../hosting/site'
+
+const body = (text: string) => new TextEncoder().encode(text).buffer
+const site = siteOf(new Map([
+  ['/index.html', { body: body('<!doctype html>'), type: 'text/html; charset=utf-8', tag: 'page' }],
+  ['/assets/geometry-abc.wasm', { body: body('wasm'), type: 'application/wasm', tag: 'geometry' }],
+]))
+const ask = (path: string, init?: RequestInit) => site.fetch(new Request(`https://example.org${path}`, init))
+
+test('the address alone gives the page, which is asked again at every visit', async () => {
+  const answer = ask('/')
+  expect([answer.status, answer.headers.get('Content-Type'), answer.headers.get('Cache-Control')]).toEqual([200, 'text/html; charset=utf-8', 'no-cache'])
+  expect(await answer.text()).toBe('<!doctype html>')
+})
+
+test('files whose name changes with their content are kept by the browser', () => {
+  const answer = ask('/assets/geometry-abc.wasm')
+  expect(answer.headers.get('Content-Type')).toBe('application/wasm')
+  expect(answer.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable')
+})
+
+test('what the browser already has is not sent again', async () => {
+  for (const known of ['"page"', 'W/"page"', '"old", W/"page"']) {
+    const answer = ask('/', { headers: { 'If-None-Match': known } })
+    expect([answer.status, await answer.text()]).toEqual([304, ''])
+  }
+  expect(ask('/', { headers: { 'If-None-Match': '"old"' } }).status).toBe(200)
+})
+
+test('every answer carries the policy that keeps the site closed', () => {
+  for (const answer of [ask('/'), ask('/nothing'), ask('/', { method: 'POST' }), ask('/', { headers: { 'If-None-Match': '"page"' } })]) {
+    expect(answer.headers.get('Content-Security-Policy')).toMatch(/^default-src 'none'; .*frame-ancestors 'none'$/)
+    expect(answer.headers.get('X-Robots-Tag')).toBe('noindex, nofollow')
+  }
+})
+
+test('an unknown address and a wrong method are refused', () => {
+  expect([ask('/nothing').status, ask('/', { method: 'POST' }).status]).toEqual([404, 405])
+})

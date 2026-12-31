@@ -1,6 +1,7 @@
 node_modules
 dist
 .wrangler
+.site
 test-results
 playwright-report
 *.local
