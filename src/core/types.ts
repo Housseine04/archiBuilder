@@ -142,6 +142,8 @@ export interface Stair extends Base {
   type: 'stair'
   /** Centre line, from the first riser to the arrival. */
   path: Path
+  /** At a corner of the centre line, the steps turn, or there is a flat landing. Steps when absent. */
+  corners?: 'steps' | 'landing'
   width: Param
   risers: Param
   from: Height
@@ -186,6 +188,8 @@ export interface Room extends Base {
   type: 'room'
   at: Point
   use: 'interior' | 'terrace'
+  /** Looks chosen for this room. Without one, the floor shows the slab below and the rest stays neutral. */
+  finishes?: { floor?: Id; walls?: Id; ceiling?: Id }
   /** The area printed on the sheet, kept to be compared with the calculated one. */
   printedArea?: { value: number; origin: Origin }
 }
