@@ -260,6 +260,8 @@ export interface Settings {
   sheetFormat: 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | null
   /** Drawing scales as denominators: 50 means 1:50. */
   scales: { plan: number | null; section: number | null; elevation: number | null }
+  /** Height above the floor at which plans are cut, in metres. A drawing choice. */
+  planCut: number | null
   titleBlock: { project: string; client: string; author: string } | null
   tolerance: { length: number; ratio: number; uncertain: number; area: number }
 }

@@ -11,7 +11,7 @@ describe('a new project', () => {
 
   test('has the limits that decide when to ask, and no value or drawing choice', () => {
     expect(project.settings).toEqual({
-      north: { status: 'unknown' }, location: null, areaRule: null, sheetFormat: null, titleBlock: null,
+      north: { status: 'unknown' }, location: null, areaRule: null, sheetFormat: null, planCut: null, titleBlock: null,
       scales: { plan: null, section: null, elevation: null },
       tolerance: { length: 0.1, ratio: 0.02, uncertain: 0.05, area: 0.05 },
     })

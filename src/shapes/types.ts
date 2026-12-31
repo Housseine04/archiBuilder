@@ -1,0 +1,34 @@
+import type { ElementType, Id, LayerRole } from '../core/types'
+import type { Polygon } from '../plan'
+
+/** What a piece is, so that the viewer and the drawings know how to treat it. */
+export type PieceRole =
+  | 'layer' | 'body' | 'step' | 'frame' | 'glass' | 'leaf' | 'rail' | 'furniture'
+
+/**
+ * One closed volume with a single look, in project axes and metres: x and y in plan, z up.
+ * Triangles turn anticlockwise seen from outside. Vertices are shared between triangles.
+ */
+export interface Piece {
+  role: PieceRole
+  /** A finish of the project, or null when none is chosen: it is then shown in a neutral look. */
+  finish: Id | null
+  /** Overrides the colour of the finish. */
+  colour?: string
+  /** For a wall, slab or roof layer. */
+  layer?: LayerRole
+  positions: Float32Array
+  indices: Uint32Array
+}
+
+/** The volumes of one element. Openings are cut out of their wall and carry their own frame, glass and leaf. */
+export interface Shape {
+  id: Id
+  type: ElementType
+  storey: Id
+  pieces: Piece[]
+  /** The flat outline shown instead of a volume while a height is unknown. `z` is null when even its level is unknown. */
+  outline?: { polygon: Polygon; z: number | null }
+  /** In French, ready to display: why the volume is incomplete or missing. Empty when it is complete. */
+  incomplete: string[]
+}

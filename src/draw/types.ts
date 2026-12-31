@@ -1,0 +1,46 @@
+import type { Id } from '../core/types'
+
+/** Position on the paper in millimetres, from the bottom left corner of the drawing. */
+export type Spot = readonly [x: number, y: number]
+
+/** What a mark stands for. Its pen, colour and layer in the exported file follow from it. */
+export type Ink =
+  | 'cut' | 'cut-fill' | 'insulation' | 'edge' | 'far-edge' | 'hidden' | 'above' | 'opening' | 'furniture'
+  | 'finish' | 'dimension' | 'level' | 'text' | 'mark' | 'incomplete' | 'frame'
+
+export type Mark =
+  | { kind: 'line'; ink: Ink; points: Spot[]; closed: boolean }
+  /** A filled shape: the first ring is the outside, the others are holes. */
+  | { kind: 'area'; ink: Ink; rings: Spot[][]; colour?: string; pattern?: string }
+  | { kind: 'arc'; ink: Ink; centre: Spot; radius: number; from: number; to: number }
+  | { kind: 'text'; ink: Ink; at: Spot; text: string; size: number; align: 'left' | 'centre' | 'right'; turned?: number; strong?: boolean }
+
+/** A drawing at its exact scale, before it is placed on a sheet. */
+export interface Drawing {
+  id: `plan:${Id}` | `section:${Id}` | `elevation:${Id}`
+  title: string
+  /** 50 means 1:50. */
+  scale: number
+  width: number
+  height: number
+  marks: Mark[]
+  /** Paper position of the project origin, so that places can be found again: x is the horizontal axis of the view. */
+  origin: Spot
+  /** In French: unanswered questions and unknown values that concern this drawing. Printed on it. */
+  notes: string[]
+}
+
+/** A drawing that cannot be made yet, with what the architect has to give first. */
+export interface NotYet {
+  id: Drawing['id']
+  title: string
+  missing: string[]
+}
+
+/** One printed page: frame, title block, north arrow, scale bar and the drawings placed on it. */
+export interface Page {
+  title: string
+  width: number
+  height: number
+  marks: Mark[]
+}

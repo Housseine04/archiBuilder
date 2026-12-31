@@ -37,7 +37,7 @@ export function outputs(project: Project): Map<OutputId, string> {
       && (stair.to.level === storey.level || (height !== undefined && Math.abs((heightOf(project, stair.to) ?? Infinity) - height) < 0.01)))
     const shown = [...(onStorey.get(storey.id) ?? []), ...arriving]
     result.set(`plan:${storey.id}`, sign([
-      sheet, settings.scales.plan, resolve(project, settings.north), storey.name, height,
+      sheet, settings.scales.plan, settings.planCut, resolve(project, settings.north), storey.name, height,
       shown.map((element) => (element.type === 'room' ? [element.name, element.use, rooms.get(element.id)] : drawn.get(element.id)?.signature)),
       sections.map(({ name, from, to }) => [name, from, to]),
     ]))

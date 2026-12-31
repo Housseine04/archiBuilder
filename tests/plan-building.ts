@@ -12,6 +12,7 @@ const settings: Settings = {
   areaRule: 'finished-faces',
   sheetFormat: null,
   scales: { plan: null, section: null, elevation: null },
+  planCut: null,
   titleBlock: null,
   tolerance: { length: 0, ratio: 0, uncertain: 0, area: 0 },
 }

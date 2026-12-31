@@ -12,6 +12,7 @@ export function emptyProject(id: Id, name: string): Project {
       areaRule: null,
       sheetFormat: null,
       scales: { plan: null, section: null, elevation: null },
+      planCut: null,
       titleBlock: null,
       tolerance: { length: 0.1, ratio: 0.02, uncertain: 0.05, area: 0.05 },
     },

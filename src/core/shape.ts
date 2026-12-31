@@ -135,6 +135,7 @@ const SETTINGS = object({
   areaRule: orNull(choice('finished-faces', 'structure-faces')),
   sheetFormat: orNull(choice('A4', 'A3', 'A2', 'A1', 'A0')),
   scales: object({ plan: scale, section: scale, elevation: scale }),
+  planCut: orNull(positive),
   titleBlock: orNull(object({ project: text, client: text, author: text })),
   tolerance: object({ length: limit, ratio: limit, uncertain: limit, area: limit }),
 })
