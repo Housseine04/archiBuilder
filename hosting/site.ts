@@ -11,8 +11,14 @@ export interface SiteFile {
 export function siteOf(files: ReadonlyMap<string, SiteFile>) {
   return {
     fetch(request: Request): Response {
+      const url = new URL(request.url)
+      // Only a developer's own computer is reached without encryption.
+      if (url.protocol === 'http:' && url.hostname !== 'localhost') {
+        url.protocol = 'https:'
+        return new Response(null, { status: 308, headers: { ...HEADERS, Location: url.href } })
+      }
       if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405, headers: { ...HEADERS, Allow: 'GET, HEAD' } })
-      const path = new URL(request.url).pathname
+      const path = url.pathname
       const file = files.get(path === '/' ? '/index.html' : path)
       if (!file) return new Response('Page introuvable', { status: 404, headers: { ...HEADERS, 'Content-Type': 'text/plain; charset=utf-8' } })
       const headers = {

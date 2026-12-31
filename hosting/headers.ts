@@ -18,6 +18,7 @@ export const written = (policy: Record<string, string>): string =>
 /** Sent with every file. Here the policy also covers the script of the worker, which the page cannot do. */
 export const HEADERS = {
   'Content-Security-Policy': written({ ...POLICY, 'frame-ancestors': "'none'" }),
+  'Strict-Transport-Security': 'max-age=31536000',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Robots-Tag': 'noindex, nofollow',

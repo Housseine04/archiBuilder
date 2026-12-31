@@ -38,3 +38,8 @@ test('every answer carries the policy that keeps the site closed', () => {
 test('an unknown address and a wrong method are refused', () => {
   expect([ask('/nothing').status, ask('/', { method: 'POST' }).status]).toEqual([404, 405])
 })
+
+test('an address without encryption leads to the encrypted one', () => {
+  const answer = site.fetch(new Request('http://example.org/?project=1'))
+  expect([answer.status, answer.headers.get('Location')]).toEqual([308, 'https://example.org/?project=1'])
+})
