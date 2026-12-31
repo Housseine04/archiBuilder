@@ -41,6 +41,13 @@ describe('openings and their wall (10 m long, 2,85 m high)', () => {
   test('nothing is said about what is unknown', () => {
     expect(texts(set('window0', ['width'], unknown))).toEqual([])
     expect(texts(set('window0', ['height'], given(2)), set('under-slab', ['value'], unknown, 'globals'))).toEqual([])
+    // 2.90 m is more than the 2.85 m of the wall, but nothing is drawn from a sill that is not known.
+    expect(texts(set('window0', ['sill'], unknown), set('window0', ['height'], given(2.9)))).toEqual([])
+  })
+
+  test('starting after the end, whatever its width: 10,40 - 10,00 = 0,40 m', () => {
+    expect(texts(set('window0', ['position'], given(10.4)), set('window0', ['width'], unknown)))
+      .toEqual(['La fenêtre « F0 » commence 0,40 m après la fin du mur « south 0 ».'])
   })
 })
 

@@ -4,7 +4,7 @@ import type { Noun } from './french'
 import type { Open } from './questions'
 import { contentsOf } from './shape'
 import type { Element, Field, Id, Project, Question } from './types'
-import { byId, clean, find, known } from './values'
+import { byId, clean, find, groupBy, known } from './values'
 
 type Concern = Question['concerns'][number]
 type Importance = Question['importance']
@@ -105,7 +105,9 @@ export function missingValues(project: Project): Open[] {
       concerns: members.map(({ id }, i) => ({ in: 'elements', id, field: fields[i] ?? at })),
     }))
   }
-  return questions
+  return [...groupBy(questions, ({ question }) => question.text).values()].flatMap((same) => (same.length === 1 ? same : same.map((open, i) => ({
+    ...open, question: { ...open.question, text: `${open.question.text} (${i + 1} sur ${same.length})` },
+  }))))
 }
 
 /** The answer goes to every place that `concerns` gives with a field. The other entries only use it. */
@@ -127,7 +129,7 @@ function importanceOf(element: Element, at: Field): Importance {
 /** Values that say where or how one element is made are asked one by one. Sizes are asked once for all similar elements. */
 function groupOf(project: Project, element: Element, at: Field): string {
   const [name] = at
-  if (name === 'position' || name === 'risers' || name === 'slopes') return `${element.id}:${name}`
+  if (name === 'position' || name === 'risers' || name === 'slopes') return `elements:${element.id}:${name}`
   const level = at.at(-1) === 'offset' ? `:${(element as unknown as Record<string, { level: Id }>)[String(name)]?.level}` : ''
   return `${similarTo(project, element).key}:${at.join('.')}${level}`
 }
@@ -151,6 +153,16 @@ function similarTo(project: Project, element: Element): { key: string; word: Nou
   }
 }
 
+/** Without a name of its own, an element is told apart by what is said of a group, and an opening by its wall. */
+function nameOf(project: Project, element: Element): string {
+  if (element.name) return elementName(project, element)
+  const { word } = similarTo(project, element)
+  const wall = element.type === 'opening' ? find(project.elements, element.wall) : undefined
+  return wall?.name
+    ? `${word.feminine ? 'une' : 'un'} ${word.one} ${of(elementName(project, wall))}`
+    : elementName(project, element, word)
+}
+
 const SIZES: Record<string, string> = {
   width: 'la largeur',
   height: 'la hauteur',
@@ -164,7 +176,7 @@ const ENDS: Record<string, string> = { base: 'le bas', top: 'le haut', from: 'le
 function textFor(project: Project, members: Element[], at: Field): string {
   const [first] = members
   if (!first) return ''
-  const name = elementName(project, first)
+  const name = nameOf(project, first)
   const [field] = at
   if (field === 'position') return `À quelle distance du début de son mur se trouve ${name}, en mètres ?`
   if (field === 'risers') return `Combien de contremarches compte ${name} ?`
@@ -184,19 +196,21 @@ function textFor(project: Project, members: Element[], at: Field): string {
   return `Quelle est ${SIZES[String(field)]} ${whose}, en mètres ?`
 }
 
-/** Elevations that follow from a written height when the level at its other end is known. */
+/** Elevations that follow from a written height when the level at its other end is known. Above and below it, while their order is not known. */
 function elevationsFromHeights(project: Project, level: Id): Candidate[] {
   const candidates = new Map<number, Candidate>()
-  for (const { low, high, dimensions, choice } of writtenHeights(project)) {
+  for (const { low, high, isOrderKnown, dimensions, choice } of writtenHeights(project)) {
     if (level !== low && level !== high) continue
     const other = find(project.levels, level === low ? high : low)
     const elevation = known(other?.elevation)
     if (!other || elevation === undefined) continue
-    const direction = level === high ? 1 : -1
-    for (const height of typeof choice === 'number' ? [choice] : dimensions.map((dimension) => dimension.value)) {
-      const value = clean(elevation + direction * height)
-      const label = `${metres(value)}, soit ${metres(height)} ${direction > 0 ? 'au-dessus' : 'au-dessous'} de ${quoted(other.name)}`
-      candidates.set(value, { value, origin: { kind: 'calculated' }, label })
+    const heights = typeof choice === 'number' ? [choice] : dimensions.map((dimension) => dimension.value)
+    for (const direction of isOrderKnown ? [level === high ? 1 : -1] : [1, -1]) {
+      for (const height of heights) {
+        const value = clean(elevation + direction * height)
+        const label = `${metres(value)}, soit ${metres(height)} ${direction > 0 ? 'au-dessus' : 'au-dessous'} de ${quoted(other.name)}`
+        candidates.set(value, { value, origin: { kind: 'calculated' }, label })
+      }
     }
   }
   return [...candidates.values()].sort((a, b) => a.value - b.value)

@@ -73,13 +73,14 @@ function openingsOnWall(project: Project, wall: Wall, openings: Opening[]): Warn
       warn('wider', [opening.id, wall.id], `${name} (${metres(width)}) est plus large que ${wallName} (${metres(length)})`)
     } else if (position !== undefined && isOver(0, position)) {
       warn('beyond', [opening.id, wall.id], `${name} commence ${metres(-position)} avant le début ${of(wallName)}`)
-    } else if (along ? isOver(along[1], length) : position !== undefined && isOver(position, length)) {
-      warn('beyond', [opening.id, wall.id], `${name} dépasse la fin ${of(wallName)} de ${metres((along?.[1] ?? position ?? length) - length)}`)
+    } else if (along && isOver(along[1], length)) {
+      warn('beyond', [opening.id, wall.id], `${name} dépasse la fin ${of(wallName)} de ${metres(along[1] - length)}`)
+    } else if (position !== undefined && isOver(position, length)) {
+      warn('beyond', [opening.id, wall.id], `${name} commence ${metres(position - length)} après la fin ${of(wallName)}`)
     }
 
-    const highest = upwards?.[1] ?? height
-    if (wallHeight !== undefined && wallHeight > 0 && highest !== undefined && isOver(highest, wallHeight)) {
-      warn('higher', [opening.id, wall.id], `${name} dépasse le haut ${of(wallName)} de ${metres(highest - wallHeight)}`)
+    if (wallHeight !== undefined && wallHeight > 0 && upwards && isOver(upwards[1], wallHeight)) {
+      warn('higher', [opening.id, wall.id], `${name} dépasse le haut ${of(wallName)} de ${metres(upwards[1] - wallHeight)}`)
     }
     if (sill !== undefined && isOver(0, sill)) {
       warn('lower', [opening.id, wall.id], `${name} descend ${metres(-sill)} sous le bas ${of(wallName)}`)

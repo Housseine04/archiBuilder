@@ -17,7 +17,10 @@ export type Outcome =
       settle: Id[]
     }
 
-/** What the architect still has to decide, most important first. Pass the calculated areas to compare the printed ones. */
+/**
+ * What the architect still has to decide, most important first. Pass the calculated areas to compare the printed ones.
+ * The settings are not part of it: the app asks for the north, the location and the sheet standards with the start of a project.
+ */
 export function questions(project: Project, areas?: Map<Id, number | null>): Question[] {
   const open = [...contradictions(project), ...missingValues(project), ...(areas ? areaQuestions(project, areas) : [])]
   return open.map(({ question }) => question).sort(byEffect)

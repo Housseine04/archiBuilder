@@ -1,9 +1,9 @@
 import { apply } from './apply'
 import { COLLECTIONS } from './links'
 import { differences } from './outputs'
-import { isSound } from './put'
+import { conflicts } from './put'
 import { contentsOf } from './shape'
-import type { Accepted, Author, Collection, Command, Id, Project, Refusal } from './types'
+import type { Accepted, Author, Collection, Command, Element, Id, Project, Refusal } from './types'
 
 export interface HistoryEntry {
   id: string
@@ -24,6 +24,7 @@ export interface Version {
 export interface Session {
   readonly project: Project
   run(commands: Command[], by: { author: Author; label: string }): Accepted | Refusal
+  /** Takes back the last step. When a request was cancelled since, the steps before it follow if the building cannot do without them. */
   undo(): Accepted | null
   redo(): Accepted | null
   /** Oldest first. */
@@ -72,6 +73,9 @@ export function createSession(start: Project, clock: () => number = Date.now): S
   const active = () => steps.filter((step) => !step.undone)
   const now = () => clock()
 
+  const without = (taken: Step[]) => taken.reduceRight((state, step) => withPatch(state, step.patch, 'before'), project)
+  const conflictsWithout = (taken: Step[]) => conflicts(without(taken), new Set(taken.flatMap((step) => [...step.patch.keys()])))
+
   const goTo = (next: Project): Accepted => {
     const changed = differences(project, next)
     project = next
@@ -85,10 +89,12 @@ export function createSession(start: Project, clock: () => number = Date.now): S
     const current = request && active().findLast((step) => step.request === request.id)
     const since = current ? active().slice(active().indexOf(current) + 1) : []
     if (current && !since.some((step) => isLinked(step.patch, patch))) {
-      const isLast = !since.some((step) => isLinked(step.patch, current.patch))
+      const isFree = !since.some((step) => isLinked(step.patch, current.patch))
       merge(current.patch, patch)
       current.at = now()
-      if (isLast) steps = steps.filter((step) => step !== current)
+      // It becomes the last step, unless what the architect did meanwhile needs it.
+      const isLast = isFree && (since.length === 0 || conflictsWithout([current]).size === 0)
+      if (isLast || current.patch.size === 0) steps = steps.filter((step) => step !== current)
       if (isLast && current.patch.size > 0) steps.push(current)
       return
     }
@@ -115,11 +121,14 @@ export function createSession(start: Project, clock: () => number = Date.now): S
     },
 
     undo() {
-      const last = active().at(-1)
+      const left = active()
+      const last = left.pop()
       if (!last) return null
-      last.undone = true
-      undone.push([last])
-      return goTo(withPatch(project, last.patch, 'before'))
+      const taken = [last]
+      for (let step = left.pop(); step && conflictsWithout(taken).size > 0; step = left.pop()) taken.unshift(step)
+      for (const step of taken) step.undone = true
+      undone.push(taken)
+      return goTo(without(taken))
     },
 
     redo() {
@@ -154,11 +163,13 @@ export function createSession(start: Project, clock: () => number = Date.now): S
       const dependents = others.filter((step) => parts.some((part) => isLater(step, part) && isLinked(step.patch, part.patch)))
       if (dependents.length > 0) return { ok: false, dependents: dependents.map((step) => step.id) }
 
-      const next = parts.reduceRight((state, part) => withPatch(state, part.patch, 'before'), project)
-      if (!parts.every((part) => isPatchSound(next, part.patch))) {
-        const affected = others.filter((step) => parts.some((part) => isLater(step, part) && refersTo(step.patch, part.patch, () => true)))
-        return { ok: false, dependents: affected.map((step) => step.id) }
+      const conflicting = conflictsWithout(parts)
+      if (conflicting.size > 0) {
+        const blocking = steps.filter((step) => !parts.includes(step) && [...step.patch.keys()].some((key) => conflicting.has(key)))
+        const later = blocking.filter((step) => !step.undone && parts.some((part) => isLater(step, part)))
+        return { ok: false, dependents: (later.length > 0 ? later : blocking).map((step) => step.id) }
       }
+      const next = without(parts)
       for (const part of parts) part.undone = true
       undone.push(parts)
       if (open?.id === request) open = undefined
@@ -226,19 +237,17 @@ function merge(patch: Patch, later: Patch): void {
   }
 }
 
-/** Whether two steps cannot be taken back separately: same entry, or an entry that one uses and the other adds or removes. */
+/** Whether two steps cannot be taken back separately: same entry, or an entry that one uses and the other adds, removes or replaces by another kind. */
 function isLinked(a: Patch, b: Patch): boolean {
-  if ([...a.keys()].some((key) => b.has(key))) return true
-  const cameOrWent = (change: Change) => change.before === undefined || change.after === undefined
-  return refersTo(a, b, cameOrWent) || refersTo(b, a, cameOrWent)
+  return [...a.keys()].some((key) => b.has(key)) || refersTo(a, b) || refersTo(b, a)
 }
 
-function refersTo(a: Patch, b: Patch, counts: (change: Change) => boolean): boolean {
-  return [...a.values()].some((change) => refsOf(change).some((key) => {
-    const target = b.get(key)
-    return target !== undefined && counts(target)
-  }))
-}
+const refersTo = (a: Patch, b: Patch) => [...a.values()].some((change) => refsOf(change).some((key) => {
+  const target = b.get(key)
+  return target !== undefined && kindOf(target.before) !== kindOf(target.after)
+}))
+
+const kindOf = (entry: unknown) => (entry === undefined ? 'nothing' : (entry as Partial<Element> | null)?.type)
 
 function refsOf({ part, before, after }: Change): string[] {
   if (part === 'name' || part === 'settled') return []
@@ -249,9 +258,4 @@ function refsOf({ part, before, after }: Change): string[] {
     const sheet = (entry as { origin?: { sheet?: Id } }).origin?.sheet
     return sheet === undefined ? [] : [`sheets/${sheet}`]
   })
-}
-
-function isPatchSound(project: Project, patch: Patch): boolean {
-  return [...patch.values()].every(({ part, id }) =>
-    part === 'settings' || part === 'settled' || part === 'name' || isSound(project, part, id))
 }

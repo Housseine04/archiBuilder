@@ -98,10 +98,24 @@ describe('what is refused', () => {
     ['an unknown answer', { do: 'answer', question: 'nothing', value: 1 }, "n'existe plus"],
     ['accepting a value already confirmed', { do: 'accept', values: [{ in: 'elements', id: 'window0', field: ['width'] }] }, 'pas de valeur proposée'],
     ['an empty name', { do: 'rename', name: ' ' }, 'texte non vide'],
+    ['an id that contains a separator', add('levels', { id: 'a:b', name: 'x', elevation: unknown }), 'identifiant non valable'],
+    ['a slab whose sides cross', set('slab0', ['outline'], { points: [[0, 0], [10, 8], [10, 0], [0, 8]] }), 'il se croise lui-même'],
+    ['a slab in one line', set('slab0', ['outline'], { points: [[0, 0], [5, 0], [10, 0]] }), "il n'entoure aucune surface"],
+    ['a slab of two points whose sides are declared straight', set('slab0', ['outline'], { points: [[0, 0], [1, 0]], bulges: { 0: 0 } }), 'au moins 3 points'],
+    ['a move without end', { do: 'move', ids: ['south0'], by: [Number.MAX_VALUE * 2, 0] }, 'coordonnées'],
+    ['a move so far that the points of a wall merge', { do: 'move', ids: ['south0'], by: [1e300, 0] }, 'confondus'],
     ['a scale of zero', { do: 'settings', field: ['scales', 'plan'], to: 0 }, 'supérieure à zéro'],
   ])('%s', (_name, command, reason) => {
     const base = after(project, [add('globals', { id: 'angle', name: 'Pente', unit: 'deg', value: given(35) })])
     expect(refusal(base, [command])).toContain(reason)
+  })
+
+  test('a total that has itself among its parts, or among the parts of its parts', () => {
+    const chain = (id: string, ...parts: string[]) => add('dimensions', { id, sheet: 'sheet', value: 5, measures: { kind: 'chain', parts } })
+    const length = add('dimensions', { id: 'length', sheet: 'sheet', value: 5, measures: { kind: 'length', label: 'x' } })
+    const two = after(project, [length, chain('a', 'length'), chain('b', 'a')])
+    expect(refusal(two, [set('a', ['measures', 'parts'], ['a'], 'dimensions')])).toContain('ne peut pas se citer')
+    expect(refusal(two, [set('a', ['measures', 'parts'], ['b'], 'dimensions')])).toContain("ne peut pas faire partie d'elle-même")
   })
 
   test.each(['id', 'type', '__proto__', 'constructor', 'prototype'])('changing the field %s', (field) => {
@@ -212,7 +226,21 @@ describe('copying a storey', () => {
       add('elements', { id: 'post', type: 'pillar', storey: 'A', outline: { points: [[0, 0], [0.3, 0], [0.3, 0.3]] }, base: { level: 'a' }, top: { level: 'b' } }),
     ])
     expect(refusal(project, [{ do: 'copy-storey', from: 'A', to: 'B', ids: { post: 'post2' } }]))
-      .toBe("Le niveau « R+1 » n'a pas d'équivalent pour l'étage copié : ajoutez d'abord ce niveau.")
+      .toBe("Le niveau « R+1 » n'a pas d'équivalent certain pour l'étage copié : ajoutez d'abord ce niveau, ou un étage sur le niveau qui convient.")
+  })
+
+  test('a level between two storeys is not taken for the top of the copy', () => {
+    // The post is 3 m high. Above R+1, at 3 m, there is a mezzanine at 4.20 m, and a roof at 6 m or at 6.50 m.
+    const site = (roof: number) => after(emptyProject('p', 'Essai'), [
+      ...([['a', 'RDC', 0], ['b', 'R+1', 3], ['m', 'Mezzanine', 4.2], ['t', 'Toit', roof]] as const).map(([id, name, value]) => add('levels', { id, name, elevation: given(value) })),
+      add('storeys', { id: 'A', name: 'RDC', order: 0, level: 'a' }),
+      add('storeys', { id: 'B', name: 'R+1', order: 1, level: 'b' }),
+      add('elements', { id: 'post', type: 'pillar', storey: 'A', outline: { points: [[0, 0], [0.3, 0], [0.3, 0.3]] }, base: { level: 'a' }, top: { level: 'b' } }),
+    ])
+    const copy: Command = { do: 'copy-storey', from: 'A', to: 'B', ids: { post: 'post2' } }
+    // 3 + 3 = 6 m
+    expect(after(site(6), [copy]).elements.post2).toMatchObject({ base: { level: 'b' }, top: { level: 't' } })
+    expect(refusal(site(6.5), [copy])).toContain("Le niveau « R+1 » n'a pas d'équivalent certain")
   })
 
   test('refuses an incomplete or wrong list of new ids', () => {
@@ -257,6 +285,45 @@ describe('what Claude may write', () => {
     expect(refusal(open, [{ do: 'answer', question: question?.id ?? '', value: 1.2 }], 'claude')).toContain('proposer une valeur')
     expect(refusal(project, [{ do: 'remove', from: 'sheets', id: 'sheet' }], 'claude')).toBe("Seul l'architecte peut supprimer une feuille.")
     expect(refusal(project, [{ do: 'remove', from: 'sheets', id: 'sheet' }])).toBe('accepted')
+  })
+
+  test('a value read on a sheet comes with its place, so that the architect can find it', () => {
+    const nowhere = (origin: object) => ({ status: 'proposed', value: 1.4, certainty: 0.9, origin: { sheet: 'sheet', ...origin } })
+    const reason = "il faut indiquer l'endroit de la feuille où la valeur se trouve"
+    expect(claude(set('window0', ['width'], nowhere({ kind: 'written' })))).toContain(reason)
+    expect(claude(set('window0', ['width'], nowhere({ kind: 'measured', precision: 0.02 })))).toContain(reason)
+    expect(refusal(project, [set('window0', ['width'], nowhere({ kind: 'written' }))])).toBe('accepted')
+  })
+
+  test('the figures and areas already read on the sheets stay as they are, even when they disturb', () => {
+    const height = add('dimensions', { id: 'h', sheet: 'sheet', value: 3.4, measures: { kind: 'levels', from: 'L0', to: 'L1' } })
+    const area = (value: number) => set('living0', ['printedArea'], { value, origin: { kind: 'written', sheet: 'sheet', at: [10, 10] } })
+    const read = after(project, [height, area(60)], 'claude')
+    // 3.40 m is written and the levels give 3.05 m: the question is for the architect.
+    expect(questions(read)).toHaveLength(1)
+    const own = (...commands: Command[]) => refusal(read, commands, 'claude')
+    expect(own({ do: 'remove', from: 'dimensions', id: 'h' })).toBe("Seul l'architecte peut supprimer une cote lue sur une feuille.")
+    expect(own(set('h', ['value'], 3.05, 'dimensions'))).toBe("Seul l'architecte peut corriger une cote déjà lue sur une feuille.")
+    expect(own(area(44))).toBe("Seul l'architecte peut corriger une surface déjà lue sur une feuille.")
+    expect(refusal(read, [set('h', ['value'], 3.05, 'dimensions'), area(44), { do: 'remove', from: 'dimensions', id: 'h' }])).toBe('accepted')
+  })
+
+  test('the sheets and the settings, except the direction of north, belong to the architect', () => {
+    const sheet = "Seul l'architecte peut ajouter une feuille ou dire ce qu'elle montre."
+    expect(claude(add('sheets', { id: 'other', name: 'Plan', shows: { kind: 'plan', storey: 'S0' } }))).toBe(sheet)
+    expect(claude(set('sheet', ['shows'], { kind: 'plan', storey: 'S0' }, 'sheets'))).toBe(sheet)
+    // With a tolerance of 10 m, nothing would ever be asked again.
+    expect(claude({ do: 'settings', field: ['tolerance', 'length'], to: 10 })).toBe("Seul l'architecte peut changer ce réglage.")
+    expect(claude({ do: 'settings', field: ['areaRule'], to: 'finished-faces' })).toBe("Seul l'architecte peut changer ce réglage.")
+    expect(claude({ do: 'settings', field: ['north'], to: written(75) })).toBe('accepted')
+  })
+
+  test('a confirmed global value is not used by Claude in place of a value it does not know', () => {
+    const open = after(project, [set('window0', ['height'], unknown)])
+    expect(refusal(open, [set('window0', ['height'], { global: 'door-height' })], 'claude')).toContain("« Hauteur des portes intérieures » est une valeur déjà confirmée")
+    expect(refusal(open, [set('window0', ['height'], { global: 'door-height' })])).toBe('accepted')
+    // What already follows it can still be changed elsewhere.
+    expect(claude(set('door0', ['name'], 'Porte du séjour'))).toBe('accepted')
   })
 
   test('the rest of an entry stays confirmed when Claude changes one part of it', () => {

@@ -1,5 +1,6 @@
 import { fieldName } from './french'
-import type { Collection, ElementType, Field, GlobalValue, Id, Origin, Param } from './types'
+import { areaOf, crossesItself } from './geometry'
+import type { Collection, ElementType, Field, GlobalValue, Id, Origin, Param, Path } from './types'
 
 /**
  * Small checkers for data that comes from outside. Each one returns a French problem, or undefined.
@@ -42,8 +43,9 @@ export const text: Check = (data, at) =>
 export const filled: Check = (data, at) =>
   typeof data === 'string' && data.trim() !== '' ? undefined : fail(at, 'il faut un texte non vide')
 
+/** Ids are joined with ':', '/' and '#' to name questions, warnings and outputs, so they contain none of these. */
 export const identifier: Check = (data, at) =>
-  typeof data === 'string' && data !== '' && !FORBIDDEN_NAMES.has(data) ? undefined : fail(at, 'identifiant non valable')
+  typeof data === 'string' && /^[\w.-]+$/.test(data) && !FORBIDDEN_NAMES.has(data) ? undefined : fail(at, 'identifiant non valable')
 
 export const flag: Check = (data, at) =>
   typeof data === 'boolean' ? undefined : fail(at, 'il faut répondre par oui ou non')
@@ -119,22 +121,32 @@ export const point: Check = (data, at) =>
 const path = (closed: boolean): Check => (data, at, found) => {
   const problem = object({ points: list(point) }, { bulges: anything })(data, at, found)
   if (problem) return problem
-  const { points, bulges } = data as { points: number[][]; bulges?: unknown }
-  const curved = isObject(bulges) && Object.keys(bulges).length > 0
+  const { points, bulges } = data as Path
+  const curved = isObject(bulges) && Object.values(bulges).some((bulge) => bulge !== 0)
   const least = closed && !curved ? 3 : 2
   if (points.length < least) return fail(at, `il faut au moins ${least} points`)
   for (let i = closed ? 0 : 1; i < points.length; i++) {
     const [a, b] = [points.at(i - 1), points[i]]
-    if (a && b && a[0] === b[0] && a[1] === b[1]) return fail(at, 'deux points qui se suivent sont confondus')
+    if (a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) < SAME_POINT) return fail(at, 'deux points qui se suivent sont confondus')
   }
   return bulges === undefined
     ? undefined
     : bySide(closed ? points.length : points.length - 1, number())(bulges, [...at, 'bulges'], found)
 }
 
+/** In metres. Far below what can be drawn or built. */
+const SAME_POINT = 1e-4
+
 export const line = path(false)
+
 /** Closed by itself: the first point is not repeated at the end. */
-export const outline = path(true)
+export const outline: Check = (data, at, found) => {
+  const problem = path(true)(data, at, found)
+  if (problem) return problem
+  const shape = data as Path
+  if (crossesItself(shape)) return fail(at, 'il se croise lui-même')
+  return Math.abs(areaOf(shape)) < SAME_POINT ** 2 ? fail(at, "il n'entoure aucune surface") : undefined
+}
 
 const origin = variant('kind', {
   written: object({ kind: anything, sheet: ref('sheets') }, { at: point, text }),

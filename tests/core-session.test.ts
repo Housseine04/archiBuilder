@@ -205,6 +205,37 @@ describe('cancelling a request in the middle of the history', () => {
     expect(session.cancelRequest(id)).toEqual({ ok: false, dependents: [session.history()[2]?.id] })
   })
 
+  test('undoing afterwards takes back the steps that cannot stand without it as well', () => {
+    const session = createSession(building(1))
+    const run = (label: string, ...commands: Command[]) => expect(session.run(commands, { author: 'architect', label })).toMatchObject({ ok: true })
+    const heightOfDoors = (value: number) => set('door-height', ['value'], given(value), 'globals')
+    // Only one door follows the global height. Once it has its own, the global one may be anything.
+    run('Porte', set('door0', ['height'], given(2)))
+    run('Hauteur', heightOfDoors(-2.1))
+    const [door] = session.history()
+    expect(session.cancelRequest(door?.id ?? '')).toEqual({ ok: false, dependents: [session.history()[1]?.id] })
+    run('Correction', heightOfDoors(2.2))
+    expect(session.cancelRequest(door?.id ?? '')).toMatchObject({ ok: true })
+    // The door follows the global height again, so it cannot go back to -2.10 m: both steps leave together.
+    session.undo()
+    expect(session.project.globals['door-height']?.value).toEqual(given(2.1))
+    expect(history(session).map(([, , undone]) => undone)).toEqual([true, true, true])
+    session.redo()
+    expect(session.project.globals['door-height']?.value).toEqual(given(2.2))
+  })
+
+  test('is refused when what a later door stands in would no longer be a wall', () => {
+    const { session, run } = open()
+    run('architect', 'Poteau', add('elements', {
+      id: 'new-wall', type: 'pillar', storey: 'S0', outline: { points: [[5, 4], [5.3, 4], [5.3, 4.3]] }, base: { level: 'L0' }, top: { level: 'L1' },
+    }))
+    const id = session.beginRequest('Cloison')
+    run('claude', '', { do: 'remove', from: 'elements', id: 'new-wall' }, newWall)
+    session.endRequest(id)
+    run('architect', 'Porte', newDoor)
+    expect(session.cancelRequest(id)).toEqual({ ok: false, dependents: [session.history()[2]?.id] })
+  })
+
   test('an unknown or already cancelled request has nothing to take back', () => {
     const { session, run } = open()
     const id = session.beginRequest('Fenêtre')

@@ -6,7 +6,7 @@ import { differences } from './outputs'
 import { entryOf, fieldOf, put, putSettings, refuse, Refused, remove, withField } from './put'
 import { answerTo } from './questions'
 import { commandProblem } from './shape'
-import type { Accepted, Author, Command, Element, Id, Path, Point, Project, Refusal, Value } from './types'
+import type { Accepted, Author, Command, Element, Id, Opening, Path, Point, Project, Refusal, Value } from './types'
 import { clean, find } from './values'
 
 /** Applies a group of commands, or none of them. The given project is never modified. */
@@ -41,10 +41,11 @@ function applyOne(draft: Draft, command: Command, author: Author): void {
     case 'remove':
       return remove(draft, command.from, command.id, author)
     case 'move':
-      return move(draft, new Set(command.ids), command.by)
+      return move(draft, new Set(command.ids), command.by, author)
     case 'copy-storey':
       return copyStorey(draft, command.from, command.to, command.ids, author)
     case 'settings':
+      if (author !== 'architect' && command.field[0] !== 'north') refuse("Seul l'architecte peut changer ce réglage.")
       return putSettings(draft, withField(project.settings, command.field, command.to, true), author)
     case 'rename':
       project.name = command.name
@@ -75,17 +76,17 @@ function answer(draft: Draft, question: Id, choice: number | 'keep', author: Aut
   project.settled = { ...project.settled, ...Object.fromEntries(outcome.settle.map((id) => [id, { choice }])) }
 }
 
-function move(draft: Draft, ids: Set<Id>, by: Point): void {
+function move(draft: Draft, ids: Set<Id>, by: Point, author: Author): void {
   for (const id of ids) {
     const element = find(draft.project.elements, id) ?? refuse(`L'élément ${quoted(id)} n'existe pas.`)
     if (element.type === 'opening' && !ids.has(element.wall)) {
       refuse(`Pour déplacer ${elementName(draft.project, element)}, changez sa position sur le mur.`)
     }
-    draft.write('elements', id, moved(element, by))
+    if (element.type !== 'opening') put(draft, 'elements', id, moved(element, by), author)
   }
 }
 
-function moved(element: Element, by: Point): Element {
+function moved(element: Exclude<Element, Opening>, by: Point): Element {
   const point = ([x, y]: Point): Point => [clean(x + by[0]), clean(y + by[1])]
   const path = (line: Path): Path => ({ ...line, points: line.points.map(point) })
   switch (element.type) {
@@ -97,7 +98,5 @@ function moved(element: Element, by: Point): Element {
       return { ...element, outline: path(element.outline) }
     case 'room': case 'item':
       return { ...element, at: point(element.at) }
-    case 'opening':
-      return element
   }
 }

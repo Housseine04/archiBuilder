@@ -15,6 +15,8 @@ export interface WrittenHeight {
   id: Id
   low: Id
   high: Id
+  /** Whether the project tells which level is above the other. The dimension itself does not say it. */
+  isOrderKnown: boolean
   dimensions: WrittenDimension[]
   /** The height the architect chose, or 'keep', when the written values were contradictory. */
   choice: number | 'keep' | undefined
@@ -24,14 +26,22 @@ const levelName = (project: Project, id: Id) => quoted(find(project.levels, id)?
 
 const elevationOf = (project: Project, level: Id) => known(find(project.levels, level)?.elevation)
 
-const fingerprint = (dimensions: WrittenDimension[]) => hash(dimensions.map((d) => `${d.id}=${d.value}`).join(';'))
+/** Only the values count: the same height read once more changes nothing. */
+const fingerprint = (values: number[]) => hash([...values].sort((a, b) => a - b).join(';'))
 
-function isUpsideDown(project: Project, from: Id, to: Id): boolean {
-  const orderOf = (level: Id) => Object.values(project.storeys).find((storey) => storey.level === level)?.order
-  const [a, b] = [elevationOf(project, from), elevationOf(project, to)]
+/** Whether a level is above another one, from the elevations, the storeys, or what is built between them. */
+function isAbove(project: Project, level: Id, other: Id): boolean | undefined {
+  const [a, b] = [elevationOf(project, level), elevationOf(project, other)]
   if (a !== undefined && b !== undefined && a !== b) return a > b
-  const [first, second] = [orderOf(from), orderOf(to)]
-  return first !== undefined && second !== undefined && first > second
+  const orderOf = (id: Id) => Object.values(project.storeys).find((storey) => storey.level === id)?.order
+  const [first, second] = [orderOf(level), orderOf(other)]
+  if (first !== undefined && second !== undefined && first !== second) return first > second
+  const isBuilt = (from: Id, to: Id) => Object.values(project.elements).some((element) => {
+    if (element.type === 'stair') return element.from.level === from && element.to.level === to
+    return 'base' in element && 'top' in element && element.base.level === from && element.top.level === to
+  })
+  const [up, down] = [isBuilt(other, level), isBuilt(level, other)]
+  return up === down ? undefined : up
 }
 
 export function writtenHeights(project: Project): WrittenHeight[] {
@@ -45,9 +55,10 @@ export function writtenHeights(project: Project): WrittenHeight[] {
     pairs.set(key, pair)
   }
   return [...pairs].map(([key, { from, to, dimensions }]) => {
-    const id = `height:${key}#${fingerprint(dimensions)}`
-    const [low, high] = isUpsideDown(project, from, to) ? [to, from] : [from, to]
-    return { id, low, high, dimensions, choice: find(project.settled, id)?.choice }
+    const id = `height:${key}#${fingerprint([...new Set(dimensions.map(({ value }) => value))])}`
+    const isFromAbove = isAbove(project, from, to)
+    const [low, high] = isFromAbove ? [to, from] : [from, to]
+    return { id, low, high, isOrderKnown: isFromAbove !== undefined, dimensions, choice: find(project.settled, id)?.choice }
   })
 }
 
@@ -164,7 +175,7 @@ function chainQuestion(project: Project, total: WrittenDimension): Open | undefi
   if (total.measures.kind !== 'chain') return undefined
   const parts = total.measures.parts.flatMap((part) => find(project.dimensions, part) ?? [])
   const sum = clean(parts.reduce((length, part) => length + part.value, 0))
-  const id = `chain:${total.id}#${fingerprint([total, ...parts])}`
+  const id = `chain:${total.id}#${total.value}:${fingerprint(parts.map(({ value }) => value))}`
   if (!differ(sum, total.value, WRITTEN_GAP) || Object.hasOwn(project.settled, id)) return undefined
   const difference = clean(Math.abs(sum - total.value))
   const details = parts.map((part) => metres(part.value)).join(' + ')
@@ -182,7 +193,9 @@ function chainQuestion(project: Project, total: WrittenDimension): Open | undefi
       concerns: [total, ...parts].map((dimension) => ({ in: 'dimensions', id: dimension.id })),
     },
     // Written figures stay as they were read: the choice is remembered beside them.
-    answer: () => ({ writes: [], settle: [id] }),
+    answer: (value) => (value !== 'keep' && value <= 0
+      ? { refused: 'Une cote doit être supérieure à zéro.' }
+      : { writes: [], settle: [id] }),
   }
 }
 

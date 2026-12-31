@@ -34,6 +34,7 @@ export function distanceTo(path: Path, [x, y]: Point): number {
   return Math.max(0, least)
 }
 
+/** The true length of an open path, arcs included. */
 export function lengthOf(path: Path): number {
   let total = 0
   for (const segment of segmentsOf(path, false)) {
@@ -43,4 +44,28 @@ export function lengthOf(path: Path): number {
     total += b === 0 ? chord : (Math.atan(b) * chord * (1 + b * b)) / b
   }
   return total
+}
+
+/** The area inside a closed path, arcs included. Negative when it runs clockwise. */
+export function areaOf(path: Path): number {
+  const [origin = [0, 0]] = path.points
+  return segmentsOf(path, true).reduce((total, { from, to, bulge }) => {
+    const triangle = ((from[0] - origin[0]) * (to[1] - origin[1]) - (to[0] - origin[0]) * (from[1] - origin[1])) / 2
+    if (bulge === 0) return total + triangle
+    // The arc swells to the left, which is towards the inside of a path that runs anticlockwise.
+    const angle = 4 * Math.atan(bulge)
+    const radius = (Math.hypot(to[0] - from[0], to[1] - from[1]) * (1 + bulge * bulge)) / (4 * bulge)
+    return total + triangle - (radius * radius * (angle - Math.sin(angle))) / 2
+  }, 0)
+}
+
+/** Whether two straight sides of a closed path cross. Sides that only touch do not. */
+export function crossesItself(path: Path): boolean {
+  const sides = segmentsOf(path, true).filter(({ bulge }) => bulge === 0)
+  const sideOf = ({ from, to }: Segment, [x, y]: Point) => {
+    const gap = ((to[0] - from[0]) * (y - from[1]) - (to[1] - from[1]) * (x - from[0])) / Math.hypot(to[0] - from[0], to[1] - from[1])
+    return Math.abs(gap) < 1e-4 ? 0 : Math.sign(gap)
+  }
+  return sides.some((a, i) => sides.slice(i + 1).some((b) =>
+    sideOf(a, b.from) * sideOf(a, b.to) < 0 && sideOf(b, a.from) * sideOf(b, a.to) < 0))
 }

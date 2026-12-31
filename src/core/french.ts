@@ -1,5 +1,5 @@
 import type { Collection, Element, Field, Id, Opening, Project } from './types'
-import { find } from './values'
+import { find, groupBy } from './values'
 
 export interface Noun {
   one: string
@@ -68,12 +68,24 @@ export function capital(text: string): string {
 export const quoted = (name: string) => `« ${name} »`
 
 /** "la porte « Entrée »", or "une porte de l'étage « RDC »" when it has no name. */
-export function elementName(project: Project, element: Element): string {
-  const word = nounOf(element)
+export function elementName(project: Project, element: Element, word = nounOf(element)): string {
   if (element.name) return `${the(word)} ${quoted(element.name)}`
+  return `${word.feminine ? 'une' : 'un'} ${word.one}${placeOf(project, element)}`
+}
+
+/** "la pièce « Séjour » et 2 pièces de l'étage « RDC »": the elements that have the same name are counted. */
+export function elementNames(project: Project, elements: readonly Element[]): string {
+  const same = groupBy(elements, (element) => elementName(project, element))
+  return list([...same].map(([name, [first, ...others]]) => {
+    if (others.length === 0) return name
+    const word = nounOf(first!)
+    return `${others.length + 1} ${word.many}${first!.name ? ` ${quoted(first!.name)}` : placeOf(project, first!)}`
+  }))
+}
+
+const placeOf = (project: Project, element: Element): string => {
   const storey = find(project.storeys, element.storey)
-  const place = storey ? ` de l'étage ${quoted(storey.name)}` : ''
-  return `${word.feminine ? 'une' : 'un'} ${word.one}${place}`
+  return storey ? ` de l'étage ${quoted(storey.name)}` : ''
 }
 
 export function entryName(project: Project, collection: Collection, id: Id): string {

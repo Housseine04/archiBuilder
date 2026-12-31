@@ -1,4 +1,4 @@
-import type { Assembly, Height, Id, LayerRole, Param, Project, Value } from './types'
+import type { Assembly, Height, Id, LayerRole, Param, Project, Value, Wall } from './types'
 
 /** Reads an entry by id. Ids come from outside, so inherited names such as "toString" must not match. */
 export function find<T>(record: Record<Id, T>, id: Id): T | undefined {
@@ -19,6 +19,11 @@ export function heightOf(project: Project, height: Height): number | undefined {
   if (elevation === undefined || height.offset === undefined) return elevation
   const offset = resolve(project, height.offset)
   return offset === undefined ? undefined : elevation + offset
+}
+
+export function wallHeight(project: Project, wall: Wall): number | undefined {
+  const [base, top] = [heightOf(project, wall.base), heightOf(project, wall.top)]
+  return base === undefined || top === undefined ? undefined : clean(top - base)
 }
 
 export function layersOf(
@@ -46,7 +51,7 @@ export function byId(a: { id: Id }, b: { id: Id }): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
-export function groupBy<K, T>(items: T[], keyOf: (item: T) => K): Map<K, T[]> {
+export function groupBy<K, T>(items: readonly T[], keyOf: (item: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>()
   for (const item of items) {
     const group = groups.get(keyOf(item))

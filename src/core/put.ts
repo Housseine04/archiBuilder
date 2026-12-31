@@ -1,10 +1,11 @@
 import { FORBIDDEN_NAMES, isObject, RULES } from './check'
 import type { Draft } from './draft'
 import { capital, collectionNoun, elementName, entryName, fieldName, list, quoted, the } from './french'
-import { usersOf } from './links'
+import { COLLECTIONS, keyOf, usersOf } from './links'
+import type { Place } from './links'
 import { contentsOf, inspectData, inspectSettings } from './shape'
 import type { Inspection } from './shape'
-import type { Author, Collection, Element, Field, Id, Opening, Project, Settings } from './types'
+import type { Author, Collection, Element, Field, Id, Project, Room, Settings } from './types'
 import { find } from './values'
 
 /** A command that cannot be applied. The message is the French reason. */
@@ -16,41 +17,52 @@ export function refuse(reason: string): never {
 
 export function entryOf(project: Project, collection: Collection, id: Id): { id: Id } {
   const entries: Record<Id, { id: Id }> = project[collection]
-  return find(entries, id) ?? refuse(`${capital(the(collectionNoun(collection)))} ${quoted(id)} n'existe pas.`)
+  return find(entries, id) ?? refuse(isMissing({ in: collection, id }))
 }
 
-/** Adds or replaces an entry after checking everything that it touches. */
-export function put(draft: Draft, collection: Collection, id: Id, data: unknown, author: Author): void {
+const isMissing = (place: Place) => `${capital(the(collectionNoun(place.in)))} ${quoted(place.id)} n'existe pas.`
+
+/** Adds or replaces an entry after checking everything that it touches. `copied` is the entry that a copy comes from. */
+export function put(draft: Draft, collection: Collection, id: Id, data: unknown, author: Author, copied?: Element): void {
   const { project } = draft
   const inspection = inspectData(collection, data)
   if (inspection.problem) refuse(`${capital(inspection.problem)}.`)
   const entry = structuredClone(data) as { id: Id }
   const before = find<{ id: Id }>(project[collection], id)
-  checkRights(author, before && contentsOf(collection, before), inspection)
-  checkRefs(project, collection, id, inspection)
-
+  if (author !== 'architect') {
+    checkReading(collection, before, entry)
+    checkRights(project, copied ?? before, collection, inspection)
+  }
+  if (collection === 'elements') moveOpenings(draft, entry as Element, before as Element | undefined)
   draft.write(collection, id, entry)
-  checkGlobals(project, inspection, collection, id)
-  if (collection === 'globals' && before) checkFollowers(project, id)
-  if (collection === 'elements') keepOpeningsWithWall(draft, entry as Element, before as Element | undefined)
+
+  const [problem] = problemsOf(project, collection, entry, inspection)
+  if (problem) refuse(problem.reason)
+  if (collection === 'globals' && before) {
+    for (const user of usersOf(project, 'globals', id)) {
+      const [unfit] = problemsOf(project, user.in, entryOf(project, user.in, user.id))
+      if (unfit) refuse(unfit.reason)
+    }
+  }
 }
 
 export function putSettings(draft: Draft, settings: unknown, author: Author): void {
   const { project } = draft
   const inspection = inspectSettings(settings)
   if (inspection.problem) refuse(`${capital(inspection.problem)}.`)
-  checkRights(author, inspectSettings(project.settings), inspection)
-  checkRefs(project, undefined, '', inspection)
+  if (author !== 'architect') checkClaims(inspectSettings(project.settings), inspection)
+  for (const ref of inspection.refs) entryOf(project, ref.in, ref.id)
   project.settings = structuredClone(settings) as Settings
 }
 
 export function remove(draft: Draft, collection: Collection, id: Id, author: Author): void {
   const { project } = draft
-  if (collection === 'sheets' && author !== 'architect') refuse("Seul l'architecte peut supprimer une feuille.")
+  if (author !== 'architect' && collection === 'sheets') refuse("Seul l'architecte peut supprimer une feuille.")
+  if (author !== 'architect' && collection === 'dimensions') refuse("Seul l'architecte peut supprimer une cote lue sur une feuille.")
   entryOf(project, collection, id)
   if (collection === 'elements') {
     // Only openings refer to an element, and they disappear with their wall.
-    for (const opening of openingsOf(project, id)) draft.delete('elements', opening.id)
+    for (const opening of draft.openingsOf(id)) draft.delete('elements', opening.id)
   } else {
     const users = [...new Set(usersOf(project, collection, id).map((user) => entryName(project, user.in, user.id)))]
     if (inspectSettings(project.settings).refs.some((ref) => ref.in === collection && ref.id === id)) users.push('la direction du nord')
@@ -60,23 +72,6 @@ export function remove(draft: Draft, collection: Collection, id: Id, author: Aut
     }
   }
   draft.delete(collection, id)
-}
-
-/** Whether an entry and everything that depends on its values are still right. */
-export function isSound(project: Project, collection: Collection, id: Id): boolean {
-  const entry = find<{ id: Id }>(project[collection], id)
-  if (!entry) return usersOf(project, collection, id).length === 0
-  if (collection === 'elements' && !isWithItsWall(project, entry as Element)) return false
-  try {
-    const inspection = contentsOf(collection, entry)
-    checkRefs(project, collection, id, inspection)
-    checkGlobals(project, inspection, collection, id)
-    if (collection === 'globals') checkFollowers(project, id)
-    return true
-  } catch (error) {
-    if (error instanceof Refused) return false
-    throw error
-  }
 }
 
 /** Returns a copy of `target` with one field changed. Null or undefined removes the field, unless `keepNull`. */
@@ -105,61 +100,118 @@ export function fieldOf(target: unknown, field: Field): unknown {
   )
 }
 
-/** Claude proposes. Only the architect confirms a figure or is its origin. */
-function checkRights(author: Author, before: Inspection | undefined, after: Inspection): void {
-  if (author === 'architect') return
-  const place = ({ at, data }: Inspection['claims'][number]) => `${at.join('.')}=${JSON.stringify(data)}`
-  const unchanged = new Set(before?.claims.map(place))
-  for (const claim of after.claims) {
-    if (unchanged.has(place(claim))) continue
-    const name = capital(fieldName(claim.at))
-    if (claim.data.status === 'confirmed') refuse(`${name} : Claude peut proposer une valeur, mais seul l'architecte la confirme.`)
-    if (claim.data.origin?.kind === 'architect') refuse(`${name} : Claude ne peut pas donner une valeur au nom de l'architecte.`)
+/** What Claude read on a sheet stays as it was read, even when it disagrees with the rest. */
+function checkReading(collection: Collection, before: { id: Id } | undefined, after: { id: Id }): void {
+  if (collection === 'sheets') refuse("Seul l'architecte peut ajouter une feuille ou dire ce qu'elle montre.")
+  if (!before) return
+  if (collection === 'dimensions') refuse("Seul l'architecte peut corriger une cote déjà lue sur une feuille.")
+  const { printedArea } = before as Room
+  if (printedArea && JSON.stringify(printedArea) !== JSON.stringify((after as Room).printedArea)) {
+    refuse("Seul l'architecte peut corriger une surface déjà lue sur une feuille.")
   }
 }
 
-function checkRefs(project: Project, collection: Collection | undefined, id: Id, { refs }: Inspection): void {
-  for (const ref of refs) {
-    if (ref.type === 'wall' && !find(project.elements, ref.id)) refuse(`Le mur ${quoted(ref.id)} n'existe pas.`)
-    const target = entryOf(project, ref.in, ref.id)
-    if (ref.in === collection && ref.id === id) refuse(`${capital(entryName(project, collection, id))} ne peut pas se citer.`)
-    if (ref.type && (target as Element).type !== ref.type) {
-      refuse(`${capital(elementName(project, target as Element))} ne peut pas porter une ouverture : il faut un mur.`)
+/** Claude proposes. Only the architect confirms a figure, is its origin, or says that a confirmed one also holds elsewhere. */
+function checkRights(project: Project, before: { id: Id } | undefined, collection: Collection, after: Inspection): void {
+  const known = before && contentsOf(collection, before)
+  checkClaims(known, after)
+  const links = new Set(known?.values.map(({ at, param }) => ('global' in param ? `${at.join('.')}=${param.global}` : '')))
+  for (const { at, param } of after.values) {
+    if (!('global' in param) || links.has(`${at.join('.')}=${param.global}`)) continue
+    const global = find(project.globals, param.global)
+    if (global?.value.status !== 'confirmed') continue
+    refuse(`${capital(fieldName(at))} : ${quoted(global.name)} est une valeur déjà confirmée. Claude ne peut pas la reprendre ici, mais il peut proposer une valeur.`)
+  }
+}
+
+function checkClaims(before: Inspection | undefined, after: Inspection): void {
+  const place = (at: Field, data: unknown) => `${at.join('.')}=${JSON.stringify(data)}`
+  const unchanged = new Set(before?.claims.map(({ at, data }) => place(at, data)))
+  const origins = new Set(before?.claims.map(({ at, data }) => place(at, data.origin)))
+  for (const { at, data } of after.claims) {
+    if (unchanged.has(place(at, data))) continue
+    const name = capital(fieldName(at))
+    if (data.status === 'confirmed') refuse(`${name} : Claude peut proposer une valeur, mais seul l'architecte la confirme.`)
+    if (data.origin?.kind === 'architect') refuse(`${name} : Claude ne peut pas donner une valeur au nom de l'architecte.`)
+    if (data.origin && !data.origin.at && !origins.has(place(at, data.origin))) {
+      refuse(`${name} : il faut indiquer l'endroit de la feuille où la valeur se trouve.`)
     }
   }
 }
 
-function checkGlobals(project: Project, { values }: Inspection, collection: Collection, id: Id): void {
-  for (const { at, param, rule } of values) {
+interface Problem {
+  /** The entry that does not suit. */
+  with: Place
+  reason: string
+}
+
+/** Everything that an entry refers to and that is missing, or does not suit it. */
+function problemsOf(project: Project, collection: Collection, entry: { id: Id }, inspection = contentsOf(collection, entry)): Problem[] {
+  const problems: Problem[] = []
+  const add = (place: Place, reason: string) => problems.push({ with: { in: place.in, id: place.id }, reason })
+  const name = () => entryName(project, collection, entry.id)
+
+  for (const ref of inspection.refs) {
+    const target = find<{ id: Id }>(project[ref.in], ref.id)
+    if (!target) add(ref, ref.type === 'wall' ? `Le mur ${quoted(ref.id)} n'existe pas.` : isMissing(ref))
+    else if (target === entry) add(ref, `${capital(name())} ne peut pas se citer.`)
+    else if (ref.type && (target as Element).type !== ref.type) {
+      add(ref, `${capital(elementName(project, target as Element))} ne peut pas porter une ouverture : il faut un mur.`)
+    } else if (ref.type === 'wall' && (target as Element).storey !== (entry as Element).storey) {
+      add(ref, 'Une ouverture est au même étage que son mur.')
+    } else if (ref.in === 'dimensions' && contains(project, ref.id, entry.id)) {
+      add(ref, `${capital(name())} ne peut pas faire partie d'elle-même : ${entryName(project, 'dimensions', ref.id)} la contient déjà.`)
+    }
+  }
+  for (const { at, param, rule } of inspection.values) {
     const global = 'global' in param ? find(project.globals, param.global) : undefined
     if (!global) continue
     const { unit, accepts, needs } = RULES[rule]
     const isRight = global.value.status === 'unknown' || accepts(global.value.value)
     if (global.unit === unit && isRight) continue
     const problem = global.unit === unit ? needs : 'son unité ne convient pas'
-    refuse(`${quoted(global.name)} ne convient pas pour ${entryName(project, collection, id)} (${fieldName(at)}) : ${problem}.`)
+    add({ in: 'globals', id: global.id }, `${quoted(global.name)} ne convient pas pour ${name()} (${fieldName(at)}) : ${problem}.`)
   }
+  return problems
 }
 
-function checkFollowers(project: Project, global: Id): void {
-  for (const user of usersOf(project, 'globals', global)) {
-    checkGlobals(project, contentsOf(user.in, entryOf(project, user.in, user.id)), user.in, user.id)
+/** Whether a total has another dimension among its parts, or among the parts of its parts. */
+function contains(project: Project, total: Id, part: Id): boolean {
+  const seen = new Set<Id>()
+  const left = [total]
+  for (let id = left.pop(); id !== undefined; id = left.pop()) {
+    if (id === part) return true
+    const measures = find(project.dimensions, id)?.measures
+    if (seen.has(id) || measures?.kind !== 'chain') continue
+    seen.add(id)
+    left.push(...measures.parts)
   }
+  return false
 }
 
-function openingsOf(project: Project, wall: Id): Opening[] {
-  return Object.values(project.elements).filter((element) => element.type === 'opening' && element.wall === wall) as Opening[]
+/**
+ * The entries that no longer go together once some of them have changed, given and returned as `keyOf` writes them:
+ * those that refer to something that is gone or does not suit them, and what they refer to. Empty when all is right.
+ */
+export function conflicts(project: Project, changed: ReadonlySet<string>): Set<string> {
+  const found = new Set<string>()
+  for (const collection of COLLECTIONS) {
+    for (const entry of Object.values(project[collection])) {
+      const key = keyOf({ in: collection, id: entry.id })
+      if (!changed.has(key) && !contentsOf(collection, entry).refs.some((ref) => changed.has(keyOf(ref)))) continue
+      for (const problem of problemsOf(project, collection, entry)) found.add(key).add(keyOf(problem.with))
+    }
+  }
+  for (const ref of inspectSettings(project.settings).refs) {
+    if (!find<{ id: Id }>(project[ref.in], ref.id)) found.add('settings/north').add(keyOf(ref))
+  }
+  return found
 }
 
-function isWithItsWall(project: Project, element: Element): boolean {
-  if (element.type === 'opening') return project.elements[element.wall]?.storey === element.storey
-  return element.type !== 'wall' || openingsOf(project, element.id).every((opening) => opening.storey === element.storey)
-}
-
-function keepOpeningsWithWall(draft: Draft, changed: Element, before: Element | undefined): void {
-  if (changed.type === 'opening' && !isWithItsWall(draft.project, changed)) refuse('Une ouverture est au même étage que son mur.')
+function moveOpenings(draft: Draft, changed: Element, before: Element | undefined): void {
   if (changed.type !== 'wall' || !before || before.storey === changed.storey) return
-  for (const opening of openingsOf(draft.project, changed.id)) {
-    draft.write('elements', opening.id, { ...opening, storey: changed.storey } as Opening)
+  for (const opening of draft.openingsOf(changed.id)) {
+    const moved: Element = { ...opening, storey: changed.storey }
+    draft.write('elements', opening.id, moved)
   }
 }

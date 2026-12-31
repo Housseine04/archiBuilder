@@ -2,8 +2,8 @@ import type { Draft } from './draft'
 import { elementName, quoted } from './french'
 import { put, refuse, withField } from './put'
 import { contentsOf } from './shape'
-import type { Author, Element, Id, Project, Value } from './types'
-import { byId, find, known } from './values'
+import type { Author, Element, Id, Project, Storey, Value } from './types'
+import { byId, differ, find, known } from './values'
 
 /** Repeats every element of a storey on another one, at the matching levels. */
 export function copyStorey(draft: Draft, from: Id, to: Id, ids: Record<Id, Id>, author: Author): void {
@@ -29,41 +29,42 @@ export function copyStorey(draft: Draft, from: Id, to: Id, ids: Record<Id, Id>, 
       const height = (original as Partial<Record<typeof key, { level: Id }>>)[key]
       if (height) copy = withField(copy, [key, 'level'], matchingLevel(project, source, target, height.level))
     }
-    if (author !== 'architect') copy = asProposal(original, copy)
-    put(draft, 'elements', id, copy, author)
+    if (author !== 'architect') copy = asProposal(project, original, copy)
+    put(draft, 'elements', id, copy, author, original)
   }
 }
 
-/** The level that plays the same part for the target storey: its own level, or the next one above or below. */
-function matchingLevel(project: Project, source: { level: Id; order: number }, target: { level: Id; order: number }, level: Id): Id {
+/**
+ * The level that plays the same part for the target storey: that of the matching storey, or the one at the same height above it.
+ * Any other level would only be a guess, so it is refused.
+ */
+function matchingLevel(project: Project, source: Storey, target: Storey, level: Id): Id {
   if (level === source.level) return target.level
   const storeys = Object.values(project.storeys)
   const own = storeys.find((storey) => storey.level === level)
   const twin = own && storeys.find((storey) => storey.order === own.order + target.order - source.order)
   if (twin) return twin.level
 
-  const sorted = Object.values(project.levels)
-    .flatMap(({ id, elevation }) => { const height = known(elevation); return height === undefined ? [] : [{ id, height }] })
-    .sort((a, b) => a.height - b.height)
-  const rank = (id: Id) => sorted.findIndex((entry) => entry.id === id)
-  const step = rank(level) - rank(source.level)
-  const found = [level, source.level, target.level].every((id) => rank(id) >= 0) && Math.abs(step) === 1
-    ? sorted[rank(target.level) + step]
-    : undefined
-  return found?.id ?? refuse(
-    `Le niveau ${quoted(project.levels[level]?.name ?? level)} n'a pas d'équivalent pour l'étage copié : ajoutez d'abord ce niveau.`,
-  )
+  const heightOf = (id: Id) => known(find(project.levels, id)?.elevation)
+  const [height, from, to] = [heightOf(level), heightOf(source.level), heightOf(target.level)]
+  const asFar = height === undefined || from === undefined || to === undefined ? [] : Object.keys(project.levels).filter((id) => {
+    const other = heightOf(id)
+    return other !== undefined && !differ(other - to, height - from, 0)
+  })
+  if (asFar.length === 1 && asFar[0]) return asFar[0]
+  refuse(`Le niveau ${quoted(find(project.levels, level)?.name ?? level)} n'a pas d'équivalent certain pour l'étage copié : ajoutez d'abord ce niveau, ou un étage sur le niveau qui convient.`)
 }
 
 /** What Claude copies has to be accepted again, as everything it writes. */
-function asProposal(original: Element, copy: unknown): unknown {
+function asProposal(project: Project, original: Element, copy: unknown): unknown {
   let result = copy
   for (const { at, param } of contentsOf('elements', original).values) {
-    if ('global' in param || param.status !== 'confirmed') continue
-    if (param.origin.kind === 'architect') {
+    const value = 'global' in param ? find(project.globals, param.global)?.value : param
+    if (value?.status !== 'confirmed') continue
+    if ('global' in param || value.origin.kind === 'architect') {
       refuse("Claude ne peut pas copier des valeurs données par l'architecte. Copiez l'étage dans l'application.")
     }
-    const proposal: Value = { status: 'proposed', value: param.value, origin: param.origin, certainty: 1 }
+    const proposal: Value = { status: 'proposed', value: value.value, origin: value.origin, certainty: 1 }
     result = withField(result, at, proposal)
   }
   return result

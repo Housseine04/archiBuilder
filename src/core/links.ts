@@ -10,6 +10,8 @@ export interface Place {
   id: Id
 }
 
+export const keyOf = (place: Place) => `${place.in}/${place.id}`
+
 /** The entries that refer to this one. */
 export function usersOf(project: Project, collection: Collection, id: Id): Place[] {
   const users: Place[] = []

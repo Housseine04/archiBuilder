@@ -6,7 +6,7 @@ import type { Accepted, Author, Command, Id, Point, Project, Value } from '../sr
 export const given = (value: number): Value => ({ status: 'confirmed', value, origin: { kind: 'architect' } })
 export const unknown: Value = { status: 'unknown' }
 export const measured = (value: number, sheet = 'sheet'): Value => ({
-  status: 'proposed', value, certainty: 0.6, origin: { kind: 'measured', sheet, precision: 0.02 },
+  status: 'proposed', value, certainty: 0.6, origin: { kind: 'measured', sheet, at: [140, 90], precision: 0.02 },
 })
 export const written = (value: number, sheet = 'sheet'): Value => ({
   status: 'proposed', value, certainty: 0.9, origin: { kind: 'written', sheet, at: [120, 80], text: String(value) },

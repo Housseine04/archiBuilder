@@ -95,6 +95,16 @@ describe('missing values', () => {
     expect(refusal(project, [answer(id, 'keep')])).toContain("rien à garder")
   })
 
+  test('openings without a name that need one answer each are asked with different texts', () => {
+    const window = (id: string, at: number) => add('elements', {
+      id, type: 'opening', storey: 'S0', wall: 'north0', kind: 'window', position: at === 0 ? unknown : given(at), width: given(1), sill: given(0.9), height: given(1.2),
+    })
+    const [first, second, ...others] = texts(after(building(), [window('a', 0), window('b', 0), window('c', 6)]))
+    expect(others).toEqual([])
+    expect(first).toBe('À quelle distance du début de son mur se trouve une fenêtre extérieure du mur « north 0 », en mètres ? (1 sur 2)')
+    expect(second).toBe('À quelle distance du début de son mur se trouve une fenêtre extérieure du mur « north 0 », en mètres ? (2 sur 2)')
+  })
+
   test('a written height offers the elevation of the level it leads to: 3,05 + 2,80 = 5,85 m', () => {
     const project = after(building(), [set('L2', ['elevation'], unknown, 'levels'), height('h', 2.8, 'L1', 'L2')])
     const [question] = questions(project)
@@ -102,6 +112,14 @@ describe('missing values', () => {
     expect(question?.candidates[0]?.label).toBe('5,85 m, soit 2,80 m au-dessus de « R+1 »')
     // The value is offered, not taken.
     expect(project.levels.L2?.elevation).toEqual(unknown)
+  })
+
+  test('the same height read from top to bottom offers the same elevation', () => {
+    const missing = set('L1', ['elevation'], unknown, 'levels')
+    for (const written of [height('h', 3.05, 'L0', 'L1'), height('h', 3.05, 'L1', 'L0')]) {
+      // L1 is the roof here. No storey stands on it, but the walls go up to it.
+      expect(questions(after(building(1), [missing, written]))[0]?.candidates.map(({ value }) => value)).toEqual([3.05])
+    }
   })
 })
 
@@ -137,6 +155,13 @@ describe('contradictions between written values', () => {
     expect(questions(after(answered, [set('b', ['value'], 3.2, 'dimensions')]))).toHaveLength(1)
     const [again] = questions(after(answered, [set('L1', ['elevation'], given(3), 'levels')]))
     expect(again?.text).toBe('La hauteur retenue entre « RDC » et « R+1 » est de 3,12 m, mais les niveaux donnent 3,00 m (écart de 0,12 m). Quelle hauteur retenir ?')
+  })
+
+  test('it does not come back when one of its values is read once more, on another sheet', () => {
+    const project = after(building(), [height('a', 3.05), height('b', 3.12)])
+    const answered = after(project, [answer(questions(project)[0]?.id, 3.12)])
+    expect(questions(after(answered, [height('c', 3.05)]))).toEqual([])
+    expect(questions(after(answered, [height('c', 3.2)]))).toHaveLength(1)
   })
 
   test('"keep" leaves the building as it is, until the levels change', () => {
@@ -183,6 +208,7 @@ describe('contradictions between written values', () => {
       text: 'Sur la feuille « Coupe A », la cote totale est de 6,90 m, mais ses parties font 6,75 m (1,20 m + 3,40 m + 2,15 m), soit un écart de 0,15 m. Quelle valeur retenir ?',
     })
     expect(question?.concerns.map(({ id }) => id)).toEqual(['total', 'p1', 'p2', 'p3'])
+    expect(refusal(project, [answer(question?.id, -999)])).toBe('Une cote doit être supérieure à zéro.')
     const answered = after(project, [answer(question?.id, 6.75)])
     expect(questions(answered)).toEqual([])
     expect(answered.settled[question?.id ?? '']).toEqual({ choice: 6.75 })
@@ -227,11 +253,25 @@ describe('printed areas', () => {
     const [question, ...others] = questions(project, areas)
     expect(others).toEqual([])
     expect(question).toMatchObject({ kind: 'area', difference: 6, concerns: [{ id: 'living0' }] })
-    expect(question?.text).toContain('la pièce « Séjour » : 50,00 m² sur la feuille, 44,00 m² calculés')
+    expect(question?.text).toContain('la pièce « Séjour » fait 50,00 m² sur la feuille et 44,00 m² au calcul')
     expect(refusal(project, [answer(question?.id, 50)])).toContain('toujours calculée')
     const kept = after(project, [answer(question?.id, 'keep')])
     expect(questions(kept, areas)).toEqual([])
     expect(questions(kept, new Map([['living0', 40]]))).toHaveLength(1)
+  })
+
+  test('a room already answered is not asked again when another one differs', () => {
+    const areas = new Map([['living0', 44], ['bedroom0', 28]])
+    const kept = after(project, [answer(questions(project, areas)[0]?.id, 'keep')])
+    // 32 for 28 is 14.3 % more.
+    const read = after(kept, [set('bedroom0', ['printedArea'], { value: 32, origin: { kind: 'written', sheet: 'sheet' } })])
+    expect(questions(read, areas).map(({ concerns }) => concerns.map(({ id }) => id))).toEqual([['bedroom0']])
+  })
+
+  test('an answer to a question that was never asked is refused', () => {
+    for (const id of ['area:S0#bidon', 'area:S0#living0=50/49', 'area:S1#living0=50/44', 'area:S0']) {
+      expect(refusal(project, [answer(id, 'keep')])).toBe("Cette question n'existe plus.")
+    }
   })
 })
 
@@ -244,6 +284,7 @@ test('an unfinished project with nothing but written heights asks for its levels
   ])
   expect(questions(project).map(({ id, candidates }) => [id, candidates])).toEqual([['missing:levels:L0', []], ['missing:levels:L1', []]])
   const placed = after(project, [answer('missing:levels:L0', 0)])
-  expect(questions(placed)).toMatchObject([{ id: 'missing:levels:L1', candidates: [{ value: 2.95 }] }])
+  // A height between two levels does not say which one is above. Here nothing else does.
+  expect(questions(placed)).toMatchObject([{ id: 'missing:levels:L1', candidates: [{ value: -2.95 }, { value: 2.95 }] }])
   expect(refusal(project, [set('L0', ['elevation'], written(0, 'nothing'), 'levels')])).toContain("n'existe pas")
 })
