@@ -1,0 +1,22 @@
+/** The colours of the library objects, chosen to go together. */
+export const palette = {
+  linen: '#d9d1c3',
+  oat: '#c8bba6',
+  clay: '#b4745a',
+  sage: '#8b9582',
+  graphite: '#45484a',
+  black: '#26282a',
+  oak: '#c3a17a',
+  teak: '#a98660',
+  bedding: '#f2efe9',
+  lacquer: '#e8e4db',
+  ceramic: '#f5f5f2',
+  worktop: '#cfcbc3',
+  steel: '#b4b8ba',
+  shade: '#f1e8d6',
+  leaf: '#64794f',
+  leafLight: '#7f9465',
+  leafSilver: '#8c9a7c',
+  bark: '#7c6450',
+  soil: '#4b3d33',
+} as const
