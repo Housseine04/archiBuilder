@@ -44,3 +44,8 @@ export interface Page {
   height: number
   marks: Mark[]
 }
+
+/** A page with a 3D view, for the PDF only. `at` is the bottom left corner of the picture. */
+export interface PicturePage extends Page {
+  picture: { jpeg: Uint8Array; at: Spot; width: number; height: number }
+}

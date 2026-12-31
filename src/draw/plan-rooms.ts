@@ -1,0 +1,165 @@
+import { decimal, squareMetres } from '../core/french'
+import type { Point, Room } from '../core/types'
+import type { Polygon } from '../plan'
+import { boxOf } from '../plan/polygon'
+import { chain } from './chain'
+import { settingsOf, settle, type Row } from './label'
+import { grown, line, words, type Box } from './paper'
+import { TEXT } from './pens'
+import { bestPlace, fits, placesIn, WEIGHT, type Ground } from './place'
+import { partsOf, ringsOf } from './region'
+import { textWidth } from './text'
+import type { Mark, Spot } from './types'
+
+/** On paper, in millimetres. */
+const STEP = 1
+/** How far the name of a room without known limits may go from where the architect named it. */
+const OPEN = 25
+/** From this cost on, a name is easier to read beside the building. */
+const BESIDE = 60
+/** What the line to such a name crosses matters less than its length. */
+const PASSED = 0.1
+/** From a wall to the dimension that runs along it, and the shortest one that is drawn. */
+const FROM_WALL = 5
+const SHORTEST = 14
+/** What a dimension of a room may cross: a few light lines, but neither a text nor a wall. */
+const TOO_HEAVY = 24
+/** What a crossed line costs, compared with a millimetre of length. */
+const CROSSED = 2
+/** The sign of a floor level is made smaller where there is little room. */
+const LEVEL_SIZES = [1, 0.75]
+
+export interface PlanRoom {
+  room: Room
+  /** On paper. Null when the room is open. */
+  boundary: Polygon | null
+  area: number | null
+  /** On paper: where the architect named the room. */
+  at: Spot
+}
+
+/**
+ * The name and area of a room, where they cover the least. When it has no place for them, they stand between `drawn`
+ * and `sheet`, with a line to the room that crosses as little as possible. `walls` knows their outlines, doors included.
+ */
+export function roomLabel(one: PlanRoom, ground: Ground, walls: Ground, drawn: Box, sheet: Box): Mark[] {
+  const { room, boundary, area, at } = one
+  const surface: Row = { text: area === null ? 'surface à compléter' : squareMetres(area), size: TEXT.area, strong: false, ink: area === null ? 'incomplete' : 'text' }
+  const settings = settingsOf(room.name ? [{ text: room.name, size: TEXT.room, strong: true, ink: 'text' }, surface] : [surface])
+  const inside = boundary
+    ? settle(settings, at, boxOf(boundary.outer), STEP, (box) => (fits(box, boundary) ? ground.under(box) : null))
+    : settle(settings, at, grown({ minX: at[0], minY: at[1], maxX: at[0], maxY: at[1] }, OPEN), STEP, (box) => (isOnThisSide(at, box, walls) ? ground.under(box) : null))
+  if (inside && inside.cost < BESIDE) return inside.marks
+  const beside = settle(settings.slice(0, 1), at, sheet, STEP, (box) => (overlaps(box, drawn) || ground.under(box) > 0 ? null : ground.along(at, endAt(at, box)) * PASSED))
+  return beside ? [...beside.marks, line('dimension', [at, endAt(at, beside.box)]), { kind: 'arc', ink: 'dimension', centre: at, radius: 0.4, from: 0, to: 360 }] : inside?.marks ?? []
+}
+
+const overlaps = (a: Box, b: Box) => a.minX < b.maxX && a.maxX > b.minX && a.minY < b.maxY && a.maxY > b.minY
+
+/** Whether no wall stands between a place and a label, for a room whose limits are not known. */
+const isOnThisSide = (at: Spot, box: Box, walls: Ground) => {
+  const { minX, minY, maxX, maxY } = box
+  return walls.under(box) === 0 && ([[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]] as const).every((corner) => walls.along(at, corner) === 0)
+}
+
+/** Where the line from a room reaches its label, in the middle of the nearest side. */
+function endAt([x, y]: Spot, { minX, minY, maxX, maxY }: Box): Spot {
+  const [middleX, middleY] = [(minX + maxX) / 2, (minY + maxY) / 2]
+  return x < minX ? [minX - 1, middleY] : x > maxX ? [maxX + 1, middleY] : [middleX, y < minY ? minY - 0.5 : maxY + 0.5]
+}
+
+/** The two main sizes of a room, each on the line where it crosses the least. Left out when there is no room for them. */
+export function roomSizes({ boundary }: PlanRoom, ground: Ground, mm: number): Mark[] {
+  if (!boundary) return []
+  const main = longestSide(boundary.outer)
+  return [main, [-main[1], main[0]] as const].map(forwards).flatMap((direction) => {
+    const marks = widestAcross(boundary, direction, ground, mm)
+    ground.add(marks, WEIGHT.text)
+    return marks
+  })
+}
+
+function longestSide(ring: readonly Point[]): Spot {
+  let best: Spot = [1, 0]
+  let longest = 0
+  ring.forEach(([x, y], i) => {
+    const [nx, ny] = ring[(i + 1) % ring.length]!
+    const length = Math.hypot(nx - x, ny - y)
+    if (length <= longest) return
+    longest = length
+    best = [(nx - x) / length, (ny - y) / length]
+  })
+  return best
+}
+
+/** From left to right, or upwards, as the figures are read. */
+const forwards = ([x, y]: Spot): Spot => (x < -1e-6 || (Math.abs(x) <= 1e-6 && y < 0) ? [-x, -y] : [x, y])
+
+/** The dimension between two walls square to a direction. */
+function widestAcross(boundary: Polygon, [dx, dy]: Spot, ground: Ground, mm: number): Mark[] {
+  const turn = ([x, y]: Point): Point => [x * dx + y * dy, y * dx - x * dy]
+  const flat: Polygon = { outer: boundary.outer.map(turn), holes: boundary.holes.map((hole) => hole.map(turn)) }
+  const box = boxOf(flat.outer)
+  const walls = ringsOf(flat).flatMap((ring) => ring.flatMap(([x, y], i) => {
+    const [nx, ny] = ring[(i + 1) % ring.length]!
+    return Math.abs(nx - x) < 0.01 ? [{ x, low: Math.min(y, ny), high: Math.max(y, ny) }] : []
+  }))
+  const isWall = (x: number, y: number) => walls.some((wall) => Math.abs(wall.x - x) < 0.01 && y > wall.low && y < wall.high)
+  let best: { marks: Mark[]; weight: number } | undefined
+  for (let y = box.minY + FROM_WALL; y <= box.maxY - FROM_WALL + 1e-6; y += 1) {
+    for (const part of partsOf([[box.minX - 1, y], [box.maxX + 1, y]], [flat], 'inside')) {
+      const [from, to] = [part[0]![0], part.at(-1)![0]]
+      if (to - from < SHORTEST || !isWall(from, y) || !isWall(to, y)) continue
+      const back = (u: number, v: number): Spot => [u * dx - v * dy, u * dy + v * dx]
+      const at = back(from, y)
+      // What the line crosses, and what it would run along.
+      const crossed = [-1, 0, 1].reduce((total, aside) => total + ground.along(back(from + 1.5, y + aside), back(to - 1.5, y + aside)), 0)
+      // The longest is the most useful, then the one nearest to a wall.
+      const weight = crossed * CROSSED - (to - from) + Math.min(y - box.minY, box.maxY - y) * 0.05
+      if (crossed > TOO_HEAVY || (best && weight >= best.weight)) continue
+      const marks = chain([0, (to - from) / mm], mm, { at, direction: [dx, dy], reach: 0 })
+      const figure = marks.find((mark) => mark.kind === 'text')!
+      const middle = back((from + to) / 2, y + 1.6)
+      const [width, height] = [textWidth(figure.text, figure.size) / 2, figure.size * 0.45]
+      const [halfX, halfY] = [Math.abs(dx) * width + Math.abs(dy) * height, Math.abs(dy) * width + Math.abs(dx) * height]
+      if (ground.under({ minX: middle[0] - halfX, maxX: middle[0] + halfX, minY: middle[1] - halfY, maxY: middle[1] + halfY }) > 0) continue
+      best = { marks, weight }
+    }
+  }
+  return best?.marks ?? []
+}
+
+/** The sign of a floor level in plan: a circle with two filled quarters, and the height above level 0,00. Left out when it would cover a text. */
+export function floorLevel(elevation: number, shape: Polygon, wanted: Spot, ground: Ground): Mark[] {
+  const text = signed(elevation)
+  for (const by of LEVEL_SIZES) {
+    const [radius, size] = [1.5 * by, TEXT.level * by]
+    const width = radius * 2 + 1 + textWidth(text, size)
+    const boxAt = ([x, y]: Spot): Box => ({ minX: x - radius, maxX: x - radius + width, minY: y - radius, maxY: y + radius })
+    const found = bestPlace(placesIn(boxOf(shape.outer), STEP), wanted, (spot) => {
+      const box = boxAt(spot)
+      return fits(box, shape) ? ground.under(box) : null
+    }, 0.12)
+    if (!found || found.weight >= WEIGHT.text) continue
+    const [x, y] = found.place
+    const quarter = (from: number): Spot[] => [[x, y], ...Array.from({ length: 7 }, (_, i): Spot => {
+      const angle = ((from + i * 15) * Math.PI) / 180
+      return [x + radius * Math.cos(angle), y + radius * Math.sin(angle)]
+    })]
+    return [
+      { kind: 'area', ink: 'level', rings: [quarter(0)] },
+      { kind: 'area', ink: 'level', rings: [quarter(180)] },
+      { kind: 'arc', ink: 'level', centre: [x, y], radius, from: 0, to: 360 },
+      line('level', [[x - radius, y], [x + radius, y]]),
+      line('level', [[x, y - radius], [x, y + radius]]),
+      words('level', [x + radius + 1, y - size * 0.36], text, size, { align: 'left' }),
+    ]
+  }
+  return []
+}
+
+/** "+3,20", "-0,02" or "±0,00". */
+export function signed(elevation: number): string {
+  const text = decimal(elevation)
+  return /[1-9]/.test(text) ? `${elevation > 0 ? '+' : ''}${text}` : `±${text.replace('-', '')}`
+}

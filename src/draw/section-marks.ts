@@ -1,0 +1,53 @@
+import type { Project } from '../core/types'
+import { byId } from '../core/values'
+import { line, words, type Box } from './paper'
+import { TEXT } from './pens'
+import type { Mark, Spot } from './types'
+
+/** Sizes on paper, in millimetres. */
+const STROKE = 9
+const ARROW = { length: 4, width: 3.4 }
+const AIR = 4
+
+/**
+ * Where the sections cut a plan: a bold stroke at both ends, an arrow towards what the section shows, and its name.
+ * Ends drawn outside the building are moved out of the dimensions, along the line of the cut.
+ */
+export function sectionMarks(project: Project, mm: number, building: Box, drawn: Box): Mark[] {
+  return Object.values(project.sections).sort(byId).flatMap(({ name, from, to }) => {
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1])
+    const [dx, dy] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length]
+    const text = shortName(name)
+    return ([[from, -1], [to, 1]] as const).flatMap(([[x, y], way]) => {
+      const out: Spot = [dx * way, dy * way]
+      const given: Spot = [x * mm, y * mm]
+      const isOutside = given[0] < building.minX || given[0] > building.maxX || given[1] < building.minY || given[1] > building.maxY
+      const [ex, ey] = isOutside ? moveOut(given, out, drawn) : given
+      const at = (along: number, aside: number): Spot => [ex + out[0] * along - dy * aside, ey + out[1] * along + dx * aside]
+      return [
+        line('mark', [at(-STROKE / 2, 0), at(STROKE / 2, 0)]),
+        { kind: 'area', ink: 'mark', rings: [[at(STROKE / 2, 0), at(STROKE / 2 - ARROW.width, 0), at(STROKE / 2 - ARROW.width / 2, ARROW.length)]] } satisfies Mark,
+        words('mark', centred(at(STROKE / 2 + 3, 0), TEXT.mark), text, TEXT.mark, { strong: true }),
+      ]
+    })
+  })
+}
+
+const centred = ([x, y]: Spot, size: number): Spot => [x, y - size * 0.36]
+
+/** Further along a direction, until the stroke is clear of a box. */
+function moveOut([x, y]: Spot, [ox, oy]: Spot, box: Box): Spot {
+  const half = AIR + STROKE / 2
+  const past = Math.max(0, Math.min(
+    ox === 0 ? Infinity : ((ox > 0 ? box.maxX : box.minX) + Math.sign(ox) * half - x) / ox,
+    oy === 0 ? Infinity : ((oy > 0 ? box.maxY : box.minY) + Math.sign(oy) * half - y) / oy,
+  ))
+  return [x + ox * past, y + oy * past]
+}
+
+/** "Coupe AA" is marked A at both ends. */
+function shortName(name: string): string {
+  const short = name.replace(/^coupe\s+/i, '')
+  const half = short.slice(0, short.length / 2)
+  return half + half === short ? half : short
+}
