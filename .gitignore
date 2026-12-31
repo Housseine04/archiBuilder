@@ -1,0 +1,7 @@
+node_modules
+dist
+test-results
+playwright-report
+*.local
+# Real drawings and project data never enter this public repository
+/private
