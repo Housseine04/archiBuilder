@@ -60,7 +60,7 @@ describe('the architect looks at what was read', () => {
 
   test('says what is written on the sheet and where', () => {
     const level = findingsOf(villa, 'coupe').find(({ entry }) => entry === 'level1')!
-    expect(level).toMatchObject({ text: 'Le niveau « R+1 »', isNew: false, values: [{ label: 'Hauteur du niveau', value: 3.2, text: '+3,20' }] })
+    expect(level).toMatchObject({ text: 'Niveau « R+1 »', isNew: false, values: [{ label: 'Hauteur du niveau', value: 3.2, text: '+3,20' }] })
     // 16 m from the left of the section and 3.20 m up: 446 + 1,616 = 2,062 pixels across, 1,526 - 323 = 1,203 down.
     expect(Math.hypot(level.at![0] - 2062, level.at![1] - 1203)).toBeLessThan(6)
   })

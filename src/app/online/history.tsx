@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Version } from '../../core/session'
 import type { Project } from '../../core/types'
 import type { Line } from '../../online/line'
@@ -39,6 +39,8 @@ function History({ line }: { line: Line }) {
   const { tell, refusal } = useRefusal()
   const [looking, reading] = [useTask(), useTask()]
   const isStill = isLost || end !== null
+  // The room that its files take may have changed since the list of the projects was read.
+  useEffect(() => { void online.refresh().catch(() => undefined) }, [online])
   const change = (operation: Operation) => tell(line.change(operation))
 
   const look = (version: Version) => looking.run(async () => {

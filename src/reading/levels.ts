@@ -2,7 +2,7 @@ import type { Command, Id, Project, Value, WrittenDimension } from '../core/type
 import { differ, find, known } from '../core/values'
 import { assemblyThickness } from '../plan'
 import { dimensionSteps } from './dimensions'
-import { figureOf, metres } from './figures'
+import { figureOf, metres, unitOfThickness } from './figures'
 import { elementId, sharedId } from './ids'
 import type { Note, Of, Step, Thing } from './types'
 import { between, seenAt, written, type Source } from './values'
@@ -101,7 +101,7 @@ export function matchLevels(project: Project, marks: readonly Mark[]): Map<Id, M
 function floorCommands(project: Project, source: Source, upright: Upright, floor: Of<'floor'>): Command[] {
   const [top, bottom] = [...floor.ends].sort((a, b) => a[1] - b[1]) as [typeof floor.ends[0], typeof floor.ends[0]]
   const drawn = upright.elevation(top[1]) - upright.elevation(bottom[1])
-  const thickness = floor.thickness ? written(source, floor.thickness, floor.at, floor.certainty, drawn) : between(source, [top, bottom], drawn, floor.at, floor.certainty)
+  const thickness = floor.thickness ? written({ ...source, unit: unitOfThickness(floor.thickness, source.unit) }, floor.thickness, floor.at, floor.certainty, drawn) : between(source, [top, bottom], drawn, floor.at, floor.certainty)
   const value = known(thickness)
   if (value === undefined || value <= 0) return []
   const level = Object.values(project.levels).find(({ elevation }) => !differ(known(elevation) ?? Infinity, upright.elevation(top[1]), SAME))

@@ -31,7 +31,7 @@
 /* In the panel and beside the plan of the site */
 
 .around-wide { display: block; width: 100%; margin-top: 16px; }
-.around-ask { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--accent); background: var(--accent-wash); }
+.around-ask { margin: 12px 0; padding: 12px 14px; border-left: 2px solid var(--accent); background: var(--accent-wash); }
 .around-ask > div { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; }
 .around-legend li { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 12px; min-height: 30px; font-size: 14px; }
 .around-legend svg { display: block; width: 24px; height: 16px; }

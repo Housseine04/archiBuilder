@@ -45,7 +45,7 @@ export function AroundPanel() {
   if (!around) {
     return (
       <>
-        <p className="note">Le vrai quartier autour du bâtiment : voisins, rues, arbres, eau et relief, dans un rayon de 300 m.</p>
+        <p className="note">{typeset('Le vrai quartier autour du bâtiment : voisins, rues, arbres, eau et relief, dans un rayon de 300\u00a0m.')}</p>
         <button type="button" className="button is-main" onClick={() => setIsPlacing(true)}>Choisir le lieu</button>
         {dialog}
       </>
@@ -82,7 +82,7 @@ export function AroundPanel() {
         </>
       )}
       <button type="button" className="link" onClick={() => setIsPlacing(true)}>Choisir un autre lieu ou mettre à jour</button>
-      <button type="button" className="link" onClick={() => run('Alentours retirés', removeSurroundings())}>Retirer les alentours</button>
+      <button type="button" className="link is-removal" onClick={() => run('Alentours retirés', removeSurroundings())}>Retirer les alentours</button>
       {dialog}
       {isOnSite && <SitePlan bench={bench} onClose={() => setIsOnSite(false)} />}
     </>

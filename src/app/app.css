@@ -126,6 +126,7 @@ small { display: block; font-size: 13px; color: var(--quiet); }
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
+.link.is-removal { color: var(--refused); }
 
 /* Frame */
 

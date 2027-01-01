@@ -37,7 +37,7 @@ export function NotDrawn({ id, missing, onDraw }: Pick<NotYet, 'id' | 'missing'>
   const isReady = missingForSheets(settings).length + missingFor(kind, settings).length === 0
   return (
     <>
-      <Before sentences={missing} {...(isBare && isReady ? { action: 'Dessiner', onAct: () => onDraw(storey) } : { action: 'Réglages du projet', onAct: () => setIsOpen(true) })} />
+      <Before sentences={missing} {...(isBare && isReady ? { action: 'Dessiner', onAct: () => onDraw(storey) } : { action: 'Compléter les réglages', onAct: () => setIsOpen(true) })} />
       {isOpen && <SettingsDialog onClose={() => setIsOpen(false)} />}
     </>
   )

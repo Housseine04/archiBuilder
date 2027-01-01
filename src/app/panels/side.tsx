@@ -48,9 +48,12 @@ export function Rail({ open, hasPicture, both, onOpen }: RailProps) {
   const questions = useDesk((state) => state.questions.length)
   const warnings = useDesk((state) => state.warnings.length)
   const count = questions + warnings
+  const rail = useRef<HTMLElement>(null)
+  // On a phone the row is longer than the screen, and a panel can be opened from elsewhere.
+  useEffect(() => { rail.current?.querySelector('[aria-expanded="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [open])
   const about = ['Questions', ...(questions > 0 ? [`${questions} à répondre`] : []), ...(warnings > 0 ? [`${warnings} à vérifier`] : [])].join(', ')
   return (
-    <nav className="rail" aria-label="Panneaux">
+    <nav ref={rail} className="rail" aria-label="Panneaux">
       {both && <button type="button" className="rail-both" aria-pressed={both.isOn} aria-label="Maquette à côté du plan" onClick={both.onSwitch}><Icon name="both" /><span>Maquette</span></button>}
       {PANELS.filter(({ id }) => isUseful(id, hasPicture)).map(({ id, name, icon }) => (
         <button key={id} type="button" aria-expanded={id === open} aria-label={id === 'questions' ? about : name} onClick={() => onOpen(id === open ? null : id)}>

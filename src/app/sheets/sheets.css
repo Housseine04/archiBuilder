@@ -59,7 +59,6 @@
 .sheets-panel .field input, .sheets-panel .field select, .sheets-form .field input, .sheets-form .field select { width: 190px; }
 .sheets-panel h3 { padding-top: 24px; }
 .sheets-panel .note { padding: 6px 0; }
-.sheets-panel .is-removal { color: var(--refused); }
 .sheets-file { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .sheets-file span { min-width: 0; overflow-wrap: anywhere; }
 .sheets-file .link { flex: none; }

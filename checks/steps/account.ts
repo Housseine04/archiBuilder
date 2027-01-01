@@ -5,31 +5,31 @@ import { must, Skipped, until, type BrowserStep } from '../step.ts'
 import { visit, type Visitor } from '../visitor.ts'
 
 /** What these steps make on the test address begins with it, and nothing of the architect does: what is left when they stop in the middle is taken away by the next run. */
-const MARK = 'Test automatique'
+export const MARK = 'Test automatique'
 const SECOND = `${MARK}, second appareil`
 const COPY = `${MARK} (copie)`
 const VERSION = 'Première idée'
 /** A project travels to the server and back. */
-const PATIENCE = 30_000
+export const PATIENCE = 30_000
 
 const listed = ({ page }: Visitor) => page.getByRole('list', { name: 'Projets en ligne' })
 const title = ({ page }: Visitor, name: string) => page.getByRole('heading', { name, exact: true })
 const inDialog = (visitor: Visitor, name: string) => dialog(visitor).getByRole('button', { name, exact: true })
-const pressIn = (visitor: Visitor, name: string) => press(visitor, inDialog(visitor, name), `The button « ${name} » of the window`)
+export const pressIn = (visitor: Visitor, name: string) => press(visitor, inDialog(visitor, name), `The button « ${name} » of the window`)
 
 async function fill(visitor: Visitor, what: Locator, words: string, text: string) {
   await press(visitor, what, words)
   await what.fill(text)
 }
 
-const askOnline = (visitor: Visitor, what: string) => visitor.page.evaluate(async (what) => {
+export const askOnline = (visitor: Visitor, what: string) => visitor.page.evaluate(async (what) => {
   const [method, path] = what.split(' ') as [string, string]
   const answer = await fetch(path, { method })
   return { status: answer.status, body: answer.status === 200 ? await answer.json() : null }
 }, what)
 
 /** What an earlier run could not take away. */
-async function clean(visitor: Visitor) {
+export async function clean(visitor: Visitor) {
   const { projects } = (await askOnline(visitor, 'GET /api/projects')).body as { projects: Array<{ id: string; name: string; removed: unknown }> }
   const left = projects.filter(({ name, removed }) => name.startsWith(MARK) && !removed)
   for (const { id } of left) await askOnline(visitor, `DELETE /api/projects/${id}`)
@@ -51,7 +51,7 @@ async function openSignIn(visitor: Visitor) {
   await pressButton(visitor, 'Se connecter')
 }
 
-async function signIn(visitor: Visitor, account: Account | null) {
+export async function signIn(visitor: Visitor, account: Account | null) {
   if (!account) throw new Skipped('say with --account <file> which passkey may sign in here')
   await onlyForTests(visitor.address)
   const credential = await readCredential(account)

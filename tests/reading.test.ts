@@ -130,6 +130,18 @@ describe('a plan', () => {
     const { commands } = read(emptyVilla({ facade: 0.45 }), kept('plan0', groundLines()))
     expect(commands.filter((command) => command.do === 'set' && command.id === 'external-wall')).toEqual([])
   })
+
+  test('a partition of « 10 » on a sheet in metres is 10 cm thick', () => {
+    const lines = groundLines().replaceAll('ep "10 cm"', 'ep "10"')
+    const thickness = (written: string) => {
+      const { project } = read(emptyVilla(), kept('plan0', written))
+      const { layers } = project.assemblies[element(project, 'lu.plan0.c1', 'wall').assembly]!
+      return [layers[0]!.thickness, element(project, 'lu.plan0.c1', 'wall').path.points]
+    }
+    expect(thickness(lines)[0]).toMatchObject({ value: 0.1, origin: { text: '10' } })
+    // Its place is the same as when the unit is written.
+    expect(thickness(lines)[1]).toEqual(thickness(groundLines())[1])
+  })
 })
 
 describe('the sheets together', () => {

@@ -39,7 +39,7 @@ export function PasteDialog({ project, sheet, drawer, readings, onDone, onClose 
   if (taken) {
     return (
       <Dialog title="Lecture reprise" onClose={onDone}>
-        <p role="status">{taken.things === 1 ? '1 chose lue.' : `${taken.things} choses lues.`}</p>
+        <p role="status">La réponse est reprise. Il reste à vérifier ce que Claude a lu.</p>
         {taken.problems.length > 0 && (
           <>
             <p>{typeset('Ces lignes n\'ont pas été comprises :')}</p>

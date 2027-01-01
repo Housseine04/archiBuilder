@@ -1,4 +1,4 @@
-import { capital, decimal, elementName, entryName, fieldName, list, metres, nounOf, of, quoted } from '../core/french'
+import { capital, collectionNoun, decimal, elementName, entryName, fieldName, list, metres, nounOf, of, quoted } from '../core/french'
 import { lengthOf } from '../core/geometry'
 import { COLLECTIONS } from '../core/links'
 import { formerOf, removedOf, replacedAt } from '../core/replaced'
@@ -134,7 +134,7 @@ function saidOf(project: Project, collection: Collection, id: Id, isOneSheet: bo
     const short = element.type === 'wall' ? find(project.assemblies, element.assembly)?.name ?? name : element.name ? `${name} ${quoted(element.name)}` : name
     return { text: isOneSheet ? short : capital(elementName(project, element)), size: sizeOf(project, element) }
   }
-  if (collection !== 'dimensions') return { text: collection === 'assemblies' ? `Épaisseur ${quoted(project.assemblies[id]!.name)}` : capital(entryName(project, collection, id)), size: first ? metres(first.value) : '' }
+  if (collection !== 'dimensions') return { text: collection === 'assemblies' ? `Épaisseur ${quoted(project.assemblies[id]!.name)}` : `${capital(collectionNoun(collection).one)} ${quoted((project[collection] as Record<Id, { name: string }>)[id]!.name)}`, size: first ? metres(first.value) : '' }
   const { value, measures } = project.dimensions[id]!
   const level = (one: Id) => find(project.levels, one)?.name ?? ''
   return { text: measures.kind === 'levels' ? `Hauteur entre ${level(measures.from)} et ${level(measures.to)}` : measures.kind === 'chain' ? 'Cote totale' : 'Cote', size: metres(value) }

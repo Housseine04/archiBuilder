@@ -76,7 +76,7 @@ test('a place is two coordinates, pasted together or typed one by one', () => {
   expect(pairOf('50.1234, 4.5678')).toEqual(['50.1234', '4.5678'])
   expect(pairOf('50,1234 4,5678')).toEqual(['50,1234', '4,5678'])
   expect(pairOf('50,1234')).toBeNull()
-  const settings = (latitude: string, longitude: string) => settingsOf({ ...empty.settings, place: { latitude, longitude, name: 'Terrain' } }, { north: { status: 'unknown' } })
+  const settings = (latitude: string, longitude: string) => settingsOf({ ...empty.settings, place: { latitude, longitude, name: 'Terrain' } }, { north: { status: 'unknown' }, location: null })
   expect(settings('50,1234', '4,5678')).toMatchObject({ location: { latitude: 50.1234, longitude: 4.5678, name: 'Terrain' } })
   expect(settings('50,1234', '')).toBe('Le lieu demande une latitude et une longitude, par exemple 48,8534 et 2,3488.')
   expect(settings('95', '4')).toBe('La latitude va de −90 à 90 et la longitude de −180 à 180.')
@@ -98,6 +98,10 @@ test('every choice can be changed later, and only what changed is', () => {
   }
   expect(save({})).toEqual([])
   expect(save({ sheetFormat: 'A1' })).toEqual([{ do: 'settings', field: ['sheetFormat'], to: 'A1' }])
+  // A map gives more figures than the fields show: saving without touching them keeps all of them.
+  const mapped = { ...villa.settings, location: { latitude: 50.84716793486232, longitude: 4.35247120913, name: 'Grand-Place 1' } }
+  expect(draftOf(mapped).place).toEqual({ latitude: '50,847168', longitude: '4,352471', name: 'Grand-Place 1' })
+  expect(settingsOf(draftOf(mapped), mapped)).toMatchObject({ location: mapped.location })
   // Back to « plus tard ».
   const result = apply(villa, save({ north: null, sheetFormat: null, areaRule: null, planCut: null }), 'architect')
   expect(result.ok && result.project.settings).toMatchObject({ north: { status: 'unknown' }, sheetFormat: null, areaRule: null, planCut: null })

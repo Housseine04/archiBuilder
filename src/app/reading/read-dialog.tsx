@@ -55,7 +55,7 @@ export function ReadDialog({ sheet: first, onClose }: ReadDialogProps) {
   })
   /** Null as long as the architect changed nothing: every sheet that is not read yet, and none of the others. */
   const [picked, setPicked] = useState<ReadonlySet<Id> | null>(first === undefined ? null : new Set([first]))
-  const sheets = Object.values(project.sheets).filter(({ size }) => size).sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }))
+  const sheets = Object.values(project.sheets).filter(({ size }) => size)
   const isChosen = (id: Id) => (picked ? picked.has(id) : !isRead(id))
   const chosen = sheets.filter(({ id }) => isChosen(id))
   const change = (id: Id) => setPicked(new Set(isChosen(id) ? chosen.flatMap((one) => (one.id === id ? [] : [one.id])) : [...chosen.map((one) => one.id), id]))

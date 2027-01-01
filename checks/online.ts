@@ -13,6 +13,7 @@ import { building } from './steps/building.ts'
 import { drawing } from './steps/drawing.ts'
 import { files } from './steps/files.ts'
 import { offline } from './steps/offline.ts'
+import { wholePath } from './steps/path.ts'
 import { plans } from './steps/plans.ts'
 import { projects } from './steps/projects.ts'
 import { sketching } from './steps/sketching.ts'
@@ -42,7 +43,8 @@ if (account && isInRepository(account)) {
   console.error('The file of --account opens the account: keep it outside the repository.')
   process.exit(2)
 }
-const STEPS: Step[] = [...answers, ...building, ...values, ...walking, ...plans, ...files, ...offline, ...projects, ...sketching, ...drawing, ...signedIn(account ? { file: account, invitation } : null)]
+const keys = account ? { file: account, invitation } : null
+const STEPS: Step[] = [...answers, ...building, ...values, ...walking, ...plans, ...files, ...offline, ...projects, ...sketching, ...drawing, ...signedIn(keys), ...wholePath(keys)]
 if (!given || !URL.canParse(given)) {
   console.error('Say which address to check: npm run check:online -- https://…')
   process.exit(2)

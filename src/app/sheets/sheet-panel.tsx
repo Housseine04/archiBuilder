@@ -12,6 +12,7 @@ import { useRefusal } from '../parts/refusal'
 import { SelectField } from '../parts/select-field'
 import { TextField } from '../parts/text-field'
 import { ClaudeOnSheet } from '../reading/on-sheet'
+import { canAlign } from './align'
 import { comparedOn } from './differences'
 import { optionsOf, showsOf, storeyOf, valueOf } from './shows'
 import { useAddress } from './use-picture'
@@ -46,13 +47,14 @@ export function SheetPanel({ sheet, file, selected, onSelect, onCorners, onAlign
         onChange={(value) => tell(set('Ce que montre la feuille', 'shows', showsOf(value)))}
       />
       {options.length === 0 && <p className="note is-quiet">Les étages, les coupes et les façades du projet apparaîtront dans cette liste.</p>}
+      {options.length > 0 && sheet.shows.kind === 'unknown' && Object.keys(project.sections).length === 0 && <p className="note is-quiet">{typeset('Une coupe entre dans cette liste une fois sa ligne tracée dans « Dessin », avec l\'outil « Coupe ».')}</p>}
       {refusal}
 
       <h3>Échelle</h3>
       {sheet.placed && sheet.size
         ? <p className="note">{scaleText(sheet)}</p>
         : <p className="note">{typeset("À donner : tirez un trait d'un bout à l'autre d'une cote, puis tapez ce qui est écrit.")}</p>}
-      {storey && <button type="button" className="link" onClick={onAlign}>Caler sur les autres étages</button>}
+      {storey && canAlign(project, sheet) && <button type="button" className="link" onClick={onAlign}>Caler sur les autres étages</button>}
 
       {sheet.size && <ClaudeOnSheet sheet={sheet} />}
 

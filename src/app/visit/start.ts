@@ -1,6 +1,6 @@
 import type { Id, Point, Project } from '../../core/types'
 import { polygonOf } from '../../plan/rooms'
-import { boxOf, contains, type Polygon } from '../../plan/polygon'
+import { boxOf, contains, gapToRing, type Polygon } from '../../plan/polygon'
 import type { Scene } from '../../view/types'
 import { middleOf, type Box } from '../framing'
 
@@ -56,7 +56,7 @@ export function placeOn(stands: readonly Stand[], storey: Id, asked: Point | nul
   const here = stands.filter((stand) => stand.storey === storey)
   const within = asked && here.find(({ boundary }) => boundary && contains({ outer: [...boundary] as Point[], holes: [] }, asked))
   if (within) return [asked[0], asked[1], within.at[2]]
-  const gap = ({ at: [x, y] }: Stand) => (near ? Math.hypot(x - near[0], y - near[1]) : 0)
+  const gap = ({ at: [x, y], boundary }: Stand) => (!near ? 0 : boundary ? gapToRing(boundary, ...near) : Math.hypot(x - near[0], y - near[1]))
   return here.sort((a, b) => gap(a) - gap(b))[0]?.at ?? null
 }
 

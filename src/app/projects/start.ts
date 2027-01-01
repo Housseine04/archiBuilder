@@ -59,7 +59,7 @@ export function floorsOf({ above, below, heights, height, own }: StartDraft): Ar
 
 /** Creates the project, with the compositions, the finishes and the drawing style of an earlier one when there is one. `style` is the one that the architect keeps. Or gives the reason in French. */
 export function started(id: Id, draft: StartDraft, earlier: Project | null, style?: DrawingStyle): Project | string {
-  const settings = settingsOf(draft.settings, { north: { status: 'unknown' } })
+  const settings = settingsOf(draft.settings, { north: { status: 'unknown' }, location: null })
   if (typeof settings === 'string') return settings
   const name = draft.name.trim()
   const { titleBlock } = settings

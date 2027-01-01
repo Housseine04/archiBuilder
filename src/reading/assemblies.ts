@@ -1,6 +1,7 @@
 import type { Assembly, Command, Id, Project, Value, Wall } from '../core/types'
 import { find, known } from '../core/values'
 import { assemblyThickness } from '../plan'
+import { unitOfThickness } from './figures'
 import { sharedId } from './ids'
 import type { Of } from './types'
 import { UNKNOWN, written, type Source } from './values'
@@ -21,7 +22,7 @@ export function assemblyFor(project: Project, source: Source, wall: Of<'wall'>):
   const { name, words, isUsed } = ROLES[wall.role]
   const used = new Set(Object.values(project.elements).flatMap((element) => (element.type === 'wall' && isUsed(element) ? [element.assembly] : [])))
   const candidates = Object.values(project.assemblies).filter((assembly) => words.test(assembly.name) || used.has(assembly.id))
-  const thickness = written(source, wall.thickness, wall.at, wall.certainty)
+  const thickness = written({ ...source, unit: unitOfThickness(wall.thickness, source.unit) }, wall.thickness, wall.at, wall.certainty)
   const wanted = known(thickness)
   const isOpen = ({ id, layers }: Assembly) => layers.length === 1 && assemblyThickness(project, id) === undefined
   if (wanted === undefined) {

@@ -30,7 +30,7 @@ const AREAS = [
 const WIDTH = { figure: '10,00', onPaper: 200 }
 const PRECISION = 0.2
 
-async function fill(visitor: Visitor, label: string, text: string) {
+export async function fill(visitor: Visitor, label: string, text: string) {
   const field = visitor.page.getByRole('textbox', { name: label, exact: true })
   await press(visitor, field, `The field « ${label} »`)
   await visitor.page.keyboard.type(text)
@@ -168,11 +168,11 @@ async function nameRooms(visitor: Visitor, plan: Plan) {
   await named('Séjour', 7.5, 3)
 }
 
-async function openPanel(visitor: Visitor, name: string) {
+export async function openPanel(visitor: Visitor, name: string) {
   const rail = visitor.page.getByRole('navigation', { name: 'Panneaux' }).getByRole('button', { name })
   if (await rail.getAttribute('aria-expanded') === 'false') await press(visitor, rail, `The panel « ${name} »`)
 }
-const closePanel = (visitor: Visitor) => pressButton(visitor, 'Fermer le panneau')
+export const closePanel = (visitor: Visitor) => pressButton(visitor, 'Fermer le panneau')
 
 /** The furniture that goes with the name of the room, one piece more, and one finish. */
 async function furnish(visitor: Visitor, plan: Plan) {

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useDesk, useWorkshop } from '../context'
 import { typeset } from '../number'
 import { Dialog } from '../parts/dialog'
-import { AreaField, changesOf, draftOf, keepEnter, NorthField, PlaceFields, settingsOf, SheetFields, type SettingsDraft } from './settings-fields'
+import { AreaField, changesOf, draftOf, keepEnter, MapPlace, NorthField, PlaceFields, settingsOf, SheetFields, type SettingsDraft } from './settings-fields'
 
 /** Everything that was asked about the project when it started, to be changed at any time, in one step. */
 export function SettingsDialog({ onClose }: { onClose(): void }) {
@@ -32,7 +32,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
           <section>
             <AreaField value={draft} onChange={change} />
             <NorthField value={draft} onChange={change} project={project} />
-            <PlaceFields value={draft} onChange={change} />
+            {settings.around ? <MapPlace location={settings.location} /> : <PlaceFields value={draft} onChange={change} />}
           </section>
         </div>
         {refusal && <p className="refusal" role="alert">{typeset(refusal)}</p>}

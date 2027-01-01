@@ -131,6 +131,7 @@ export function NewProject({ shelf, online, onClose, onDone }: NewProjectProps) 
               <h2>Où se trouve le projet ?</h2>
               <NorthField value={draft.settings} onChange={settings} />
               <PlaceFields value={draft.settings} onChange={settings} />
+              <p className="note is-quiet">{typeset('Une adresse se cherche ensuite, dans « Alentours », avec les voisins et le relief.')}</p>
             </>
           )}
           {step !== 'name' && <p className="note is-quiet">Ce qui reste vide sera demandé plus tard.</p>}

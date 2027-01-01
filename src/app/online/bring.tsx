@@ -45,7 +45,7 @@ export function BringDialog({ bring, projects, onBrought, onClose }: BringDialog
         ))}
       </ul>
       {refusal}
-      <div className="dialog-buttons"><button type="button" className="button is-main" disabled={bringing !== null} onClick={onClose}>Terminé</button></div>
+      <div className="dialog-buttons"><button type="button" className={`button${done.size > 0 ? ' is-main' : ''}`} disabled={bringing !== null} onClick={onClose}>{done.size > 0 ? 'Terminé' : 'Plus tard'}</button></div>
     </Dialog>
   )
 }
