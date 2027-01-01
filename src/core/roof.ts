@@ -1,7 +1,10 @@
-import { anything, bySide, choice, identifier, isObject, list, number, object, param, ref, text, variant } from './check'
+import { anything, bySide, choice, identifier, list, number, object, param, ref, text, variant } from './check'
 import type { Check } from './check'
 import { quoted } from './french'
-import type { Field, Id, Param, Roof, RoofOpening } from './types'
+import { dividedOnce, panes } from './opening'
+import type { Field, Roof, RoofOpening } from './types'
+
+const window = dividedOnce(object({ position: param('distance'), sill: param('distance'), width: param('size'), height: param('size') }, panes))
 
 /** What a sloped roof can have besides the slopes of its sides. The sides of its holes are counted after those of its outline. */
 export function roofParts(sides: number): Record<string, Check> {
@@ -16,9 +19,13 @@ export function roofParts(sides: number): Record<string, Check> {
     })),
     flatAbove: param('size'),
     eaves: choice('plumb', 'square'),
+    edge: ref('finishes'),
     openings: list(variant('kind', {
       window: object({ ...place, length: param('size') }, looks),
-      dormer: object({ ...place, height: param('size'), walls: param('size'), slopes: object({}, { front: param('slope'), sides: param('slope') }) }, { ...looks, overhang: param('size') }),
+      dormer: object(
+        { ...place, height: param('size'), walls: param('size'), slopes: object({}, { front: param('slope'), sides: param('slope') }) },
+        { ...looks, overhang: param('size'), window },
+      ),
     })),
   }
 }
@@ -58,16 +65,4 @@ export function roofQuestion(roof: Roof, at: Field, ofRoof: string): string {
   const name = roofValueName(roof, at) ?? ''
   const isAngle = ['slope', 'front'].includes(String(at.at(-1))) || (at[0] === 'openings' && at.at(-1) === 'sides')
   return `${name.startsWith('le ') ? 'Quel' : 'Quelle'} est ${name} ${ofRoof}, en ${isAngle ? 'degrés' : 'mètres'} ?`
-}
-
-/** All that decides the shape and the looks of a roof besides its slopes. Nothing for a roof that has only slopes. */
-export function roofContent({ sides, flatAbove, eaves, openings }: Roof, number: (param: Param) => unknown, looks: (finish: Id) => unknown): unknown[] {
-  const read = (data: unknown): unknown => {
-    if (Array.isArray(data)) return data.map(read)
-    if (!isObject(data)) return data
-    if ('status' in data || 'global' in data) return number(data as Param)
-    return Object.entries(data).flatMap(([key, one]) => (key === 'name' ? [] : [[key, key === 'finish' ? looks(one as Id) : read(one)]]))
-  }
-  const parts = [sides, flatAbove, eaves, openings]
-  return parts.some((part) => part !== undefined) ? [parts.map(read)] : []
 }

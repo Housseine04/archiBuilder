@@ -1,6 +1,6 @@
 import { fieldName } from './french'
 import { areaOf, crossesItself } from './geometry'
-import type { Collection, ElementType, Field, GlobalValue, Id, Origin, Param, Path } from './types'
+import type { Candidate, Collection, ElementType, Field, GlobalValue, Id, Origin, Param, Path } from './types'
 
 /**
  * Small checkers for data that comes from outside. Each one returns a French problem, or undefined.
@@ -15,12 +15,13 @@ export interface Found {
   claims: Array<{ at: Field; data: { status?: string; origin?: Origin } }>
 }
 
-export type Rule = 'size' | 'distance' | 'slope' | 'direction' | 'count'
+export type Rule = 'size' | 'distance' | 'slope' | 'angle' | 'direction' | 'count'
 
 export const RULES: Record<Rule, { unit: GlobalValue['unit']; accepts(value: number): boolean; needs: string }> = {
   size: { unit: 'm', accepts: (v) => v > 0, needs: 'il faut une valeur supérieure à zéro' },
   distance: { unit: 'm', accepts: () => true, needs: 'il faut un nombre' },
   slope: { unit: 'deg', accepts: (v) => v > 0 && v < 90, needs: 'il faut un angle entre 0 et 90 degrés' },
+  angle: { unit: 'deg', accepts: (v) => v > 0 && v < 180, needs: 'il faut un angle entre 0 et 180 degrés' },
   direction: { unit: 'deg', accepts: () => true, needs: 'il faut un nombre' },
   count: { unit: 'count', accepts: (v) => Number.isInteger(v) && v > 0, needs: 'il faut un nombre entier supérieur à zéro' },
 }
@@ -54,6 +55,8 @@ export const number = (accepts: (value: number) => boolean = () => true, needs =
   (data, at) => (isNumber(data) && accepts(data) ? undefined : fail(at, isNumber(data) ? needs : 'il faut un nombre'))
 
 export const positive = number(RULES.size.accepts, RULES.size.needs)
+
+export const count = number(RULES.count.accepts, RULES.count.needs)
 
 export const choice = (...options: unknown[]): Check => (data, at) =>
   options.includes(data) ? undefined : fail(at, `il faut choisir parmi ${options.join(', ')}`)
@@ -119,7 +122,7 @@ export const point: Check = (data, at) =>
   Array.isArray(data) && data.length === 2 && data.every(isNumber) ? undefined : fail(at, 'il faut deux coordonnées')
 
 const path = (closed: boolean): Check => (data, at, found) => {
-  const problem = object({ points: list(point) }, { bulges: anything })(data, at, found)
+  const problem = object({ points: list(point) }, { bulges: anything, sources: list(object({ at: point, seen })) })(data, at, found)
   if (problem) return problem
   const { points, bulges } = data as Path
   const curved = isObject(bulges) && Object.values(bulges).some((bulge) => bulge !== 0)
@@ -171,22 +174,25 @@ export const seen = claim(variant('status', {
   confirmed: object({ status: anything, origin }),
 }))
 
+const candidates = list(claim(object({ value: number(), origin, certainty })), 1)
+
 const valueShape = claim(variant('status', {
-  unknown: object({ status: anything }),
+  unknown: object({ status: anything }, { candidates }),
   proposed: object({
     status: anything,
     value: number(),
     origin,
     certainty,
-  }),
+  }, { candidates }),
   confirmed: object({ status: anything, value: number(), origin }),
 }))
 
 export const value = (rule: Rule): Check => (data, at, found) => {
   const problem = valueShape(data, at, found)
   if (problem) return problem
-  const { value: figure } = data as { value?: number }
-  if (figure !== undefined && !RULES[rule].accepts(figure)) return fail(at, RULES[rule].needs)
+  const { value: figure, candidates: others = [] } = data as { value?: number; candidates?: Candidate[] }
+  const figures = [...(figure === undefined ? [] : [figure]), ...others.map((other) => other.value)]
+  if (!figures.every(RULES[rule].accepts)) return fail(at, RULES[rule].needs)
   found.values.push({ at, param: data as Param, rule })
   return undefined
 }

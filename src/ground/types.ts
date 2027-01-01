@@ -1,4 +1,4 @@
-import type { Height, Id, Param, Path, Point, Question, Value } from '../core/types'
+import type { Id, Point, Question, Value } from '../core/types'
 import type { Polygon } from '../plan/polygon'
 
 /**
@@ -6,44 +6,8 @@ import type { Polygon } from '../plan/polygon'
  * `Ground` holds what the architect gives. Everything else is worked out from it, with the building of the project.
  */
 
-// ---------------------------------------------------------------- what the architect gives
-
-/** A height on the land: above level 0,00, or above the sea as on the plan of a surveyor. */
-export interface LandHeight {
-  above: 'zero' | 'sea'
-  value: Value
-}
-
-export type LandMark = { id: Id; name?: string } & (
-  | { kind: 'point'; at: Point; height: LandHeight }
-  /** With `end`, the line goes evenly from one height to the other, as a kerb does. Without, it is level, as a contour line. */
-  | { kind: 'line'; path: Path; height: LandHeight; end?: LandHeight }
-  /** Two flat areas that touch have an upright step between them. Inside a larger one, the smaller one counts. */
-  | { kind: 'flat'; outline: Path; height: LandHeight }
-)
-
-/** What holds the ground on one side of something dug. */
-export type Side =
-  /** A retaining wall around the outline, from the bottom up to the ground. */
-  | { hold: 'wall'; thickness: Param }
-  /** In degrees from the horizontal. */
-  | { hold: 'slope'; angle: Param }
-  /** Cut upright: against the building, or where one comes in. */
-  | { hold: 'nothing' }
-
-export type Dig = { id: Id; name?: string } & (
-  /** A light well or a yard. One side for each side of the outline, which is the clear space at the bottom. */
-  | { kind: 'well'; outline: Path; bottom: Height; sides: Side[] }
-  /** A ramp along its centre line, with an even slope. */
-  | { kind: 'ramp'; path: Path; width: Param; from: Height; to: Height; left: Side; right: Side }
-)
-
-export interface Ground {
-  /** How far the ground is drawn, such as the limits of the plot. */
-  outline: Path
-  marks: LandMark[]
-  digs: Dig[]
-}
+// What the architect gives belongs to the format of the project.
+export type { Dig, DigSide as Side, Ground, LandHeight, LandMark } from '../core/types'
 
 /** Heights of a public map, in project axes and above the sea. Where the architect gave marks, the map no longer counts. */
 export interface Relief {
