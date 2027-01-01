@@ -50,13 +50,13 @@ Each one is a file of `tests/`. Use them to look at a change.
 
 `src/app/answers`, `src/app/details`, `src/app/land` and `src/app/roofs` already hold panels for most of this. What counts for whoever joins them is that **every line below can be reached in the app**. No field is prefilled: a figure that the architect did not give stays empty.
 
+Joined so far: the questions (src/app/panels/side.tsx), the tool « Limite », the use « Vide », and everything of `src/app/details`: in src/app/panels/element.tsx, room.tsx and assembly.tsx, the two rules of the areas in « Tableaux », « Surfaces », and « Version de présentation » in the style of the drawings. The land: panel « Terrain », its plan (src/app/land/plan.tsx) and its signs on the drawing board (src/app/land/on-plan.ts). The roofs: src/app/roofs in src/app/panels/element.tsx, the tool « Toit », and « Plan de toiture » among the plans.
+
 ### Tools
 
 | Tool | What it needs |
 |---|---|
-| « Limite » | `limitTool`, src/edit/tools/limit.ts, is not in `ToolId` nor in the list of src/edit/tools/index.ts |
 | « Toit » | In the choices: `form` (« Plat », « Un versant », « Deux versants », « Tous »), `slope`. With a roof selected: `draws` (« Trou », « Fenêtre de toit », « Lucarne ») |
-| « Pièce » | « Vide » beside « Intérieur » and « Terrasse »: `ROOM_USES` in src/app/options.ts, and the sentence of src/app/panels/room.tsx that says what was chosen |
 | Arcs | Drawing walls and outlines already takes them from the Pencil. Missing: bending a wall, a railing or a limit that exists |
 | Land | `createLandBoard` of src/edit/land: heights, contour lines, flat areas, wells, ramps, limits of the plot |
 
@@ -93,12 +93,11 @@ Sections, façades and the roof plan print only the questions that touch them. 3
 
 ### Worker, stage and lists
 
-- `'roof-plan'` is an output with one drawing, `roofPlan(project)`. Offer it in the lists of plans and sheets only while `outputs(project)` has it. `createDrawings` in src/app/worker/drawings.ts takes every identifier without `:` for a façade today.
-- One `createLandscaper()` beside the shaper, in the worker. Give it the project and `changed`. Post what it returns unless that is undefined, then `viewer.setLand(land)`. Keep the last one for a viewer that opens later, and show `land.notes`.
-- The frame of the maquette starts at `land?.foot.low`, and a visit at the height of `heightOfLand(land, point)`, in place of `GROUND` and 0,00: src/app/stage.ts, src/app/visit.
+- `'roof-plan'` is an output with one drawing, `roofPlan(project)`. The list of plans has it while a roof slopes. The sheets do not offer it yet: do so only while `outputs(project)` has it.
+- The worker makes the land after the shapes and posts it only when it changed. `desk.state.land` keeps the last one, and src/app/stage.ts gives it to the viewer. `null` is a flat ground.
+- The frame of the maquette starts at `land?.foot.low`, and a visit outside at the height of `heightOfLand(land, point)`.
 - `drawing.notes` is for the screen, `drawing.printed` for the sheet.
 - A line of a drawing can have a `colour`.
-- src/app/draft/picture.ts calls `openingsOf` without its last argument. The board then still shows, dashed, the windows that belong to the floor above. Pass the storey with its interior and void boundaries, as src/draw/plan.ts does.
 - src/app/panels/table-text.ts counts interior and terrace only. src/app/croquis/look-choices.tsx is right as it is.
 
 ### Server

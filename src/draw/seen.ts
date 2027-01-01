@@ -1,4 +1,5 @@
 import type { Id, Point } from '../core/types'
+import { uncrowded } from './close-lines'
 import type { Seen as Side, Stroke } from './outline'
 import { line, type Line } from './paper'
 import { PENS } from './pens'
@@ -79,10 +80,10 @@ function isSameStep(a: Stroke, b: Stroke, [x, y]: Point): boolean {
 export function seenMarks({ lines, clear, waiting }: Seen, signOf: (id: Id) => Sign, mm: number): Mark[] {
   const drawn = (ink: Ink, from: Point, to: Point) => line(ink, [[from[0] * mm, from[1] * mm], [to[0] * mm, to[1] * mm]])
   return [
-    ...straightOn(lines.map(({ from, to, ink, shape }) => {
+    ...uncrowded(straightOn(lines.map(({ from, to, ink, shape }) => {
       const sign = signOf(shape)
       return sign === 'proposed' ? { ...drawn(ink, from, to), colour: PENS.proposed.colour } : drawn(sign ?? ink, from, to)
-    })),
+    }))),
     ...clear.map(({ from, to }) => drawn('far-edge', from, to)),
     ...waiting.map(([from, to]) => drawn('incomplete', from, to)),
   ]

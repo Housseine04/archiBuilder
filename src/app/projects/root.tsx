@@ -24,12 +24,12 @@ function lastOf(shelf: Shelf): Kept | null {
 export function Root({ shelf }: { shelf: Shelf }) {
   const [workshop, setWorkshop] = useState<Workshop | null>(null)
   const [isListing, setIsListing] = useState(false)
-  const [trouble, setTrouble] = useState<{ id: Id; is: Trouble } | null>(null)
+  const [trouble, setTrouble] = useState<{ id: Id; is: Trouble | 'removed' } | null>(null)
   const open = workshop?.desk.state.get().id
   /** Another tab may have deleted it, or be the one of a newer app. */
-  const isGone = useStore(shelf.state, ({ all }) => {
+  const gone = useStore(shelf.state, ({ all }) => {
     const kept = open === undefined ? undefined : all.get(open)
-    return kept !== undefined && (kept.removed !== null || kept.version > VERSION)
+    return !kept ? null : kept.version > VERSION ? 'newer' : kept.removed !== null ? 'removed' : null
   })
 
   function show(id: Id) {
@@ -60,14 +60,19 @@ export function Root({ shelf }: { shelf: Shelf }) {
     void loadApp().catch(() => undefined)
   }, [])
 
-  useEffect(() => { if (isGone) drop() }, [isGone])
+  useEffect(() => {
+    if (!gone) return
+    // Deleted from the list in front of it, it needs no word.
+    if (!isListing && open !== undefined) setTrouble({ id: open, is: gone })
+    drop()
+  }, [gone])
 
   return (
     <>
       {workshop && (
         <WorkshopContext value={workshop}>
           <div className="open-project" inert={isListing}>
-            <Failure key={open} onLeave={drop}><Suspense fallback={<p className="loading" role="status">Chargement du projet</p>}><App /></Suspense></Failure>
+            <Failure key={open} shelf={shelf} onLeave={drop}><Suspense fallback={<p className="loading" role="status">Chargement du projet</p>}><App /></Suspense></Failure>
           </div>
         </WorkshopContext>
       )}

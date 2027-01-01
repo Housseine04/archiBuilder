@@ -10,6 +10,8 @@ import type { GroundFacade, GroundLine, GroundSection } from './types'
 const STROKE = { length: 1.9, apart: 0.85, together: 3, step: 5.2 }
 const DASH = { on: 3, off: 1.4 }
 const EARTH = '#efe9df'
+/** What is buried by less than this, on paper in millimetres, would be lost among the strokes. */
+const SHALLOW = 2
 
 /** The marks of the ground, to put under those of the building and over them. */
 export interface GroundPaper {
@@ -25,7 +27,8 @@ export function groundDrawn(ground: GroundSection | GroundFacade, mm: number): G
   if ('buried' in ground) {
     const earth = shape(ground.earth)
     const lines = ground.top.flatMap(({ points }) => onPaper(points).slice(1).map((to, i) => [onPaper(points)[i]!, to] as const))
-    return { under: [], over: [...strokes(earth, lines), ...ground.buried.map((points) => line('hidden', onPaper(points))), ...top] }
+    const isDeep = ([x, y]: Point) => lines.some(([[ax, ay], [bx, by]]) => ax <= x && bx >= x && ay + ((by - ay) * (x - ax)) / (bx - ax || 1) - y > SHALLOW)
+    return { under: [], over: [...strokes(earth, lines), ...ground.buried.map(onPaper).filter((points) => points.some(isDeep)).map((points) => line('hidden', points)), ...top] }
   }
   const earth = ground.earth.map(shape)
   const all = earth.flatMap(ringsOf).flat()

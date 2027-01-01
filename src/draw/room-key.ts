@@ -17,6 +17,8 @@ const sizesFor = (texts: number) => [...SMALLER, ...(texts > 1 ? [SMALLER.at(-1)
 const PULL = 0.25
 /** A number may go further in its room, to leave the furniture clear. */
 const PULL_IN_ROOM = 0.05
+/** How far it may go where the limits of the room are not known. */
+const NEAR = 8
 /** Distance between two places that are tried for the list, in millimetres of paper. */
 const STEP = 2
 /** What a millimetre that the sheet has no place for costs, compared with one that it has. */
@@ -61,7 +63,9 @@ function numberMarks(rooms: readonly PlanRoom[], ground: Ground, { font, size, t
   const radiusOf = (i: number, height: number) => height * CIRCLE[i < 9 ? 0 : 1]
   const placeIn = ({ boundary, at }: PlanRoom, radius: number): Spot | null => {
     const boxAt = ([x, y]: Spot): Box => ({ minX: x - radius, maxX: x + radius, minY: y - radius, maxY: y + radius })
-    const found = boundary && bestPlace(placesIn(boxAround(boundary.outer), 0.5), at, (spot) => (fits(boxAt(spot), boundary) ? ground.under(boxAt(spot)) : null), PULL_IN_ROOM)
+    const isIn = (spot: Spot) => (boundary ? fits(boxAt(spot), boundary) : ground.along(at, spot) < WEIGHT.wall)
+    const around = boundary ? boxAround(boundary.outer) : { minX: at[0] - NEAR, maxX: at[0] + NEAR, minY: at[1] - NEAR, maxY: at[1] + NEAR }
+    const found = bestPlace(placesIn(around, 0.5), at, (spot) => (isIn(spot) ? ground.under(boxAt(spot)) : null), PULL_IN_ROOM)
     return found && found.weight < WEIGHT.text ? found.place : null
   }
   const tries = sizesFor(texts).map((by) => {

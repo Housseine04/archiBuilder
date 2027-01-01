@@ -1,6 +1,7 @@
 import type { jsPDF } from 'jspdf'
 import type { Id } from '../core/types'
 import type { Font } from './look'
+import type { Format } from './sheets'
 
 /** Position on the paper in millimetres, from the bottom left corner of the drawing. */
 export type Spot = readonly [x: number, y: number]
@@ -51,6 +52,11 @@ export interface NotYet {
   id: Drawing['id']
   title: string
   missing: string[]
+}
+
+/** A drawing larger than its sheet: here it is alone. Nothing is missing in the building, and another format, scale or size of texts is enough. */
+export interface TooLarge extends NotYet {
+  tooLarge: { format: Format; page: Page }
 }
 
 /** One printed page: frame, title block, north arrow, scale bar and the drawings placed on it. */

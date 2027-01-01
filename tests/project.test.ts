@@ -38,7 +38,8 @@ describe('printed areas', () => {
 
   test('nothing is compared before the architect chooses how areas are measured', () => {
     const { questions, warnings, rooms } = analyse(after(building(1), [printed('living0', 60)]))
-    expect([questions, warnings, rooms.get('living0')?.area]).toEqual([[], [], null])
+    // Only this choice is asked.
+    expect([questions.map(({ id }) => id), warnings, rooms.get('living0')?.area]).toEqual([['setting:areaRule'], [], null])
   })
 })
 

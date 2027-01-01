@@ -31,7 +31,8 @@ export function SelectionBar({ easel, onValues }: { easel: Easel; onValues(): vo
 
   const elements = selected.flatMap((id) => find(project.elements, id) ?? [])
   const [only] = elements.length === 1 && selected.length === 1 ? elements : []
-  const room = only?.type === 'room' ? only : undefined
+  // A void has no floor to put furniture on.
+  const room = only?.type === 'room' && only.use !== 'void' ? only : undefined
   async function furnish(id: Id) {
     const reason = await furnishRoom(desk, id)
     if (reason) tell(reason)

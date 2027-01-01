@@ -15,7 +15,8 @@ import type { Mark, Spot } from './types'
 const PAST = 1.6
 const START = 2.4
 const AROUND = 14
-const PULL = 1
+/** What a millimetre away from the opening costs: a name far from it would be read as the name of something else. */
+const PULL = 2.5
 
 /** An opening that cannot be drawn, in a place that is partly known: its width is missing, or the thickness of its wall. */
 export interface WaitingOpening {

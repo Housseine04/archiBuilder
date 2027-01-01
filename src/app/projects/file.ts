@@ -6,6 +6,8 @@ import { areViews, troubleOfProject } from './trouble'
 
 /** A complete copy of a project, as the architect keeps it outside of the app. */
 const FORMAT = 'archibuilder'
+/** Also when it went through a program that puts it on several lines. */
+const START = new RegExp(`^\\s*{\\s*"format"\\s*:\\s*"${FORMAT}"`)
 
 export type Copy = { project: Project; views: SavedView[] }
 
@@ -27,7 +29,7 @@ export function readCopy(text: string): Copy | string {
     data = JSON.parse(text, (key, value: unknown) => (key === 'date' && typeof value === 'string' ? new Date(value) : value))
   } catch {
     // A file cut short still starts as one of ours.
-    return text.startsWith(`{"format":"${FORMAT}"`) ? REFUSED.damaged : REFUSED.other
+    return START.test(text) ? REFUSED.damaged : REFUSED.other
   }
   if (!isObject(data) || data.format !== FORMAT || typeof data.version !== 'number') return REFUSED.other
   if (data.version > VERSION) return REFUSED.newer

@@ -126,8 +126,9 @@ export function createStage(desk: Desk, selection: Selection): Stage {
 
   /** Where there is something to see, and where one can stand. */
   function measure() {
-    const extent = extentOf([...boxes.values()], land?.foot.low ?? null)
     const volumes = new Map([...boxes].filter(([id]) => shapes.get(id)!.pieces.length > 0))
+    // Flat outlines that wait for a height are no building yet.
+    const extent = volumes.size > 0 ? extentOf([...boxes.values()], land?.foot.low ?? null) : null
     stands = standsOf(desk.state.get().project, scene!, volumes, (at) => (land ? heightOfLand(land, at) : 0))
     state.set({ extent, canVisit: extent !== null && stands.length > 0 })
   }

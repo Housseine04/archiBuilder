@@ -53,6 +53,8 @@ h1 { font-size: 28px; font-weight: 400; letter-spacing: -.015em; line-height: 1.
 
 /* New project */
 
+.begun { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 52px; border-bottom: 1px solid var(--rule); font-size: 14px; }
+
 .new-project { position: fixed; z-index: 4; inset: 0; display: grid; grid-template: minmax(0, 1fr) auto / 320px minmax(0, 1fr); background: var(--paper); }
 .steps { padding: calc(36px + var(--top)) 28px 24px calc(40px + var(--left)); border-right: 1px solid var(--rule); overflow-y: auto; }
 .steps h1 { padding-bottom: 28px; }
@@ -70,8 +72,6 @@ h1 { font-size: 28px; font-weight: 400; letter-spacing: -.015em; line-height: 1.
 
 .step-page h3 { padding-top: 24px; }
 .step-page .number-entry input:only-child { text-align: center; }
-/* « Plus tard » has no unit. */
-:is(.step-page, .settings) .number-entry input:placeholder-shown + span { display: none; }
 
 .floors { margin-top: 16px; border-bottom: 2px solid var(--ink); }
 .floors li { display: grid; grid-template-columns: minmax(0, 1fr) 140px; align-items: center; gap: 16px; min-height: 60px; border-top: 1px solid var(--quiet); }

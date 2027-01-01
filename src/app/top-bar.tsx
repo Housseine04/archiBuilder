@@ -13,16 +13,10 @@ export type Tab = Screen | 'visit'
 
 const TABS: Array<{ id: Tab; name: string }> = [{ id: 'draft', name: 'Dessin' }, { id: 'maquette', name: 'Maquette' }, { id: 'visit', name: 'Visite' }, { id: 'plans', name: 'Plans' }]
 
-const TROUBLE = {
-  refused: 'Changements non gardés sur cet appareil',
-  overtaken: 'Projet modifié dans un autre onglet : votre dernier changement est à refaire',
-}
-
 export function TopBar({ tab, onTab }: { tab: Screen; onTab(tab: Tab): void }) {
   const { desk } = useWorkshop()
   const canUndo = useDesk((state) => state.canUndo)
   const canRedo = useDesk((state) => state.canRedo)
-  const keeping = useShelf((state) => state.keeping)
   const canVisit = useStage((state) => state.picture === 'shown' && state.canVisit)
   const bar = useRef<HTMLElement>(null)
 
@@ -52,7 +46,6 @@ export function TopBar({ tab, onTab }: { tab: Screen; onTab(tab: Tab): void }) {
         ))}
       </nav>
       <div className="history">
-        {keeping !== 'kept' && <p className="refusal" role="alert">{TROUBLE[keeping]}</p>}
         <button type="button" className="icon-button" aria-label="Annuler" disabled={!canUndo} onClick={desk.undo}><Icon name="undo" /></button>
         <button type="button" className="icon-button" aria-label="Rétablir" disabled={!canRedo} onClick={desk.redo}><Icon name="redo" /></button>
       </div>
@@ -87,7 +80,7 @@ function ProjectMenu() {
         {!example && <button type="button" onClick={choose(() => setAsked('rename'))}>Renommer</button>}
         {kept && (
           <button type="button" onClick={choose(() => void saveCopy(shelf, kept))}>
-            <span>Enregistrer une copie{isDue && <small>{uncopiedText(kept.uncopied)}</small>}</span>
+            <span>Enregistrer une copie{isDue && <small>{uncopiedText(kept)}</small>}</span>
           </button>
         )}
         {example && <button type="button" onClick={choose(() => setAsked('reset'))}>Revenir à l'exemple d'origine</button>}

@@ -13,7 +13,7 @@ const MANY = 50
 const LARGEST = 100 * 1024 * 1024
 
 export const needsCopy = ({ example, uncopied }: Pick<Kept, 'example' | 'uncopied'>) => example === null && uncopied >= MANY
-export const uncopiedText = (count: number) => `${count} changements depuis la dernière copie`
+export const uncopiedText = ({ uncopied, copied }: Pick<Kept, 'uncopied' | 'copied'>) => (copied === 0 ? `Jamais copié, ${uncopied} changements` : `${uncopied} changements depuis la dernière copie`)
 
 /** The name of a project, even of one that cannot be opened. */
 export function nameOf({ example, project }: Pick<Kept, 'example' | 'project'>): string {
@@ -22,10 +22,10 @@ export function nameOf({ example, project }: Pick<Kept, 'example' | 'project'>):
   return typeof name === 'string' && name.trim() ? name : 'Projet sans nom'
 }
 
-/** Puts a new project on the device and gives what it is kept under. */
-export function add(shelf: Shelf, project: Project, views: SavedView[] = []): Id {
+/** Puts a new project on the device and gives what it is kept under. `copied` is for one that comes from a file. */
+export function add(shelf: Shelf, project: Project, views: SavedView[] = [], copied = 0): Id {
   const id = crypto.randomUUID()
-  shelf.put({ ...blank(id, null, { ...project, id }), views, changed: Date.now() })
+  shelf.put({ ...blank(id, null, { ...project, id }), views, changed: Date.now(), copied })
   return id
 }
 
@@ -40,20 +40,34 @@ export function rename(shelf: Shelf, desk: Desk | null, kept: Kept, name: string
   if (desk?.state.get().id === kept.id) return desk.run('Nom du projet', commands)
   const result = apply(contentOf(kept), commands, 'architect')
   if (!result.ok) return result.reason
-  shelf.put({ ...kept, project: result.project, changed: Date.now(), uncopied: kept.uncopied + 1 })
+  const at = Date.now()
+  shelf.amend(kept, (now) => {
+    const renamed = apply(contentOf(now), commands, 'architect')
+    return renamed.ok ? { ...now, project: renamed.project, changed: at, uncopied: now.uncopied + 1 } : now
+  })
   return null
 }
 
-export async function saveCopy(shelf: Shelf, kept: Kept): Promise<void> {
-  const { id, uncopied } = kept
-  if (await deliver([copyOf(nameOf(kept), { project: contentOf(kept), views: kept.views })]) !== 'done') return
+export function remove(shelf: Shelf, kept: Kept): void {
+  const removed = Date.now()
+  shelf.amend(kept, (now) => ({ ...now, removed }))
+}
+
+export const takeBack = (shelf: Shelf, kept: Kept): void => shelf.amend(kept, (now) => ({ ...now, removed: null }))
+
+/** One file for each. */
+export async function saveCopy(shelf: Shelf, ...all: Kept[]): Promise<void> {
+  if (await deliver(all.map((kept) => copyOf(nameOf(kept), { project: contentOf(kept), views: kept.views }))) !== 'done') return
+  const copied = Date.now()
   // What was changed in the meantime is not in the file.
-  const now = shelf.state.get().all.get(id) ?? kept
-  shelf.put({ ...now, uncopied: now.uncopied - uncopied })
+  for (const kept of all) shelf.amend(kept, (now) => ({ ...now, uncopied: Math.max(0, now.uncopied - kept.uncopied), copied }))
 }
 
 /** Gives what the project is kept under, or the reason in French why the file is refused. */
 export async function openFile(shelf: Shelf, file: File): Promise<{ id: Id } | string> {
-  const copy = readCopy(file.size > LARGEST ? '' : await file.text().catch(() => ''))
-  return typeof copy === 'string' ? copy : { id: add(shelf, copy.project, copy.views) }
+  if (file.size > LARGEST) return 'Ce fichier est trop lourd : un projet archiBuilder pèse moins de 100 Mo.'
+  const text = await file.text().catch(() => null)
+  if (text === null) return "Ce fichier n'a pas pu être lu. Choisissez-le à nouveau."
+  const copy = readCopy(text)
+  return typeof copy === 'string' ? copy : { id: add(shelf, copy.project, copy.views, Date.now()) }
 }

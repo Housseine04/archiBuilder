@@ -22,7 +22,7 @@ interface CardProps {
 
 /** One project in the list: its plan, its name, and when it was changed. */
 export function Card({ kept, onOpen, actions }: CardProps) {
-  const { changed, uncopied } = kept
+  const { changed } = kept
   const project = useMemo(() => (troubleOf(kept) ? null : contentOf(kept)), [kept.id, kept.project])
   const isEmpty = project !== null && Object.keys(project.elements).length === 0
   const name = nameOf(kept)
@@ -34,7 +34,7 @@ export function Card({ kept, onOpen, actions }: CardProps) {
         <button type="button" className="card-open" onClick={onOpen}>
           <span className="card-name">{name}</span>
           <small>{typeset(about)}</small>
-          {needsCopy(kept) && <small className="card-due">{uncopiedText(uncopied)}</small>}
+          {needsCopy(kept) && <small className="card-due">{uncopiedText(kept)}</small>}
         </button>
         {actions.length > 0 && <Menu label={`Actions sur ${name}`} actions={actions} />}
       </div>

@@ -108,20 +108,5 @@
 .asked { margin: 8px 0; }
 .button-pair.is-folded { margin-bottom: 14px; }
 
-/* The two versions of a sheet */
-
-.sheet-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 14px 0 4px; }
-.sheet-pair svg { display: block; width: 100%; height: auto; }
-.sheet-pair figcaption { padding-top: 6px; font-size: 13px; color: var(--quiet); }
-.sheet-pair .is-current figcaption { color: var(--accent); font-weight: 500; }
-.sheet-paper { fill: var(--sheet); stroke: var(--rule); }
-.is-current .sheet-paper { stroke: var(--accent); stroke-width: 2; }
-.sheet-wall { fill: none; stroke: var(--ink); stroke-width: 3; }
-.sheet-gap { stroke: var(--sheet); stroke-width: 4; }
-.sheet-block { fill: none; stroke: var(--ink); stroke-width: .8; }
-.sheet-open { stroke: var(--waiting); stroke-width: 3; }
-.sheet-proposed { stroke: #96733f; stroke-width: 3; }
-.sheet-mark { fill: var(--sheet); stroke: var(--waiting); }
-.sheet-question { font-size: 9px; text-anchor: middle; fill: var(--waiting); }
-.sheet-note { stroke: var(--waiting); stroke-width: 1.4; }
-.sheet-line { stroke: var(--quiet); stroke-width: 1.4; }
+.version { margin: -20px 0 16px; }
+.version .switch { border-top: 0; }

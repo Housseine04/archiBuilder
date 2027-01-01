@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { read, stepOf, tooLarge, typeset, UNIT, written, type Unit } from '../number'
+import { isDoubtful, read, stepOf, tooLarge, typeset, UNIT, written, type Range, type Unit } from '../number'
+import { Doubt } from './doubt'
 import { Icon } from './icons'
 
 interface NumberFieldProps {
@@ -21,34 +22,43 @@ interface NumberFieldProps {
   empty?: string | undefined
   /** An emptied field makes the value unknown again. Without it, the value comes back. */
   onClear?: (() => string | null) | undefined
+  /** Where it asks whether the figure was typed in centimetres. */
+  doubtful?: Range | undefined
 }
 
 /** Held down, a button goes on by itself after this time, then at this pace, in milliseconds. */
 const HOLD = { first: 380, next: 70 }
 
-export function NumberField({ label, value, unit, onChange, note, action, onOpen, isPlain, empty, onClear }: NumberFieldProps) {
+export function NumberField({ label, value, unit, onChange, note, action, onOpen, isPlain, empty, onClear, doubtful }: NumberFieldProps) {
   const [draft, setDraft] = useState<string | null>(null)
   const [refusal, setRefusal] = useState<string | null>(null)
+  /** What was typed, until the architect says in which unit. */
+  const [doubt, setDoubt] = useState<number | null>(null)
   const held = useRef<{ value: number; timer: number } | null>(null)
   const shown = draft ?? (value === null ? '' : written(value, unit))
 
   // A new value from elsewhere, such as an undo, replaces what was refused here.
-  useEffect(() => {
-    setDraft(null)
-    setRefusal(null)
-  }, [value])
+  useEffect(() => forget(), [value])
   useEffect(() => () => clearTimeout(held.current?.timer), [])
 
+  function forget() {
+    setDraft(null)
+    setRefusal(null)
+    setDoubt(null)
+  }
+
   function give(next: number) {
+    setDoubt(null)
     const reason = next === value ? null : (tooLarge(next, unit) ?? onChange(next))
     setRefusal(reason)
     setDraft(reason === null ? null : written(next, unit))
   }
 
   function commit() {
-    if (draft === null || refusal !== null) return
+    if (draft === null || refusal !== null || doubt !== null) return
     const typed = read(draft)
-    if (typed !== null) give(typed)
+    if (typed !== null && typed !== value && tooLarge(typed, unit) === null && isDoubtful(typed, unit, doubtful)) setDoubt(typed)
+    else if (typed !== null) give(typed)
     else if (draft.trim() === '') {
       setDraft(null)
       if (value !== null) setRefusal(onClear?.() ?? null)
@@ -98,18 +108,18 @@ export function NumberField({ label, value, unit, onChange, note, action, onOpen
   )
 
   return (
-    <div className={`number${refusal ? ' is-refused' : ''}`}>
+    <div className={`number${refusal || doubt !== null ? ' is-refused' : ''}`}>
       <div className="number-name">{onOpen ? <button type="button" className="number-open" aria-label={`Plus sur : ${label}`} onClick={onOpen}>{label}<Icon name="next" /></button> : label}{note && !action && <small>{note}</small>}</div>
       <div className="number-control">
         {!isPlain && step(-1)}
-        <label className="number-entry">
+        <label className={`number-entry${empty === undefined ? '' : ' has-word'}`}>
           <input
-            type="text" inputMode={value !== null && value < 0 ? 'text' : 'decimal'} enterKeyHint="done" autoComplete="off" aria-label={label} aria-invalid={refusal !== null}
+            type="text" inputMode={value !== null && value < 0 ? 'text' : 'decimal'} enterKeyHint="done" autoComplete="off" aria-label={label} aria-invalid={refusal !== null || doubt !== null}
             value={shown} placeholder={value === null ? empty ?? '?' : undefined}
             // Room for the longest figure, so that the unit stays beside it.
             size={Math.max(4, shown.length)}
             onFocus={(event) => event.currentTarget.select()}
-            onChange={(event) => { setDraft(event.target.value); setRefusal(null) }}
+            onChange={(event) => { forget(); setDraft(event.target.value) }}
             onBlur={commit}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
@@ -117,15 +127,16 @@ export function NumberField({ label, value, unit, onChange, note, action, onOpen
                 event.preventDefault()
                 commit()
               }
-              else if (event.key === 'Escape' && (draft !== null || refusal !== null)) { event.stopPropagation(); setDraft(null); setRefusal(null) }
+              else if (event.key === 'Escape' && (draft !== null || refusal !== null)) { event.stopPropagation(); forget() }
               else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); give(moved(start(), event.key === 'ArrowUp' ? 1 : -1)) }
             }}
           />
-          {UNIT[unit] && (shown !== '' || empty === undefined) && <span aria-hidden="true">{UNIT[unit]}</span>}
+          {UNIT[unit] && <span aria-hidden="true">{UNIT[unit]}</span>}
         </label>
         {!isPlain && step(1)}
       </div>
       {refusal && <p className="refusal" role="alert">{typeset(refusal)}</p>}
+      {doubt !== null && doubtful && <Doubt value={doubt} range={doubtful} onAnswer={give} />}
       {action && <div className="number-foot"><small>{note}</small>{action}</div>}
     </div>
   )

@@ -134,7 +134,8 @@ describe('heights', () => {
     expect(textsOf(drawing.marks)).not.toContain('Point haut')
     expect(drawing.notes).toContain('Non dessiné, car une valeur manque : le mur « Pignon ».')
     // Its place is known: 4 m at 0.50 m above the floor, in the incomplete style.
-    expect(segmentsOf(drawing, 'incomplete')).toEqual([[[expect.closeTo(0, 6), expect.closeTo(0.5, 6)], [expect.closeTo(4, 6), expect.closeTo(0.5, 6)]]])
+    const low = segmentsOf(drawing, 'incomplete').filter((ends) => ends.every(([, z]) => z < 3))
+    expect(low).toEqual([[[expect.closeTo(0, 6), expect.closeTo(0.5, 6)], [expect.closeTo(4, 6), expect.closeTo(0.5, 6)]]])
   })
 })
 

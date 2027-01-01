@@ -1,9 +1,14 @@
-import { expect, test } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { expect, test, vi } from 'vitest'
+import { NewProject } from '../src/app/projects/new-project'
 import { emptyDraft, floorsOf, started, storeysText, type StartDraft } from '../src/app/projects/start'
-import { changesOf, draftOf, pairOf, settingsOf } from '../src/app/projects/settings-fields'
+import { changesOf, draftOf, merged, pairOf, settingsOf } from '../src/app/projects/settings-fields'
+import { recallStart, rememberStart } from '../src/app/projects/start-memory'
 import { known } from '../src/core/values'
 import { analyse, apply, emptyProject, type Project } from '../src/project'
 import { sampleVilla } from '../src/samples/villa'
+import { device } from './projects-memory'
 
 const empty = emptyDraft(emptyProject('', '').settings)
 const make = (draft: Partial<StartDraft>, earlier: Project | null = null): Project => {
@@ -101,4 +106,41 @@ test('every choice can be changed later, and only what changed is', () => {
   // Back to « plus tard ».
   const result = apply(villa, save({ north: null, sheetFormat: null, areaRule: null, planCut: null }), 'architect')
   expect(result.ok && result.project.settings).toMatchObject({ north: { status: 'unknown' }, sheetFormat: null, areaRule: null, planCut: null })
+})
+
+test('settings sent from one tab keep what another one wrote while the form was open', () => {
+  const villa = sampleVilla()
+  const opened = draftOf(villa.settings)
+  // Elsewhere, the client is given and the north changed. Here, only the author.
+  const now = apply(villa, [
+    { do: 'settings', field: ['titleBlock'], to: { ...opened.block, client: 'Madame Exemple' } },
+    { do: 'settings', field: ['sheetFormat'], to: 'A0' },
+  ], 'architect')
+  if (!now.ok) throw new Error(now.reason)
+  const draft = merged(opened, { ...opened, block: { ...opened.block, author: 'Atelier du Verger' } }, draftOf(now.project.settings))
+  const next = settingsOf(draft, now.project.settings)
+  if (typeof next === 'string') throw new Error(next)
+  expect(changesOf(now.project.settings, next)).toEqual([{ do: 'settings', field: ['titleBlock'], to: { ...opened.block, client: 'Madame Exemple', author: 'Atelier du Verger' } }])
+})
+
+test('the answers of a project that was not created wait on this device', async () => {
+  const stored = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => stored.set(key, value), removeItem: (key: string) => stored.delete(key) })
+  const shelf = await device().tab()
+  const form = () => renderToStaticMarkup(createElement(NewProject, { shelf, onClose: () => undefined, onDone: () => undefined }))
+  expect(form()).not.toContain('Vos réponses')
+  const draft = { ...empty, name: 'Maison des pins', above: 4, heights: 'each' as const, own: { 1: { height: 2.9 } } }
+  rememberStart({ draft, earlier: null })
+  expect(recallStart()).toEqual({ draft, earlier: null })
+  expect(form()).toContain('value="Maison des pins"')
+  expect(form()).toContain('4 étages, hauteurs en partie')
+  expect(form()).toContain('Repartir de zéro')
+  rememberStart(null)
+  expect(form()).not.toContain('Maison des pins')
+
+  // A private window throws at each of these, and the form still opens.
+  vi.stubGlobal('localStorage', undefined)
+  rememberStart({ draft, earlier: null })
+  expect(form()).toContain('Nouveau projet')
+  vi.unstubAllGlobals()
 })

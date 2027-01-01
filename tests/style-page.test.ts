@@ -1,5 +1,6 @@
 import { expect, describe, test } from 'vitest'
 import type { DrawingStyle, Settings } from '../src/core'
+import { READY } from '../src/app/plans/styles'
 import { missingForSheets, pageOf, pagesPdf, pageSvg, picturePage, planDrawing, space, type Page } from '../src/draw'
 import { filesOf, lettersOf } from '../src/draw/fonts'
 import { boxOf } from '../src/draw/paper'
@@ -32,6 +33,13 @@ const pageFor = (style: DrawingStyle, format?: Format, scale?: number): Page => 
 }
 
 describe('the title block', SLOW, () => {
+  /** An address and a company with long names, in a band that is 40 mm high on an A4. */
+  const LONG = { lines: [{ label: 'Adresse du chantier', text: '12 bis, rue des Peupliers inventés, 7e étage, porte de gauche au fond' }, { label: 'Phase', text: 'Avant-projet définitif' }] }
+  test.each(PLACES.flatMap((place) => (['A4', 'A3'] as const).map((format) => [place, format] as const)))('%s on %s: nothing at 1:200 is smaller than 1.8 mm, which one can still read', (place, format) => {
+    const texts = pageFor({ block: { place, ...LONG } }, format).marks.flatMap((mark) => (mark.kind === 'text' ? [mark] : []))
+    expect(texts.filter(({ size }) => size < 1.8 - 1e-9).map(({ text, size }) => `${text} ${size}`)).toEqual([])
+  })
+
   test.each(PLACES.flatMap((place) => FORMATS.map((format) => [place, format] as const)))('%s on %s: all of it is readable and inside the sheet', (place, format) => {
     for (const style of [{}, { texts: 2, font: 'hand' }, { texts: 0.5, font: 'narrow' }] satisfies DrawingStyle[]) {
       const page = pageFor({ ...style, block: { place, logo: LOGO, lines: LINES } }, format, format === 'A4' ? 500 : 200)
@@ -130,6 +138,13 @@ describe('the files', SLOW, () => {
     expect(svgPaths(b, 'cut')).toEqual(svgPaths(a, 'cut'))
     const widest = async (page: Page) => Math.max(...[...readPdf(await pagesPdf([page])).pages[0]!.matchAll(/([\d.]+) w\b/g)].map(([, width]) => Number(width)))
     expect(await widest(thin)).toBeCloseTo((await widest(usual)) / 2, 2)
+  })
+
+  test('no ready style draws a line that breaks up in print: 0.1 mm at least', async () => {
+    for (const manner of [{}, ...READY.map((one) => one.manner)]) {
+      const all = [...(await pageSvg(pageFor(manner))).matchAll(/stroke-width="([\d.]+)"/g)].map(([, width]) => Number(width))
+      expect(Math.min(...all)).toBeGreaterThanOrEqual(0.1)
+    }
   })
 
   test('the logo is in the SVG file, where the title block has left its place', async () => {

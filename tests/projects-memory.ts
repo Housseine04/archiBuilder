@@ -7,12 +7,12 @@ export function device(start: Kept[] = []) {
   const kept = new Map(start.map((one) => [one.id, structuredClone(one)]))
   const library = new Map<string, Mine>()
   const tableOf = (table: keyof Tables) => ({ kept, library })[table] as Map<string, { id: string }>
-  const tabs: Array<{ listener: ((id: string | null) => void) | null }> = []
+  const tabs: Array<{ listener: ((id: string | null) => void) | null; outdate(): void }> = []
   const state = { isRefusing: false }
 
   /** One more tab of the browser. A deaf one is not told what the others do. */
   async function tab({ isDeaf = false } = {}) {
-    const self: (typeof tabs)[number] = { listener: null }
+    const self: (typeof tabs)[number] = { listener: null, outdate() {} }
     tabs.push(self)
     const answer = async <T>(work: () => T): Promise<T> => {
       await Promise.resolve()
@@ -27,14 +27,25 @@ export function device(start: Kept[] = []) {
         tableOf(table).set(one.id, structuredClone(one))
         return before
       }),
+      update: (table, id, change) => answer(() => {
+        const now = change(structuredClone(tableOf(table).get(id)) as never)
+        tableOf(table).set(id, structuredClone(now))
+        return now
+      }),
       delete: (table, id) => answer(() => void tableOf(table).delete(id)),
       tell: (id) => { for (const other of tabs) if (other !== self) other.listener?.(id) },
       hear: (listener) => { if (!isDeaf) self.listener = listener },
+      onOutdated: (listener) => { self.outdate = listener },
     } as Database
     const place = placeOf(database)
     return createShelf(place, await readAll(place).catch(() => null))
   }
-  return { kept, state, tab }
+  /** A newer app takes the storage over, and no tab of this one can use it any more. */
+  function update() {
+    state.isRefusing = true
+    for (const tab of tabs) tab.outdate()
+  }
+  return { kept, library, state, tab, update }
 }
 
 /** Waits until everything that was started is written and told. */

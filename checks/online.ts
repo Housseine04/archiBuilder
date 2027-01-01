@@ -16,6 +16,7 @@ import { projects } from './steps/projects.ts'
 import { sketching } from './steps/sketching.ts'
 import { values } from './steps/values.ts'
 import { walking } from './steps/walking.ts'
+import { windows } from './steps/windows.ts'
 import { launch, visit } from './visitor.ts'
 
 /**
@@ -26,7 +27,7 @@ import { launch, visit } from './visitor.ts'
  * It only reads: everything that it changes stays in a browser that is thrown away.
  */
 
-const STEPS: Step[] = [...answers, ...building, ...values, ...walking, ...plans, ...files, ...offline, ...projects, ...sketching, ...drawing]
+const STEPS: Step[] = [...answers, ...building, ...values, ...walking, ...plans, ...files, ...offline, ...projects, ...sketching, ...drawing, ...windows]
 const DEVICES: DeviceName[] = ['ipad', 'laptop', 'phone']
 
 const { values: options, positionals: [given] } = parseArgs({

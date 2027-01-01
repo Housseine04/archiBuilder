@@ -122,9 +122,13 @@
 .is-low .answers-foot .answers-steps { grid-area: auto / 1; order: -1; }
 .is-low .answers-foot .answers-accept { grid-column: 2; }
 
-@media (max-width: 640px) {
+/* Where the panel lies under the picture. */
+@media (max-width: 640px), (max-width: 780px) and (orientation: portrait) {
   /* One question needs more height than a list of settings, and the building stays in sight above it. */
   .panel:has(.answers) { height: 68dvh; }
+}
+
+@media (max-width: 640px) {
   .answers-title { padding-top: 12px; font-size: 18px; }
   .answers-drawing { padding-top: 10px; }
   .answers-foot { padding-top: 8px; }

@@ -21,6 +21,14 @@ export function collisions({ marks }: Pick<Drawing, 'marks'>, texts = 1): string
   ])
 }
 
+/** Figures of dimensions that lie on a line of the building, such as the edge of a parapet. The strokes at the ends of a chain are not lines of the building. */
+export function crossedFigures({ marks }: Pick<Drawing, 'marks'>): string[] {
+  const lines = marks.flatMap((mark) => (mark.kind === 'line' && (mark.ink === 'edge' || mark.ink === 'cut')
+    ? mark.points.map((from, i) => [from, mark.points[(i + 1) % mark.points.length]!] as const).slice(0, mark.closed ? undefined : -1) : []))
+    .filter(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) > TICK + 0.01)
+  return marks.flatMap((mark) => (mark.kind === 'text' && mark.ink === 'dimension' && /^[\d,]+$/.test(mark.text) && lines.some((line) => overlap(inner(mark), line)) ? [mark.text] : []))
+}
+
 /** The four corners of a text, a tenth of a millimetre inside. */
 function inner(mark: Extract<Mark, { kind: 'text' }>): Dot[] {
   const { points } = ringsOf(mark)[0]!

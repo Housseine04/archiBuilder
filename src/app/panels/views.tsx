@@ -1,9 +1,13 @@
 import { useState } from 'react'
+import { quoted } from '../../core/french'
 import { useDesk, useWorkshop } from '../context'
+import type { SavedView } from '../keep'
+import { typeset } from '../number'
 import { Icon } from '../parts/icons'
 import { AddElevation } from './add-elevation'
 import { elevationPage } from './elevation'
 import { usePanel } from './pages'
+import { RemovalDialog } from './removal'
 
 export function ViewsPanel({ onExport }: { onExport(): void }) {
   const { desk, stage } = useWorkshop()
@@ -11,6 +15,7 @@ export function ViewsPanel({ onExport }: { onExport(): void }) {
   const { open } = usePanel()
   const views = useDesk((state) => state.views)
   const [name, setName] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<SavedView | null>(null)
 
   function save() {
     const view = stage.view()
@@ -41,7 +46,7 @@ export function ViewsPanel({ onExport }: { onExport(): void }) {
           {views.map((view) => (
             <li key={view.id}>
               <button type="button" onClick={() => stage.recall(view)}>{view.name}</button>
-              <button type="button" className="icon-button" aria-label={`Supprimer la vue ${view.name}`} onClick={() => desk.saveViews(views.filter(({ id }) => id !== view.id))}><Icon name="remove" /></button>
+              <button type="button" className="icon-button" aria-label={`Supprimer la vue ${view.name}`} onClick={() => setRemoving(view)}><Icon name="remove" /></button>
             </li>
           ))}
         </ul>
@@ -55,6 +60,11 @@ export function ViewsPanel({ onExport }: { onExport(): void }) {
           </form>
         )}
       <button type="button" className="link" onClick={onExport}>Exporter cette vue en image</button>
+      {removing && (
+        <RemovalDialog title={typeset(`Supprimer la vue ${quoted(removing.name)} ?`)} onRemove={() => desk.saveViews(desk.state.get().views.filter(({ id }) => id !== removing.id))} onClose={() => setRemoving(null)}>
+          {typeset('« Annuler » ne la fera pas revenir.')}
+        </RemovalDialog>
+      )}
     </>
   )
 }

@@ -1,6 +1,7 @@
 import { memo } from '../core/memo'
 import type { Item, Point } from '../core/types'
 import { modelOf } from '../library'
+import { boxOf, type Polygon } from '../plan/polygon'
 
 interface SymbolLine { points: Point[]; closed: boolean }
 
@@ -18,3 +19,13 @@ export const symbolOf = (item: Item): SymbolLine[] | null => kept(item, [], () =
     }),
   })) ?? null
 })
+
+/** The rectangle that the symbol fills, turned as the item is. */
+export function areaOf(item: Item): Polygon | null {
+  const points = symbolOf(item)?.flatMap((one) => one.points)
+  if (!points || points.length === 0) return null
+  const [cos, sin] = [Math.cos((item.rotation * Math.PI) / 180), Math.sin((item.rotation * Math.PI) / 180)]
+  const { minX, minY, maxX, maxY } = boxOf(points.map(([x, y]): Point => [x * cos + y * sin, y * cos - x * sin]))
+  const corners: Point[] = [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]]
+  return { outer: corners.map(([x, y]): Point => [x * cos - y * sin, x * sin + y * cos]), holes: [] }
+}

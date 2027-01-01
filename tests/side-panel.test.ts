@@ -112,6 +112,13 @@ describe('the questions', () => {
     expect(text).toMatch(/allège/i)
   })
 
+  test('ask between which faces the areas are measured, even when nothing else is asked', () => {
+    const plain = house(...shell('wall'), slab('ground', box(-0.34, -0.34, 12.34, 6.34), at('zero')), room('hall', 'Entrée', [3, 3]))
+    expect(written(panel('questions', plain))).toBe('Questions Aucune question.')
+    const text = written(panel('questions', after(plain, [choose('areaRule', null)])))
+    expect(text).toContain('Mesure des surfaces à choisir')
+  })
+
   test('that were put off no longer call, and are still in the list', () => {
     expect(rail(project)).toContain('aria-label="Questions, 2 à répondre"')
     const [first] = analyse(project).questions

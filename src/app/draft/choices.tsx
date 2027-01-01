@@ -4,6 +4,7 @@ import type { Element, ElementType, Height, Id, Opening, Param } from '../../cor
 import { unknownFrom } from '../../edit/heights'
 import type { Choices, ToolId } from '../../edit/types'
 import { useDesk } from '../context'
+import { DOUBT } from '../number'
 import { CORNERS, OPENING_KINDS, RAILING_STYLES } from '../options'
 import { useBench, useBoard } from './bench'
 import { Chosen } from './chosen'
@@ -193,7 +194,7 @@ function StairChoices({ stair, level, choose }: { stair: Choices['stair']; level
       <HeightSlot label="Arrivée" height={stair.to} heightOf={heightsOf('stair', ({ to }) => to)} onChange={(to) => set({ to })} />
       <FigureSlot label="Largeur" unit="m" param={stair.width} paramOf={of('stair', ({ width }) => width)} onChange={(width) => set({ width })} />
       <FigureSlot label="Contremarches" unit="count" param={stair.risers} paramOf={of('stair', ({ risers }) => risers)} onChange={(risers) => set({ risers })} />
-      <FigureSlot label="Paillasse" unit="m" param={stair.thickness} paramOf={of('stair', ({ thickness }) => thickness)} onChange={(thickness) => set({ thickness })} />
+      <FigureSlot label="Paillasse" unit="m" doubtful={DOUBT.thickness} param={stair.thickness} paramOf={of('stair', ({ thickness }) => thickness)} onChange={(thickness) => set({ thickness })} />
       <ToggleSlot label="Dans les angles" options={CORNERS} value={stair.corners} onChange={(corners) => set({ corners })} />
     </>
   )

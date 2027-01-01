@@ -4,7 +4,7 @@ import { fieldOf } from '../../core/put'
 import type { Field, Id, Param } from '../../core/types'
 import { find, known, resolve } from '../../core/values'
 import { useDesk } from '../context'
-import { UNIT, written } from '../number'
+import { DOUBT, UNIT, written } from '../number'
 import { NumberField } from '../parts/number-field'
 import { useRefusal } from '../parts/refusal'
 import { counted, followers, given, isShared, sharedBy, usualGlobal } from '../sharing'
@@ -37,7 +37,7 @@ export function GlobalField({ id, label, isQuiet, isPlain, ...rest }: SharedProp
   const count = followers(project, 'globals', id).length
   return (
     <NumberField
-      {...rest} label={label ?? name} value={value} isPlain={isPlain || value === null} unit={unit} note={isQuiet ? undefined : label ? sharedBy(count) : counted(count)}
+      {...rest} label={label ?? name} value={value} isPlain={isPlain || value === null} unit={unit} doubtful={DOUBT.size} note={isQuiet ? undefined : label ? sharedBy(count) : counted(count)}
       onChange={(next) => run(`${name} : ${written(next, unit)}`, [{ do: 'set', in: 'globals', id, field: ['value'], to: given(next) }])}
     />
   )
@@ -51,7 +51,7 @@ export function LevelField({ id, label, isQuiet, isPlain, ...rest }: SharedProps
   const value = known(level.elevation) ?? null
   return (
     <NumberField
-      {...rest} label={label ?? level.name} value={value} isPlain={isPlain || value === null} unit="m" note={isQuiet ? undefined : counted(followers(project, 'levels', id).length)}
+      {...rest} label={label ?? level.name} value={value} isPlain={isPlain || value === null} unit="m" doubtful={DOUBT.level} note={isQuiet ? undefined : counted(followers(project, 'levels', id).length)}
       onChange={(next) => run(`Niveau ${level.name} : ${metres(next)}`, [{ do: 'set', in: 'levels', id, field: ['elevation'], to: given(next) }])}
     />
   )
@@ -67,6 +67,9 @@ export interface ParamFieldProps {
   /** Opens something else than the choice of a shared value. */
   onOpen?: () => void
 }
+
+/** A distance along a wall can be as long as the wall. */
+const rangeOf = (field: Field) => (field.includes('position') ? undefined : field.includes('thickness') ? DOUBT.thickness : DOUBT.size)
 
 /** One value: its own, or a shared one that it can leave and take again. */
 export function ParamField({ places, field, label, rule, isPlain, onOpen }: ParamFieldProps) {
@@ -97,7 +100,7 @@ export function ParamField({ places, field, label, rule, isPlain, onOpen }: Para
     <>
       <NumberField
         label={label} value={value} unit={unit} action={follow || undefined} onOpen={openPage}
-        isPlain={isPlain || value === null} {...(!param && { empty: 'divers' })}
+        isPlain={isPlain || value === null} {...(!param && { empty: 'divers' })} doubtful={rangeOf(field)}
         onChange={(next) => give(given(next), `${label} : ${written(next, unit)}`)}
       />
       {refusal}

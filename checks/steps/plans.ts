@@ -1,4 +1,4 @@
-import { button, fileFrom, needs, open, openDrawing, press, pressButton } from '../app.ts'
+import { button, dialog, fileFrom, needs, open, openDrawing, press, pressButton, see } from '../app.ts'
 import { fingers, placeOf } from '../hands.ts'
 import { readPdf, readSvg, widthUnder, type Sheet } from '../ruler.ts'
 import { metres, millimetres, must, until, type BrowserStep } from '../step.ts'
@@ -78,6 +78,36 @@ export const plans: BrowserStep[] = [
       await pressButton(visitor, 'Retour aux dessins')
       const after = await until(async () => (await exported(visitor, 'SVG')).content.toString(), (svg) => svg !== before, () => 'the exported plan keeps its former look', 10_000)
       measured(readSvg(after), 'SVG in its new look')
+    },
+  },
+  {
+    name: 'the whole sheet is seen, with no button on it', on: ['ipad', 'laptop', 'phone'], sharpness: 0, limit: 40,
+    async run(visitor) {
+      await openPlan(visitor)
+      await pressButton(visitor, 'Voir la feuille entière')
+      const [sheet, buttons] = [visitor.page.getByRole('img', { name: 'Plan RDC', exact: true }), visitor.page.getByRole('group', { name: 'Zoom', exact: true })]
+      const over = async () => {
+        const [paper, zoom] = [await placeOf(sheet, 'The sheet'), await placeOf(buttons, 'The buttons of the zoom')]
+        return Math.min(paper.x + paper.width - zoom.x, paper.y + paper.height - zoom.y)
+      }
+      await until(over, (most) => most <= 0, (most) => `the buttons cover ${Math.round(most)} pixels of the corner of the sheet, where the title block is`, 3000)
+    },
+  },
+  {
+    name: 'a drawing larger than its sheet stays in sight, and is not announced in the whole file', on: ['laptop'], sharpness: 0, limit: 60,
+    async run(visitor) {
+      await openPlan(visitor)
+      await pressButton(visitor, 'Réglages du projet')
+      await press(visitor, dialog(visitor).getByRole('button', { name: 'A4', exact: true }), 'The format A4')
+      await press(visitor, dialog(visitor).getByRole('button', { name: 'Enregistrer' }), 'The button « Enregistrer »')
+      // 14,90 m at 1:50 are 298 mm, more than an A4 sheet has.
+      await see(visitor.page.getByText('Trop grand pour A4').first(), 'The words « Trop grand pour A4 »')
+      await see(visitor.page.getByRole('img', { name: 'Plan RDC', exact: true }), 'The plan that is too large')
+      await pressButton(visitor, 'Tout exporter')
+      await see(dialog(visitor).getByText('Plan RDC : trop grand pour A4'), 'What the file will not hold')
+      const words = (await dialog(visitor).innerText()).split('\n').find((line) => line.startsWith('Un PDF')) ?? ''
+      must(!words.includes('plan'), `the window announces « ${words} », and no plan fits`)
+      return words
     },
   },
 ]

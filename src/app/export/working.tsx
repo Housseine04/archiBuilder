@@ -76,6 +76,7 @@ export function useExport(onDone?: () => void) {
   return { run, view }
 }
 
-function Left({ texts }: { texts: string[] }) {
-  return <><p>À compléter, absent des fichiers :</p><ul className="left">{texts.map((text) => <li key={text}>{typeset(text)}</li>)}</ul></>
+/** What the files do not contain. */
+export function Left({ texts, title = 'À compléter, absent des fichiers :' }: { texts: string[]; title?: string }) {
+  return <><p>{title}</p><ul className="left">{texts.map((text) => <li key={text}>{typeset(text)}</li>)}</ul></>
 }

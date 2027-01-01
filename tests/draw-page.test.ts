@@ -92,6 +92,21 @@ describe('the sheet', () => {
     expect(missingOf(pageOf(smaller, drawn(planDrawing(smaller, 'ground'))))).toEqual([])
   })
 
+  test('when only large letters push a drawing off its sheet, that is said first', () => {
+    // 14.20 m at 1:50 are 284 mm, of the 316 mm of an A3. Letters twice as large push the rows of dimensions further out.
+    const twice = withSettings(house(14.2, 3), { style: { texts: 2 } })
+    const large = drawn(planDrawing(twice, 'ground'))
+    const refused = pageOf(twice, large)
+    expect(missingOf(refused)[0]).toMatch(/ Choisissez des textes plus petits, le format A2 ou l'échelle 1:100\.$/)
+    const usual = withSettings(twice, { style: {} })
+    expect(missingOf(pageOf(usual, drawn(planDrawing(usual, 'ground'))))).toEqual([])
+    // The drawing is there to be seen, with 5 mm around it.
+    if (!('tooLarge' in refused)) throw new Error('It fits')
+    const { page } = refused.tooLarge
+    expect([page.width, page.height]).toEqual([large.width + 10, large.height + 10])
+    expect(textsOf(page.marks)).toEqual(textsOf(large.marks))
+  })
+
   test('a deep and narrow house stands on an upright sheet', async () => {
     // 6 m × 15 m at 1:50 are 120 × 300 mm: too high for a lying A3 (271 mm), not for an upright one (193 × 394 mm).
     const deep = house(6, 15)

@@ -73,7 +73,7 @@ export function structureCut({ shape }: PlanStorey, { walls, pillars }: PlanStru
       layers.map(({ layer, polygon }): CutPart => ({ polygon, role: layer.role, look: `${layer.name} ${layer.material ?? ''}` }))),
     ...pillars.filter(({ at }) => at === 'cut').map(({ polygon }): CutPart => ({ polygon, role: 'structure', look: '' })),
   ]
-  return cutShape(parts, shape, passages)
+  return cutShape(parts, shape, { without: passages })
 }
 
 /** The walls and pillars that the plane does not cut, and those that wait for a value. */

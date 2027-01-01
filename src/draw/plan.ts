@@ -9,7 +9,7 @@ import { area as areaOf, contains } from '../plan/polygon'
 import { uncovered } from './clip'
 import { cutMarks, outlines, toneOf } from './cut-marks'
 import { withoutDoubles } from './doubles'
-import { symbolOf } from './furniture'
+import { areaOf as areaOfItem, symbolOf } from './furniture'
 import type { Row } from './label'
 import { lookOf, type Look } from './look'
 import { missingFor } from './missing'
@@ -63,7 +63,7 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   const walls = [...cutMarks(cut, look.cut), ...cutMarks(roofs.cut, look.cut), ...uncut, ...roofs.marks]
   const floorShown = look.hides.has('finishes') ? floorLines.filter(({ ink }) => ink !== 'finish') : floorLines
   const openingLines = uncovered([
-    ...openings.flatMap((opening) => openingMarks(project, opening, onPaper, { hasLeaves: !look.hides.has('doors'), tone: toneOf(look.cut) })),
+    ...openings.flatMap((opening) => openingMarks(project, opening, onPaper, { hasLeaves: !look.hides.has('doors'), tone: toneOf(look.cut), structure: look.cut.colour })),
     ...(isPresented(project) ? [] : waitingMarks(waiting, onPaper)),
   ], covers)
   const building = withoutDoubles([...walls, ...floorShown, ...openingLines, ...circulation])
@@ -114,7 +114,8 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   })
   const symbols = groundOf(box)
   symbols.add(furniture, WEIGHT.furniture)
-  const sizes = look.dimensions.show === 'all' ? planRooms.filter(({ room }) => !isPartlyHidden(rooms.get(room.id), roofs.covers)).flatMap((room) => roomSizes(room, { all: ground, furniture: symbols, texts }, mm, look)) : []
+  const items = look.hides.has('furniture') ? [] : of('item').flatMap((item) => areaOfItem(item) ?? []).map(shape)
+  const sizes = look.dimensions.show === 'all' ? planRooms.filter(({ room }) => !isPartlyHidden(rooms.get(room.id), roofs.covers)).flatMap((room) => roomSizes(room, { all: ground, furniture: symbols, texts, items }, mm, look)) : []
 
   const drawn = [...building, ...uncovered(voids, placesOf(names)), ...furniture, ...labels, ...limits, ...names, ...levels, ...sizes, ...dimensions]
   const sections = look.hides.has('section-marks') ? [] : sectionMarks(project, mm, structure.walls.length > 0 ? outlines('cut', structure.walls.map((wall) => shape(wall.shape.outline))) : building, boxOf(drawn), look)

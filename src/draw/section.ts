@@ -66,7 +66,7 @@ export function sectionDrawing(project: Project, sectionId: Id, shapes: Readonly
   const notes = notesFor(project, concerned, lacking, aboutLand)
   if (beyond.length === 0 && cut.length === 0) return { id, title, missing: ["Aucune partie visible n'a encore de volume.", ...notes.notes] }
 
-  const layers = cutMarks(keptCut(geometry, [mm, isWhole], () => cutShape([...cut.filter(isMaterial), ...(isWhole ? gaps : [])], shape)), look.cut)
+  const layers = cutMarks(keptCut(geometry, [mm, isWhole], () => cutShape([...cut.filter(isMaterial), ...(isWhole ? gaps : [])], shape, { isSection: true })), look.cut)
   const material = [
     ...(isShown ? plainMarks(layers) : layers),
     ...cut.filter((piece) => !isMaterial(piece)).flatMap((piece) => thinMarks(piece, shape(piece.polygon))),

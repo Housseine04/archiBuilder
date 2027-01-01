@@ -323,6 +323,15 @@ describe('the keyboard', () => {
     press('o')
     expect(board.state().tool).toBe('opening')
   })
+
+  test('is for the plan again once a panel is closed: its button at the edge has no keys of its own', () => {
+    const { board, press } = start()
+    board.setTool('select')
+    press('m', {}, '.panel')
+    expect(board.state().tool).toBe('select')
+    press('m', {}, '.rail')
+    expect(board.state().tool).toBe('wall')
+  })
 })
 
 describe('nothing half drawn stays', () => {

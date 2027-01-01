@@ -30,11 +30,17 @@ export interface CutShape {
   whole: Polygon[]
 }
 
-export function cutShape(parts: readonly CutPart[], onPaper: (polygon: Polygon) => Polygon, without: readonly Polygon[] = []): CutShape {
-  const structure = parts.flatMap(({ role, polygon }) => (role === 'structure' ? [polygon] : []))
+interface Cutting {
+  /** What is taken away. */
+  without?: readonly Polygon[]
+  /** In a section the floors enter the walls: their lighter layers stop at the structure. In a plan each wall already ends where it must. */
+  isSection?: boolean
+}
+
+export function cutShape(parts: readonly CutPart[], onPaper: (polygon: Polygon) => Polygon, { without = [], isSection = false }: Cutting = {}): CutShape {
+  const structure = isSection ? parts.flatMap(({ role, polygon }) => (role === 'structure' ? [polygon] : [])) : []
   return {
     parts: [...groupBy(parts, ({ role, look }) => (role === 'structure' ? role : `${role} ${look}`)).values()].flatMap((group) =>
-      // The structure goes through: where a floor enters a wall, its lighter layers stop at the wall.
       region(group.map(({ polygon }) => polygon), isLight(group[0]!) ? [...without, ...structure] : without).map((cut) => {
         const [{ role }, polygon] = [group[0]!, onPaper(cut)]
         return { role, polygon, zigzag: role === 'insulation' ? insulation(polygon) : [] }

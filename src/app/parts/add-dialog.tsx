@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { typeset } from '../number'
 import { Dialog } from './dialog'
+import { isWaiting } from './waiting'
 
 interface AddDialogProps {
   title: string
@@ -24,7 +25,7 @@ export function AddDialog({ title, label, onAdd, onClose, children }: AddDialogP
   }
   return (
     <Dialog title={title} onClose={onClose}>
-      <form className="stack" autoComplete="off" onSubmit={(event) => { event.preventDefault(); add() }}>
+      <form className="stack" autoComplete="off" onSubmit={(event) => { event.preventDefault(); if (!isWaiting(event.currentTarget)) add() }}>
         <label className="field"><span>{label}</span><input type="text" autoFocus value={name} onChange={(event) => { setName(event.target.value); setRefusal(null) }} /></label>
         {children}
         {refusal && <p className="refusal" role="alert">{typeset(refusal)}</p>}

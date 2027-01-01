@@ -18,7 +18,8 @@ const ARROWS: Record<string, Point> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], 
 export function listenKeys({ root, board, easel, ask }: Keys): () => void {
   function isElsewhere(target: EventTarget | null) {
     if (!(target instanceof Element) || target === document.body) return false
-    return !root.contains(target) || target.closest('input, select, [role="dialog"]') !== null
+    // The buttons at the edge, which the panels give the keyboard back to when they close, have no keys of their own.
+    return (!root.contains(target) && target.closest('.rail') === null) || target.closest('input, select, [role="dialog"]') !== null
   }
 
   function down(event: KeyboardEvent) {
@@ -26,7 +27,7 @@ export function listenKeys({ root, board, easel, ask }: Keys): () => void {
     if (root.closest('[inert]')) return
     if (event.key === 'Alt') easel.aid({ isFree: true })
     if (event.key === 'Shift') easel.aid({ isStraight: true })
-    if (isElsewhere(event.target) || event.metaKey || event.ctrlKey) return
+    if (event.defaultPrevented || isElsewhere(event.target) || event.metaKey || event.ctrlKey) return
     // A button in use keeps the keys that press it.
     const isOnButton = event.target instanceof Element && event.target.closest('button') !== null
     if (isOnButton && (event.key === 'Enter' || event.key === ' ')) return

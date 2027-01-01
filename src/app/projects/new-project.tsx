@@ -4,16 +4,18 @@ import { emptyProject } from '../../core/empty'
 import { RULES } from '../../core/check'
 import type { Id, Project } from '../../core/types'
 import { contentOf } from '../desk'
-import { typeset, written } from '../number'
+import { DOUBT, typeset, written } from '../number'
 import { Choice } from '../parts/choice'
 import { NumberField } from '../parts/number-field'
 import { SelectField } from '../parts/select-field'
 import { TextField } from '../parts/text-field'
+import { isWaiting } from '../parts/waiting'
 import { keptStyle } from '../plans/styles'
 import type { Shelf } from '../shelf'
 import { add } from './actions'
 import { AreaField, keepEnter, LATER, NorthField, PlaceFields, SheetFields, type SettingsDraft } from './settings-fields'
 import { choicesOf, emptyDraft, floorsOf, started, storeysText, USES, type StartDraft } from './start'
+import { recallStart, rememberStart } from './start-memory'
 import { troubleOf } from './trouble'
 
 type Step = 'name' | 'storeys' | 'assemblies' | 'sheets' | 'site'
@@ -26,8 +28,10 @@ const MOST_STOREYS = 150
 
 /** Starts a project from its name alone, or from as much as the architect wants to say now. */
 export function NewProject({ shelf, onClose, onDone }: { shelf: Shelf; onClose(): void; onDone(id: Id): void }) {
-  const [draft, setDraft] = useState<StartDraft>(() => emptyDraft(emptyProject('', '').settings))
-  const [earlier, setEarlier] = useState<Id | null>(null)
+  const [empty] = useState<StartDraft>(() => emptyDraft(emptyProject('', '').settings))
+  const [begun, setBegun] = useState(recallStart)
+  const [draft, setDraft] = useState<StartDraft>(begun?.draft ?? empty)
+  const [earlier, setEarlier] = useState<Id | null>(begun?.earlier ?? null)
   const [step, setStep] = useState<Step>('name')
   const [refusal, setRefusal] = useState<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -36,6 +40,15 @@ export function NewProject({ shelf, onClose, onDone }: { shelf: Shelf; onClose()
   const source = projects.find(({ id }) => id === earlier)?.project ?? null
 
   useEffect(() => { body.current?.scrollTo(0, 0) }, [step])
+  // Whoever leaves the form or reloads the page finds the answers again.
+  useEffect(() => rememberStart(draft === empty ? null : { draft, earlier }), [draft, earlier])
+
+  function startAgain() {
+    setBegun(null)
+    setDraft(empty)
+    setEarlier(null)
+    setRefusal(null)
+  }
 
   const change = (next: Partial<StartDraft>) => {
     setDraft((before) => ({ ...before, ...next }))
@@ -53,9 +66,15 @@ export function NewProject({ shelf, onClose, onDone }: { shelf: Shelf; onClose()
   const isNamed = draft.name.trim() !== ''
   const said = summaries(draft, source)
 
+  function goTo(next: Step) {
+    if (!isWaiting(body.current)) setStep(next)
+  }
+
   function create() {
+    if (isWaiting(body.current)) return
     const project = started(crypto.randomUUID(), draft, source, keptStyle(shelf.state.get().library)?.style)
     if (typeof project === 'string') return setRefusal(project)
+    rememberStart(null)
     onDone(add(shelf, project))
   }
 
@@ -63,7 +82,7 @@ export function NewProject({ shelf, onClose, onDone }: { shelf: Shelf; onClose()
     <form
       className="new-project" autoComplete="off" onKeyDown={step === 'name' ? undefined : keepEnter} onSubmit={(event) => {
         event.preventDefault()
-        if (following) setStep(following.id)
+        if (following) goTo(following.id)
         else if (isNamed) create()
       }}
     >
@@ -72,7 +91,7 @@ export function NewProject({ shelf, onClose, onDone }: { shelf: Shelf; onClose()
         <ol>
           {STEPS.map(({ id, name }, i) => (
             <li key={id}>
-              <button type="button" aria-current={id === step ? 'step' : undefined} onClick={() => setStep(id)}>
+              <button type="button" aria-current={id === step ? 'step' : undefined} onClick={() => goTo(id)}>
                 <span className="step-number">{i + 1}</span><span className="step-name">{name}<small>{said[id] ?? (id === 'name' ? 'À nommer' : LATER)}</small></span>
               </button>
             </li>
@@ -85,6 +104,7 @@ export function NewProject({ shelf, onClose, onDone }: { shelf: Shelf; onClose()
             <>
               <h2>Comment s'appelle le projet ?</h2>
               <input className="wide-input" type="text" autoFocus aria-label="Nom du projet" value={draft.name} onChange={(event) => change({ name: event.target.value })} />
+              {begun && <p className="begun"><span>Vos réponses de la dernière fois sont encore là.</span><button type="button" className="link" onClick={startAgain}>Repartir de zéro</button></p>}
               {projects.length > 0 && (
                 <>
                   <h3>D'après un autre projet</h3>
@@ -156,14 +176,14 @@ function StoreysStep({ draft, onChange }: StepProps) {
       <NumberField label="Sous-sols" value={below} unit="count" empty={LATER} {...count('below')} />
       <h3>Hauteurs, de sol à sol</h3>
       <Choice<StartDraft['heights']> label="Hauteurs des étages" value={heights} onChange={(next) => onChange({ heights: next })} options={[{ value: 'later', name: 'Plus tard' }, { value: 'one', name: 'La même partout' }, { value: 'each', name: 'Par étage' }]} />
-      {heights === 'one' && <NumberField label="Hauteur de chaque étage" value={height} unit="m" isPlain empty={LATER} onClear={() => (onChange({ height: null }), null)} onChange={(value) => sizeProblem(value) ?? (onChange({ height: value }), null)} />}
+      {heights === 'one' && <NumberField label="Hauteur de chaque étage" value={height} unit="m" doubtful={DOUBT.size} isPlain empty={LATER} onClear={() => (onChange({ height: null }), null)} onChange={(value) => sizeProblem(value) ?? (onChange({ height: value }), null)} />}
       {floors.length > 0 && (
         <ol className="floors" aria-label="Étages, du plus haut au plus bas">
           {floors.map(({ order, name, height: own }, i) => (
             <li key={order}>
               <TextField label={`Nom de l'étage ${floors.length - i}`} value={name} onChange={(text) => (text ? (say(order, { name: text }), null) : 'Il faut un nom.')} />
               {heights === 'each'
-                ? <NumberField label={`Hauteur de ${name}`} value={own} unit="m" isPlain empty={LATER} onClear={() => (say(order, { height: null }), null)} onChange={(value) => sizeProblem(value) ?? (say(order, { height: value }), null)} />
+                ? <NumberField label={`Hauteur de ${name}`} value={own} unit="m" doubtful={DOUBT.size} isPlain empty={LATER} onClear={() => (say(order, { height: null }), null)} onChange={(value) => sizeProblem(value) ?? (say(order, { height: value }), null)} />
                 : <span className="figure">{own === null ? LATER : metres(own)}</span>}
             </li>
           ))}
@@ -191,7 +211,7 @@ function AssembliesStep({ draft, onChange, source }: StepProps & { source: Proje
       <h2>Quelles épaisseurs, au total ?</h2>
       {USES.map(({ use, name }) => (
         <NumberField
-          key={use} label={name} value={thicknesses[use]} unit="m" isPlain empty={LATER}
+          key={use} label={name} value={thicknesses[use]} unit="m" doubtful={DOUBT.thickness} isPlain empty={LATER}
           onClear={() => (onChange({ thicknesses: { ...thicknesses, [use]: null } }), null)}
           onChange={(value) => sizeProblem(value) ?? (onChange({ thicknesses: { ...thicknesses, [use]: value } }), null)}
         />

@@ -10,15 +10,15 @@ import { ledgeOf } from '../shapes/ledges'
 import { seatIn } from '../shapes/openings'
 import { clearOf, leafPanel, spansBetween, uprightsOf } from '../shapes/panes'
 import { ribbon, stationsOf, type Station } from '../shapes/ribbon'
-import { line } from './paper'
+import { line, type Line } from './paper'
 import { FILL, WAITING } from './cut-marks'
 import type { PlanWall } from './plan-walls'
 import { isProposed } from './project'
-import { ringsOf } from './region'
+import { partsOf, ringsOf } from './region'
 import type { Ink, Mark, Spot } from './types'
 
 /** Half the width of the white strip under the dashes of a high or a low window, in millimetres of paper. */
-const CLEARED = 0.45
+const CLEARED = 0.3
 /** Heights this close are the same, and how far from a wall one looks at what is beside it, in metres. */
 const NEAR = 1e-4
 const BESIDE = 0.02
@@ -91,10 +91,12 @@ interface Shown {
   hasLeaves?: boolean
   /** The colour of the walls, when they are drawn in one tone. */
   tone?: string | undefined
+  /** The colour of their structure, when their layers are drawn. */
+  structure?: string | undefined
 }
 
 /** An opening in its wall. */
-export function openingMarks(project: Project, one: PlanOpening, onPaper: ToPaper, { hasLeaves = true, tone }: Shown = {}): Mark[] {
+export function openingMarks(project: Project, one: PlanOpening, onPaper: ToPaper, { hasLeaves = true, tone, structure = FILL.structure }: Shown = {}): Mark[] {
   const { opening, polygon, at } = one
   const outline = (ink: Ink) => ringsOf(polygon).map((ring) => line(ink, onPaper(ring), true))
   if (at === 'unknown') return [{ kind: 'area', ink: 'incomplete', rings: ringsOf(polygon).map((ring) => onPaper(ring)), colour: WAITING }, ...outline('incomplete')]
@@ -104,11 +106,19 @@ export function openingMarks(project: Project, one: PlanOpening, onPaper: ToPape
     const { left, right } = facesOf(wall)
     const across = ({ at: [x, y], left: [nx, ny] }: Station): Point[] => [left, right].map((offset) => [x + nx * offset, y + ny * offset])
     const stations = stationsOf(wall.wall.path, from, to, lean)
-    // The wall is cut all along: its fill stops on both sides of each dash, so that the window is seen in it.
-    const inside = [across(stations[0]!), across(stations.at(-1)!), along(wall.wall.path, from, to, frameOf(project, opening, wall), lean)].map(onPaper)
+    const frame = along(wall.wall.path, from, to, frameOf(project, opening, wall), lean)
     const ledge = at === 'lower' ? ledgeMarks(project, one, onPaper) : []
-    if (tone && wall.at === 'cut') return [...inside.map((points) => (isDark(tone) ? { ...line(ink, points), colour: FILL.light } : line(ink, points))), ...ledge]
-    return [...(wall.at === 'cut' ? inside.flatMap((points) => cleared(ink, points)) : []), ...outline(ink), line(ink, inside[2]!), ...ledge]
+    if (wall.at !== 'cut') return [...outline(ink), line(ink, onPaper(frame)), ...ledge]
+    // The wall is cut all along: the window is seen in it, in white where the wall is dark.
+    const inside = [across(stations[0]!), across(stations.at(-1)!), frame]
+    const on = (colour: string, points: readonly Point[]): Line => (isDark(colour) ? { ...line(ink, onPaper(points)), colour: FILL.light } : line(ink, onPaper(points)))
+    if (tone) return [...inside.map((points) => on(tone, points)), ...ledge]
+    const solid = wall.shape.layers.flatMap(({ layer, polygon }) => (layer.role === 'structure' ? [polygon] : []))
+    return [
+      ...inside.flatMap((points) => partsOf(points, solid, 'outside')).flatMap((points) => [...cleared(ink, onPaper(points)), line(ink, onPaper(points))]),
+      ...inside.flatMap((points) => partsOf(points, solid, 'inside')).map((points) => on(structure, points)),
+      ...ledge,
+    ]
   }
   const marks = opening.kind === 'void' ? sides(one, onPaper, 'above')
     : opening.kind === 'door' ? doorMarks(project, one, onPaper, hasLeaves)

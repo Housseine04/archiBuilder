@@ -5,6 +5,7 @@ import { useDesk, useStage, useWorkshop } from './context'
 import { ImageDialog } from './export/image-dialog'
 import type { FirstStep } from './first-step'
 import { loadFurnish } from './furnishing'
+import { KeepingLine } from './keeping'
 import { CutSign } from './panels/cut-sign'
 import { LandSign } from './panels/land-sign'
 import { isUseful, Rail, SidePanel, type PanelId } from './panels/side'
@@ -33,7 +34,7 @@ interface Opened {
 }
 
 export function App() {
-  const { desk, selection, stage } = useWorkshop()
+  const { shelf, desk, selection, stage } = useWorkshop()
   const [screen, setScreen] = useState<Screen>(() => (Object.keys(desk.state.get().project.elements).length === 0 ? 'draft' : 'maquette'))
   const [opened, setOpened] = useState<Opened | null>(null)
   const [wantsBoth, setWantsBoth] = useState(false)
@@ -111,13 +112,19 @@ export function App() {
   return (
     <div className="app">
       {!isVisit && <TopBar tab={screen} onTab={goTo} />}
+      <KeepingLine shelf={shelf} />
       <main>
         {/* Behind the plan and the drawings, the picture keeps its place. */}
         <div
           className={`bench${isDraft ? ' is-draft' : ''}${isBoth ? ' is-both' : ''}${screen === 'plans' ? ' is-behind' : ''}`} inert={screen === 'plans' && !isVisit}
-          onKeyDown={(event) => { if (event.key === 'Escape' && panel && !(event.target as Element).closest('.draft')) close() }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !panel || (event.target as Element).closest('.draft')) return
+            // The plan keeps its selection: this key was for the panel.
+            event.preventDefault()
+            close()
+          }}
         >
-          <Picture isCovered={!hasPicture} onBegin={begin} onLand={() => open({ id: 'land' })} />
+          <Picture isCovered={!hasPicture} onBegin={begin} onLand={panel?.id === 'land' ? null : () => open({ id: 'land' })} />
           {isDraft && (
             <Suspense fallback={<div className="draft" />}>
               <Draft onMissing={() => open({ id: 'values', isForAssembly: true })} onValues={() => open({ id: 'values' })} onStoreys={() => open({ id: 'storeys' })} />
@@ -142,7 +149,7 @@ function Land(ways: { selected: Id | null; onClose(): void }) {
   return <LandPlan project={project} questions={questions} run={desk.run} {...ways} />
 }
 
-function Picture({ isCovered, onBegin, onLand }: { isCovered: boolean; onBegin(step: FirstStep): void; onLand(): void }) {
+function Picture({ isCovered, onBegin, onLand }: { isCovered: boolean; onBegin(step: FirstStep): void; onLand: (() => void) | null }) {
   const { stage } = useWorkshop()
   const attempt = useStage((state) => state.attempt)
   const picture = useStage((state) => state.picture)
@@ -161,7 +168,7 @@ function Picture({ isCovered, onBegin, onLand }: { isCovered: boolean; onBegin(s
       )}
       {picture === 'shown' && isEmpty && <Begin onBegin={onBegin} />}
       {!isCovered && <CutSign />}
-      {!isCovered && <LandSign onOpen={onLand} />}
+      {!isCovered && onLand && <LandSign onOpen={onLand} />}
       {mode === 'visit' && <Visit />}
     </div>
   )

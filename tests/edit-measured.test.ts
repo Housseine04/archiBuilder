@@ -141,3 +141,22 @@ describe('the length of a partition between two façades', () => {
     expect(hand.measures().some((one) => Math.abs(one - 6.4) < 1e-6)).toBe(true)
   })
 })
+
+describe('a storey drawn with inside walls only', () => {
+  const flat = [
+    wallAt('w0', [[0, 0], [5, 0]]), wallAt('w1', [[5, 0], [5, 4]]), wallAt('w2', [[5, 4], [0, 4]]), wallAt('w3', [[0, 4], [0, 0]]), wallAt('w4', [[2, 0], [2, 4]]),
+  ]
+  const warned = (...more: typeof flat) => warnings(site([...flat, ...more])).filter(({ id }) => id === 'no-facade:ground')
+
+  test('says that its plans have no outside dimensions, and shows the walls around it', () => {
+    const [warning] = warned(roomAt('room', 'Chambre', [1, 2]))
+    expect(warning?.text).toBe("Aucun mur de l'étage « RDC » n'est extérieur : ses plans n'ont ni cotes extérieures ni façades.")
+    // The four around, without the partition at x = 2.
+    expect([...warning!.concerns].sort()).toEqual(['w0', 'w1', 'w2', 'w3'])
+  })
+
+  test('says nothing before there is a room, nor once one wall is external', () => {
+    expect(warned()).toEqual([])
+    expect(warned(roomAt('room', 'Chambre', [1, 2]), { do: 'set', in: 'elements', id: 'w0', field: ['external'], to: true })).toEqual([])
+  })
+})

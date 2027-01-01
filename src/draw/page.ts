@@ -7,17 +7,17 @@ import { summaryOf } from './notes'
 import { missingForSheets } from './missing'
 import { line, moved, type Box } from './paper'
 import { countProposed } from './project'
-import { atScale } from './remake'
+import { atScale, usualTexts, withUsualTexts } from './remake'
 import { AIR, FORMATS, middleOf, sizesOf, space, TURNS, type Format, type Place, type Turn } from './sheets'
 import { printable } from './text'
-import type { Drawing, Mark, Note, NotYet, Page, PicturePage, Spot } from './types'
+import type { Drawing, Mark, Note, NotYet, Page, PicturePage, Spot, TooLarge } from './types'
 
 /** Scales that an architect would choose, and that the settings of the project offer. */
 const SCALES = [20, 50, 100, 200, 250, 500]
 
 /** A drawing on its sheet, with the title block and everything that the project says about its sheets. The sheet stands upright when the drawing only fits that way. */
-export function pageOf(project: Project, drawing: Drawing): Page | NotYet {
-  const { sheetFormat } = project.settings
+export function pageOf(project: Project, drawing: Drawing): Page | NotYet | TooLarge {
+  const { sheetFormat, style } = project.settings
   const refused = (missing: string[]): NotYet => ({ id: drawing.id, title: drawing.title, missing })
   const missing = missingForSheets(project.settings)
   if (!sheetFormat || missing.length > 0) return refused(missing)
@@ -28,10 +28,15 @@ export function pageOf(project: Project, drawing: Drawing): Page | NotYet {
     if (!middle) continue
     const place: Spot = [middle[0] - drawing.width / 2, middle[1] - drawing.height / 2]
     const { marks, ...page } = sheet.page
-    return { ...page, marks: [...moved(drawing.marks, place).map((mark) => (mark.kind === 'text' ? { ...mark, text: printable(mark.text).text } : mark)), ...marks] }
+    return { ...page, marks: [...printed(drawing.marks, place), ...marks] }
   }
-  return refused([tooLarge(project, sheetFormat, drawing)])
+  const { title, width, height, marks } = drawing
+  const page: Page = { title, width: width + 2 * AIR, height: height + 2 * AIR, marks: printed(marks, [AIR, AIR]), lines: lookOf(style).lines }
+  return { ...refused([tooLarge(project, sheetFormat, drawing)]), tooLarge: { format: sheetFormat, page } }
 }
+
+const printed = (marks: readonly Mark[], place: Spot): Mark[] =>
+  moved(marks, place).map((mark) => (mark.kind === 'text' ? { ...mark, text: printable(mark.text).text } : mark))
 
 /** A 3D view, or what `caption` names, on a sheet like those of the drawings. `width` and `height` only give its proportions. Null while `missingForSheets` is not empty. */
 export function picturePage(project: Project, { title, notes, caption, jpeg, width, height }: { title: string; notes: string[]; caption?: string; jpeg: Uint8Array; width: number; height: number }): PicturePage | null {
@@ -157,10 +162,11 @@ function ratioOf(address: string): number {
   return size(16) / size(20) || 1
 }
 
-/** Says which format or scale would do. */
+/** Says which size of texts, format or scale would do. */
 function tooLarge(project: Project, format: Format, drawing: Drawing): string {
   const { title, scale, width, height } = drawing
-  const hasPlace = (other: Format, one: Drawing) => TURNS.some((turn) => sheetOf(project, subjectOf(one), other, turn).middleFor(one.width, one.height) !== null)
+  const { settings } = project
+  const hasPlace = (other: Format, one: Drawing, from = project) => TURNS.some((turn) => sheetOf(from, subjectOf(one), other, turn).middleFor(one.width, one.height) !== null)
   const smallestFor = (one: Drawing) => FORMATS.find((other) => hasPlace(other, one))
   const nextFormat = smallestFor(drawing)
   // The drawing is made again: dimensions and texts keep their size on paper, and the rows of dimensions change.
@@ -176,8 +182,10 @@ function tooLarge(project: Project, format: Format, drawing: Drawing): string {
     const larger = smallestFor(other)
     if (larger) both ??= `l'échelle 1:${one} et le format ${larger}`
   }
-  const advice = [...(nextFormat ? [`le format ${nextFormat}`] : []), ...(nextScale ? [`l'échelle 1:${nextScale}`] : [])]
-  const [lying, upright] = TURNS.map((turn) => space(format, project.settings.style?.block?.place, turn).map(Math.floor).join(' × '))
+  const usual = (settings.style?.texts ?? 1) > 1 ? withUsualTexts(drawing) : null
+  const isTexts = usual !== null && hasPlace(format, usual, { ...project, settings: { ...settings, ...usualTexts(settings) } })
+  const advice = [...(isTexts ? ['des textes plus petits'] : []), ...(nextFormat ? [`le format ${nextFormat}`] : []), ...(nextScale ? [`l'échelle 1:${nextScale}`] : [])]
+  const [lying, upright] = TURNS.map((turn) => space(format, settings.style?.block?.place, turn).map(Math.floor).join(' × '))
   return `Le dessin « ${title} » mesure ${Math.ceil(width)} × ${Math.ceil(height)} mm à l'échelle 1:${scale}, mais une feuille ${format} laisse ${lying} mm, ou ${upright} mm en portrait. ${
-    advice.length > 0 ? `Choisissez ${advice.join(' ou ')}.` : both ? `Choisissez ${both}.` : 'Choisissez une échelle plus petite et un format plus grand.'}`
+    advice.length > 0 ? `Choisissez ${[advice.slice(0, -1).join(', '), advice.at(-1)].filter(Boolean).join(' ou ')}.` : both ? `Choisissez ${both}.` : 'Choisissez une échelle plus petite et un format plus grand.'}`
 }

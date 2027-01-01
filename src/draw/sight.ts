@@ -73,7 +73,8 @@ export function ownerOf({ left, right }: Stroke): Body | null {
 
 export function inkOf({ left, right }: Stroke, owner: Body): Ink {
   if (owner.look.role === 'furniture') return 'furniture'
-  if (owner.look.role === 'rail') return 'far-edge'
+  // One sees far between the two leaves of a door, and their joint is still a thin line.
+  if (owner.look.role === 'rail' || owner.look.role === 'leaf') return 'far-edge'
   return !left || !right || Math.abs(left.depth - right.depth) > STEP ? 'edge' : 'far-edge'
 }
 

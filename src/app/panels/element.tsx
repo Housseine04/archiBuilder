@@ -123,7 +123,12 @@ function StoreyField({ elements }: { elements: Some<Element> }) {
 function Kinds({ elements }: { elements: Some<Element> }) {
   const { select } = usePanel()
   const kinds = kindsIn(elements)
-  return kinds.length > 0 && <div>{kinds.map(({ name, ids }) => <button key={name} type="button" className="link" onClick={() => select(ids)}>Ne garder que {name}</button>)}</div>
+  return kinds.length > 0 && (
+    <>
+      <h3>Ne garder que</h3>
+      <ul className="rows">{kinds.map(({ name, ids }) => <li key={name}><button type="button" onClick={() => select(ids)}>{name}</button></li>)}</ul>
+    </>
+  )
 }
 
 /** Goes on with the elements of the same kind, to change them together. */

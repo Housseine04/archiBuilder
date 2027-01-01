@@ -13,7 +13,7 @@ const FULL: readonly Ink[] = ['cut', 'edge', 'far-edge', 'opening']
 type Ends = readonly [Spot, Spot]
 
 /** A line that is there, with its box, because most lines are far from each other. */
-interface Drawn {
+export interface Drawn {
   ends: Ends
   box: Box
 }
@@ -44,15 +44,15 @@ const endsOf = ({ points, closed }: { points: Spot[]; closed: boolean }): Ends[]
   points.flatMap((to, i): Ends[] => (i > 0 ? [[points[i - 1]!, to]] : closed ? [[points.at(-1)!, to]] : []))
 
 /** The stretches of a line along which no other one runs. */
-function freeOf(ends: Ends, others: readonly Drawn[]): Ends[] {
+export function freeOf(ends: Ends, others: readonly Drawn[], close = ONE_LINE): Ends[] {
   const [[x, y], [u, v]] = ends
   const length = Math.hypot(u - x, v - y)
   const [dx, dy] = [(u - x) / length, (v - y) / length]
   const box = boxOf(ends)
-  const near = others.filter((other) => boxesMeet(box, other.box, ONE_LINE))
+  const near = others.filter((other) => boxesMeet(box, other.box, close))
   const taken = near.flatMap((other): [number, number][] => {
     const [a, b] = other.ends.map(([p, q]) => ({ along: (p - x) * dx + (q - y) * dy, aside: (q - y) * dx - (p - x) * dy })).sort((p, q) => p.along - q.along) as [Place, Place]
-    if (Math.abs(a.aside) > ONE_LINE || Math.abs(b.aside) > ONE_LINE || b.along <= SHORTEST || a.along >= length - SHORTEST || b.along - a.along <= SHORTEST) return []
+    if (Math.abs(a.aside) > close || Math.abs(b.aside) > close || b.along <= SHORTEST || a.along >= length - SHORTEST || b.along - a.along <= SHORTEST) return []
     return [[a.along, b.along]]
   }).sort((a, b) => a[0] - b[0])
   if (taken.length === 0) return [ends]

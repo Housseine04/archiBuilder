@@ -4,7 +4,10 @@ import type { NotYet } from '../../draw'
 import { missingFor, missingForSheets } from '../../draw/missing'
 import { useDesk, useStage } from '../context'
 import { typeset } from '../number'
+import { SettingsLink } from '../panels/settings-link'
 import { SettingsDialog } from '../projects/settings-form'
+import { SheetView } from './sheet-view'
+import type { TooLarge } from './sheets'
 
 /** What the whole set of drawings waits for, one sentence each. */
 export const awaited = ({ storeys, settings }: Pick<Project, 'storeys' | 'settings'>): string[] => [
@@ -26,8 +29,17 @@ export function NoDrawing({ onStoreys }: Ways) {
   return <Before sentences={awaited(project)} action="Ajouter un étage" onAct={onStoreys} />
 }
 
-/** In place of one drawing: what it waits for, and the way there. */
-export function NotDrawn({ id, missing, onDraw }: Pick<NotYet, 'id' | 'missing'> & Pick<Ways, 'onDraw'>) {
+/** In place of one sheet: what it waits for, and the way there. A drawing that is only larger than its sheet is shown under it. */
+export const NotDrawn = (known: (NotYet | TooLarge) & Pick<Ways, 'onDraw'>) => ('tooLarge' in known
+  ? (
+    <>
+      <div className="too-large">{known.missing.map((text) => <p key={text}>{typeset(text)}</p>)}<SettingsLink>Réglages du projet</SettingsLink></div>
+      <SheetView {...known.tooLarge} />
+    </>
+  )
+  : <Waiting {...known} />)
+
+function Waiting({ id, missing, onDraw }: NotYet & Pick<Ways, 'onDraw'>) {
   const { settings, elements } = useDesk((state) => state.project)
   const hasVolume = useStage((state) => state.extent !== null)
   const [isOpen, setIsOpen] = useState(false)

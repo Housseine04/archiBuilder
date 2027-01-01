@@ -14,7 +14,7 @@ import { titlesOf } from '../titles'
 import type { Sheet } from '../worker/messages'
 import { NoDrawing, NotDrawn, type Ways } from './before'
 import { SheetView } from './sheet-view'
-import { groupsOf, useSheets, type DrawingId, type Known } from './sheets'
+import { groupsOf, pictureOf, useSheets, type DrawingId, type Known } from './sheets'
 import { StyleView } from './style-view'
 
 type Asked = 'set' | 'image' | null
@@ -106,14 +106,18 @@ function Drawings({ chosen, setChosen, onStyle, onDraw, onStoreys }: DrawingsPro
 }
 
 /** The drawing without the column of its sheet. So small, its lines are too pale: it is laid three times over itself. */
-const Preview = ({ known }: { known: Known | undefined }) =>
-  <span className="preview" style={known && 'url' in known ? { backgroundImage: Array(3).fill(`url(${known.url})`).join() } : {}} />
+function Preview({ known }: { known: Known | undefined }) {
+  const picture = known && pictureOf(known)
+  if (!picture) return <span className="preview" />
+  const { url, sheet: { width, height } } = picture
+  return <span className={`preview${'tooLarge' in known ? ' is-bare' : height > width ? ' is-upright' : ''}`} style={{ backgroundImage: Array(3).fill(`url(${url})`).join() }} />
+}
 
 function Name({ known }: { known: Known | undefined }) {
   if (!known) return <span className="drawing-name" />
   return 'sheet' in known
     ? <span className="drawing-name">{known.sheet.title}<small>1:{known.sheet.scale}</small></span>
-    : <span className="drawing-name">{known.title}<small>À compléter</small></span>
+    : <span className="drawing-name">{known.title}<small>{'tooLarge' in known ? `Trop grand pour ${known.tooLarge.format}` : 'À compléter'}</small></span>
 }
 
 interface SheetExportsProps {
@@ -132,7 +136,6 @@ function SheetExports({ sheet, projectName, ask, onExport }: SheetExportsProps) 
   const png = () => onExport("Calcul de l'image", async (work) => ({ files: [fileOf(projectName, sheet.title, 'png', await sheetPng(sheet, work))] }))
   return (
     <div className="exports" role="group" aria-label="Exporter ce dessin">
-      <Icon name="export" />
       <button type="button" onClick={() => void pdf()}>PDF</button>
       <button type="button" onClick={() => void svg()}>SVG</button>
       <button type="button" onClick={() => void png()}>PNG</button>

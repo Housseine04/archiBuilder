@@ -1,3 +1,4 @@
+import type { Session } from '../core/session'
 import { analyse, createSession, type Command, type Id, type Project, type Question, type RoomShape, type Warning } from '../project'
 import type { Land } from '../ground/land'
 import type { Shape } from '../shapes'
@@ -54,17 +55,35 @@ export const contentOf = ({ id, example, project }: Pick<Kept, 'id' | 'example' 
 export const blank = (id: Id, example: ExampleId | null, project: Project | null): Kept =>
   ({ version: VERSION, id, revision: 0, example, project, views: [], opened: 0, changed: 0, uncopied: 0, removed: null })
 
+/** The steps of a project, and how many of them were taken back and can be done again. */
+interface Past {
+  session: Session
+  undone: number
+}
+
+/** Those of every project opened since the app started, so that a look at another one forgets none. */
+const pasts = new WeakMap<Shelf, Map<Id, Past>>()
+
+function pastOf(shelf: Shelf, kept: Kept): Past {
+  const all = pasts.get(shelf) ?? new Map<Id, Past>()
+  pasts.set(shelf, all)
+  const known = all.get(kept.id)
+  // Changed elsewhere since then, its steps lead nowhere.
+  const past = known && known.session.project === kept.project ? known : { session: createSession(contentOf(kept)), undone: 0 }
+  all.set(kept.id, past)
+  return past
+}
+
 export function createDesk(shelf: Shelf, first: Kept): Desk {
   const { id, example } = first
   const shapes = new Map<Id, Shape>()
   let listener: ((shapes: ReadonlyMap<Id, Shape | null>) => void) | null = null
-  const start = contentOf(first)
-  let session = createSession(start)
-  /** Steps taken back that can be done again. */
-  let undone = 0
+  let past = pastOf(shelf, first)
+  const start = past.session.project
 
   const lookAt = (project: Project) => ({ project, ...analyse(project) })
-  const state = createStore<DeskState>({ id, example, views: first.views, ...lookAt(start), land: null, canUndo: false, canRedo: false, isStopped: false })
+  const steps = () => ({ canUndo: past.session.history().some((step) => !step.undone), canRedo: past.undone > 0 })
+  const state = createStore<DeskState>({ id, example, views: first.views, ...lookAt(start), land: null, ...steps(), isStopped: false })
 
   const engine = createEngine({
     shapes(made) {
@@ -86,9 +105,9 @@ export function createDesk(shelf: Shelf, first: Kept): Desk {
   })
 
   function show() {
-    const { project } = session
+    const { project } = past.session
     engine.update(project)
-    state.set({ ...lookAt(project), canUndo: session.history().some((step) => !step.undone), canRedo: undone > 0 })
+    state.set({ ...lookAt(project), ...steps() })
   }
 
   const keep = (change: Partial<Kept>) => {
@@ -98,12 +117,11 @@ export function createDesk(shelf: Shelf, first: Kept): Desk {
 
   function change() {
     show()
-    keep({ project: session.project })
+    keep({ project: past.session.project })
   }
 
-  function load(other: Pick<Kept, 'id' | 'example' | 'project' | 'views'>) {
-    session = createSession(contentOf(other))
-    undone = 0
+  function load(other: Kept) {
+    past = pastOf(shelf, other)
     state.set({ views: other.views })
     show()
   }
@@ -112,20 +130,20 @@ export function createDesk(shelf: Shelf, first: Kept): Desk {
     state,
     ask: engine.ask,
     run(label, commands) {
-      const result = session.run(commands, { author: 'architect', label })
+      const result = past.session.run(commands, { author: 'architect', label })
       if (!result.ok) return result.reason
-      undone = 0
+      past.undone = 0
       change()
       return null
     },
     undo() {
-      if (!session.undo()) return
-      undone++
+      if (!past.session.undo()) return
+      past.undone++
       change()
     },
     redo() {
-      if (!session.redo()) return
-      undone--
+      if (!past.session.redo()) return
+      past.undone--
       change()
     },
     saveViews(views) {
@@ -139,7 +157,7 @@ export function createDesk(shelf: Shelf, first: Kept): Desk {
     },
     retry() {
       state.set({ isStopped: false })
-      engine.restart(session.project)
+      engine.restart(past.session.project)
     },
     onShapes(next) {
       listener = next
