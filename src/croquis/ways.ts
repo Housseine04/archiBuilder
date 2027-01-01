@@ -1,4 +1,4 @@
-import type { Point, Stair } from '../core/types'
+import type { Id, Point, Stair } from '../core/types'
 import { heightOf } from '../core/values'
 import { flatten, pointAt } from '../plan'
 import { area, type Polygon } from '../plan/polygon'
@@ -21,14 +21,20 @@ export const stairsTo = ({ project }: Subject, { level }: FloorOf): Stair[] =>
     return top !== undefined && Math.abs(top - level) < 0.01
   })
 
+export interface Ways {
+  ways: Point[][]
+  /** Rooms where no door leads. */
+  unreached: Id[]
+}
+
 /** How one goes through a storey: from the door, or from the stair that arrives, to the next stair and to the rooms where one stays. */
-export function waysOn(subject: Subject, floor: FloorOf, doors: readonly Polygon[]): Point[][] {
+export function waysOn(subject: Subject, floor: FloorOf, doors: readonly Polygon[]): Ways {
   const { project } = subject
   const [door] = entrancesOf(subject).filter(({ opening }) => opening.storey === floor.storey.id)
   const [arrival] = stairsTo(subject, floor)
   const before = door ? [along(door.at, door.out, SHOWN.outside)] : arrival ? part(arrival, 'last') : []
   const start = door ? along(door.at, door.out, -0.2) : before.pop()
-  if (!start) return []
+  if (!start) return { ways: [], unreached: [] }
 
   const rooms = [...floor.rooms].filter(([id]) => {
     const room = project.elements[id]
@@ -38,16 +44,17 @@ export function waysOn(subject: Subject, floor: FloorOf, doors: readonly Polygon
   const [next] = stairsFrom(subject, floor)
   const flight = next ? part(next, 'first') : []
   const goals = [
-    ...(next ? [{ goal: next.path.points[0]!, after: flight.slice(1) }] : []),
+    ...(next ? [{ room: null, goal: next.path.points[0]!, after: flight.slice(1) }] : []),
     ...rooms.filter(([id]) => roleOf(subject, id) !== 'serving').sort(([, a], [, b]) => area(b) - area(a)).slice(0, ROOMS).flatMap(([id]) => {
       const room = project.elements[id]
-      return room?.type === 'room' ? [{ goal: room.at, after: [] }] : []
+      return room?.type === 'room' ? [{ room: id, goal: room.at, after: [] }] : []
     }),
   ]
-  return goals.flatMap(({ goal, after }) => {
-    const way = walk.to(goal)
-    return way ? [[...before, ...way, ...after]] : []
-  })
+  const found = goals.map(({ room, goal, after }) => ({ room, after, way: walk.to(goal) }))
+  return {
+    ways: found.flatMap(({ way, after }) => (way ? [[...before, ...way, ...after]] : [])),
+    unreached: found.flatMap(({ way, room }) => (way || room === null ? [] : [room])),
+  }
 }
 
 const along = ([x, y]: readonly number[], [dx, dy]: Point, by: number): Point => [x! + dx * by, y! + dy * by]

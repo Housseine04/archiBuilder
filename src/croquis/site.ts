@@ -28,6 +28,11 @@ const INSIDE = 2
 const SHADOWS = { day: 'summer', hour: 15.5 } as const
 /** Light of drawings: from the top left, at 45 degrees. */
 const DRAWN: Place = [-0.5, 0.5, Math.SQRT1_2]
+/** Once the north is known, the same light comes from the south-west: no shadow falls to the south. */
+const drawnFor = (north: number): Place => {
+  const turn = ((north + 135) * Math.PI) / 180
+  return [Math.cos(turn) * Math.SQRT1_2, Math.sin(turn) * Math.SQRT1_2, Math.SQRT1_2]
+}
 /** Who drew the neighbours, in the bottom right corner: as small as it can be read. */
 const CREDIT = { size: 1.9, width: 120, at: [FIELD.width - 11, 9] as Spot }
 /** A side with less of the glass than this does not open the building, and only the first ones are named. */
@@ -44,7 +49,8 @@ export function siteSketch(subject: Subject): Sketch {
   pad.from(onPaper([0, 0]))
 
   const moment = sun?.at(SHADOWS.day, SHADOWS.hour)
-  const light = moment && moment.altitude > 12 ? moment.towards : DRAWN
+  const isReal = moment !== undefined && moment.altitude > 12
+  const light = isReal ? moment.towards : north === null ? DRAWN : drawnFor(north)
   const reach = (HORIZON * 1.1) / scale
   const lens: Lens = { middle: centre, radius: (HORIZON - INSIDE) / scale }
   const near = neighbours.filter((one) => reaches(one, lens))
@@ -90,7 +96,7 @@ export function siteSketch(subject: Subject): Sketch {
     })
   }
   if (storeys.length > 0 && print.length > 0) facts.push({ id: 'footprint', text: `Emprise ${Math.round(print.reduce((total, one) => total + area(one), 0))} m²`, on: {}, spot: null })
-  if (moment && light !== DRAWN) facts.push({ id: 'light', text: `Ombres du ${DAYS[SHADOWS.day].name}, ${duration(SHADOWS.hour)} au soleil`, on: {}, spot: null })
+  if (isReal || print.length > 0) facts.push({ id: 'light', text: isReal ? `Ombres du ${DAYS[SHADOWS.day].name}, ${duration(SHADOWS.hour)} au soleil` : 'Ombres de dessin, à 45°', on: {}, spot: null })
 
   return {
     pad, facts, targets: targetsOf(subject, view, onPaper).filter(({ spot: [x, y] }) => Math.hypot(x - MIDDLE[0], y - MIDDLE[1]) < HORIZON),

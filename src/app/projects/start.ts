@@ -1,4 +1,6 @@
 import { apply } from '../../core'
+import { RULES, type Rule } from '../../core/check'
+import { capital } from '../../core/french'
 import type { Command, DrawingStyle, Id, Param, Project } from '../../core/types'
 import { find } from '../../core/values'
 import { startProject } from '../../edit/start'
@@ -35,6 +37,12 @@ export const emptyDraft = (settings: Project['settings']): StartDraft => ({
   settings: draftOf(settings),
 })
 
+/** Why a figure cannot be taken, as soon as it is typed, or null. */
+export function problemOf(rule: Rule, value: number): string | null {
+  const problem = RULES[rule].problem(value)
+  return problem ? `${capital(problem)}.` : null
+}
+
 /** "RDC", "R+1", "R-1". */
 export const storeyName = (order: number) => (order === 0 ? 'RDC' : order > 0 ? `R+${order}` : `R${order}`)
 
@@ -70,6 +78,7 @@ export function started(id: Id, draft: StartDraft, earlier: Project | null, styl
     assemblies: earlier ? [] : USES.map(({ use, name }) => ({ use, name, thickness: valueOf(draft.thicknesses[use]) })),
     finishes: [],
   })
+  if (typeof project === 'string') return project
   const drawn = earlier ? earlier.settings.style && keptFrom(earlier.settings.style).style : style
   const taken: Command[] = [...(drawn ? [{ do: 'settings', field: ['style'], to: drawn } as const] : []), ...(earlier ? takenOver(project, earlier) : [])]
   const result = taken.length > 0 ? apply(project, taken, 'architect') : null

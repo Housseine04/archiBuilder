@@ -27,19 +27,20 @@ const sheets = (...all: Sheet[]) => Object.fromEntries(all.map((sheet) => [sheet
 
 /** One device of the architect. Its connection can be cut, and `asked` says what went to the server. */
 function device(browser: Browser, project: string, cabinet = new Map<string, Blob>()) {
-  const line = { isLost: false, cutAfter: Infinity }
+  const line = { isLost: false, cutAfter: Infinity, stumbles: { piece: 0, times: 0 } }
   const asked: string[] = []
   const waiting = new Set<() => void>()
   const copies = new Map<string, KeptFile>()
   const client = createClient(async (address, { method, body, headers }) => {
     if (line.isLost) throw new TypeError('Load failed')
     asked.push(`${method} ${address}`)
+    if (method === 'PUT' && address.endsWith(`/${line.stumbles.piece}`) && line.stumbles.times-- > 0) return new Response('<html>Error</html>', { status: 500 })
     const answer = await browser.send(`${method} ${address}`, body instanceof Blob ? new Uint8Array(await body.arrayBuffer()) : body ?? undefined, Object.fromEntries(new Headers(headers)))
     if (method === 'PUT' && --line.cutAfter === 0) line.isLost = true
     return answer
   })
   const connection = {
-    state: { get: () => ({ isLost: line.isLost }), set: () => undefined, subscribe: () => () => undefined }, failed: () => undefined, check: () => undefined, dispose: () => undefined,
+    state: { get: () => ({ isLost: line.isLost }), set: () => undefined, subscribe: () => () => undefined }, failed: () => undefined, check: async () => undefined, dispose: () => undefined,
     onBack(listener: () => void) { waiting.add(listener); return () => void waiting.delete(listener) },
   }
   const files = createFiles(client, {
@@ -103,6 +104,53 @@ describe('a sheet of an online project', () => {
     await again.online().put(await idOf(file), file, { signal: AbortSignal.timeout(5000) })
     expect(again.pieces()).toEqual([])
     expect(await stored()).toHaveLength(1)
+  }, 20_000)
+
+  test('is sent again piece by piece when the server stumbles, and given up when it does not stop', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    const { iPad, project, stored } = await start()
+    const here = device(iPad, project)
+    const file = pdf(3 * PIECE)
+    /** In seconds. */
+    let waited = 0
+    const ended = async (job: Promise<unknown>) => {
+      let isOver = false
+      const end = job.then(() => null, (error: Error) => error.message).finally(() => { isOver = true })
+      for (waited = 0; !isOver; waited++) await vi.advanceTimersByTimeAsync(1000)
+      return end
+    }
+    here.line.stumbles = { piece: 1, times: 4 }
+    expect(await ended(here.online().put(await idOf(file), file))).toBe(null)
+    // 2 + 4 + 8 + 16 = 30 s between the five attempts at the second piece.
+    expect([here.pieces(), waited >= 30]).toEqual([[0, 1, 1, 1, 1, 1, 2], true])
+    expect(await stored()).toMatchObject([{ isComplete: true }])
+
+    const other = pdf(3 * PIECE, 1)
+    here.line.stumbles = { piece: 1, times: 5 }
+    expect(await ended(here.online().put(await idOf(other), other))).toMatch(/serveur/i)
+    vi.useRealTimers()
+    await vi.waitFor(async () => expect(await stored()).toHaveLength(1))
+  }, 20_000)
+
+  test('whose sending stopped with the page is found again, and goes on where it stopped', async () => {
+    const { iPad, project, stored } = await start()
+    const here = device(iPad, project)
+    const file = pdf(3 * PIECE)
+    here.line.cutAfter = 2
+    void here.online().put(await idOf(file), file)
+    await vi.waitFor(() => expect(here.line.isLost).toBe(true))
+    // The app is opened again, on the same device and then on another one that does not have the file.
+    here.line.isLost = false
+    const later = here.online()
+    expect(await device(iPad, project).online().interrupted({})).toEqual([])
+    const [found] = await later.interrupted({})
+    expect([found?.id, found?.file.name, found?.file.size]).toEqual([await idOf(file), 'plans.pdf', 3 * PIECE])
+    // What a sheet of the project shows goes on by itself.
+    expect(await later.interrupted(sheets(await sheetOf('a', file)))).toEqual([])
+    here.line.cutAfter = Infinity
+    await later.put(await idOf(found!.file), found!.file)
+    expect(here.pieces()).toEqual([0, 1, 2])
+    expect([await later.interrupted({}), (await stored()).map(({ isComplete }) => isComplete)]).toEqual([[], [true]])
   }, 20_000)
 
   test('is refused with the words of the server', async () => {

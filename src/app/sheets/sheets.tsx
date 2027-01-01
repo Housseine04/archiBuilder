@@ -14,6 +14,7 @@ import { Align } from './align'
 import { createArrivals } from './arrivals'
 import { Crop } from './crop'
 import type { Drawer } from './drawer'
+import { Interrupted } from './interrupted'
 import { OnlineNotes } from './online-notes'
 import { useSheetsSide } from './own'
 import { Reader } from './reader'
@@ -76,6 +77,7 @@ export function Sheets({ focus }: { focus: SheetPlace | null }) {
           <h2>Vos feuilles</h2>
           <p>{typeset("Plans, coupes, façades : des PDF, des scans, ou des photos de feuilles posées sur une table. L'app les redresse, et vous y relevez les cotes.")}</p>
           <AddButtons isMain onFiles={add} />
+          {online && <Interrupted online={online} sheets={project.sheets} onResume={add} />}
           <p className="note is-quiet">Pour une photo nette, tenez l'iPad au-dessus de la feuille et remplissez l'image avec elle.</p>
         </div>
       </div>
@@ -101,6 +103,7 @@ export function Sheets({ focus }: { focus: SheetPlace | null }) {
     <div className={`sheets${isReading ? ' is-reading' : ''}`}>
       <nav className="sheets-list" aria-label="Feuilles">
         <AddButtons isMain={false} onFiles={add} />
+        {online && <Interrupted online={online} sheets={project.sheets} onResume={add} />}
         <ul>
           {all.map((sheet) => (
             <li key={sheet.id}><Row sheet={sheet} drawer={drawer} attempt={restored} isOpen={sheet === open} onOpen={() => { setChosen(sheet.id); setIsReading(true) }} /></li>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { Id } from '../../core/types'
 import type { Kept } from '../keep'
 import { Dialog } from '../parts/dialog'
 import { nameOf } from '../projects/actions'
@@ -6,16 +7,14 @@ import { useTask } from './use-task'
 
 interface BringDialogProps {
   /** Done once everything of the project arrived. */
-  bring(kept: Kept): Promise<unknown>
+  bring(id: Id): Promise<unknown>
   /** Those of this device alone. */
   projects: readonly Kept[]
-  /** It is online now: the one of this device has to leave the list. */
-  onBrought(kept: Kept): void
   onClose(): void
 }
 
 /** Asks which projects of this device go online. Each one is a decision of its own, and nothing leaves without a touch. */
-export function BringDialog({ bring, projects, onBrought, onClose }: BringDialogProps) {
+export function BringDialog({ bring, projects, onClose }: BringDialogProps) {
   const [bringing, setBringing] = useState<string | null>(null)
   const [done, setDone] = useState<ReadonlyMap<string, string>>(new Map())
   const { run, refusal } = useTask()
@@ -24,11 +23,9 @@ export function BringDialog({ bring, projects, onBrought, onClose }: BringDialog
 
   async function send(kept: Kept) {
     setBringing(kept.id)
-    const isDone = await run(() => bring(kept))
+    const isDone = await run(() => bring(kept.id))
     setBringing(null)
-    if (!isDone) return
-    setDone((before) => new Map(before).set(kept.id, nameOf(kept)))
-    onBrought(kept)
+    if (isDone) setDone((before) => new Map(before).set(kept.id, nameOf(kept)))
   }
 
   return (

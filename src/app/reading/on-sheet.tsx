@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { Sheet } from '../../core/types'
-import { findingsOf, isLaid, layingOf, type KeptReading } from '../../reading'
-import { useDesk, useWorkshop } from '../context'
+import { findingsOf } from '../../reading'
+import { useDesk } from '../context'
 import { typeset } from '../number'
 import { onDay } from '../online/when'
-import { useRefusal } from '../parts/refusal'
 import { useStore } from '../store'
 import { useCompared } from './compared'
 import { useClaude, useReview } from './own'
@@ -16,18 +15,11 @@ export function ClaudeOnSheet({ sheet }: { sheet: Sheet }) {
   const review = useReview()
   const project = useDesk((state) => state.project)
   const reading = useStore(readings.state, ({ sheets }) => sheets?.get(sheet.id)?.reading)
-  const { desk } = useWorkshop()
-  const { tell, refusal } = useRefusal()
   const [isOpen, setIsOpen] = useState(false)
   // Read for a sheet that shows nothing known yet, it changed nothing in the project that would have told.
   useEffect(() => { void readings.refresh().catch(() => undefined) }, [readings])
   const { differences } = useCompared(sheet, reading ?? null)
   const count = reading ? findingsOf(project, sheet.id).length : 0
-  /** Its scale and its place: a figure of the sheet would only give the scale. */
-  function lay(read: KeptReading) {
-    const to = layingOf(project, read)
-    tell(to ? desk.run(`${sheet.name} calée d'après sa lecture`, [{ do: 'set', in: 'sheets', id: sheet.id, field: ['placed'], to }]) : "Aucune cote lue ne donne l'échelle de cette feuille.")
-  }
   const isLeft = sheet.shows.kind === 'unknown' || count + differences.length > 0
   return (
     <>
@@ -39,9 +31,7 @@ export function ClaudeOnSheet({ sheet }: { sheet: Sheet }) {
             <div className="claude-ways">
               <button type="button" className={`button${isLeft ? ' is-main' : ''}`} onClick={() => review(sheet.id)}>{isLeft ? 'Vérifier' : 'Revoir'}</button>
               <button type="button" className="link" onClick={() => setIsOpen(true)}>Relire</button>
-              {sheet.shows.kind === 'plan' && !isLaid(sheet) && <button type="button" className="link" onClick={() => lay(reading)}>Caler d'après la lecture</button>}
             </div>
-            {refusal}
           </>
         )
         : <button type="button" className="button" onClick={() => setIsOpen(true)}>Lire avec Claude</button>}

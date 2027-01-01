@@ -1,7 +1,7 @@
 import type { Place } from '../../core/links'
 import type { Field } from '../../core/types'
 import { find } from '../../core/values'
-import { sourcesOf } from '../../sheets/notes'
+import { sourcesOfAll } from '../../sheets/notes'
 import { useDesk } from '../context'
 import { useNavigation } from '../navigation'
 import { typeset } from '../number'
@@ -12,7 +12,7 @@ import './sources.css'
 export function Sources({ places }: { places: ReadonlyArray<Place & { field?: Field }> }) {
   const project = useDesk((state) => state.project)
   const { openSheet } = useNavigation()
-  const sources = places.flatMap((place) => sourcesOf(project, place)).filter(({ sheet }) => find(project.sheets, sheet))
+  const sources = sourcesOfAll(project, places).filter(({ sheet }) => find(project.sheets, sheet))
   if (sources.length === 0) return null
   return (
     <ul className="sources" aria-label="Relevé sur les feuilles">

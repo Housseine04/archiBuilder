@@ -31,6 +31,8 @@ export const TURN = 90
 
 /** White space around the whole plan, in pixels. */
 export const EDGE = 56
+/** Above and under it, in pixels: the bars that stand at the foot do not cover it. */
+export const FOOT = 72
 /** What an empty storey shows, in metres. */
 export const EMPTY = 16
 

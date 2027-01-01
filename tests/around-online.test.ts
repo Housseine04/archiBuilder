@@ -23,7 +23,7 @@ function filesOf(browser: Browser) {
   const client = createClient(async (address, { method, body, headers }) => browser.send(`${method} ${address}`,
     body instanceof Blob ? new Uint8Array(await body.arrayBuffer()) : body ?? undefined, Object.fromEntries(new Headers(headers))))
   const nothing = async () => undefined
-  const connection = { state: { get: () => ({ isLost: false }), set: () => undefined, subscribe: () => () => undefined }, failed: () => undefined, check: () => undefined, onBack: () => () => undefined, dispose: () => undefined }
+  const connection = { state: { get: () => ({ isLost: false }), set: () => undefined, subscribe: () => () => undefined }, failed: () => undefined, check: async () => undefined, onBack: () => () => undefined, dispose: () => undefined }
   return createFiles(client, { file: nothing, keepFile: nothing, forgetFile: nothing }, connection)
 }
 

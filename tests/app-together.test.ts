@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'vitest'
-import { follow } from '../src/app/draft/follow'
+import { follow, forgetOffline } from '../src/app/draft/follow'
 import { firstStep } from '../src/app/first-step'
 import { createSelection } from '../src/app/selection'
 import { createStore } from '../src/app/store'
 import { titlesOf } from '../src/app/titles'
 import type { DeskState } from '../src/app/desk'
+import { createBoard } from '../src/edit/board'
+import { OFFLINE } from '../src/online/line'
 import { emptyProject, type Command, type Id } from '../src/project'
 import { site, unknown } from './edit-hand'
 
@@ -80,6 +82,23 @@ describe('the plan and the maquette choose together', () => {
     desk.state.set({ project: { ...desk.state.get().project, elements } })
     expect(selection.state.get().ids).toEqual(['wall-first'])
   })
+})
+
+test('the words about a connection that was lost leave the plan when it is back, and nothing else does', () => {
+  let answer = OFFLINE
+  const offline = createBoard(site(WALLS).session.project, () => answer)
+  offline.setStorey('ground')
+  let back = () => {}
+  forgetOffline(offline, { onBack: (listener) => { back = listener; return () => undefined } })
+  const draw = () => { offline.select(['wall-ground']); offline.remove() }
+  draw()
+  expect(offline.state().hint).toEqual({ text: OFFLINE, isRefusal: true })
+  back()
+  expect([offline.state().hint?.isRefusal, offline.state().selected]).toEqual([false, ['wall-ground']])
+  answer = 'Ce mur porte un toit.'
+  draw()
+  back()
+  expect(offline.state().hint).toEqual({ text: answer, isRefusal: true })
 })
 
 describe('the first step of a project without a volume', () => {

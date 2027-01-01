@@ -2,6 +2,7 @@ import type { Point, SectionLine } from '../core/types'
 import { crossSection } from '../draw/cross-section'
 import { fits } from '../draw/place'
 import { region } from '../draw/region'
+import { groundIn } from '../draw/section'
 import { cavities, crossed, viewOf } from '../draw/section-plane'
 import type { Spot } from '../draw/types'
 import { boxOf as boxAround, contains, tidy, type Polygon } from '../plan/polygon'
@@ -126,9 +127,7 @@ export function sectionSketch(subject: Subject): Sketch {
     if (!mark) continue
     sunMark(pad, mark, 3)
     const text = `${DAYS[day].name}, midi : ${Math.round(at.altitude)}°`
-    // On the side from which the sun comes, where no ray passes.
-    const isLeft = beams.some((beam) => beam.sun[0] < 0)
-    facts.push({ id: `sun.${day}`, text, on: {}, spot: null, under: [isLeft ? mark[0] - 8 - writtenWidth(text, 2.9) : mark[0] + 8, mark[1] + 1.5] })
+    facts.push({ id: `sun.${day}`, text, on: {}, spot: null, under: besideSun(mark, writtenWidth(text, 2.9), beams.some((beam) => beam.sun[0] < 0)) })
     const deepest = Math.max(0, ...beams.map(({ depth }) => depth))
     if (day === 'winter' && deepest > 0) facts.push({ id: 'depth', text: `À midi le ${DAYS[day].name}, le soleil entre de ${deepest.toFixed(1).replace('.', ',')} m`, on: {}, spot: null })
   }
@@ -268,12 +267,21 @@ function sunPlace(beams: readonly Beam[], { towards }: SunAt, right: Point, onPa
   return [x + (dx / length) * reach, y + (dy / length) * reach]
 }
 
-/** The ground stops at the building. */
+/** Kept from the edges of the field, in millimetres. */
+const EDGE = 11
+
+/** Where the name of a sun begins: on the side from which it comes, where no ray passes, or else below it. */
+function besideSun([x, y]: Spot, wide: number, isLeft: boolean): Spot {
+  const beside = isLeft ? x - 8 - wide : x + 8
+  const last = FIELD.width - EDGE - wide
+  return beside >= EDGE && beside <= last ? [beside, y + 1.5] : [Math.min(Math.max(x - wide / 2, EDGE), last), y - 11]
+}
+
+/** The ground stops at the outer walls, also beside a basement. */
 function earth(pad: Pad, poche: readonly Polygon[], onPaper: (point: Point) => Spot) {
-  const touching = poche.flatMap(({ outer }) => outer).filter(([, v]) => Math.abs(v) < 0.6).map(([u]) => u)
-  if (touching.length === 0) return
-  const y = onPaper([0, 0])[1]
-  const [left, right] = [onPaper([Math.min(...touching), 0])[0], onPaper([Math.max(...touching), 0])[0]]
+  const ground = groundIn(poche)
+  if (!ground) return
+  const [[left, y], [right]] = [onPaper([ground[0], 0]), onPaper([ground[1], 0])]
   for (const [from, to] of [[10, left], [right, FIELD.width - 22]] as const) {
     if (to - from < 4) continue
     pad.line([from, y], [to, y], 'cut', { isLoose: false })

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { find } from '../../core/values'
 import { Begin } from '../begin'
+import { OFFLINE } from '../../online/line'
 import { useDesk, useWorkshop } from '../context'
 import { Icon } from '../parts/icons'
 import { useSheetsSide } from '../sheets/own'
@@ -13,7 +14,7 @@ import { ZOOM_STEP } from './constants'
 import { Dock } from './dock'
 import './draft.css'
 import { createEasel, type Easel } from './easel'
-import { follow } from './follow'
+import { follow, forgetOffline } from './follow'
 import { Foot, type Refusal, type Switches } from './foot'
 import { listenKeys } from './keys'
 import { Pad, type Asked } from './pad'
@@ -34,7 +35,7 @@ interface DraftProps {
 
 /** The plan on which one draws. */
 export function Draft({ onMissing, onValues, onStoreys }: DraftProps) {
-  const { desk, selection } = useWorkshop()
+  const { desk, online, selection } = useWorkshop()
   const { underlay } = useSheetsSide()
   const projectId = useDesk((state) => state.project.id)
   const hasStorey = useDesk(({ project }) => Object.keys(project.storeys).length > 0)
@@ -80,6 +81,9 @@ export function Draft({ onMissing, onValues, onStoreys }: DraftProps) {
       table.place = made.dispose()
     }
   }, [table])
+
+  useEffect(() => forgetOffline(board, online.connection), [board, online])
+  useEffect(() => online.connection.onBack(() => setRefusal((last) => (last?.text === OFFLINE ? null : last))), [online])
 
   const { hasMagnet, fingerDraws, showsBelow } = switches
   useEffect(() => easel?.aid({ hasMagnet, fingerDraws }), [easel, hasMagnet, fingerDraws])

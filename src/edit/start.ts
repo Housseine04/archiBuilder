@@ -3,8 +3,8 @@ import type { Command, ElevationView, Id, Project, Value } from '../core/types'
 import { clean, known } from '../core/values'
 import type { StartAnswers } from './types'
 
-/** A new project, with everything that the architect said. What was left for later stays unknown, and the core asks for it. */
-export function startProject(id: Id, { name, storeys, assemblies, finishes, ...settings }: StartAnswers): Project {
+/** A new project, with everything that the architect said, or the reason in French. What was left for later stays unknown, and the core asks for it. */
+export function startProject(id: Id, { name, storeys, assemblies, finishes, ...settings }: StartAnswers): Project | string {
   const commands: Command[] = [
     ...Object.entries(settings).map(([field, to]): Command => ({ do: 'settings', field: [field], to })),
     ...finishes.map((entry): Command => ({ do: 'add', to: 'finishes', entry: { ...entry } })),
@@ -13,8 +13,7 @@ export function startProject(id: Id, { name, storeys, assemblies, finishes, ...s
     ...facades(settings.north).map((entry): Command => ({ do: 'add', to: 'elevations', entry: { ...entry } })),
   ]
   const result = apply(emptyProject(id, name), commands, 'architect')
-  if (!result.ok) throw new Error(result.reason)
-  return result.project
+  return result.ok ? result.project : result.reason
 }
 
 function compositions(assemblies: StartAnswers['assemblies']): Command[] {

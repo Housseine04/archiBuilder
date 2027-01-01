@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { find } from '../../core/values'
 import type { Element, ElementType, Id } from '../../core/types'
+import type { Box } from '../../plan/polygon'
 import { useDesk, useWorkshop } from '../context'
 import { furnishRoom } from '../furnishing'
 import { Icon } from '../parts/icons'
@@ -9,8 +10,8 @@ import { useBench, useBoard } from './bench'
 import { TURN } from './constants'
 import type { Easel } from './easel'
 import { Sign, type SignName } from './icons'
-import { toScreen, type Size, type Spot } from './view'
-import { atFoot, barAt, boxAround, type Around } from './where'
+import { toScreen, type Size, type Spot, type View } from './view'
+import { barAt, besideAll, boxAround, type Around } from './where'
 
 /** What can be turned where it stands, without pulling its neighbours. */
 const TURNS: readonly ElementType[] = ['item', 'pillar', 'lift', 'footing', 'stair']
@@ -22,7 +23,7 @@ export function SelectionBar({ easel, onValues }: { easel: Easel; onValues(): vo
   const selected = useBoard((state) => state.selected)
   const isDrawing = useBoard((state) => state.isDrawing)
   const hasTool = useBoard((state) => state.tool !== 'select')
-  const { view, size, tip, isBusy, figures } = useStore(easel.state, (state) => state)
+  const { view, size, box: drawn, tip, isBusy, figures } = useStore(easel.state, (state) => state)
   const box = boxAround(project, selected)
   if (!box || isBusy || isDrawing) return null
 
@@ -33,10 +34,10 @@ export function SelectionBar({ easel, onValues }: { easel: Easel; onValues(): vo
     const reason = await furnishRoom(desk, id)
     if (reason) tell(reason)
   }
-  const [left, top] = toScreen(view, [box.minX, box.maxY])
-  const [right, bottom] = toScreen(view, [box.maxX, box.minY])
+  const around = onScreen(view, box)
+  const place = hasTool ? (own: Size) => besideAll(onScreen(view, drawn ?? box), own, size) : (own: Size) => barAt(around, own, size, tip, figures)
   return (
-    <Floating around={hasTool ? null : { left, top, right, bottom }} size={size} tip={tip} figures={figures}>
+    <Floating place={place}>
       <Act name="Valeurs" onClick={onValues}><Icon name="values" /></Act>
       {room && <Act name="Meubler la pièce" onClick={() => void furnish(room.id)}><Sign name="furnish" /></Act>}
       {flipsOf(only).map(({ what, name, sign }) => <Act key={what} name={name} onClick={() => board.flip(what)}><Sign name={sign} /></Act>)}
@@ -59,14 +60,19 @@ function flipsOf(element: Element | undefined): Array<{ what: 'hinge' | 'side' |
   return element?.type === 'wall' ? [{ what: 'side', name: 'Retourner', sign: 'flip' }] : []
 }
 
-/** A bar beside what it belongs to, once its size is known. With a tool in hand it stays at the foot of the plan, because the next touch may be beside the last one. */
-function Floating({ around, size, tip, figures, children }: { around: Around | null; size: Size; tip: Spot | null; figures: readonly Around[]; children: React.ReactNode }) {
+function onScreen(view: View, { minX, minY, maxX, maxY }: Box): Around {
+  const [[left, top], [right, bottom]] = [toScreen(view, [minX, maxY]), toScreen(view, [maxX, minY])]
+  return { left, top, right, bottom }
+}
+
+/** A bar beside what it belongs to, once its size is known. With a tool in hand it stands beside the whole plan, because the next touch may be anywhere on it. */
+function Floating({ place, children }: { place(own: Size): Spot | null; children: React.ReactNode }) {
   const bar = useRef<HTMLDivElement>(null)
   const [own, setOwn] = useState<Size>({ width: 0, height: 0 })
   useLayoutEffect(() => {
     const { offsetWidth: width, offsetHeight: height } = bar.current!
     if (width !== own.width || height !== own.height) setOwn({ width, height })
   })
-  const [x, y] = around ? barAt(around, own, size, tip, figures) : atFoot(own, size)
-  return <div ref={bar} className="draft-selection" role="toolbar" aria-label="Sélection" style={{ transform: `translate(${Math.round(x)}px, ${Math.round(y)}px)`, visibility: own.width ? 'visible' : 'hidden' }}>{children}</div>
+  const at = place(own)
+  return <div ref={bar} className="draft-selection" role="toolbar" aria-label="Sélection" style={{ transform: at ? `translate(${Math.round(at[0])}px, ${Math.round(at[1])}px)` : undefined, visibility: own.width && at ? 'visible' : 'hidden' }}>{children}</div>
 }

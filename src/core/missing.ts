@@ -196,7 +196,8 @@ function textFor(project: Project, members: Element[], at: Field): string {
     const level = (first as unknown as Record<string, { level: Id }>)[String(field)]?.level ?? ''
     return `Quel est le décalage entre le niveau ${quoted(find(project.levels, level)?.name ?? level)} et ${ENDS[String(field)]} ${whose}, en mètres ?`
   }
-  return `Quelle est ${SIZES[String(field)]} ${whose}, en mètres ?`
+  const size = field === 'sill' && first.type === 'opening' && first.kind === 'door' ? 'la hauteur du seuil' : SIZES[String(field)]
+  return `Quelle est ${size} ${whose}, en mètres ?`
 }
 
 /** Elevations that follow from a written height when the level at its other end is known. Above and below it, while their order is not known. */

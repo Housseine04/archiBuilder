@@ -22,14 +22,16 @@ export interface OnlineFiles extends SheetFiles {
   complete(sheets: Project['sheets']): Promise<void>
   /** Files that no sheet shows any more. They stay until the architect decides: an older state of the project may need them. */
   unused(sheets: Project['sheets']): Promise<StoredFile[]>
-  remove(files: readonly StoredFile[]): Promise<void>
+  /** Originals whose sending stopped when the page was closed, before their sheets were added. */
+  interrupted(sheets: Project['sheets']): Promise<Array<{ id: Id; file: File }>>
+  remove(files: ReadonlyArray<Pick<StoredFile, 'id'>>): Promise<void>
 }
 
 /** A file that came less than this ago may be waiting for its sheet, which another device is adding. In milliseconds. */
 const FRESH = 24 * 60 * 60 * 1000
 /** How the pictures that the app made are called on the server, after the name of their sheet. */
 const MADE = { small: ' (vignette).jpg', straight: ' (redressée).jpg' }
-export const isOriginal = ({ name }: StoredFile) => !Object.values(MADE).some((end) => name.endsWith(end))
+export const isOriginal = ({ name }: Pick<StoredFile, 'name'>) => !Object.values(MADE).some((end) => name.endsWith(end))
 /** Only Safari opens them: the other browsers show the picture that it made. */
 const isForSafari = (type: string | null) => type === 'image/heic'
 
@@ -123,6 +125,10 @@ export function onlineFiles(files: Files, project: Id, cabinet: Pick<Cabinet, 'g
     async unused(sheets) {
       const used = new Set(await filesOf(sheets))
       return (await files.list(project)).filter(({ id, type, at, isComplete }) => isComplete && !used.has(id) && type !== null && /^image\/|pdf$/.test(type) && now() - at > FRESH)
+    },
+    async interrupted(sheets) {
+      const used = new Set(await filesOf(sheets))
+      return (await files.stopped(project)).filter(({ id, file }) => !used.has(id) && isOriginal(file) && /^image\/|pdf$/.test(file.type))
     },
     async remove(gone) {
       for (const { id } of gone) {

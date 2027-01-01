@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest'
 import type { Command, Id, Opening, Project } from '../src/core/types'
-import { createSession } from '../src/core'
+import { emptyDraft, started } from '../src/app/projects/start'
+import { onNewStorey } from '../src/app/reading/new-storey'
+import { createSession, emptyProject, questions } from '../src/core'
 import { accepted, compare, corrected, findingsOf, propose, rejected, suggestionsFor } from '../src/reading'
+import { sourcesOfAll } from '../src/sheets/notes'
 import { after, emptyVilla, firstLines, groundLines, kept, sectionLines } from './reading-villa'
 
 const plan = kept('plan0', groundLines())
@@ -47,6 +50,53 @@ describe('what a sheet shows is suggested', () => {
 
   test('not at all without a clue', () => {
     expect(suggested(emptyVilla(), 'piece 1:10,10 "Séjour"')).toEqual([])
+    expect(suggested(emptyVilla(), 'feuille plan')).toEqual([])
+  })
+
+  test('a plan in a project without any storey, or with a single one', () => {
+    const named = (above: number | null) => started('p', { ...emptyDraft(emptyProject('', '').settings), name: 'Atelier', above }, null) as Project
+    const [none] = suggested(named(null), 'feuille plan')
+    expect(none).toMatchObject({ shows: { kind: 'plan', id: null, name: 'RDC' }, reasons: ["c'est un plan, et le projet n'a pas encore d'étage"] })
+    expect(suggested(named(1), 'feuille plan')).toMatchObject([{ shows: { kind: 'plan', name: 'RDC' }, reasons: ["c'est un plan, et le projet n'a que cet étage"] }])
+    expect(suggested(named(1), 'feuille plan')[0]!.shows.id).not.toBeNull()
+
+    // One touch adds the storey, at 0,00, and says that the sheet shows it. Its height stays a question.
+    const there = after(named(null), sheetOf(named(null), 'new'))
+    const project = after(there, onNewStorey(there, 'new', 'RDC')!)
+    const [storey, ...others] = Object.values(project.storeys)
+    expect([storey!.name, storey!.order, others]).toEqual(['RDC', 0, []])
+    expect(project.sheets.new!.shows).toEqual({ kind: 'plan', storey: storey!.id })
+    expect(Object.values(project.levels).map(({ name, elevation }) => [name, elevation.status === 'unknown' ? null : elevation.value])).toEqual([['RDC', 0], ['Toiture', null]])
+  })
+
+  test('the storey that a plan names is added at once only when it goes next to the others', () => {
+    const there = after(emptyVilla(), sheetOf(emptyVilla(), 'new'))
+    const names = (name: string) => {
+      const commands = onNewStorey(there, 'new', name)
+      return commands && Object.values(after(there, commands).storeys).sort((a, b) => a.order - b.order).map((storey) => storey.name)
+    }
+    expect(names('R+3')).toEqual(['RDC', 'R+1', 'R+2', 'R+3'])
+    expect(names('R-1')).toEqual(['R-1', 'RDC', 'R+1', 'R+2'])
+    expect(names('R+5')).toBeNull()
+  })
+})
+
+describe('a question says on which sheets its subject was read', () => {
+  const rows = (project: Project, text: string) => sourcesOfAll(project, questions(project).find((question) => question.text.includes(text))!.concerns).map(({ sheet, text }) => [sheet, text])
+
+  test('once for each sheet, however many walls stand on a level', () => {
+    const project = read(emptyVilla(), plan)
+    const { concerns } = questions(project).find(({ text }) => text.includes('le niveau « R+1 »'))!
+    // 14 walls, the stair, the lift and the pillar of the ground floor go up to R+1.
+    const kinds = concerns.flatMap(({ in: kind, id }) => (kind === 'elements' ? [project.elements[id]!.type] : []))
+    expect([...new Set(kinds)].map((kind) => [kind, kinds.filter((one) => one === kind).length])).toEqual([['wall', 14], ['lift', 1], ['pillar', 1], ['stair', 1]])
+    expect(rows(project, 'le niveau « R+1 »')).toEqual([['plan0', '17 éléments relevés']])
+  })
+
+  test('and both figures when they disagree', () => {
+    const project = read(emptyVilla(), kept('coupe', sectionLines({ first: '3,25' })))
+    // The level says 3.20, and the figure beside it 3.25.
+    expect(rows(project, 'écrite avec des valeurs différentes')).toEqual(expect.arrayContaining([['coupe', 'Hauteur entre RDC et R+1 3,20 m'], ['coupe', 'Hauteur entre RDC et R+1 3,25 m']]))
   })
 })
 

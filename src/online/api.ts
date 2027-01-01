@@ -36,6 +36,12 @@ export interface Client {
 /** How long an answer is awaited, in milliseconds. Bytes take longer than words. */
 const PATIENCE = { words: 20_000, bytes: 120_000 }
 
+/** Attempts at something on which the server fails while it answers everything else. */
+export const ATTEMPTS = 5
+/** Before the second one, in milliseconds. It doubles each time. */
+const PAUSE = 2000
+export const pauseAfter = (attempts: number) => new Promise<void>((resolve) => setTimeout(resolve, PAUSE * 2 ** (attempts - 1)))
+
 const UNREADABLE: Problem = { code: 'failed', text: "Le serveur n'a pas répondu comme prévu. Rien n'a été changé." }
 
 /** The address where the server is asked, with its identifiers in place. */
@@ -73,3 +79,6 @@ export const reasonOf = (error: unknown): string =>
   (error instanceof Refused ? error.problem.text : error instanceof Lost ? 'Pas de connexion. Réessayez quand elle sera revenue.' : "Une erreur est survenue. Rien n'a été changé.")
 
 export const isRefused = (error: unknown, code: Problem['code']): error is Refused => error instanceof Refused && error.problem.code === code
+
+/** No answer, or a server that fails: it says nothing of what was asked. */
+export const isAway = (error: unknown): boolean => !(error instanceof Refused) || error.problem.code === 'failed'

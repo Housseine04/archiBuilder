@@ -3,6 +3,7 @@ import type { Id, Project } from '../../core/types'
 import { addressOf } from '../../online/api'
 import type { Online } from '../../online/online'
 import type { Opened, ProjectCard } from '../../online/types'
+import type { Kept } from '../keep'
 import { typeset } from '../number'
 import { Dialog } from '../parts/dialog'
 import { Menu } from '../parts/menu'
@@ -17,9 +18,12 @@ import { onDay } from './when'
 
 interface OnlineProjectsProps {
   online: Online
+  /** Projects of this device that are in the list already, and whose files did not all arrive. */
+  leaving: readonly Kept[]
   /** Whether a project of this name is one that is looked for. */
   isFound(name: string): boolean
   onOpen(id: Id): void
+  onBring(kept: Kept): void
   onSignIn(): void
   onAccount(): void
 }
@@ -29,7 +33,7 @@ const PERHAPS = "La connexion a été perdue en route. La liste montrera si c'es
 type Asked = { what: 'rename' | 'remove'; card: ProjectCard } | { what: 'links'; card: ProjectCard; project: Project } | { what: 'undo'; card: ProjectCard; opened: Opened }
 
 /** The part of the list that is online: the same on every device of the architect. */
-export function OnlineProjects({ online, isFound, onOpen, onSignIn, onAccount }: OnlineProjectsProps) {
+export function OnlineProjects({ online, leaving, isFound, onOpen, onBring, onSignIn, onAccount }: OnlineProjectsProps) {
   const me = useStore(online.account.state, (state) => state.me)
   const isLost = useStore(online.connection.state, (state) => state.isLost)
   const { cards, storage, offline, left } = useStore(online.state, (state) => state)
@@ -66,7 +70,9 @@ export function OnlineProjects({ online, isFound, onOpen, onSignIn, onAccount }:
     setAsked({ what: 'undo', card, opened: await online.client.ask('GET /api/projects/:id', { at: { id: card.id } }) })
   })
 
+  const leavingAs = (card: ProjectCard) => leaving.find(({ sent }) => sent!.as === card.id)
   const actionsOf = (card: ProjectCard) => (isLost ? [] : [
+    ...[leavingAs(card)].flatMap((kept) => (kept ? [{ name: "Terminer l'envoi", onChoose: () => onBring(kept) }] : [])),
     { name: 'Liens pour vos clients', onChoose: () => void showLinks(card) },
     { name: 'Renommer', onChoose: () => setAsked({ what: 'rename', card }) },
     { name: 'Dupliquer', onChoose: () => act(() => online.duplicate(card.id, `${card.name} (copie)`)) },
@@ -77,7 +83,7 @@ export function OnlineProjects({ online, isFound, onOpen, onSignIn, onAccount }:
   ])
   const list = (some: ProjectCard[], label: string) => (
     <ul className="cards" aria-label={label}>
-      {some.map((card) => <OnlineCard key={card.id} online={online} card={card} isHere={offline.has(card.id)} isLate={left.has(card.id)} isLost={isLost} actions={actionsOf(card)} onOpen={() => onOpen(card.id)} />)}
+      {some.map((card) => <OnlineCard key={card.id} online={online} card={card} isHere={offline.has(card.id)} due={leavingAs(card) ? 'Envoi inachevé : des fichiers manquent encore' : left.has(card.id) ? 'Des changements ne sont pas encore en ligne' : null} isLost={isLost} actions={actionsOf(card)} onOpen={() => onOpen(card.id)} />)}
     </ul>
   )
 
@@ -99,12 +105,15 @@ export function OnlineProjects({ online, isFound, onOpen, onSignIn, onAccount }:
         </details>
       )}
       {removed.length > 0 && (
-        <details className="fold removed">
+        <details className="fold removed" open={removed.some((card) => left.has(card.id))}>
           <summary><span>Supprimés récemment</span><span className="figure">{removed.length}</span></summary>
           <ul className="rows">
             {removed.map((card) => (
               <li key={card.id}>
-                <span className="removed-name">{card.name}<small>{`effacé pour de bon ${onDay(card.removed!.ends)}`}</small></span>
+                <span className="removed-name">
+                  {card.name}<small>{`effacé pour de bon ${onDay(card.removed!.ends)}`}</small>
+                  {left.has(card.id) && <small className="card-due">Des changements faits ici ne sont pas encore en ligne. Ils partiront si vous le reprenez.</small>}
+                </span>
                 <button type="button" className="button" disabled={isLost} onClick={() => act(() => online.takeBack(card.id))}>Reprendre</button>
               </li>
             ))}
@@ -156,13 +165,14 @@ interface OnlineCardProps {
   online: Online
   card: ProjectCard
   isHere: boolean
-  isLate: boolean
+  /** What is not online yet, if anything. */
+  due: string | null
   isLost: boolean
   actions: React.ComponentProps<typeof Menu>['actions']
   onOpen(): void
 }
 
-function OnlineCard({ online, card, isHere, isLate, isLost, actions, onOpen }: OnlineCardProps) {
+function OnlineCard({ online, card, isHere, due, isLost, actions, onOpen }: OnlineCardProps) {
   const [project, setProject] = useState<Project | null>(null)
   useEffect(() => { if (isHere) void online.picture(card.id).then(setProject) }, [online, card.id, card.changed, isHere])
   const isOut = isLost && !isHere
@@ -175,7 +185,7 @@ function OnlineCard({ online, card, isHere, isLate, isLost, actions, onOpen }: O
         <button type="button" className="card-open" disabled={isOut} onClick={onOpen}>
           <span className="card-name">{card.name}</span>
           <small>{`modifié ${onDay(card.changed)}`}</small>
-          {isLate && <small className="card-due">Des changements ne sont pas encore en ligne</small>}
+          {due && <small className="card-due">{typeset(due)}</small>}
         </button>
         {actions.length > 0 && <Menu label={`Actions sur ${card.name}`} actions={actions} />}
       </div>

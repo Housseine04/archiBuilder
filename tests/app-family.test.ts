@@ -4,7 +4,7 @@ import type { Sheet } from '../src/core/types'
 import { canAlign } from '../src/app/sheets/align'
 import type { Pen } from '../src/app/sheets/lightbox'
 import { paintTag } from '../src/app/sheets/marks'
-import { placeOn, type Stand } from '../src/app/visit/start'
+import { awayFrom, placeOn, type Stand } from '../src/app/visit/start'
 import { sampleVilla } from '../src/samples/villa'
 
 /** Small things that an architect meets on the way from a sheet to a visit. */
@@ -58,5 +58,20 @@ describe('a visit', () => {
     const living: Stand = { storey: 'ground', at: [9.1, 4, 0], boundary: room(3.1, 15.1) }
     // To the middles: 3.2 m and 6.5 m. To the rooms: 1.02 m and 0.20 m.
     expect(placeOn([study, living], 'ground', null, [4, -0.2])).toEqual(living.at)
+  })
+
+  test('starts at 2.50 m from the people of the room, and not in front of a shoulder', () => {
+    const boundary: Stand['boundary'] = [[0, 0], [6, 0], [6, 5], [0, 5]]
+    const room: Stand = { storey: 'ground', at: [3, 2.5, 0], boundary }
+    const gap = ([x, y]: Stand['at'], people: [number, number][]) => Math.min(...people.map((one) => Math.hypot(one[0] - x, one[1] - y)))
+    // Two people talk in the middle of the room.
+    const talking: [number, number][] = [[2.8, 2.9], [3.6, 2.2]]
+    const start = awayFrom(talking, [room], room.at)
+    expect(gap(start, talking)).toBeGreaterThanOrEqual(2.5)
+    expect(start[0] >= 0.5 && start[0] <= 5.5 && start[1] >= 0.5 && start[1] <= 4.5).toBe(true)
+    // Nobody is near, or the room is too small for that: the same place, or the corner that is the furthest, more than 0.50 m from its walls.
+    expect(awayFrom([[3, 30]], [room], room.at)).toEqual(room.at)
+    const small: Stand = { storey: 'ground', at: [1, 1, 0], boundary: [[0, 0], [2, 0], [2, 2], [0, 2]] }
+    expect(awayFrom([[1.4, 1.4]], [small], small.at)).toEqual([0.75, 0.75, 0])
   })
 })

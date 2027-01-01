@@ -13,7 +13,11 @@ const later: StartAnswers = {
   titleBlock: null, sheetFormat: null, scales: { plan: null, section: null, elevation: null }, planCut: null, areaRule: null,
   north: unknown, location: null, storeys: [], assemblies: [], finishes: [],
 }
-const start = (answers: Partial<StartAnswers> = {}) => startProject('tilleuls', { ...later, ...answers })
+const start = (answers: Partial<StartAnswers> = {}) => {
+  const project = startProject('tilleuls', { ...later, ...answers })
+  if (typeof project === 'string') throw new Error(project)
+  return project
+}
 const storeys = (...list: Array<[order: number, name: string, height: number | null]>): StartAnswers['storeys'] =>
   list.map(([order, name, height]) => ({ order, name, height: height === null ? unknown : given(height) }))
 

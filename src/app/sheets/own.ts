@@ -1,14 +1,13 @@
-import type { Id, Project } from '../../core/types'
+import type { Project } from '../../core/types'
 import { openCabinet } from '../../sheets/cabinet'
-import { deviceFiles, filesOf, sweep } from '../../sheets/files'
+import { deviceFiles, sweep } from '../../sheets/files'
 import { useWorkshop, type Workshop } from '../context'
-import { troubleOf } from '../projects/trouble'
-import type { Shelf } from '../shelf'
 import { createStore, type Store } from '../store'
 import type { Arrivals } from './arrivals'
 import { createDrawer, type Drawer } from './drawer'
 import { onlineFiles, type OnlineFiles } from './online-files'
 import { createUnderlay, type Underlay } from './underlay'
+import { usedHere } from './used'
 
 /** The architect's own sheets in the open project. */
 export interface SheetsSide {
@@ -57,13 +56,6 @@ export function openSheets({ desk, shelf, online, line }: Workshop): SheetsSide 
       drawer.dispose()
     },
   }
-}
-
-/** What the projects of this device need, also those that were deleted and can be taken back. Null when one of them is not understood here. */
-async function usedHere(shelf: Shelf): Promise<Set<Id> | null> {
-  const all = [...shelf.state.get().all.values()]
-  if (!shelf.isRead || all.some((kept) => troubleOf(kept) !== null)) return null
-  return new Set((await Promise.all(all.map(({ project }) => filesOf(project?.sheets ?? {})))).flat())
 }
 
 export const useSheetsSide = (): SheetsSide => useWorkshop().own(openSheets)

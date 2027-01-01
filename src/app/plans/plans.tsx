@@ -118,12 +118,14 @@ function Drawings({ chosen, setChosen, onStyle, onDraw, onStoreys }: DrawingsPro
             </>
           )}
       </section>
-      {asked === 'set' && <SetDialog onClose={() => setAsked(null)} />}
+      {asked === 'set' && <SetDialog absent={all.flatMap((id) => absentTitle(sheets.get(id)))} onClose={() => setAsked(null)} />}
       {asked === 'image' && <ImageDialog onClose={() => setAsked(null)} />}
       {view}
     </div>
   )
 }
+
+const absentTitle = (known: Known | undefined) => (known && 'missing' in known ? [known.title] : [])
 
 /** The drawing without the column of its sheet. So small, its lines are too pale: it is laid three times over itself. */
 const Preview = ({ known }: { known: Known | undefined }) =>

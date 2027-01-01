@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { emptyDraft, floorsOf, started, storeysText, type StartDraft } from '../src/app/projects/start'
+import { emptyDraft, floorsOf, problemOf, started, storeysText, type StartDraft } from '../src/app/projects/start'
 import { changesOf, draftOf, pairOf, settingsOf } from '../src/app/projects/settings-fields'
 import { known } from '../src/core/values'
 import { analyse, apply, emptyProject, type Project } from '../src/project'
@@ -60,6 +60,17 @@ test('a thickness that was given is the one of the composition, the others stay 
   const thickness = (name: string) => Object.values(assemblies).find((one) => one.name === name)!.layers[0]!.thickness
   expect(thickness('Cloison')).toEqual({ status: 'confirmed', value: 0.07, origin: { kind: 'architect' } })
   expect(thickness('Plancher')).toEqual({ status: 'unknown' })
+})
+
+test('a thickness typed in centimetres is refused under its field, and no project is refused without a word', () => {
+  // 36 cm typed as 36 is 36 m: a layer has 10 m at most.
+  expect(problemOf('thickness', 36)).toBe('Il faut 10 m au plus.')
+  expect(problemOf('thickness', 0.36)).toBeNull()
+  expect(problemOf('size', 120)).toBe('Il faut 100 m au plus.')
+  const refused = (draft: Partial<StartDraft>) => started('new', { ...empty, name: 'Maison du Verger', ...draft }, null)
+  expect(refused({ thicknesses: { ...empty.thicknesses, 'external-wall': 36 } })).toBe('Épaisseur : il faut 10 m au plus.')
+  // 150 storeys of 100 m end at 15 000 m.
+  expect(refused({ above: 150, heights: 'one', height: 100 })).toMatch(/hauteur du niveau : il faut/i)
 })
 
 test('the compositions and finishes of an earlier project are taken over, its levels and walls are not', () => {

@@ -6,6 +6,8 @@ interface Remembered {
   site: Site
   /** The online project that was open last, and when. Those of this device say it themselves. */
   last: { id: Id; at: number }
+  /** When the app was opened the last time, by the clock of this device. */
+  opening: number
   /** The projects that the architect left on this device when asked which ones go online. */
   staying: readonly Id[]
   /** Recovery codes were asked for here, and nobody said that they were kept. They are shown once: a page that closed too early loses them. */

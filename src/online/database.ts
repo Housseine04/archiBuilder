@@ -71,7 +71,6 @@ export function openCopies(): Copies {
       await remove('files', IDBKeyRange.bound(fileKey(id, ''), fileKey(id, '\uffff')))
     },
     waiting: async (project) => (await run<Waiting[]>('waiting', 'readonly', (store) => store.index('project').getAll(project))).sort((a, b) => a.order - b.order),
-    countWaiting: () => run<number>('waiting', 'readonly', (store) => store.count()),
     keepWaiting: (waiting) => put('waiting', waiting.id, waiting),
     forgetWaiting: (id) => remove('waiting', id),
     file: (project, id) => read<KeptFile>('files', fileKey(project, id)),

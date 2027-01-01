@@ -21,7 +21,9 @@ import { useSheetPicture } from '../sheets/use-picture'
 import { createStore, useStore } from '../store'
 import { useCompared } from './compared'
 import { Differences } from './differences'
+import { doubtOf } from './doubt'
 import { FindingCard } from './finding-card'
+import { LayByReading } from './lay'
 import { isUncertain, marksOf, nearestMark, type Mark } from './marks'
 import { useClaude } from './own'
 import { paintMark } from './paint'
@@ -42,7 +44,8 @@ export function Review({ sheet }: { sheet: Sheet }) {
   const size = useMemo(() => sizeOf(sheet.size!), [sheet.size])
   const findings = useMemo(() => findingsOf(project, sheet.id), [project, sheet.id])
   const { isMoved, differences, notes } = useCompared(sheet, reading)
-  const marks = useMemo(() => (isMoved ? [] : marksOf(sheet.id, reading ? readLines(reading).reading.things : [], findings, differences)), [sheet.id, reading, isMoved, findings, differences])
+  const things = useMemo(() => (reading ? readLines(reading).reading.things : []), [reading])
+  const marks = useMemo(() => (isMoved ? [] : marksOf(sheet.id, things, findings, differences)), [sheet.id, things, isMoved, findings, differences])
   const over = useMemo(() => createStore<{ marks: Mark[]; chosen: string | null }>({ marks: [], chosen: null }), [sheet.id])
   const chosen = useStore(over, (one) => one.chosen)
   const lightbox = useRef<Lightbox>(null)
@@ -118,7 +121,7 @@ export function Review({ sheet }: { sheet: Sheet }) {
   const groups = GROUPS.map((group) => ({ name: GROUP_NAMES[group], some: findings.filter((one) => one.group === group && !isUncertain(one)) })).filter(({ some }) => some.length > 0)
   const card = (finding: Finding) => (
     <FindingCard
-      key={finding.id} finding={finding} isOpen={finding.id === chosen} onOpen={() => look(finding.id === chosen ? null : finding)}
+      key={finding.id} finding={finding} doubt={doubtOf(finding, things)} isOpen={finding.id === chosen} onOpen={() => look(finding.id === chosen ? null : finding)}
       onAccept={() => void settle(`Accepter : ${finding.text}`, accepted([finding]), [finding])}
       onReject={() => void settle(`Refuser : ${finding.text}`, rejected(project, [finding]), [finding])}
       onCorrect={(field, value) => settle(`Corriger : ${finding.text}`, corrected(finding, field, value), [finding])}
@@ -150,6 +153,7 @@ export function Review({ sheet }: { sheet: Sheet }) {
               </div>
             )}
           {refusal}
+          {!isAsking && findings.length === 0 && <LayByReading sheet={sheet} />}
           {isMoved && <p className="incomplete">{typeset('Les coins de cette feuille ont été corrigés depuis sa lecture : les traits ne seraient plus à leur place. Relisez-la pour les revoir.')}</p>}
           {differences.length > 0 && <Differences differences={differences} chosen={chosen} run={run} onLook={look} onKeep={({ id }) => left.set({ ids: new Set([...left.get().ids, `${sheet.id} ${id}`]) })} />}
           {uncertain.length > 0 && (

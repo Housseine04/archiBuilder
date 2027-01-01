@@ -60,6 +60,25 @@ export function placeOn(stands: readonly Stand[], storey: Id, asked: Point | nul
   return here.sort((a, b) => gap(a) - gap(b))[0]?.at ?? null
 }
 
+/** A visit starts this far from people, or nobody sees anything but a shoulder, and this far from the walls. Between the places that are tried. In metres. */
+const PEOPLE = { far: 2.5, wall: 0.5, step: 0.25 }
+
+/** The same place, or the nearest one in the same room that is far enough from everybody. In a small room, the one that is the furthest. */
+export function awayFrom(people: readonly Point[], stands: readonly Stand[], start: Stand['at']): Stand['at'] {
+  const gap = ([x, y]: Point) => Math.min(Infinity, ...people.map((one) => Math.hypot(one[0] - x, one[1] - y)))
+  const boundary = stands.find(({ at, boundary }) => boundary && at[2] === start[2] && contains({ outer: [...boundary] as Point[], holes: [] }, [start[0], start[1]]))?.boundary
+  if (!boundary || gap([start[0], start[1]]) >= PEOPLE.far) return start
+  const room: Polygon = { outer: [...boundary] as Point[], holes: [] }
+  const { minX, minY, maxX, maxY } = boxOf(room.outer)
+  const places: Point[] = []
+  for (let x = minX + PEOPLE.wall; x <= maxX - PEOPLE.wall; x += PEOPLE.step) {
+    for (let y = minY + PEOPLE.wall; y <= maxY - PEOPLE.wall; y += PEOPLE.step) if (contains(room, [x, y], -PEOPLE.wall)) places.push([x, y])
+  }
+  const moved = ([x, y]: Point) => Math.hypot(x - start[0], y - start[1])
+  const [best] = places.sort((a, b) => Math.min(gap(b), PEOPLE.far) - Math.min(gap(a), PEOPLE.far) || moved(a) - moved(b))
+  return best ? [...best, start[2]] : start
+}
+
 /** The first storey above the ground where one can stand, or the highest one of a building that is all below. */
 export function groundOf({ storeys }: Scene, stands: readonly Stand[]): Id | null {
   const floors = storeys.filter(({ id }) => stands.some(({ storey }) => storey === id)).sort((a, b) => a.order - b.order)

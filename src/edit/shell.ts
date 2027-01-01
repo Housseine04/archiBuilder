@@ -11,11 +11,17 @@ import type { Scene } from './scene'
  * under it. Null when they do not close around the point.
  */
 export function followed(scene: Scene, at: Point, kind: 'slab' | 'roof', level: Id): Point[] | null {
-  const isFirst = kind === 'slab' && scene.placed.every(({ type }) => type !== 'slab')
-  const around = ringAround(scene.shell(), at) ?? (isFirst ? ringAround(scene.below()?.shell() ?? [], at) : undefined)
+  const around = ringAround(scene.shell(), at) ?? ringAround(shellBelow(scene, kind), at)
   if (!around) return null
   return (goPast(scene, kind, level) ? around.inside.toReversed() : around.outside).map(cleaned)
 }
+
+const shellBelow = (scene: Scene, kind: 'slab' | 'roof'): readonly Polygon[] =>
+  (kind === 'slab' && scene.placed.every(({ type }) => type !== 'slab') ? scene.below()?.shell() ?? [] : [])
+
+/** Whether the walls close somewhere, so that one touch between them is enough. */
+export const canFollow = (scene: Scene, kind: 'slab' | 'roof'): boolean =>
+  [...scene.shell(), ...shellBelow(scene, kind)].some(({ holes }) => holes.length > 0)
 
 /** The smallest ring of walls around a point. */
 function ringAround(shell: readonly Polygon[], at: Point): { inside: Point[]; outside: Point[] } | undefined {

@@ -6,7 +6,7 @@ import { EXTRACT_TYPE } from '../src/around/constants'
 import { readExtract, writeExtract } from '../src/around/file'
 import { openHeights, standingOf, treeStanding } from '../src/around/heights'
 import { apply, createSession } from '../src/core'
-import type { Author, Command } from '../src/core'
+import type { Author, Command, Point } from '../src/core'
 import { sampleVilla } from '../src/samples/villa'
 import { around, box, given, neighbour, town, unknown } from './around-town'
 
@@ -137,6 +137,25 @@ describe('the building in its place', () => {
     expect(found.map(({ id }) => id)).toEqual(['under', 'half', 'tree'])
     expect(found[0]!.share).toBeCloseTo(1, 3)
     expect(beneath(extract, around({ corrections: { under: { hidden: true } } }), 90, footprint).map(({ id }) => id)).toEqual(['half', 'tree'])
+  })
+
+  test('a large neighbour that goes deep into the building is announced too, and a shared wall is not', () => {
+    // A building of 14 × 8 m turned by 38.6 degrees, as in a row of houses, with north at the top of the plan.
+    const turned = (x: number, y: number, wide: number, deep: number): Point[] => {
+      const [c, s] = [Math.cos((38.6 * Math.PI) / 180), Math.sin((38.6 * Math.PI) / 180)]
+      return box(x, y, wide, deep).map(([u, v]) => [u * c - v * s, u * s + v * c])
+    }
+    const building = [{ outer: turned(0, 0, 14, 8), holes: [] }]
+    const extract = town({
+      neighbours: [
+        // A tower of 20 × 30 m = 600 m² that goes 1.30 m in, along 4 m: 5.2 m², less than 1 % of it.
+        neighbour('tower', turned(-18.7, 4, 20, 30)),
+        // A wall of 0.30 m that two houses share along 8 m: 2.4 m².
+        neighbour('wall', turned(13.7, 0, 20, 30)),
+      ],
+      trees: [],
+    })
+    expect(beneath(extract, around(), 90, building).map(({ id }) => id)).toEqual(['tower'])
   })
 })
 

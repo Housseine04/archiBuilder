@@ -11,6 +11,7 @@ import { useRefusal } from '../parts/refusal'
 import { useStore } from '../store'
 import { ClaudeSetup } from './claude-setup'
 import { CopyLine } from './copy-line'
+import { doubtOf } from './doubt'
 import { FindingCard } from './finding-card'
 import { useAccount, type Gate } from './gate'
 import { desktopAddress, isComputer, NEW_ADDRESS } from './links'
@@ -101,7 +102,7 @@ function Proposed() {
       <ul>
         {findings.map((finding) => (
           <FindingCard
-            key={finding.id} finding={finding} isOpen={finding.id === open} onOpen={() => look(finding)}
+            key={finding.id} finding={finding} doubt={doubtOf(finding, [])} isOpen={finding.id === open} onOpen={() => look(finding)}
             onAccept={() => void settle(`Accepter : ${finding.text}`, accepted([finding]))}
             onReject={() => void settle(`Refuser : ${finding.text}`, rejected(project, [finding]))}
             onCorrect={(field, value) => settle(`Corriger : ${finding.text}`, corrected(finding, field, value))}

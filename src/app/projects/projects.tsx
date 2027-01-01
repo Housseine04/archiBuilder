@@ -17,6 +17,7 @@ import { Icon } from '../parts/icons'
 import { NameDialog } from '../parts/name-dialog'
 import { KEEPING_DAYS, type Shelf } from '../shelf'
 import { duplicate, nameOf, readFile, rename, saveCopy } from './actions'
+import { isLeaving } from './bring'
 import { Card } from './card'
 import { CopyKept } from './copy-dialog'
 import { NewProject } from './new-project'
@@ -61,8 +62,10 @@ export function Projects({ shelf, desk, online, site, trouble, onTrouble, onOpen
   const hasService = site !== 'alone'
   const isIn = useStore(online.account.state, ({ me }) => hasService && me?.isSignedIn === true)
   const isLost = useStore(online.connection.state, (state) => state.isLost)
-  const count = useStore(online.state, ({ cards }) => (isIn ? cards.filter((card) => !card.removed).length : 0))
-  const own = [...all.values()].filter(({ example, removed }) => example === null && removed === null).sort((a, b) => b.changed - a.changed)
+  const cards = useStore(online.state, (state) => state.cards)
+  const count = isIn ? cards.filter((card) => !card.removed).length : 0
+  const leaving = isIn ? [...all.values()].filter((kept) => isLeaving(kept, cards)) : []
+  const own = [...all.values()].filter((kept) => kept.example === null && kept.removed === null && !leaving.includes(kept)).sort((a, b) => b.changed - a.changed)
   const removed = [...all.values()].filter((one) => one.removed !== null).sort((a, b) => b.removed! - a.removed!)
   const isFound = (name: string) => plain(name).includes(plain(search.trim()))
   const shown = own.filter((kept) => isFound(nameOf(kept)))
@@ -89,7 +92,7 @@ export function Projects({ shelf, desk, online, site, trouble, onTrouble, onOpen
       { name: 'Supprimer', onChoose: () => setAsked({ what: 'remove', kept }) },
     ]
   }
-  const section = hasService && <OnlineProjects online={online} isFound={isFound} onOpen={(id) => onOpen({ where: 'online', id })} onSignIn={onSignIn} onAccount={onAccount} />
+  const section = hasService && <OnlineProjects online={online} leaving={leaving} isFound={isFound} onBring={onBring} onOpen={(id) => onOpen({ where: 'online', id })} onSignIn={onSignIn} onAccount={onAccount} />
 
   return (
     <div className="projects">
@@ -140,7 +143,7 @@ export function Projects({ shelf, desk, online, site, trouble, onTrouble, onOpen
               {removed.map((kept) => (
                 <li key={kept.id}>
                   <span className="removed-name">{nameOf(kept)}<small>{leftText(kept)}</small></span>
-                  <button type="button" className="button" onClick={() => shelf.put({ ...kept, removed: null })}>Reprendre</button>
+                  <button type="button" className="button" onClick={() => shelf.put({ ...kept, removed: null, sent: undefined })}>Reprendre</button>
                 </li>
               ))}
             </ul>

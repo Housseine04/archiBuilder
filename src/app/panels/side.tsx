@@ -11,6 +11,7 @@ import { DisplayPanel } from './display'
 import { ElementPanel, headingOf } from './element'
 import { PanelContext, type Page, type PanelActions } from './pages'
 import './panels.css'
+import { projectChoices } from './project-choices'
 import { QuestionsPanel } from './questions'
 import { SectionFields } from './section'
 import { StoreysPanel } from './storeys'
@@ -45,7 +46,7 @@ interface RailProps {
 
 /** The names of the panels, always in reach of the thumb. */
 export function Rail({ open, hasPicture, both, onOpen }: RailProps) {
-  const questions = useDesk((state) => state.questions.length)
+  const questions = useDesk((state) => state.questions.length + projectChoices(state.project).length)
   const warnings = useDesk((state) => state.warnings.length)
   const count = questions + warnings
   const rail = useRef<HTMLElement>(null)

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { capital, metres } from '../../core/french'
 import { emptyProject } from '../../core/empty'
-import { RULES } from '../../core/check'
 import type { Id, Project } from '../../core/types'
 import type { Online } from '../../online/online'
 import { contentOf } from '../desk'
@@ -14,7 +13,7 @@ import type { Spot } from '../opening'
 import { keptStyle } from '../plans/styles'
 import type { Shelf } from '../shelf'
 import { AreaField, keepEnter, LATER, NorthField, PlaceFields, SheetFields, type SettingsDraft } from './settings-fields'
-import { choicesOf, emptyDraft, floorsOf, started, storeysText, USES, type StartDraft } from './start'
+import { choicesOf, emptyDraft, floorsOf, problemOf, started, storeysText, USES, type StartDraft } from './start'
 import { troubleOf, troubleOfProject } from './trouble'
 
 type Step = 'name' | 'storeys' | 'assemblies' | 'sheets' | 'site'
@@ -155,11 +154,6 @@ interface StepProps {
   onChange(change: Partial<StartDraft>): void
 }
 
-const sizeProblem = (value: number) => {
-  const problem = RULES.size.problem(value)
-  return problem ? `${capital(problem)}.` : null
-}
-
 function StoreysStep({ draft, onChange }: StepProps) {
   const { above, below, heights, height, own } = draft
   const floors = floorsOf(draft).reverse()
@@ -180,14 +174,14 @@ function StoreysStep({ draft, onChange }: StepProps) {
       <NumberField label="Sous-sols" value={below} unit="count" empty={LATER} {...count('below')} />
       <h3>Hauteurs, de sol à sol</h3>
       <Choice<StartDraft['heights']> label="Hauteurs des étages" value={heights} onChange={(next) => onChange({ heights: next })} options={[{ value: 'later', name: 'Plus tard' }, { value: 'one', name: 'La même partout' }, { value: 'each', name: 'Par étage' }]} />
-      {heights === 'one' && <NumberField label="Hauteur de chaque étage" value={height} unit="m" isPlain empty={LATER} onClear={() => (onChange({ height: null }), null)} onChange={(value) => sizeProblem(value) ?? (onChange({ height: value }), null)} />}
+      {heights === 'one' && <NumberField label="Hauteur de chaque étage" value={height} unit="m" isPlain empty={LATER} onClear={() => (onChange({ height: null }), null)} onChange={(value) => problemOf('size', value) ?? (onChange({ height: value }), null)} />}
       {floors.length > 0 && (
         <ol className="floors" aria-label="Étages, du plus haut au plus bas">
           {floors.map(({ order, name, height: own }, i) => (
             <li key={order}>
               <TextField label={`Nom de l'étage ${floors.length - i}`} value={name} onChange={(text) => (text ? (say(order, { name: text }), null) : 'Il faut un nom.')} />
               {heights === 'each'
-                ? <NumberField label={`Hauteur de ${name}`} value={own} unit="m" isPlain empty={LATER} onClear={() => (say(order, { height: null }), null)} onChange={(value) => sizeProblem(value) ?? (say(order, { height: value }), null)} />
+                ? <NumberField label={`Hauteur de ${name}`} value={own} unit="m" isPlain empty={LATER} onClear={() => (say(order, { height: null }), null)} onChange={(value) => problemOf('size', value) ?? (say(order, { height: value }), null)} />
                 : <span className="figure">{own === null ? LATER : metres(own)}</span>}
             </li>
           ))}
@@ -217,7 +211,7 @@ function AssembliesStep({ draft, onChange, source }: StepProps & { source: Proje
         <NumberField
           key={use} label={name} value={thicknesses[use]} unit="m" isPlain empty={LATER}
           onClear={() => (onChange({ thicknesses: { ...thicknesses, [use]: null } }), null)}
-          onChange={(value) => sizeProblem(value) ?? (onChange({ thicknesses: { ...thicknesses, [use]: value } }), null)}
+          onChange={(value) => problemOf('thickness', value) ?? (onChange({ thicknesses: { ...thicknesses, [use]: value } }), null)}
         />
       ))}
       <p className="note is-quiet">Les couches pourront être détaillées ensuite.</p>

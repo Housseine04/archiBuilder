@@ -47,10 +47,11 @@ export function plansSketch(subject: Subject): Sketch {
   })
 
   const facts: Fact[] = []
+  const unreached: Id[] = []
   const areas = projectRooms(project)
   for (const { floor, corner, onPaper } of sheets) {
     pad.from(onPaper([0, 0]))
-    drawFloor(pad, subject, floor, onPaper)
+    unreached.push(...drawFloor(pad, subject, floor, onPaper))
     const own = [...floor.rooms.keys()].filter((id) => isIndoors(subject, id)).map((id) => areas.get(id)?.area ?? null)
     const total = own.length > 0 && own.every((one) => one !== null) ? own.reduce((sum, one) => sum + one, 0) : null
     const text = total === null ? '' : `${Math.round(total)} m² de pièces`
@@ -81,6 +82,7 @@ export function plansSketch(subject: Subject): Sketch {
     },
     missing: [
       ...(unsaid.length > 0 ? [`Servant ou servi ? Le nom ne le dit pas : ${[...new Set(unsaid)].join(', ')}.`] : []),
+      ...(unreached.length > 0 ? [`Aucune porte ne mène à : ${unreached.map((id) => roomName(project, id) ?? 'une pièce sans nom').join(', ')}. Parcours non dessiné.`] : []),
       ...Object.values(project.storeys).filter(({ id }) => !storeys.some(({ storey }) => storey.id === id)).map(({ name }) => `${name} : niveau inconnu, plan non dessiné.`),
     ],
   }

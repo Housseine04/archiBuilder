@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { list, quoted } from '../../core/french'
 import { CROQUIS } from '../../croquis/titles'
 import { missingForSheets } from '../../draw/missing'
 import { space } from '../../draw/sheets'
 import { useDesk, useStage, useWorkshop } from '../context'
+import { typeset } from '../number'
 import { Dialog } from '../parts/dialog'
 import { Switch } from '../parts/switch'
 import { groupsOf } from '../plans/sheets'
@@ -18,7 +20,7 @@ const SHARES = { pictures: 0.5, images: 0.45 }
 const STANDARD = [{ title: 'Vue de la rue', view: 'street' }, { title: "Vue d'angle", view: 'corner' }, { title: 'Vue de dessus', view: 'top' }] as const
 
 /** Every drawing, the views of the building and its croquis, in one file. */
-export function SetDialog({ onClose }: { onClose(): void }) {
+export function SetDialog({ absent, onClose }: { /** The titles of the drawings that are not complete yet. */ absent: readonly string[]; onClose(): void }) {
   const workshop = useWorkshop()
   const { desk, stage } = workshop
   const project = useDesk((state) => state.project)
@@ -70,6 +72,7 @@ export function SetDialog({ onClose }: { onClose(): void }) {
   return view ?? (
     <Dialog title="Tout exporter" onClose={onClose}>
       <p>Un PDF{sheetFormat ? ` en ${sheetFormat}` : ''} : {parts.join(', ')}.</p>
+      {absent.length > 0 && <p className="incomplete">{typeset(`À compléter, et donc ${absent.length > 1 ? 'absents' : 'absent'} du PDF : ${list(absent.map(quoted))}.`)}</p>}
       <Switch label="Aussi en images PNG" isOn={hasImages} onChange={setHasImages} />
       <div className="dialog-buttons">
         <button type="button" className="button" onClick={onClose}>Fermer</button>

@@ -10,6 +10,7 @@ import { levelSteps } from './levels'
 import { readLines } from './lines'
 import { eyeOf, isLaid, placingOf, shifted } from './place'
 import { planSteps } from './plan'
+import { scaleOf } from './scale'
 import type { KeptReading, Note, Place, Reading, Step } from './types'
 import { uprightOf } from './upright'
 import type { Source } from './values'
@@ -134,13 +135,18 @@ export function laidOut(project: Project, sheet: Sheet, storey: Id, reading: Rea
   }
 }
 
-/** Where a plan lies in the building, as its own figures and walls say. Null for the other sheets, and when nothing gives a scale. */
+/** Where a plan lies in the building, as its own figures and walls say, and the scale of a section or a façade. Null when nothing gives a scale. */
 export function layingOf(project: Project, kept: KeptReading): NonNullable<Sheet['placed']> | null {
   const sheet = find(project.sheets, kept.sheet)
-  const storey = sheet?.shows.kind === 'plan' ? find(project.storeys, sheet.shows.storey) : undefined
+  if (!sheet?.size) return null
   const { reading } = readLines(kept)
-  const placing = sheet && placingOf(reading, kept.parts, sheet)
-  if (!sheet?.size || !storey || !placing) return null
+  if (sheet.shows.kind === 'section' || sheet.shows.kind === 'elevation') {
+    const scale = uprightOf(reading, kept.parts, sheet)?.scale ?? scaleOf(reading, sheet)
+    return scale && { at: [0, 0], rotation: 0, metresPerPixel: scale.metresPerPixel }
+  }
+  const storey = sheet.shows.kind === 'plan' ? find(project.storeys, sheet.shows.storey) : undefined
+  const placing = placingOf(reading, kept.parts, sheet)
+  if (!storey || !placing) return null
   const { place: { measured, metresPerPixel } } = laidOut(project, sheet, storey.id, reading, placing.place)
   // The figures do not all give the same scale to the hair: the middle of the sheet is where that shows the least.
   const middle: Point = [sheet.size[0] / 2, sheet.size[1] / 2]

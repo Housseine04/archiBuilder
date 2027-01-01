@@ -3,6 +3,7 @@
 /* A text to copy is seen whole. */
 .claude-line textarea[readonly]:not(.is-long) { field-sizing: content; max-height: 160px; }
 .claude-line > .button { justify-self: start; }
+.claude-laying { padding-bottom: 10px; }
 .claude-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
 
 .claude-wish { display: grid; gap: 6px; padding-bottom: 12px; }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { paintOverlay } from '../src/app/draft/overlay'
-import { atFoot, barAt, boxAround, overlap } from '../src/app/draft/where'
+import { barAt, besideAll, boxAround, overlap } from '../src/app/draft/where'
+import { toScreen, whole } from '../src/app/draft/view'
 import type { Entry, Overlay } from '../src/edit/types'
 import { sampleVilla } from '../src/samples/villa'
 
@@ -35,11 +36,24 @@ describe('the bar of the selection', () => {
     expect(barAt({ left: 400, top: 2000, right: 600, bottom: 2100 }, BAR, SIZE, null)).toEqual([350, 738])
   })
 
-  test('waits at the foot of the plan while a tool is in hand', () => {
-    // (1000 − 300) / 2 = 350 and 800 − 54 − 8 = 738.
-    expect(atFoot(BAR, SIZE)).toEqual([350, 738])
+  test('waits beside the plan while a tool is in hand, and never over the walls that the next touch may aim at', () => {
+    // (1000 − 300) / 2 = 350 and 800 − 54 − 8 = 738, under walls that end at 728 = 800 − 72.
+    expect(besideAll({ left: 300, top: 72, right: 700, bottom: 728 }, BAR, SIZE)).toEqual([350, 738])
+    // Walls down to 790: the bar, 738 to 792, would cover the last one. It goes to the top, which is free down to 8 + 54 = 62.
+    expect(besideAll({ left: 300, top: 100, right: 700, bottom: 790 }, BAR, SIZE)).toEqual([350, 8])
+    // Closer, the building goes out of the screen on both sides: no bar at all.
+    expect(besideAll({ left: -200, top: -100, right: 1200, bottom: 900 }, BAR, SIZE)).toBeNull()
+    // A building that the bar stands beside leaves it where it is.
+    expect(besideAll({ left: -200, top: -100, right: 340, bottom: 900 }, BAR, SIZE)).toEqual([350, 738])
     // On a narrow plan it begins at the edge.
-    expect(atFoot(BAR, { width: 310, height: 800 })).toEqual([8, 738])
+    expect(besideAll({ left: 0, top: 100, right: 310, bottom: 700 }, BAR, { width: 310, height: 800 })).toEqual([8, 738])
+  })
+
+  test('« Tout voir » leaves its place at the foot', () => {
+    // 8 m by 14 m on 1000 × 800 px: (800 − 2 × 72) / 14 = 46.9 px per metre, so the lowest wall ends 72 px from the edge.
+    const view = whole({ minX: 0, minY: 0, maxX: 8, maxY: 14 }, SIZE)
+    const [[left, top], [right, bottom]] = [toScreen(view, [0, 14]), toScreen(view, [8, 0])]
+    expect(besideAll({ left, top, right, bottom }, BAR, SIZE)).toEqual([350, 738])
   })
 })
 

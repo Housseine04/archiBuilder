@@ -4,9 +4,7 @@ import { blank, createDesk } from '../src/app/desk'
 import type { SavedView } from '../src/app/keep'
 import { allSteps } from '../src/app/online/history'
 import { sizeText } from '../src/app/online/size'
-import type { Part } from '../src/app/part'
 import { PARTS } from '../src/app/part-list'
-import { createBringer } from '../src/app/projects/bring'
 import { troubleOf } from '../src/app/projects/trouble'
 import type { Online } from '../src/online/online'
 import type { Step } from '../src/online/types'
@@ -44,27 +42,6 @@ test('what Claude proposes in a project of this device is one step to undo, as a
   desk.undo()
   expect(desk.state.get().project.name).toBe('Maison a')
   dispose()
-})
-
-test('a project goes online with what the parts keep, and the next attempt sends only what did not arrive', async () => {
-  const brought: string[] = []
-  let isLost = true
-  const files: Part = {
-    keeping: {
-      async brought(from, to) {
-        brought.push(`${from} > ${to}`)
-        if (isLost) throw new Error('Lost')
-      },
-    },
-  }
-  let sent = 0
-  const bring = createBringer({ bring: async () => `online-${++sent}` } as unknown as Online, [{}, files])
-  await expect(bring(kept('a'))).rejects.toThrow('Lost')
-  isLost = false
-  expect(await bring(kept('a'))).toBe('online-1')
-  expect(brought).toEqual(['a > online-1', 'a > online-1'])
-  // Changed since, it is another state of the project, which goes as a whole.
-  expect(await bring({ ...kept('a'), revision: 4 })).toBe('online-2')
 })
 
 test('the screens stay calm: five tabs at most, and two pages in « Plans »', () => {

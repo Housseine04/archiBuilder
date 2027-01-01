@@ -19,6 +19,8 @@ export interface Shelf {
   put(kept: Kept): void
   /** Notes that it is opened now, which changes nothing of it. */
   open(kept: Kept): void
+  /** For good, at once. */
+  erase(id: Id): void
   keepMine(mine: Mine): void
   forgetMine(id: Id): void
   /** Told when another tab changed a project. */
@@ -36,8 +38,10 @@ export type Found = { all: Kept[]; library: Mine[] } | null
 
 export const readAll = async (place: Place): Promise<Found> => ({ all: await place.list(), library: await place.library() })
 
-export function createShelf(place: Place, found: Found): Shelf {
-  const isOver = ({ removed, version }: Kept) => version <= VERSION && removed !== null && Date.now() - removed > KEEPING_DAYS * DAY
+/** `before`: when the app was opened here the time before, or null. A clock that is wrong for one opening then erases nothing. */
+export function createShelf(place: Place, found: Found, before: number | null): Shelf {
+  const today = Math.min(Date.now(), before ?? 0)
+  const isOver = ({ removed, version }: Kept) => version <= VERSION && removed !== null && today - removed > KEEPING_DAYS * DAY
   const all = found?.all ?? []
   const state = createStore<ShelfState>({ all: new Map(all.filter((one) => !isOver(one)).map((one) => [one.id, one])), library: found?.library ?? [], keeping: 'kept' })
   const listeners = new Set<(kept: Kept) => void>()
@@ -115,6 +119,12 @@ export function createShelf(place: Place, found: Found): Shelf {
     isRead: found !== null,
     put: (kept) => keep(kept, revisionOf(kept.id) + 1),
     open: (kept) => keep({ ...kept, opened: Date.now() }, revisionOf(kept.id)),
+    erase(id) {
+      const { all } = state.get()
+      state.set({ all: new Map([...all].filter(([other]) => other !== id)) })
+      due.delete(id)
+      next(() => place.remove(id).catch(() => undefined))
+    },
     keepMine: (mine) => keepLibrary([...state.get().library.filter(({ id }) => id !== mine.id), mine], () => place.keepMine(mine)),
     forgetMine: (id) => keepLibrary(state.get().library.filter((one) => one.id !== id), () => place.forgetMine(id)),
     onTheirs(listener) {

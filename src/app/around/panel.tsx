@@ -112,7 +112,7 @@ function Under({ extract, around, north, footprint, run }: PlacedProps) {
   const isOne = under.length === 1
   return (
     <div className="around-ask">
-      <p>{typeset(`${isOne ? 'Un élément' : `${under.length} éléments`} de la carte se ${isOne ? 'trouve' : 'trouvent'} à la place du bâtiment.`)}</p>
+      <p>{typeset(`${isOne ? 'Un élément' : `${under.length} éléments`} de la carte ${isOne ? 'est' : 'sont'} à la place du bâtiment ou ${isOne ? 'entre' : 'entrent'} dedans.`)}</p>
       <div><button type="button" className="button" onClick={() => run('Voisins masqués', hide(under.map(({ id }) => id)))}>{isOne ? 'Le masquer' : 'Les masquer'}</button></div>
     </div>
   )

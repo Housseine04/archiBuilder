@@ -60,14 +60,19 @@ async function startProject(visitor: Visitor) {
   await see(board(visitor), 'The plan of the new project')
 }
 
-const check = (visitor: Visitor, name: string) => press(visitor, visitor.page.getByRole('switch', { name }), `The choice « ${name} »`)
+/** A composition that has been drawn before brings its own mark. */
+async function check(visitor: Visitor, name: string, isOn: boolean) {
+  const mark = visitor.page.getByRole('switch', { name })
+  await see(mark, `The choice « ${name} »`)
+  if ((await mark.getAttribute('aria-checked') === 'true') !== isOn) await press(visitor, mark, `The choice « ${name} »`)
+}
 
 /** Typed lengths and angles make what the hand only shows. */
 async function groundWalls(visitor: Visitor, plan: Plan) {
   await pressButton(visitor, 'Mur')
   await pick(visitor, 'Composition', 'Mur extérieur')
   await pressButton(visitor, 'Le tracé suit la face droite')
-  await check(visitor, 'Extérieur')
+  await check(visitor, 'Extérieur', true)
   await pick(visitor, 'Haut', 'R+1 (+3,00)')
   await plan.tap(0, 0)
   await plan.tap(9.8, 0.1)
@@ -83,7 +88,7 @@ async function groundWalls(visitor: Visitor, plan: Plan) {
 
   await pick(visitor, 'Composition', 'Cloison')
   await pressButton(visitor, 'Le tracé suit le milieu')
-  await check(visitor, 'Extérieur')
+  await check(visitor, 'Extérieur', false)
   await plan.drag([4, 0.1], [4, 7.9])
   await pressButton(visitor, 'Terminer')
   // It ends against the other one.
@@ -96,7 +101,7 @@ async function openings(visitor: Visitor, kind: 'Porte' | 'Fenêtre', [width, he
   await pressButton(visitor, kind)
   await give(visitor, 'Largeur', width)
   await give(visitor, 'Hauteur', height)
-  await give(visitor, 'Allège', sill)
+  await give(visitor, kind === 'Porte' ? 'Seuil' : 'Allège', sill)
   await places()
 }
 
@@ -136,7 +141,7 @@ async function firstFloor(visitor: Visitor, plan: Plan) {
   await pressButton(visitor, 'Mur')
   await pick(visitor, 'Composition', 'Mur extérieur')
   await pressButton(visitor, 'Le tracé suit la face droite')
-  await check(visitor, 'Extérieur')
+  await check(visitor, 'Extérieur', true)
   // The corners hold on to those of the ground floor.
   for (const [x, y] of [[4, 0], [10, 0], [10, 5], [7, 8], [4, 8], [4, 0]] as const) await plan.tap(x, y)
   await openings(visitor, 'Porte', ['0,90', '2,10', '0'], () => plan.tap(4.2, 2))

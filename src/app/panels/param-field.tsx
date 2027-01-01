@@ -9,6 +9,7 @@ import { NumberField } from '../parts/number-field'
 import { useRefusal } from '../parts/refusal'
 import { counted, followers, given, isShared, sharedBy, usualGlobal } from '../sharing'
 import { common, type Some } from './common'
+import { wrongSide } from './offsets'
 import { usePanel } from './pages'
 import { useRun } from './run'
 import { SharePage } from './share'
@@ -38,7 +39,7 @@ export function GlobalField({ id, label, isQuiet, isPlain, ...rest }: SharedProp
   return (
     <NumberField
       {...rest} label={label ?? name} value={value} isPlain={isPlain || value === null} unit={unit} note={isQuiet ? undefined : label ? sharedBy(count) : counted(count)}
-      onChange={(next) => run(`${name} : ${written(next, unit)}`, [{ do: 'set', in: 'globals', id, field: ['value'], to: given(next) }])}
+      onChange={(next) => wrongSide(id, next) ?? run(`${name} : ${written(next, unit)}`, [{ do: 'set', in: 'globals', id, field: ['value'], to: given(next) }])}
     />
   )
 }

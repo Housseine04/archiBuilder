@@ -152,7 +152,7 @@ function corners({ outer }: Polygon): [Spot, Spot, Spot, Spot] {
 }
 
 /** From the first to the last material that the ground meets, across the drawing. Wider foundations below it do not count. */
-function groundIn(solid: readonly Polygon[]): [from: number, to: number] | null {
+export function groundIn(solid: readonly Polygon[]): [from: number, to: number] | null {
   const parts = [-AT_GROUND, 0, AT_GROUND].flatMap((v) => partsOf([[-FAR, v], [FAR, v]], solid, 'inside')).flat().map(([u]) => u)
   return parts.length > 0 ? [Math.min(...parts), Math.max(...parts)] : null
 }

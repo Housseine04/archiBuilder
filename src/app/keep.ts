@@ -36,6 +36,8 @@ export interface Kept {
   uncopied: number
   /** Time of its deletion. It can be taken back for a while. */
   removed: number | null
+  /** What it was sent online under, and `changed` at that time. Written before it leaves, so that a page closed on the way does not make two projects of one. */
+  sent?: { as: Id; changed: number }
 }
 
 /** Something that the architect keeps for every project: a finish, an object of the library with its own size and colour, or the style of the drawings. */

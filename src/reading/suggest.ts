@@ -54,6 +54,9 @@ export function suggestionsFor(project: Project, sheet: Sheet, kept: KeptReading
   if (order !== null && !storeys.some((storey) => storey.order === order)) {
     found.push(said('plan', null, order === 0 ? 'RDC' : order > 0 ? `R+${order}` : `R${order}`, ['title'], ["le titre nomme un étage que le projet n'a pas encore"]))
   }
+  // Without any clue, it is still a plan: there is nothing to choose from.
+  if (found.length === 0 && storeys.length === 1) found.push(said('plan', storeys[0]!.id, storeys[0]!.name, ['kind'], ["c'est un plan, et le projet n'a que cet étage"]))
+  if (found.length === 0 && storeys.length === 0) found.push(said('plan', null, 'RDC', ['kind'], ["c'est un plan, et le projet n'a pas encore d'étage"]))
   return found.sort((a, b) => b.certainty - a.certainty)
 }
 

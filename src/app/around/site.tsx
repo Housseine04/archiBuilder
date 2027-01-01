@@ -113,7 +113,7 @@ function Plan({ bench, extract, around, footprint, north, onClose }: PlanProps) 
           <>
             {under.length > 0 && (
               <div className="around-ask">
-                <p>{typeset(under.length === 1 ? 'Un élément de la carte se trouve à la place du bâtiment. Le masquer ?' : `${under.length} éléments de la carte se trouvent à la place du bâtiment. Les masquer ?`)}</p>
+                <p>{typeset(under.length === 1 ? 'Un élément de la carte est à la place du bâtiment ou entre dedans. Le masquer ?' : `${under.length} éléments de la carte sont à la place du bâtiment ou entrent dedans. Les masquer ?`)}</p>
                 <div>
                   <button type="button" className="button is-main" onClick={() => run('Voisins masqués', hide(under.map(({ id }) => id)))}>{under.length === 1 ? 'Masquer' : 'Tout masquer'}</button>
                   <button type="button" className="button" onClick={() => { setSelected(under[0]!.id); board.current?.seek(under[0]!.id) }}>Voir</button>

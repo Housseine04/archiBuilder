@@ -195,6 +195,15 @@ describe('readings that are wrong', () => {
     expect(texts(project)).toContainEqual(expect.stringMatching(/9,75 m.*9,85 m|9,85 m.*9,75 m/))
   })
 
+  test('a written height that the levels beside it contradict becomes a question, also up to a level that no storey has', () => {
+    // The point at +9,75 is no storey. Without the 0.35 above the roof, nothing adds up to the total: 9.85 against +9,75 is 10 cm apart.
+    const lines = (total: string) => sectionLines({ total }).replace(/^cote .*"0,35"$/m, '')
+    const { project } = read(emptyVilla(), kept('coupe', lines('9,85')))
+    expect(texts(project)).toContain('Sur la feuille « Coupe AA », la cote totale est de 9,85 m, mais ses parties font 9,75 m (9,75 m), soit un écart de 0,10 m. Quelle valeur retenir ?')
+    // The same height twice says nothing more, and one centimetre is not a difference.
+    for (const total of ['9,75', '9,76']) expect(texts(read(emptyVilla(), kept('coupe', lines(total))).project).join()).not.toContain('cote totale')
+  })
+
   test('a misread figure does not bend the building', () => {
     const { project, notes } = read(emptyVilla(), kept('plan0', groundLines().replace('"2,20"', '"8,20"')))
     expect(element(project, 'lu.plan0.nord', 'wall').path.points).toEqual([[13.175, 11.9], [0, 11.9]])

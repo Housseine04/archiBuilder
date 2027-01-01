@@ -24,13 +24,14 @@ const WEIGHT = { step: 3, way: 6 }
 
 type OpeningShape = Extract<PlacedWall['shape'], { ok: true }>['openings'][number]
 
-/** One storey cut above its floor: walls in black, serving rooms tinted, and the ways through it. */
-export function drawFloor(pad: Pad, subject: Subject, floor: FloorOf, onPaper: (point: Point) => Spot): void {
+/** One storey cut above its floor: walls in black, serving rooms tinted, and the ways through it. Gives the rooms where no door leads. */
+export function drawFloor(pad: Pad, subject: Subject, floor: FloorOf, onPaper: (point: Point) => Spot): Id[] {
   const { project } = subject
   const placed = ({ outer, holes }: Polygon) => [outer, ...holes].map((ring) => ring.map(onPaper))
   const walls = [...placedWalls(project, floor.storey.id)].flatMap(([id, { shape }]) => (shape.ok ? [{ shape, isLow: goesRound(project, floor, id) }] : []))
   const openings = walls.flatMap(({ shape }) => shape.openings)
-  const ways = waysOn(subject, floor, openings.filter(({ id }) => isPass(subject, id)).map(({ polygon }) => polygon)).map((way) => way.map(onPaper))
+  const walked = waysOn(subject, floor, openings.filter(({ id }) => isPass(subject, id)).map(({ polygon }) => polygon))
+  const ways = walked.ways.map((way) => way.map(onPaper))
   const steps = stepsSeen(subject, floor).map(([a, b]) => [onPaper(a), onPaper(b)] as const)
   const names = namesOf(subject, floor, onPaper, steps, ways)
 
@@ -55,6 +56,7 @@ export function drawFloor(pad: Pad, subject: Subject, floor: FloorOf, onPaper: (
 
   for (const way of ways) arrow(pad, way, { weight: 'edge', wide: 1.5, head: 3.6 })
   for (const { lines, at } of names) write(pad, lines, at, { size: NAME, align: 'centre' })
+  return walked.unreached
 }
 
 const kindOf = ({ project }: Subject, id: Id) => {

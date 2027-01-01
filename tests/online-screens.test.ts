@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { createGuestDesk, createOnlineDesk, createStillDesk } from '../src/app/online/desk'
 import { deviceName } from '../src/app/online/device'
+import { leftText } from '../src/app/online/frame'
 import { whereText } from '../src/app/online/guest-finishes'
 import { partsOf, seenIn } from '../src/app/online/links'
 import { onDay, until } from '../src/app/online/when'
@@ -42,7 +43,7 @@ test('a change in an online project is on the screen at once, then on the server
   await vi.waitFor(() => expect(desk.state.get().canUndo).toBe(true))
   desk.undo()
   await vi.waitFor(() => expect(desk.state.get().project.name).toBe("Villa d'exemple"))
-  expect(desk.state.get().canRedo).toBe(true)
+  await vi.waitFor(() => expect(desk.state.get().canRedo).toBe(true))
 })
 
 test('without a connection, nothing can be changed or undone, and the project stays on the screen', async () => {
@@ -55,6 +56,14 @@ test('without a connection, nothing can be changed or undone, and the project st
   await vi.waitFor(() => expect(desk.state.get().canUndo).toBe(false))
   expect(desk.run('Nom du projet', [{ do: 'rename', name: 'Autre' }])).toBe('Pas de connexion : le projet peut être regardé, pas changé.')
   expect(desk.state.get().project.name).toBe('Maison du Verger')
+})
+
+test('without a connection, a change is only promised to leave later when this device kept it', () => {
+  expect(leftText(0, 0)).toBe('')
+  expect(leftText(1, 0)).toBe(' Votre dernier changement partira à son retour.')
+  expect(leftText(3, 0)).toBe(' Vos 3 derniers changements partiront à son retour.')
+  expect(leftText(1, 1)).toBe(" Votre dernier changement n'est pas gardé sur cet appareil : laissez cette page ouverte jusqu'à son retour.")
+  expect(leftText(3, 1)).toBe(" Vos 3 derniers changements ne sont pas tous gardés sur cet appareil : laissez cette page ouverte jusqu'à son retour.")
 })
 
 test('a client sees the title of the link, and can change nothing', () => {

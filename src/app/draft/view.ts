@@ -1,7 +1,7 @@
 import type { Point } from '../../core/types'
 import type { Box } from '../../plan/polygon'
 import { scaledAt, type View } from '../parts/motion'
-import { EDGE, SCALE } from './constants'
+import { EDGE, FOOT, SCALE } from './constants'
 
 export type { View }
 export type Spot = readonly [x: number, y: number]
@@ -28,8 +28,8 @@ export function carried(view: View, from: Spot, to: Spot, factor: number): View 
 
 /** The whole of a part of the plan, in the middle. */
 export function whole({ minX, minY, maxX, maxY }: Box, { width, height }: Size): View {
-  const edge = Math.min(EDGE, width / 10, height / 10)
-  const scale = within(Math.min((width - 2 * edge) / Math.max(maxX - minX, 0.01), (height - 2 * edge) / Math.max(maxY - minY, 0.01)))
+  const [aside, above] = [Math.min(EDGE, width / 10), Math.min(FOOT, height / 10)]
+  const scale = within(Math.min((width - 2 * aside) / Math.max(maxX - minX, 0.01), (height - 2 * above) / Math.max(maxY - minY, 0.01)))
   return { scale, x: width / 2 - ((minX + maxX) / 2) * scale, y: height / 2 + ((minY + maxY) / 2) * scale }
 }
 

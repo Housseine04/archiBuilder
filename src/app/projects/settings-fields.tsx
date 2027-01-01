@@ -74,7 +74,7 @@ const FORMATS = (['A4', 'A3', 'A2', 'A1', 'A0'] as const).map((value) => ({ valu
 const SCALES = [20, 50, 100, 200, 250, 500]
 const KINDS = [['plan', 'Plans'], ['section', 'Coupes'], ['elevation', 'Façades']] as const
 const BLOCK = [['project', 'Projet'], ['client', 'Client'], ['author', 'Auteur']] as const
-const RULES = [{ value: 'finished-faces', name: 'Aux faces finies' }, { value: 'structure-faces', name: 'Au gros œuvre' }] as const
+export const AREA_RULES = [{ value: 'finished-faces', name: 'Aux faces finies' }, { value: 'structure-faces', name: 'Au gros œuvre' }] as const
 const PLACE = [['latitude', 'Latitude'], ['longitude', 'Longitude'], ['name', 'Nom du lieu']] as const
 
 function LaterChoice<T extends string>({ label, options, value, onChange }: { label: string; options: ReadonlyArray<{ value: T; name: string }>; value: T | null; onChange(value: T | null): void }) {
@@ -114,7 +114,7 @@ export function AreaField({ value, onChange }: FieldsProps) {
   return (
     <>
       <h3>Surfaces des pièces, mesurées</h3>
-      <LaterChoice label="Où les surfaces sont mesurées" options={RULES} value={value.areaRule} onChange={(areaRule) => onChange({ areaRule })} />
+      <LaterChoice label="Où les surfaces sont mesurées" options={AREA_RULES} value={value.areaRule} onChange={(areaRule) => onChange({ areaRule })} />
     </>
   )
 }

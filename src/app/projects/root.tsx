@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { Id, Project } from '../../core/types'
-import { reasonOf } from '../../online/api'
+import { isAway, reasonOf } from '../../online/api'
 import type { LineState } from '../../online/line'
 import type { Update } from '../../online/offline/update'
 import type { Online } from '../../online/online'
@@ -24,7 +24,7 @@ import { recall, remember } from '../remembered'
 import type { Shelf } from '../shelf'
 import { createStore, useStore, type Store } from '../store'
 import { add } from './actions'
-import { createBringer } from './bring'
+import { createBringer, isLeaving } from './bring'
 import { Projects } from './projects'
 import { troubleOf, troubleOfProject, TROUBLES, type Trouble } from './trouble'
 import '../online/online.css'
@@ -61,11 +61,13 @@ export function Root({ shelf, online, site, update, first, invitation: invited, 
   const [trouble, setTrouble] = useState<{ id: Id; is: Trouble } | null>(null)
   /** What went wrong on the way to the server. */
   const [problem, setProblem] = useState<{ title: string; text: string } | null>(null)
-  const [bring] = useState(() => createBringer(online))
+  const [bringer] = useState(() => createBringer(shelf, online))
   const turn = useRef(0)
   const current = useRef<Workshop | null>(null)
   const isIn = useStore(online.account.state, ({ me }) => me?.isSignedIn === true)
   const isTakenOut = useStore(online.state, (state) => state.isTakenOut)
+  const cards = useStore(online.state, (state) => state.cards)
+  const isRead = useStore(online.state, (state) => state.storage !== null)
   const open = workshop && !workshop.line ? workshop.desk.state.get().id : undefined
   /** Another tab may have deleted it, or be the one of a newer app. */
   const isGone = useStore(shelf.state, ({ all }) => {
@@ -130,13 +132,17 @@ export function Root({ shelf, online, site, update, first, invitation: invited, 
   async function make(project: Project, views: SavedView[], where: Spot['where']) {
     if (where === 'here') return showHere(add(shelf, project, views))
     setIsOpening(true)
+    const as = crypto.randomUUID()
     try {
-      await showOnline(await online.bring({ ...project, id: crypto.randomUUID() }, views))
+      await online.bring({ ...project, id: as }, views)
     } catch (error) {
       setIsOpening(false)
       setProblem({ title: 'Gardé sur cet appareil', text: `${reasonOf(error)} Le projet est sur cet appareil. Vous pourrez le mettre en ligne depuis la liste.` })
-      showHere(add(shelf, project, views))
+      const id = add(shelf, project, views)
+      if (isAway(error)) bringer.noteSent(id, as)
+      return showHere(id)
     }
+    await showOnline(as)
   }
 
   function signedIn(isNewDevice: boolean) {
@@ -145,16 +151,10 @@ export function Root({ shelf, online, site, update, first, invitation: invited, 
     setInvitation(null)
     if (!workshop) setIsListing(true)
     if (areCodesDue()) return setAsked('codes')
-    const able = toBring(shelf.state.get().all.values(), isNewDevice ? [] : recall('staying') ?? [])
+    const able = toBring([...shelf.state.get().all.values()].filter((kept) => !isLeaving(kept, online.state.get().cards)), isNewDevice ? [] : recall('staying') ?? [])
     if (able.length === 0 || query) return
     remember('staying', able.map(({ id }) => id))
     setAsked({ bring: able })
-  }
-
-  /** What went online leaves this device, unless another tab changed it in the meantime. */
-  function takeAway({ id, revision }: Kept) {
-    const now = shelf.state.get().all.get(id)
-    if (now?.revision === revision) shelf.put({ ...now, removed: Date.now() })
   }
 
   /** Nobody said that the last ones were kept: the page closed too early, or the connection was lost while they came. */
@@ -165,6 +165,7 @@ export function Root({ shelf, online, site, update, first, invitation: invited, 
     if (online.account.state.get().me?.isSignedIn) return
     // Nothing of the account stays on this device, nor on its screen.
     remember('last', null)
+    void bringer.forget().catch(() => undefined)
     if (workshop?.line || site === 'main') drop()
     if (site !== 'main') return
     setIsListing(false)
@@ -183,8 +184,13 @@ export function Root({ shelf, online, site, update, first, invitation: invited, 
   useEffect(() => {
     if (!isTakenOut) return
     leaveAccount()
-    setProblem({ title: 'Connexion fermée', text: 'La connexion de cet appareil a été fermée depuis un autre. Les copies de vos projets en ligne ne sont plus ici. Les projets gardés seulement sur cet appareil y sont toujours.' })
+    const { lost } = online.state.get()
+    const gone = lost === 0 ? '' : lost === 1 ? " Un changement fait ici n'était pas encore en ligne : il est perdu." : ` ${lost} changements faits ici n'étaient pas encore en ligne : ils sont perdus.`
+    setProblem({ title: 'Connexion fermée', text: `La connexion de cet appareil a été fermée depuis un autre. Les copies de vos projets en ligne ne sont plus ici.${gone} Les projets gardés seulement sur cet appareil y sont toujours.` })
   }, [isTakenOut])
+
+  // Once the server has said what is there.
+  useEffect(() => { if (isIn && isRead) void bringer.settle(open) }, [isIn, cards, isRead])
 
   // Behind the list, a project that was deleted makes room without a word. In front, the frame says it.
   useEffect(() => { if (isListing && end === 'gone') drop() }, [isListing, end])
@@ -219,7 +225,7 @@ export function Root({ shelf, online, site, update, first, invitation: invited, 
           why="Ceux qui ont été faits sur cet appareil n'ont peut-être pas été gardés, et ne peuvent plus être montrés. Ils ouvrent votre compte si vous perdez vos appareils."
         />
       )}
-      {asked !== null && typeof asked === 'object' && <BringDialog bring={bring} projects={asked.bring} onBrought={takeAway} onClose={() => setAsked(null)} />}
+      {asked !== null && typeof asked === 'object' && <BringDialog bring={bringer.bring} projects={asked.bring} onClose={() => setAsked(null)} />}
       {query && isIn && !isSigningIn && (
         <Entrance query={query} ask={(what, order) => online.account.confirmed(() => online.client.ask(what, order as never))} onClose={() => setQuery(null)} />
       )}

@@ -95,6 +95,22 @@ export function sourcesOf(project: Project, place: Place & { field?: Field }): S
   return [...sources.values()]
 }
 
+/**
+ * Where on the sheets all of this comes from. A figure that is asked about has its own row. What only follows it, such as the nine
+ * walls that stand on a level, is one row for each sheet, and none when this sheet already has a figure.
+ */
+export function sourcesOfAll(project: Project, places: ReadonlyArray<Place & { field?: Field }>): Source[] {
+  const isFigure = (place: Place & { field?: Field }) => places.length === 1 || place.field !== undefined || place.in === 'dimensions'
+  const figures = places.filter(isFigure).flatMap((place) => sourcesOf(project, place))
+  const others = new Map<Id, Source[]>()
+  for (const place of places) if (!isFigure(place)) {
+    const seen = new Map(sourcesOf(project, place).map((source) => [source.sheet, source]))
+    for (const [sheet, source] of seen) others.set(sheet, [...others.get(sheet) ?? [], source])
+  }
+  return [...figures, ...[...others].filter(([sheet]) => !figures.some((one) => one.sheet === sheet))
+    .map(([, [first, ...more]]) => (more.length === 0 ? first! : { ...first!, text: `${more.length + 1} éléments relevés` }))]
+}
+
 /** Both ends at the same place: only the figure itself was shown. */
 const spotsOf = ([a, b]: readonly [Point, Point]): readonly Point[] => (a[0] === b[0] && a[1] === b[1] ? [a] : [a, b])
 

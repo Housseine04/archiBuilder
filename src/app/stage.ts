@@ -9,7 +9,7 @@ import type { SavedView } from './keep'
 import { sceneOf } from './scene'
 import type { Selection } from './selection'
 import { createStore, type Store } from './store'
-import { entranceOf, groundOf, placeOn, standsOf, type Stand } from './visit/start'
+import { awayFrom, entranceOf, groundOf, placeOn, standsOf, type Stand } from './visit/start'
 
 export interface StageState {
   display: Display
@@ -232,8 +232,12 @@ export function createStage(desk: Desk, selection: Selection): Stage {
     enter(storey, at) {
       const floor = storey ?? (scene && groundOf(scene, stands))
       if (floor === null) return
-      const place = at ? placeOn(stands, floor, at) : placeOn(stands, floor, null, entranceOf(desk.state.get().project, boxes, floor))
-      if (!place) return
+      const { project } = desk.state.get()
+      const found = at ? placeOn(stands, floor, at) : placeOn(stands, floor, null, entranceOf(project, boxes, floor))
+      if (!found) return
+      const people = Object.values(project.elements).flatMap((element) => (element.storey === floor && element.type === 'item' && shapes.get(element.id)?.isPerson ? [element.at] : []))
+      // A place that was touched on the plan stays where it was touched.
+      const place = at && found[0] === at[0] && found[1] === at[1] ? found : awayFrom(people, stands, found)
       // The building has its place before one goes in, so that one comes out in front of it.
       cover(false)
       viewer?.enter(place)

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Online } from '../../online/online'
 import { Icon } from '../parts/icons'
-import { remember } from '../remembered'
+import { recall, remember } from '../remembered'
 import { useStore } from '../store'
 import { RecoveryCodes } from './codes'
 import { deviceName } from './device'
@@ -43,9 +43,10 @@ export function SignIn({ online: { account }, invitation, here, onDone, onClose 
 
   const register = (name: string, code: string | undefined) => run(async () => {
     // Written before they come: from then on, losing the page or the connection would lose them without a word.
+    const before = recall('codes')
     if (code) remember('codes', 'unseen')
     const result = await account.register(name, code)
-    if ('codes' in result ? !result.codes : !result.isPerhapsDone) remember('codes', null)
+    if ('codes' in result ? !result.codes : !result.isPerhapsDone) remember('codes', before)
     if ('reason' in result) tell(result.reason)
     else if (result.codes) setCodes(result.codes)
     else onDone(true)

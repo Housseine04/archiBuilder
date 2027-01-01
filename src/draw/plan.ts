@@ -96,7 +96,7 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   const sizes = look.dimensions.show === 'all' ? planRooms.flatMap((room) => roomSizes(room, ground, symbols, mm, look)) : []
 
   const drawn = [...building, ...furniture, ...labels, ...names, ...levels, ...sizes, ...dimensions]
-  const sections = look.hides.has('section-marks') ? [] : sectionMarks(project, mm, box, boxOf(drawn), look)
+  const sections = look.hides.has('section-marks') ? [] : sectionMarks(project, mm, box, boxOf(drawn), placeOf(project), look)
   const shown = [
     ...plan.elements.filter((element) => element.storey === storey.id),
     ...ways.arriving, ...ways.lifts, ...of('slab', neighbour(project, storey, 1)?.id ?? ''),
@@ -153,11 +153,13 @@ function nameMarks(rooms: readonly PlanRoom[], ground: Ground, walls: Ground, ar
   return [...marks, ...roomKey(keyed, ground, around, look)]
 }
 
-/** The place that the sheet leaves for a plan, without the marks of the sections around it. */
-function largestOf({ settings: { sheetFormat, style } }: Project, look: Look): Spot | null {
-  if (!sheetFormat) return null
-  const [width, height] = space(sheetFormat, style?.block?.place)
-  return [width - 2 * reachOf(look), height - 2 * reachOf(look)]
+/** The place that the sheet leaves for a drawing. */
+const placeOf = ({ settings: { sheetFormat, style } }: Project): Spot | null => (sheetFormat ? space(sheetFormat, style?.block?.place) : null)
+
+/** The same for a plan, without the marks of the sections around it. */
+function largestOf(project: Project, look: Look): Spot | null {
+  const place = placeOf(project)
+  return place && [place[0] - 2 * reachOf(look), place[1] - 2 * reachOf(look)]
 }
 
 const hasRows = (rows: readonly Row[]): rows is [Row, ...Row[]] => rows.length > 0

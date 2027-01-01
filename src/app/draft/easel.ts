@@ -23,6 +23,8 @@ export interface Aids {
 export interface EaselState {
   view: View
   size: Size
+  /** Around all that is drawn, in metres, or null while there is nothing. */
+  box: Box | null
   /** Where the Pencil or the mouse was last, so that nothing opens under the hand. */
   tip: Spot | null
   /** Where the hand was last put down to draw. */
@@ -65,7 +67,7 @@ const HERE: Point = [0, 0]
 const NOWHERE: Box = { minX: -EMPTY / 2, minY: -EMPTY / 2, maxX: EMPTY / 2, maxY: EMPTY / 2 }
 
 export function createEasel({ frame, plan, over }: Sheets, board: Board, before: Place | null, onFigure: (field: string) => void, paintUnder?: (pen: CanvasRenderingContext2D, view: View, ratio: number) => void): Easel {
-  const state = createStore<EaselState>({ view: before?.view ?? { x: 0, y: 0, scale: 1 }, size: { width: 0, height: 0 }, tip: null, pressed: null, isBusy: false, figures: [] })
+  const state = createStore<EaselState>({ view: before?.view ?? { x: 0, y: 0, scale: 1 }, size: { width: 0, height: 0 }, box: null, tip: null, pressed: null, isBusy: false, figures: [] })
   const aids: Aids = { isFree: false, isStraight: false, isSliding: false, hasMagnet: true, fingerDraws: false }
   const [planPen, overPen] = [plan.getContext('2d')!, over.getContext('2d')!]
   let drawing: { batches: ReturnType<typeof batchesOf>; below: ReturnType<typeof batchesOf>; labels: readonly Label[] } | null = null
@@ -278,6 +280,7 @@ export function createEasel({ frame, plan, over }: Sheets, board: Board, before:
       drawing = { batches: batchesOf(picture.marks), below: batchesOf(below), labels: picture.labels }
       const wasEmpty = box === null
       box = picture.box
+      state.set({ box })
       isPlanOld = isOverOld = true
       const { size } = state.get()
       if (isFirst && isWhole && size.width > 0) state.set({ view: whole(extent(), size) })

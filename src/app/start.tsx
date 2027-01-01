@@ -9,6 +9,7 @@ import { Failure } from './failure'
 import { placeOf, type Place } from './keep'
 import { openingOf } from './opening'
 import { PARTS } from './part-list'
+import { isLeaving } from './projects/bring'
 import { Root } from './projects/root'
 import { entranceIn } from './reading/entrance'
 import { recall, remember } from './remembered'
@@ -26,10 +27,11 @@ export async function start(page: Page): Promise<void> {
   const reading = readAll(place).catch(() => readAll(place)).catch(() => null)
   const site = await findSite()
   if (site !== 'alone') await known(online)
-  const shelf = createShelf(place, await reading)
+  const shelf = createShelf(place, await reading, recall('opening'))
+  remember('opening', Date.now())
   const update = startUpdates(() => Promise.all([shelf.settle(), online.settle()]))
   const isSignedIn = online.account.state.get().me?.isSignedIn === true
-  const first = openingOf({ site, isSignedIn, isAskedIn: invitation !== null || (entrance !== null && !isSignedIn), all: shelf.state.get().all.values(), last: recall('last') })
+  const first = openingOf({ site, isSignedIn, isAskedIn: invitation !== null || (entrance !== null && !isSignedIn), all: [...shelf.state.get().all.values()].filter((kept) => !isSignedIn || !isLeaving(kept, online.state.get().cards)), last: recall('last') })
   page.render(<Failure><Root {...{ shelf, online, site, update, first, invitation, entrance }} /></Failure>)
 }
 

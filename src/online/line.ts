@@ -3,12 +3,13 @@ import { apply } from '../core/apply'
 import { PARTS } from '../core/links'
 import type { Version } from '../core/session'
 import type { Id, Project } from '../core/types'
-import { Refused } from './api'
+import { ATTEMPTS, pauseAfter, Refused } from './api'
 import type { Connection, Signals } from './connection'
 import type { Copies, Waiting } from './copies'
 import { createLive, type Socket } from './live'
 import { withNews } from './news'
 import type { Change, News, Opened, Operation, Step, Views } from './types'
+import { noteVanished, reasonAfter, type Vanished } from './vanished'
 
 export interface LineState {
   /** As the architect sees it: what the server accepted, with what is on its way. */
@@ -20,6 +21,8 @@ export interface LineState {
   canRedo: boolean
   /** How many changes the server has not answered yet. */
   waiting: number
+  /** How many of these this device could not write down: closing the page would lose them. */
+  unkept: number
   /** What it refused, until the architect decides. */
   refused: readonly Waiting[]
   /** Something to know, in French. */
@@ -36,8 +39,12 @@ export interface Line {
   change(operation: Operation): string | null
   /** Makes a refused change again on the project as it is now. */
   again(id: Id): string | null
+  /** Whether `again` can work on the project as it is now. */
+  canAgain(id: Id): boolean
   drop(id: Id): void
   understood(): void
+  /** The server no longer knows this session: nothing can be changed until `resume`. */
+  expire(): void
   /** After a new sign-in. */
   resume(): void
   /** Done once every change is at least kept on this device. */
@@ -62,8 +69,8 @@ const ENDED = {
   'signed-out': 'Connectez-vous pour changer ce projet.',
 }
 const OVERTAKEN = 'Le projet a changé entre-temps. Annulez ou rétablissez à nouveau si besoin.'
-/** Attempts at a change on which the server fails, and the time between them, in milliseconds. */
-const [ATTEMPTS, PAUSE] = [3, 2000]
+/** Steps of this screen that can be taken back at once, before the server has answered. */
+const LONGEST_PAST = 100
 
 /** They speak of the last step that one saw. After a change made elsewhere, they would touch another one. */
 const isBlind = ({ change: { operation } }: Waiting) => ['undo', 'redo'].includes(operation.do)
@@ -74,28 +81,44 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
   let order = Math.max(0, ...left.map((one) => one.order))
   let isSending = false
   let isOver = false
+  let end: LineState['end'] = null
   const sent = new Set(left.map((one) => one.id))
   /** Changes that this device has not finished writing down. */
   const writing = new Map<Id, Promise<void>>()
+  const unkept = new Set<Id>()
   let keeping: Promise<void> | null = null
+  /** What was on the screen around each step that was made here. */
+  const past = new Map<Id, { before: Project; after: Project }>()
+  const vanished: Vanished = new Map()
 
   const state = createStore<LineState>({
-    ...lookAt(opened, opened.project), refused: left.filter(({ reason }) => reason !== null), notice: null, end: null,
+    ...lookAt(opened, opened.project), refused: left.filter(({ reason }) => reason !== null), notice: null, end,
   })
 
   /** Keeps the same project when its content is the same, so that nothing is calculated again. */
   function lookAt({ project, views, versions, steps, canUndo, canRedo }: Opened, shown: Project): Omit<LineState, 'refused' | 'notice' | 'end'> {
-    for (const { change: { operation } } of queue) {
+    const standing = steps.filter(({ undone }) => !undone).map(({ id }) => id)
+    /** Only the server knows what these will give, and which step is then the last one. */
+    let isOpaque = false
+    for (const { id, change: { operation } } of queue) {
       if (operation.do === 'views') views = operation.views
-      if (operation.do !== 'run') continue
-      const result = apply(project, operation.commands, 'architect')
-      if (result.ok) project = result.project
+      else if (operation.do === 'run') {
+        const result = apply(project, operation.commands, 'architect')
+        if (!result.ok) continue
+        project = result.project
+        standing.push(id)
+      } else if (operation.do !== 'save') {
+        const last = operation.do === 'undo' && !isOpaque ? past.get(standing.pop() ?? '') : undefined
+        if (last && isSame(last.after, project)) project = last.before
+        else isOpaque = true
+      }
     }
-    const { isLost } = connection.state.get()
+    const isStill = end !== null || connection.state.get().isLost
     return {
-      project: isSame(project, shown) ? shown : project, views, versions, steps, waiting: queue.length,
-      canUndo: !isLost && (canUndo || queue.some(({ change }) => change.operation.do === 'run')),
-      canRedo: !isLost && canRedo && queue.length === 0,
+      project: isSame(project, shown) ? shown : project, views, versions, steps,
+      waiting: queue.length, unkept: queue.filter(({ id }) => unkept.has(id)).length,
+      canUndo: !isStill && !isOpaque && (queue.length === 0 ? canUndo : standing.length > 0),
+      canRedo: !isStill && canRedo && queue.length === 0,
     }
   }
 
@@ -104,11 +127,19 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
   function write(one: Waiting) {
     const job = copies.keepWaiting(one)
     writing.set(one.id, job)
-    void job.then(() => { if (writing.get(one.id) === job) writing.delete(one.id) }, () => undefined)
+    void job.then(() => {
+      if (writing.get(one.id) === job) writing.delete(one.id)
+      unkept.delete(one.id)
+    }, () => {
+      if (!writing.has(one.id)) return
+      unkept.add(one.id)
+      show()
+    })
   }
 
   function forget(one: Id) {
     writing.delete(one)
+    unkept.delete(one)
     void copies.forgetWaiting(one).catch(() => undefined)
   }
 
@@ -140,24 +171,36 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
         leave(isBlind)
         notice = { notice: OVERTAKEN }
       }
-      confirmed = withNews(confirmed, news)
+      const before = confirmed
+      confirmed = withNews(before, news)
+      if (!isOwn) noteVanished(vanished, before.project, confirmed.project)
       keep()
     }
     show(notice)
   }
 
   async function readAgain() {
-    const { version, ...now } = await read()
-    take({ version, changes: [], ...now, steps: now.steps })
+    try {
+      const { version, ...now } = await read()
+      take({ version, changes: [], ...now, steps: now.steps })
+    } catch (error) {
+      if (!(error instanceof Refused)) connection.failed()
+      else if (error.problem.code === 'signed-out') finish('signed-out')
+      else if (error.problem.code === 'missing') finish('gone')
+      else if (error.problem.code === 'failed') await connection.check()
+    }
   }
 
   function finish(why: 'gone' | 'signed-out') {
-    state.set({ end: why, canUndo: false, canRedo: false })
+    if (end || isOver) return
+    end = why
+    live.stop()
+    show({ end })
     outside.onEnd(why)
   }
 
-  function refuse(one: Waiting, reason: string) {
-    const refused = { ...one, reason }
+  function refuse(one: Waiting, text: string) {
+    const refused = { ...one, reason: reasonAfter(vanished, text) }
     queue = queue.filter((other) => other !== one)
     write(refused)
     show({ refused: [...state.get().refused, refused] })
@@ -166,15 +209,18 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
   async function sendAll() {
     if (isSending) return
     isSending = true
+    /** At the first one that waits. */
     let attempts = 0
-    while (queue[0] && !isOver && !state.get().end && !connection.state.get().isLost) {
+    let tried: Waiting | undefined
+    while (queue[0] && !isOver && !end && !connection.state.get().isLost) {
       const [first] = queue
+      if (first !== tried) attempts = 0
+      tried = first
       const { version } = confirmed
       try {
         const news = await send({ ...first.change, base: version })
         leave((one) => one.id === first.id)
         take(news)
-        attempts = 0
       } catch (error) {
         if (isOver) break
         if (!(error instanceof Refused)) {
@@ -184,20 +230,25 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
         const { code, text, news, wait = 1 } = error.problem
         if (code === 'behind') {
           if (news) take(news)
-          if (confirmed.version === version) await readAgain().catch(() => connection.failed())
+          if (confirmed.version === version) await readAgain()
           // Without anything newer, the same change would be refused for ever.
           if (confirmed.version === version && ++attempts >= ATTEMPTS) refuse(first, text)
         } else if (code === 'signed-out') finish('signed-out')
         else if (code === 'missing') finish('gone')
         else if (code === 'too-many') await pause(wait * 1000)
-        else if (code === 'failed' && ++attempts < ATTEMPTS) await pause(PAUSE)
-        else refuse(first, text)
+        else if (code === 'failed') {
+          // A server that fails whatever it is asked is waited for like a connection. Otherwise it stumbles on this change alone.
+          await connection.check()
+          if (connection.state.get().isLost) continue
+          if (++attempts < ATTEMPTS) await pauseAfter(attempts)
+          else refuse(first, text)
+        } else refuse(first, text)
       }
     }
     isSending = false
   }
 
-  const live = createLive({ open: outside.open, since: () => confirmed.version, onNews: take, onEnd: finish }, connection, signals)
+  const live = createLive({ open: outside.open, since: () => confirmed.version, onNews: take, onDeaf: () => void readAgain(), onEnd: finish }, connection, signals)
   const offBack = connection.onBack(() => void sendAll())
   const offLost = connection.state.subscribe(() => show())
   for (const one of left) if (one.reason === null && !queue.includes(one)) forget(one.id)
@@ -206,9 +257,11 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
   void sendAll()
 
   function change(operation: Operation): string | null {
-    const { end, project } = state.get()
+    const { project, canUndo, canRedo } = state.get()
     if (end) return ENDED[end]
     if (connection.state.get().isLost) return OFFLINE
+    // Pressed again before the server has said what the first time gave.
+    if ((operation.do === 'undo' && !canUndo) || (operation.do === 'redo' && !canRedo)) return null
     if (operation.do === 'run') {
       const result = apply(project, operation.commands, 'architect')
       if (!result.ok) return result.reason
@@ -219,9 +272,15 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
     queue = [...queue, one]
     write(one)
     show({ notice: null })
+    if (operation.do === 'run') {
+      past.set(name, { before: project, after: state.get().project })
+      for (const id of past.keys()) if (past.size > LONGEST_PAST) past.delete(id)
+    }
     void sendAll()
     return null
   }
+
+  const refusedOne = (id: Id) => state.get().refused.find((other) => other.id === id)
 
   function drop(one: Id) {
     forget(one)
@@ -231,17 +290,30 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
   return {
     id, state, change, drop,
     again(one) {
-      const refused = state.get().refused.find((other) => other.id === one)
+      const refused = refusedOne(one)
       if (!refused) return null
       const reason = change(refused.change.operation)
       if (reason === null) drop(one)
       return reason
     },
+    canAgain(one) {
+      const { operation, base } = refusedOne(one)?.change ?? {}
+      const { project, canUndo, canRedo } = state.get()
+      // Steps that others need wait for these to be cancelled: until then the answer is the same.
+      if (operation?.do === 'cancel') return confirmed.version !== base
+      if (operation?.do === 'run') return apply(project, operation.commands, 'architect').ok
+      return operation?.do === 'undo' ? canUndo : operation?.do === 'redo' ? canRedo : operation !== undefined
+    },
     understood: () => state.set({ notice: null }),
+    expire: () => finish('signed-out'),
     resume() {
-      if (state.get().end !== 'signed-out') return
-      show({ end: null })
+      if (end !== 'signed-out') return
+      end = null
+      show({ end })
       live.start()
+      // Signing out in another tab took away what this device had kept.
+      keep()
+      for (const one of queue) write(one)
       void sendAll()
     },
     settle: async () => { await Promise.all(writing.values()) },

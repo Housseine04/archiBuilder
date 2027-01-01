@@ -57,7 +57,7 @@ export function ElementPanel({ elements }: { elements: Some<Element> }) {
       {items && (items.every(({ model }) => isPerson(model)) ? <PeopleFields items={items} /> : <ItemFields items={items} />)}
       {elements.every((one) => 'assembly' in one) && <MadeOf elements={elements as Parameters<typeof MadeOf>[0]['elements']} />}
       {railings && <RailingFields railings={railings as Parameters<typeof RailingFields>[0]['railings']} />}
-      {values.length > 0 && <section>{values.map(({ at, rule }) => <ParamField key={at.join('.')} places={placesOf(elements)} field={at} rule={rule} label={LABELS[`${element.type} ${at[0]}`] ?? capital(fieldName(at))} />)}</section>}
+      {values.length > 0 && <section>{values.map(({ at, rule }) => <ParamField key={at.join('.')} places={placesOf(elements)} field={at} rule={rule} label={(openings?.every(({ kind }) => kind === 'door') && at[0] === 'sill' ? 'Seuil' : LABELS[`${element.type} ${at[0]}`]) ?? capital(fieldName(at))} />)}</section>}
       {isOne && element.type === 'roof' && <RoofFields roof={element} />}
       {stairs && <StairFields stairs={stairs} />}
       {openings && <OpeningFinish openings={openings} />}
