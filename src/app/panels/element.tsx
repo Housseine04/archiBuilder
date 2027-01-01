@@ -1,6 +1,7 @@
+import { standsOnLevel } from '../../core/foot'
 import { capital, elementNames, fieldName, nounOf } from '../../core/french'
 import { storeysOf } from '../../core/storeys'
-import type { Element, Footing, Item, Limit, Opening, Railing, Roof, Room, Slab, Stair, Wall } from '../../core/types'
+import type { Element, Field, Footing, Item, Limit, Opening, Railing, Roof, Room, Slab, Stair, Wall } from '../../core/types'
 import { find } from '../../core/values'
 import { useDesk, useWorkshop } from '../context'
 import type { OpenedValue } from '../details/detail'
@@ -58,6 +59,9 @@ export function ElementPanel({ elements }: { elements: Some<Element> }) {
   const ends = ENDS.filter((end) => elements.every((one) => heightAt(one, end)))
   const rank = (field: string | number | undefined) => ORDER.indexOf(String(field))
   const values = sharedValues(elements).filter(({ at }) => !ELSEWHERE.includes(String(at[0]))).sort((a, b) => rank(a.at[0]) - rank(b.at[0]))
+  /** A sill is kept from the foot of its wall, which can be under the floor. */
+  const isFromFoot = openings?.some((opening) => !standsOnLevel(project, opening))
+  const labelOf = (at: Field) => (at[0] === 'sill' && isFromFoot ? 'Allège au-dessus du pied du mur' : LABELS[`${element.type} ${at[0]}`] ?? capital(fieldName(at)))
   const detail = { project, run, onOpen: (value: OpenedValue) => open({ title: () => value.label, view: <SharePage {...value} /> }) }
   return (
     <>
@@ -72,7 +76,7 @@ export function ElementPanel({ elements }: { elements: Some<Element> }) {
       {items && <ItemFields items={items} />}
       {!roof && elements.every((one) => 'assembly' in one) && <MadeOf elements={elements as Parameters<typeof MadeOf>[0]['elements']} />}
       {railings && <RailingFields railings={railings} />}
-      {values.length > 0 && <section>{values.map(({ at, rule }) => <ParamField key={at.join('.')} places={placesOf(elements)} field={at} rule={rule} label={LABELS[`${element.type} ${at[0]}`] ?? capital(fieldName(at))} />)}</section>}
+      {values.length > 0 && <section>{values.map(({ at, rule }) => <ParamField key={at.join('.')} places={placesOf(elements)} field={at} rule={rule} label={labelOf(at)} />)}</section>}
       {openings && <OpeningDetails {...detail} elements={openings} />}
       {walls && <WallDetails {...detail} elements={walls} />}
       {footings && <FootingDetails {...detail} elements={footings} />}

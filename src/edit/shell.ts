@@ -6,15 +6,15 @@ import { cleaned } from './plane'
 import type { Scene } from './scene'
 
 /**
- * The outline of a floor or of a flat roof that follows the external walls around a point. It goes to their outside face,
- * and stops at their inside face when these walls go up past it. The first floor of a storey without walls follows those
+ * The outline of a floor or of a roof that follows the external walls around a point. It goes to their outside face, and that
+ * of a floor or of a flat roof stops at their inside face when these walls go up past it. The first floor of a storey without walls follows those
  * under it. Null when they do not close around the point.
  */
-export function followed(scene: Scene, at: Point, kind: 'slab' | 'roof', level: Id): Point[] | null {
+export function followed(scene: Scene, at: Point, kind: 'slab' | 'roof' | 'pitched roof', level: Id): Point[] | null {
   const isFirst = kind === 'slab' && scene.placed.every(({ type }) => type !== 'slab')
   const around = ringAround(scene.shell(), at) ?? (isFirst ? ringAround(scene.below()?.shell() ?? [], at) : undefined)
   if (!around) return null
-  return (goPast(scene, kind, level) ? around.inside.toReversed() : around.outside).map(cleaned)
+  return (kind !== 'pitched roof' && goPast(scene, kind, level) ? around.inside.toReversed() : around.outside).map(cleaned)
 }
 
 /** The smallest ring of walls around a point. */

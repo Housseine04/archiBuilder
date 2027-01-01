@@ -14,9 +14,9 @@ import type { Piece, Shape } from './types'
 /** What is cut goes this far past the surfaces that it goes through. In metres. */
 const THROUGH = 0.01
 
-/** A wall and its openings. `outdoors` is given for an external wall, `wallTops` are those that may need a coping. */
+/** A wall and its openings. `outdoors` is given for an external wall, `wallTops` are those that may need a coping, and `over` the floors in which it must not show. */
 export function makeWall(
-  project: Project, wall: Wall, openings: Opening[], { shape }: PlacedWall, outdoors: Sides | undefined, wallTops: readonly WallTop[], kit: Kit,
+  project: Project, wall: Wall, openings: Opening[], { shape }: PlacedWall, outdoors: Sides | undefined, wallTops: readonly WallTop[], over: readonly Block[], kit: Kit,
 ): Shape[] {
   const read = readingOf(project)
   const base = read.height(wall.base, 'le décalage de son bas')
@@ -45,6 +45,7 @@ export function makeWall(
     ...parts.parts.flatMap((part) => layersOf(project, wall, part, [
       ...part.openings.map(({ polygon, sill, head }): Block => ({ polygons: [polygon], low: base + sill, high: base + head })),
       ...openings.flatMap((opening) => ledgeBlocks(project, opening, around)),
+      ...over,
     ], outdoors, kit)),
     capOf(project, around, kit),
     ...wallTops.map((wallTop) => makeCoping(wallTop, kit)),

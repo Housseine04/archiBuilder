@@ -1,6 +1,6 @@
 import type { Session } from '../core/session'
 import { analyse, createSession, type Command, type Id, type Project, type Question, type RoomShape, type Warning } from '../project'
-import type { Land } from '../ground/land'
+import type { Land } from '../ground/types'
 import type { Shape } from '../shapes'
 import { createEngine, type Engine } from './engine'
 import { EXAMPLES, type ExampleId } from './examples'

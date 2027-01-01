@@ -1,6 +1,8 @@
+import { arrivesOn } from '../core/stairs'
 import { neighbour } from '../core/storeys'
-import type { Id, Point } from '../core/types'
+import type { Id, Point, Stair } from '../core/types'
 import { heightOf } from '../core/values'
+import { wellsOver } from '../core/wells'
 import { flatten, projectRooms, type Polygon } from '../plan'
 import { boxOf, contains } from '../plan/polygon'
 import { polygonOf } from '../plan/rooms'
@@ -60,11 +62,12 @@ export function floorEdges(plan: PlanStorey, floors: readonly PlanFloor[], terra
 }
 
 /** A cross in the voids, and in the holes of the floor that are neither for a void, nor for a stair, nor for a lift. */
-export function voidMarks({ project, elements, of, onPaper }: PlanStorey, floors: readonly PlanFloor[]): Mark[] {
+export function voidMarks({ project, storey, elements, of, onPaper }: PlanStorey, floors: readonly PlanFloor[]): Mark[] {
   const voids = of('room').filter(({ use }) => use === 'void')
   const shapes = voids.length === 0 ? undefined : projectRooms(project)
+  const isOfStorey = (stair: Stair) => stair.storey === storey.id || arrivesOn(project, stair, storey) || wellsOver(project, stair, storey, of('slab')).length > 0
   const taken = [...voids.map(({ at }) => at), ...elements.flatMap((element) =>
-    element.type === 'stair' ? element.path.points : element.type === 'lift' ? element.outline.points : [])]
+    element.type === 'stair' ? (isOfStorey(element) ? element.path.points : []) : element.type === 'lift' ? element.outline.points : [])]
   const holes = region(floors.flatMap(({ polygons }) => polygons)).flatMap(({ holes }) => holes).filter((hole) => !taken.some((at) => contains({ outer: hole, holes: [] }, at)))
   return [
     ...voids.flatMap(({ id }) => crossIn(shapes?.get(id)?.boundary ?? null)),

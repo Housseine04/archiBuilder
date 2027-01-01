@@ -4,34 +4,13 @@ import type { OutputId, Point, Project } from '../core/types'
 import { known } from '../core/values'
 import { region } from '../draw/region'
 import { area, boxOf, type Polygon } from '../plan/polygon'
-import type { Volume } from '../shapes/types'
 import { platesOf } from '../shapes/storeys'
 import { FAR, SHOWN } from './constants'
 import { heightOn } from './plane'
 import { readGround } from './read'
 import { highestOf, landAt } from './surface'
-import type { Cut, Ground, GroundReading, LandMark, Place, Relief, Surface, Terrain } from './types'
+import type { Cut, Ground, GroundReading, Land, LandMark, Place, Relief, Terrain } from './types'
 import { createDigger, type Beyond } from './volume'
-
-/** The ground as the 3D view shows it and as a visitor walks on it. It can be sent from a worker to a page as it is. */
-export interface Land {
-  earth: Volume | null
-  /** The ground outside what the architect drew of it. Null when it goes on everywhere. */
-  beyond: Volume | null
-  /** The retaining walls. */
-  walls: Volume[]
-  /** The land before anything was dug. Read it with `heightOfLand`. */
-  surface: Surface
-  outline: Polygon
-  /** The height outside the outline, when it has one of its own. */
-  level: number | null
-  /** The lowest and the highest land at the foot of the building. */
-  foot: { low: number; high: number }
-  /** Two opposite corners of the box around what is dug beside the building. */
-  dug: { from: Place; to: Place } | null
-  /** In French, ready to display: what is not known of this ground. */
-  notes: string[]
-}
 
 interface Found {
   terrain: Terrain

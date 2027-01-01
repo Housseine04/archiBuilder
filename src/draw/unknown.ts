@@ -1,9 +1,12 @@
+import { lazy } from '../core/memo'
 import type { Element, Id, Opening, Project } from '../core/types'
 import { sizesOf } from '../core/opening'
 import { find, heightOf, resolve } from '../core/values'
 import { warnings } from '../core/warnings'
 import { wallShape, type Polygon } from '../plan'
+import type { Surface } from '../roofs'
 import { ribbon } from '../shapes/ribbon'
+import { endingIt, roofsOver, type RoofOver } from '../shapes/roofs'
 import type { Shape } from '../shapes/types'
 import { isMissing } from './project'
 
@@ -44,13 +47,16 @@ export interface Place {
   polygon: Polygon
   low: number
   high: number
+  /** The undersides of the sloped roofs that end the wall: it goes no higher than they are. */
+  roofs: readonly Surface[]
 }
 
 export function placesOf(project: Project, shapes: ReadonlyMap<Id, Shape>, missing: readonly LeftOut[]): Map<Id, Place> {
+  const roofs = lazy(() => roofsOver(project))
   return new Map(missing.flatMap(({ id }) => {
     const opening = find(project.elements, id)
     const polygon = opening?.type === 'opening' && (shapes.get(id)?.outline?.polygon ?? startOf(project, opening))
-    const place = opening?.type === 'opening' && polygon ? placeOf(project, opening, polygon) : null
+    const place = opening?.type === 'opening' && polygon ? placeOf(project, opening, polygon, roofs) : null
     return place ? [[id, place]] : []
   }))
 }
@@ -64,7 +70,7 @@ function startOf(project: Project, { wall: id, position, width, anchor }: Openin
   return ribbon(wall.path, from, to, shape.offsets[0]!, shape.offsets.at(-1)!)
 }
 
-function placeOf(project: Project, opening: Opening, polygon: Polygon): Place | null {
+function placeOf(project: Project, opening: Opening, polygon: Polygon, roofs: () => RoofOver[]): Place | null {
   const wall = find(project.elements, opening.wall)
   if (wall?.type !== 'wall') return null
   const [base, top] = [heightOf(project, wall.base), heightOf(project, wall.top)]
@@ -72,5 +78,6 @@ function placeOf(project: Project, opening: Opening, polygon: Polygon): Place | 
   const { sill, height } = sizesOf(project, opening)
   const low = sill === undefined ? base : Math.max(base, base + sill)
   const high = sill === undefined || height === undefined ? top : Math.min(top, base + sill + height)
-  return high > low ? { polygon, low, high } : { polygon, low: base, high: top }
+  const under = endingIt(roofs(), polygon, top).map(({ ceiling }) => ceiling)
+  return high > low ? { polygon, low, high, roofs: under } : { polygon, low: base, high: top, roofs: under }
 }

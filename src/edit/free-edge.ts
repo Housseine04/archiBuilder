@@ -1,20 +1,25 @@
-import type { Point } from '../core/types'
+import type { Height, Id, Point, Project } from '../core/types'
+import { find, heightOf } from '../core/values'
 import type { Polygon } from '../plan'
 import { boxesMeet, boxOf, contains } from '../plan/polygon'
 import { RAILING } from '../shapes/display'
-import { JOINED, SHORTEST_WALL } from './limits'
+import { ARRIVAL, JOINED, SHORTEST_WALL } from './limits'
 import { cleaned, cross, dot, from as going, gap, leftOf, minus, nearest, nearestOn, towards } from './plane'
-import { isNear, sidesOf, type Scene } from './scene'
+import { halfWidth, isNear, sidesOf, type Scene } from './scene'
 
 type Span = [from: number, to: number]
 
-/** The part of the edge of a floor around a point that no wall, no other floor and no railing stands along. A railing there is just inside the floor. */
+/**
+ * The part of the edge of a floor around a point that no wall, no other floor and no railing stands along, and where no stair arrives.
+ * A railing there is just inside the floor.
+ */
 export function freeEdge(scene: Scene, at: Point): [Point, Point] | null {
-  const slabs = scene.placed.flatMap(({ type, body }) => (type === 'slab' && body ? [body] : []))
-  const found = nearest(slabs.flatMap((slab) => sidesOf(slab, '').filter(({ box }) => isNear(box, at, JOINED)).map((edge) => ({ ...edge, slab }))),
+  const placed = scene.placed.flatMap(({ id, type, body }) => (type === 'slab' && body ? [{ id, body }] : []))
+  const slabs = placed.map(({ body }) => body)
+  const found = nearest(placed.flatMap(({ id, body: slab }) => sidesOf(slab, id).filter(({ box }) => isNear(box, at, JOINED)).map((edge) => ({ ...edge, slab }))),
     JOINED, ({ from, to }) => nearestOn(at, from, to).gap)
   if (!found) return null
-  const { from, to, slab } = found
+  const { from, to, slab, owner } = found
   const [length, direction, here] = [gap(from, to), towards(from, to), nearestOn(at, from, to).along]
   const half = RAILING.rail.width / 2
   // A floor is on the left of its edges.
@@ -31,11 +36,29 @@ export function freeEdge(scene: Scene, at: Point): [Point, Point] | null {
       const isBeside = [a, b].every((one) => Math.abs(one.aside) <= 2 * half)
       return isBeside ? [[Math.min(a.along, b.along), Math.max(a.along, b.along)]] : []
     })),
+    ...waysTo(scene.project, owner).flatMap(({ end, half }): Span[] => {
+      const along = dot(minus(end, from), direction)
+      return Math.abs(cross(direction, minus(end, from))) <= ARRIVAL ? [[along - half, along + half]] : []
+    }),
   ]
   if (taken.some(([start, end]) => here >= start && here <= end)) return null
   const start = Math.max(0, ...taken.filter(([, end]) => end < here).map(([, end]) => end))
   const end = Math.min(length, ...taken.filter(([first]) => first > here).map(([first]) => first))
   return end - start < SHORTEST_WALL ? null : [cleaned(aside(start, half)), cleaned(aside(end, half))]
+}
+
+/** Where the stairs start or arrive at the height of a floor, with half their width. */
+function waysTo(project: Project, slab: Id): Array<{ end: Point; half: number }> {
+  const floor = find(project.elements, slab)
+  const height = floor?.type === 'slab' ? heightOf(project, floor.top) : undefined
+  if (height === undefined) return []
+  const isHere = (one: Height) => Math.abs((heightOf(project, one) ?? Infinity) - height) <= JOINED
+  return Object.values(project.elements).flatMap((stair) => {
+    const half = stair.type === 'stair' ? halfWidth(project, stair) : undefined
+    if (stair.type !== 'stair' || half === undefined) return []
+    const { points } = stair.path
+    return [...(isHere(stair.from) ? [points[0]!] : []), ...(isHere(stair.to) ? [points.at(-1)!] : [])].map((end) => ({ end, half }))
+  })
 }
 
 interface Place {

@@ -131,6 +131,7 @@ export const roofTool: MakeTool = (bench) => {
       if (field === 'slope' && choice) bench.choose({ roof: { ...choice, slope: given(value) } })
       return null
     },
+    chosen: outline.chosen,
     finish: outline.finish,
     back() {
       if (hold || opening !== null || side !== null) {

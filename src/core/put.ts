@@ -4,10 +4,10 @@ import { capital, collectionNoun, elementName, entryName, fieldName, list, quote
 import { COLLECTIONS, keyOf, usersOf } from './links'
 import type { Place } from './links'
 import { noteChange } from './replaced'
-import { contentsOf, inspectData, inspectSettings, refsOfSetting } from './shape'
+import { contentsOf, inspectData, inspectSettings, refsOfSetting, refusalOf } from './shape'
 import type { Inspection } from './shape'
 import { tieProblem } from './tie'
-import type { Author, Collection, Element, Field, Id, Project, Room, Settings, WrittenDimension } from './types'
+import type { Author, Collection, Element, Field, GlobalValue, Id, Project, Room, Settings, WrittenDimension } from './types'
 import { find } from './values'
 
 /** A command that cannot be applied. The message is the French reason. */
@@ -27,43 +27,54 @@ const isMissing = (place: Place) => `${capital(the(collectionNoun(place.in)))} $
 /** Adds or replaces an entry after checking everything that it touches. `copied` is the entry that a copy comes from. */
 export function put(draft: Draft, collection: Collection, id: Id, data: unknown, author: Author, copied?: Element): void {
   const { project } = draft
-  const inspection = inspectData(collection, data)
-  if (inspection.problem) refuse(`${capital(inspection.problem)}.`)
-  const entry = structuredClone(data) as { id: Id }
   const before = find<{ id: Id }>(project[collection], id)
+  const source = copied ?? before
+  const known = source && contentsOf(collection, source)
+  const inspection = inspectData(collection, data)
+  const refusal = refusalOf(inspection, known)
+  if (refusal) refuse(`${capital(refusal)}.`)
+  const entry = structuredClone(data) as { id: Id }
   if (author !== 'architect') {
     checkReading(collection, before, entry)
-    checkRights(project, copied ?? before, collection, inspection)
+    checkRights(project, known, inspection)
   }
   if (collection === 'elements') moveOpenings(draft, entry as Element, before as Element | undefined)
   if (collection === 'dimensions') checkTie(project, before as WrittenDimension | undefined, entry as WrittenDimension)
   draft.write(collection, id, entry)
   noteChange(draft, collection, before, entry, author)
 
-  const [problem] = problemsOf(project, collection, entry, inspection)
+  const [problem] = [
+    ...problemsOf(project, collection, entry, inspection),
+    ...unfitGlobals(project, newLinks(known, inspection), () => entryName(project, collection, id), 'problem'),
+  ]
   if (problem) refuse(problem.reason)
-  if (collection === 'globals' && before) {
-    for (const user of usersOf(project, 'globals', id)) {
-      const [unfit] = problemsOf(project, user.in, entryOf(project, user.in, user.id))
-      if (unfit) refuse(unfit.reason)
-    }
-    checkSettings(project, inspectSettings(project.settings))
-  }
+  if (collection === 'globals' && before) checkFollowers(project, before as GlobalValue, entry as GlobalValue)
 }
 
 export function putSettings(draft: Draft, settings: unknown, author: Author): void {
   const { project } = draft
-  const inspection = inspectSettings(settings)
-  if (inspection.problem) refuse(`${capital(inspection.problem)}.`)
-  if (author !== 'architect') checkClaims(inspectSettings(project.settings), inspection)
-  checkSettings(project, inspection)
+  const [known, inspection] = [inspectSettings(project.settings), inspectSettings(settings)]
+  const refusal = refusalOf(inspection, known)
+  if (refusal) refuse(`${capital(refusal)}.`)
+  if (author !== 'architect') checkClaims(known, inspection)
+  for (const ref of inspection.refs) entryOf(project, ref.in, ref.id)
+  const [unfit] = [...unfitGlobals(project, inspection.values, ofSetting, 'sense'), ...unfitGlobals(project, newLinks(known, inspection), ofSetting, 'problem')]
+  if (unfit) refuse(unfit.reason)
   project.settings = structuredClone(settings) as Settings
 }
 
-function checkSettings(project: Project, { refs, values }: Inspection): void {
-  for (const ref of refs) entryOf(project, ref.in, ref.id)
-  const [unfit] = unfitGlobals(project, values, ([setting]) => settingName(String(setting)))
-  if (unfit) refuse(unfit.reason)
+/** What follows a global value has its own limits. While its figure stays the same, it was accepted there already. */
+function checkFollowers(project: Project, before: GlobalValue, after: GlobalValue): void {
+  const figure = ({ value }: GlobalValue) => (value.status === 'unknown' ? undefined : value.value)
+  const judge = figure(before) === figure(after) ? 'sense' : 'problem'
+  const check = ({ values }: Inspection, userOf: UserName) => {
+    const [unfit] = unfitGlobals(project, values.filter(({ param }) => 'global' in param && param.global === after.id), userOf, judge)
+    if (unfit) refuse(unfit.reason)
+  }
+  for (const user of usersOf(project, 'globals', after.id)) {
+    check(contentsOf(user.in, entryOf(project, user.in, user.id)), () => entryName(project, user.in, user.id))
+  }
+  check(inspectSettings(project.settings), ofSetting)
 }
 
 export function remove(draft: Draft, collection: Collection, id: Id, author: Author): void {
@@ -138,16 +149,20 @@ function checkTie(project: Project, before: WrittenDimension | undefined, { meas
 }
 
 /** Claude proposes. Only the architect confirms a figure, is its origin, or says that a confirmed one also holds elsewhere. */
-function checkRights(project: Project, before: { id: Id } | undefined, collection: Collection, after: Inspection): void {
-  const known = before && contentsOf(collection, before)
+function checkRights(project: Project, known: Inspection | undefined, after: Inspection): void {
   checkClaims(known, after)
-  const links = new Set(known?.values.map(({ at, param }) => ('global' in param ? `${at.join('.')}=${param.global}` : '')))
-  for (const { at, param } of after.values) {
-    if (!('global' in param) || links.has(`${at.join('.')}=${param.global}`)) continue
-    const global = find(project.globals, param.global)
+  for (const { at, param } of newLinks(known, after)) {
+    const global = 'global' in param ? find(project.globals, param.global) : undefined
     if (global?.value.status !== 'confirmed') continue
     refuse(`${capital(fieldName(at))} : ${quoted(global.name)} est une valeur déjà confirmée. Claude ne peut pas la reprendre ici, mais il peut proposer une valeur.`)
   }
+}
+
+/** The values that follow a global value, and did not follow it before. */
+function newLinks(before: Inspection | undefined, after: Inspection): Inspection['values'] {
+  const linkOf = ({ at, param }: Inspection['values'][number]) => ('global' in param ? `${at.join('.')}=${param.global}` : undefined)
+  const links = new Set([undefined, ...(before?.values.map(linkOf) ?? [])])
+  return after.values.filter((value) => !links.has(linkOf(value)))
 }
 
 function checkClaims(before: Inspection | undefined, after: Inspection): void {
@@ -192,15 +207,18 @@ function problemsOf(project: Project, collection: Collection, entry: { id: Id },
       add(ref, `${capital(name())} ne peut pas faire partie d'elle-même : ${entryName(project, 'dimensions', ref.id)} la contient déjà.`)
     }
   }
-  return [...problems, ...unfitGlobals(project, inspection.values, name)]
+  return [...problems, ...unfitGlobals(project, inspection.values, name, 'sense')]
 }
 
-/** The global values that cannot be used where they are. */
-function unfitGlobals(project: Project, values: Inspection['values'], userOf: (at: Field) => string): Problem[] {
+type UserName = (at: Field) => string
+const ofSetting: UserName = ([setting]) => settingName(String(setting))
+
+/** The global values that make no sense where they are, or that nobody could write there. */
+function unfitGlobals(project: Project, values: Inspection['values'], userOf: UserName, judge: 'sense' | 'problem'): Problem[] {
   return values.flatMap(({ at, param, rule }) => {
     const global = 'global' in param ? find(project.globals, param.global) : undefined
     if (!global) return []
-    const { unit, problem: problemOf } = RULES[rule]
+    const { unit, [judge]: problemOf } = RULES[rule]
     const problem = global.unit !== unit ? 'son unité ne convient pas' : global.value.status === 'unknown' ? undefined : problemOf(global.value.value)
     if (!problem) return []
     return [{ with: { in: 'globals', id: global.id }, reason: `${quoted(global.name)} ne convient pas pour ${userOf(at)} (${fieldName(at)}) : ${problem}.` }]

@@ -19,15 +19,19 @@ export function wallShape(project: Project, wallId: Id): WallShape {
   return wallShapes(project, wall.storey).get(wallId)!
 }
 
+/** The walls of one storey, and those that pass through it. */
+export const planWalls = (project: Project, storeyId: Id): ReadonlyMap<Id, WallShape> =>
+  new Map([...wallShapes(project, storeyId)].map(([id, shape]) => [id, seenFrom(project, storeyId, id, shape)]))
+
 /**
- * The walls and rooms of one storey, and the walls that pass through it, with every unknown value that keeps them from being complete.
+ * The same walls and the rooms between them, with every unknown value that keeps them from being complete.
  * The areas are those of whole rooms: `projectRooms` also leaves out what is too low under a sloped roof.
  */
 export function storeyPlan(
   project: Project,
   storeyId: Id,
 ): { walls: ReadonlyMap<Id, WallShape>; rooms: RoomShape[]; missing: Missing[] } {
-  const walls = new Map([...wallShapes(project, storeyId)].map(([id, shape]) => [id, seenFrom(project, storeyId, id, shape)]))
+  const walls = planWalls(project, storeyId)
   const rooms = roomShapes(project, storeyId, joinedWalls(project, storeyId))
   const missing = withoutRepeats([...walls.values(), ...rooms].flatMap((shape) => shape.missing))
   return { walls, rooms, missing }

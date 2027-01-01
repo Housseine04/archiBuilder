@@ -46,6 +46,18 @@ describe('the choices on another storey', () => {
     expect(isUnknown(wall.top)).toBe(true)
     expect(unknownFrom(top.id)).toEqual(wall.top)
   })
+
+  test('what stood half a level up stands on the floor of another storey, and a half stair does not end below its start', () => {
+    const half = { id: 'half', name: 'Demi-niveau', elevation: { status: 'confirmed', value: 1.4, origin: { kind: 'architect' } } } as const
+    const project = { ...VILLA, levels: { ...VILLA.levels, half } }
+    const stair = { width: UNKNOWN, risers: UNKNOWN, thickness: UNKNOWN, from: { level: 'half' }, to: { level: first.level }, corners: 'steps' } as const
+    const up = onStorey(project, { ...CHOICES, slab: { assembly: 'any', level: 'half' }, stair }, ground.id, first.id)
+    expect(up.slab?.level).toBe(first.level)
+    expect([up.stair?.from, up.stair?.to]).toEqual([{ level: first.level }, { level: second.level }])
+    // A wall up to the half level does not go down to it from the storey above.
+    const wall = onStorey(project, { ...CHOICES, wall: { ...CHOICES.wall!, top: { level: 'half' } } }, ground.id, first.id).wall!
+    expect(wall.top).toEqual(unknownFrom(first.level))
+  })
 })
 
 describe('shared values offered for a field', () => {

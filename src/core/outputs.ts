@@ -14,6 +14,7 @@ import { arrivesOn, railingsOf } from './stairs'
 import { belowSlopes, passingBy, storeysOf, type Passing } from './storeys'
 import type { Accepted, Element, ElevationView, Height, Id, Item, Lift, OutputId, Point, Project, Roof, Slab, Storey, Wall } from './types'
 import { byId, clean, find, groupBy, heightOf, known, layersOf, resolve } from './values'
+import { wellsOver } from './wells'
 
 /**
  * Everything that can be calculated from the project, with a signature of the values it is made of.
@@ -28,8 +29,12 @@ export function outputs(project: Project): Map<OutputId, string> {
   const onStorey = groupBy(elements, (element) => element.storey)
   const land = landOf(project)
   const stairs = elements.filter((element) => element.type === 'stair')
+  const arrivingOn = (storey: Storey, own: readonly Element[]) => {
+    const floors = own.filter((element) => element.type === 'slab')
+    return stairs.filter((stair) => arrivesOn(project, stair, storey) || wellsOver(project, stair, storey, floors).length > 0)
+  }
   const near = new Map(storeys.map((storey): [Id, Near] => [storey.id, {
-    own: onStorey.get(storey.id) ?? [], arriving: stairs.filter((stair) => arrivesOn(project, stair, storey)), ...passing(storey),
+    own: onStorey.get(storey.id) ?? [], arriving: arrivingOn(storey, onStorey.get(storey.id) ?? []), ...passing(storey),
   }]))
 
   const rooms = new Map<Id, string>()
@@ -113,8 +118,11 @@ export function outputs(project: Project): Map<OutputId, string> {
     storeys.map(({ id, name, order }) => [id, name, order]),
     elements.flatMap((element): unknown[] => {
       if (element.type === 'room') return [[element.id, element.name, element.storey, element.use, element.printedArea?.value, rooms.get(element.id)]]
-      return element.type === 'opening' ? [[element.name, element.storey, element.wall, openingContent(project, element)]] : []
+      if (element.type === 'opening') return [[element.name, element.storey, element.wall, openingContent(project, element)]]
+      // Sills are told from the floor, and roofs have windows of their own.
+      return element.type === 'slab' || (element.type === 'roof' && element.openings) ? [[element.storey, elementContent(project, element)]] : []
     }),
+    storeys.map(({ level }) => heightOf(project, { level })), elements.flatMap((element) => (element.type === 'wall' ? [heightOf(project, element.base)] : [])),
   ]))
   return result
 }
@@ -209,7 +217,7 @@ const sign = (content: unknown) => hash(JSON.stringify(content))
 /** What can be in the plan of a storey. */
 interface Near extends Passing {
   own: Element[]
-  /** The stairs of other storeys that end on it. */
+  /** The stairs of other storeys that end on it, or that rise under a hole of its floors. */
   arriving: Element[]
 }
 

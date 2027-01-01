@@ -1,14 +1,16 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test } from 'vitest'
-import { apply, type Project, type Roof } from '../src/core'
+import { apply, type Project, type Roof, type RoofDormer } from '../src/core'
 import { roofNow, troubles, unknownSides } from '../src/app/roofs/built'
 import { changesOf, sharedBy, withAt } from '../src/app/roofs/changes'
+import { DormerFields } from '../src/app/roofs/dormer-fields'
 import { formOf, remembered, turned, withForm } from '../src/app/roofs/form'
 import { roomsUnder } from '../src/app/roofs/headroom'
 import { newOpening, slopesFor, titleOf } from '../src/app/roofs/openings'
 import { RoofPanel } from '../src/app/roofs/roof-panel'
 import { slopeText, toDegrees, toPercent } from '../src/app/roofs/slope-unit'
+import { RoofContext, type RoofWork } from '../src/app/roofs/work'
 import { projectRooms } from '../src/plan'
 import { done, given } from './core-sample'
 import { pitched, roofed, unknown } from './roofed-house'
@@ -184,5 +186,19 @@ describe('the panel', () => {
     expect(page).toContain("Ce toit n'a pas encore de volume : il manque la pente du côté 1 et la pente du côté 3.")
     expect(page).toContain('Côté 1, à compléter')
     expect(page).toMatch(/<input[^>]*aria-label="Pente"[^>]*placeholder="\?"[^>]*value=""/)
+  })
+
+  test('the equal panels of a dormer window are empty until they are given', () => {
+    const front = { position: given(0.3), sill: given(0.5), width: given(1), height: given(0.8) }
+    const dormer = { kind: 'dormer', id: 'd', side: 0, position: given(4), up: given(0.5), width: given(2), height: given(1.5), walls: given(0.15), slopes: { sides: given(30) } }
+    const field = (own: object) => {
+      const project = house({ openings: [{ ...dormer, window: { ...front, ...own } }] })
+      const roof = roofIn(project)
+      const work: RoofWork = { project, roof, now: roofNow(project, roof), part: 'd', choose: () => undefined, asked: null, ask: () => undefined, run: () => null, change: () => null }
+      const fields = createElement(DormerFields, { own: roof.openings![0] as RoofDormer, at: (...at) => ['openings', 0, ...at], check: () => null })
+      return renderToStaticMarkup(createElement(RoofContext, { value: work }, fields)).match(/<input[^>]*aria-label="Vantaux égaux"[^>]*>/)?.[0]
+    }
+    expect(field({})).toMatch(/placeholder="\?".*value=""/)
+    expect(field({ panels: 1 })).toContain('value="1"')
   })
 })

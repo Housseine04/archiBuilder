@@ -29,6 +29,10 @@ const show = (...commands: Command[]) => {
 }
 const layers = (id: Id) => pieces(shapes.get(id), 'layer')
 
+/** The most by which a corner is higher than its place is far to the north: on a slope of 45° that rises from y = 0, all that is under it has the same limit. */
+const highestOverSlope = (solids: ReturnType<typeof layers>) => Math.max(...solids.flatMap(({ positions }) =>
+  Array.from({ length: positions.length / 3 }, (_, i) => positions[3 * i + 2]! - positions[3 * i + 1]!)))
+
 describe('a sloped roof in 3D', () => {
   it('has its layers', () => {
     show(gabled())
@@ -90,6 +94,19 @@ describe('what stands under a sloped roof', () => {
     const face = 6 * (3 - UPRIGHT) + 9
     expect(volume(...layers('gable'))).toBeCloseTo(0.2 * face, 3)
     expect(layers('gable').every(isClosed)).toBe(true)
+  })
+  it('ends at its underside along a curved edge without an overhang', () => {
+    // A round end of 3.00 m radius, and one slope that rises from the south: its underside is at 3.00 − 0.283 + y.
+    const end = { points: [[0, 6], [0, 0]], bulges: { 0: -1 } }
+    show(
+      roof('roof', { 0: 45 }, { outline: { points: [[0, 0], [10, 0], [10, 6], [0, 6]], bulges: { 3: -1 } } }),
+      element('wall', 'round', { path: end, assembly: 'plain', line: 'right', external: true, base: at('floor'), top: at('above', 5.8) }),
+    )
+    // Half a ring between 2.80 and 3.00 m. The roof is as much higher to the north of y = 3.00 as it is lower to the south.
+    const ring = (Math.PI / 2) * (3 ** 2 - 2.8 ** 2)
+    expect(volume(...layers('round'))).toBeCloseTo(ring * (3 - UPRIGHT + 3), 2)
+    expect(highestOverSlope(layers('round'))).toBeCloseTo(3 - UPRIGHT, 2)
+    expect(layers('round').every(isClosed)).toBe(true)
   })
   it('goes through the roof when its top is higher than the ridge', () => {
     show(gabled(), gable({ top: at('above', 4) }))

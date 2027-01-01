@@ -3,6 +3,7 @@ import type { Polygon } from '../plan'
 import { standingWalls } from '../shapes/storeys'
 import { across, type View } from './faces'
 import { line } from './paper'
+import { topAlong } from './places'
 import { partsOf } from './region'
 import type { Mark } from './types'
 import type { Place } from './unknown'
@@ -45,6 +46,10 @@ export function cavities(project: Project, section: SectionLine, view: View): Po
 
 /** The outline of openings that cannot be cut yet, where the plane goes through them. */
 export function cutPlaces(places: ReadonlyMap<Id, Place>, section: SectionLine, view: View, mm: number): Mark[] {
-  return [...places.values()].flatMap(({ polygon, low, high }) => crossed(section, view, polygon).map((span) =>
-    line('incomplete', rectangle(span, low, high).outer.map(([u, v]) => [u * mm, v * mm] as const), true)))
+  const [x, y] = section.from
+  const at = (place: number): Point => [x + view.right[0] * (place - across(view)([x, y])), y + view.right[1] * (place - across(view)([x, y]))]
+  return [...places.values()].flatMap((place) => crossed(section, view, place.polygon).map(([from, to]) => {
+    const top = topAlong(place, at(to), at(from)).map((one): Point => [across(view)(one.at), one.height])
+    return line('incomplete', [[from, place.low] as Point, [to, place.low] as Point, ...top].map(([u, v]) => [u * mm, v * mm] as const), true)
+  }))
 }

@@ -1,5 +1,6 @@
 import type { Id, Point, Question, Value } from '../core/types'
 import type { Polygon } from '../plan/polygon'
+import type { Volume } from '../shapes/types'
 
 /**
  * The ground around and under a building, in project axes and metres, heights above level 0,00 unless said otherwise.
@@ -109,4 +110,24 @@ export interface GroundFacade {
   earth: Polygon
   /** The outline of the building under the ground. */
   buried: Point[][]
+}
+
+/** The ground as the 3D view shows it and as a visitor walks on it. It can be sent from a worker to a page as it is. */
+export interface Land {
+  earth: Volume | null
+  /** The ground outside what the architect drew of it. Null when it goes on everywhere. */
+  beyond: Volume | null
+  /** The retaining walls. */
+  walls: Volume[]
+  /** The land before anything was dug. Read it with `heightOfLand` of at.ts. */
+  surface: Surface
+  outline: Polygon
+  /** The height outside the outline, when it has one of its own. */
+  level: number | null
+  /** The lowest and the highest land at the foot of the building. */
+  foot: { low: number; high: number }
+  /** Two opposite corners of the box around what is dug beside the building. */
+  dug: { from: Place; to: Place } | null
+  /** In French, ready to display: what is not known of this ground. */
+  notes: string[]
 }

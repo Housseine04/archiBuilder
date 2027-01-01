@@ -1,6 +1,6 @@
 import type { Finish, Id, Point, Project } from '../../core/types'
 import type { Drawing, NotYet } from '../../draw'
-import type { Land } from '../../ground/land'
+import type { Land } from '../../ground/types'
 import type { Texture } from '../../library'
 import type { Shape } from '../../shapes'
 

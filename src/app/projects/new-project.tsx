@@ -189,7 +189,7 @@ function StoreysStep({ draft, onChange }: StepProps) {
           ))}
         </ol>
       )}
-      {floors.length > 0 && heights !== 'later' && <p className="note is-quiet">La hauteur du dernier étage va jusqu'au-dessus de la toiture.</p>}
+      {floors.length > 0 && heights !== 'later' && <p className="note is-quiet">La hauteur du dernier étage va jusqu'au-dessus de la toiture, ou jusqu'à l'égout d'un toit en pente.</p>}
     </>
   )
 }

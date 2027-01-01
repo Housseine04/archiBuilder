@@ -67,7 +67,7 @@ export function pictureOf(project: Project, storeyId: Id, rooms: ReadonlyMap<Id,
     if (use === 'void') return { id, at, text, ...(!boundary && { figure: 'contour à fermer' }), look: 'room', isIncomplete: !boundary }
     return { id, at, text, figure: area === null ? 'surface à compléter' : squareMetres(area), look: 'room', isIncomplete: area === null }
   })
-  const all = [...placesOf(marks), ...named.map(({ at }) => at), ...sections.flatMap(({ from, to }) => [from, to])]
+  const all = [...placesOf(marks), ...onPaper([...named.map(({ at }) => at), ...sections.flatMap(({ from, to }) => [from, to])])]
   return {
     marks: [...marks, ...sections.flatMap((section) => sectionMarks(section, onPaper))],
     labels: [...named, ...waiting.labels, ...sections.flatMap(sectionLabels)],
@@ -75,10 +75,12 @@ export function pictureOf(project: Project, storeyId: Id, rooms: ReadonlyMap<Id,
   }
 }
 
-const placesOf = (marks: readonly Mark[]): Point[] => marks
-  .flatMap((mark) => (mark.kind === 'line' ? mark.points : mark.kind === 'area' ? mark.rings.flat() : []))
-  .map(([x, y]) => [x / PAPER, y / PAPER])
-const around = (points: Point[]): Box | null => (points.length > 0 ? boxOf(points) : null)
+const placesOf = (marks: readonly Mark[]): Spot[] => marks.flatMap((mark) => (mark.kind === 'line' ? mark.points : mark.kind === 'area' ? mark.rings.flat() : []))
+function around(places: readonly Spot[]): Box | null {
+  if (places.length === 0) return null
+  const { minX, minY, maxX, maxY } = boxOf(places)
+  return { minX: minX / PAPER, minY: minY / PAPER, maxX: maxX / PAPER, maxY: maxY / PAPER }
+}
 
 /** Around some marks, in metres. */
 export const boxOfMarks = (marks: readonly Mark[]): Box | null => around(placesOf(marks))

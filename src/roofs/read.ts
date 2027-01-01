@@ -8,7 +8,7 @@ import { cross, distance, minus, SAME, unit } from './net'
 import type { Answer, DormerForm, RoofForm, SideForm, WindowForm } from './types'
 
 /** Largest gap between an arc and the planes that replace it, in metres. Display precision, not a building value. */
-const ARC_GAP = 0.005
+export const ARC_GAP = 0.005
 
 interface Ring {
   points: Point[]

@@ -2,6 +2,7 @@ import { decimal, squareMetres } from '../core/french'
 import type { Point, Room } from '../core/types'
 import type { Polygon } from '../plan'
 import { boxOf, contains } from '../plan/polygon'
+import { topsOfArcs } from './bows'
 import { chain } from './chain'
 import { uncovered } from './clip'
 import { settingsOf, settle, type Row } from './label'
@@ -125,17 +126,24 @@ function widestAcross(boundary: Polygon, [dx, dy]: Spot, { places, isBehind, und
   const turn = ([x, y]: Point): Point => [x * dx + y * dy, y * dx - x * dy]
   const flat: Polygon = { outer: boundary.outer.map(turn), holes: boundary.holes.map((hole) => hole.map(turn)) }
   const box = boxOf(flat.outer)
-  const walls = ringsOf(flat).flatMap((ring) => ring.flatMap(([x, y], i) => {
-    const [nx, ny] = ring[(i + 1) % ring.length]!
-    const lean = (nx - x) / (ny - y)
-    return Math.abs(lean) < SQUARE ? [{ x, y, lean, low: Math.min(y, ny), high: Math.max(y, ny) }] : []
-  }))
-  const isWall = (x: number, y: number) => walls.some((wall) => Math.abs(wall.x + (y - wall.y) * wall.lean - x) < 0.01 && y > wall.low && y < wall.high)
+  const walls = ringsOf(flat).flatMap((ring) => {
+    const tops = topsOfArcs(ring)
+    return ring.flatMap(([x, y], i) => {
+      const [nx, ny] = ring[(i + 1) % ring.length]!
+      const lean = (nx - x) / (ny - y)
+      return Math.abs(lean) < SQUARE ? [{ x, y, lean, low: Math.min(y, ny), high: Math.max(y, ny), top: tops[i]! }] : []
+    })
+  })
+  /** Where a wall that the line meets is measured. A round one where it goes furthest, a hair away, and not where the line happens to fall. */
+  const endAt = (x: number, y: number) => {
+    const wall = walls.find((one) => Math.abs(one.x + (y - one.y) * one.lean - x) < 0.01 && y > one.low && y < one.high)
+    return wall && (wall.top ?? x)
+  }
   let best: { marks: Mark[]; weight: number } | undefined
   for (let y = box.minY + under; y <= box.maxY - FROM_WALL + 1e-6; y += 1) {
     for (const part of partsOf([[box.minX - 1, y], [box.maxX + 1, y]], [flat], 'inside')) {
-      const [from, to] = [part[0]![0], part.at(-1)![0]]
-      if (to - from < SHORTEST * Math.max(1, look.texts) || !isWall(from, y) || !isWall(to, y)) continue
+      const [from, to] = [endAt(part[0]![0], y), endAt(part.at(-1)![0], y)]
+      if (from === undefined || to === undefined || to - from < SHORTEST * Math.max(1, look.texts)) continue
       const back = (u: number, v: number): Spot => [u * dx - v * dy, u * dy + v * dx]
       const at = back(from, y)
       const met = [-1, 0, 1].reduce((total, aside) => total + furniture.along(back(from, y + aside), back(to, y + aside)), 0)

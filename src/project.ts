@@ -1,8 +1,10 @@
 import { questions, warnings } from './core'
 import type { Id, Project, Question, Warning } from './core'
+import { buriedOpenings } from './ground/buried'
 import { projectRooms, type RoomShape } from './plan'
 import { neededBy } from './plan/needed'
 import { planWarnings } from './plan/warnings'
+import { lowStairs } from './view/headroom'
 
 /** The way into the project for the app, the connector and the tests. */
 export * from './core'
@@ -15,7 +17,7 @@ export function analyse(project: Project): { questions: Question[]; warnings: Wa
   const areas = new Map([...rooms].map(([id, { area }]) => [id, area]))
   return {
     questions: questions(project, areas, neededBy(project, rooms)),
-    warnings: [...warnings(project), ...planWarnings(project, rooms)],
+    warnings: [...warnings(project), ...planWarnings(project, rooms), ...buriedOpenings(project), ...lowStairs(project)],
     rooms,
   }
 }

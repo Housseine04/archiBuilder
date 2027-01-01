@@ -1,11 +1,12 @@
 import { elementName } from '../../core/french'
 import type { Element, Id, Opening, Path, Point, SectionLine, Wall } from '../../core/types'
 import { find, resolve } from '../../core/values'
+import { middleOfArc } from '../arc'
 import { given } from '../change'
 import { measure, sectionMarks } from '../ghost'
 import { MARK, MOST_SIDES } from '../limits'
 import { openingProblem, settled, wallUnder } from '../openings'
-import { angleOf, dot, from as going, gap, middleOf, minus, ofAngle, plus, towards } from '../plane'
+import { angleOf, dot, from as going, gap, minus, ofAngle, plus, towards } from '../plane'
 import { footprint, halfWidth, placeAlong, placeOf, pointOn, sidesOfWall, type Scene, type Side } from '../scene'
 import { sidesSeen } from '../seen'
 import { snap, snapMarks, type Aim, type Line } from '../snap'
@@ -54,10 +55,10 @@ export function handlesOf({ project }: Scene, selected: readonly Id[]): Handle[]
   const element = find(project.elements, id)
   if (!element) return section ? [section.from, section.to].map((at, index) => ({ at, shape: 'point', grab: { kind: 'point', id, ring: 0, index } })) : []
   if (element.type === 'wall') {
-    const { points } = element.path
+    const { points, bulges } = element.path
     return [
       ...points.map((at): Handle => ({ at, shape: 'point', grab: { kind: 'corner', at } })),
-      ...points.slice(1).map((to, index): Handle => ({ at: middleOf(points[index]!, to), shape: 'side', grab: { kind: 'side', id, ring: 0, index } })),
+      ...points.slice(1).map((to, index): Handle => ({ at: middleOfArc({ from: points[index]!, to, bulge: bulges?.[index] ?? 0 }), shape: 'side', grab: { kind: 'side', id, ring: 0, index } })),
     ]
   }
   if (element.type === 'item') {
@@ -66,9 +67,9 @@ export function handlesOf({ project }: Scene, selected: readonly Id[]): Handle[]
     return [{ at: going(element.at, front, depth + MARK.handle), shape: 'turn', grab: { kind: 'turn', id } }]
   }
   if (!isShaped(element)) return []
-  return ringsOf(element).flatMap(({ points }, ring) => [
+  return ringsOf(element).flatMap(({ points, bulges }, ring) => [
     ...points.map((at, index): Handle => ({ at, shape: 'point', grab: { kind: 'point', id, ring, index } })),
-    ...(isClosed(element) ? points.map((at, index): Handle => ({ at: middleOf(at, points[(index + 1) % points.length]!), shape: 'side', grab: { kind: 'side', id, ring, index } })) : []),
+    ...(isClosed(element) ? points.map((from, index): Handle => ({ at: middleOfArc({ from, to: points[(index + 1) % points.length]!, bulge: bulges?.[index] ?? 0 }), shape: 'side', grab: { kind: 'side', id, ring, index } })) : []),
   ])
 }
 

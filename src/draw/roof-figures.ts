@@ -14,17 +14,45 @@ const FROM_ROOF = 8
 /** The edge of a lower roof is not measured when it is nearer than this to something that is. */
 const APART = 6
 
-/** For each height at which a ridge, a break or an eaves is level, the longest line there. */
-export function heightsOf({ built }: PlanRoof): RoofLine[] {
-  const longest = new Map<string, RoofLine>()
+/** An arc turns less than this at each of its steps, in radians. */
+const ROUND = Math.PI / 6
+
+/** A height, with the line along which it is written. */
+export interface HeightAlong {
+  height: number
+  from: Point
+  to: Point
+  /** When it is the height of `from` only. */
+  isEnd: boolean
+}
+
+/** For each height at which a ridge, a break or an edge is level, the longest line there. Then the heights at the ends of the lines that are not level, where nothing else gives them. */
+export function heightsOf({ built: { lines } }: PlanRoof): HeightAlong[] {
   const lengthOf = ({ from, to }: RoofLine) => Math.hypot(to[0] - from[0], to[1] - from[1])
-  for (const edge of built.lines) {
-    if (!['ridge', 'break', 'eaves'].includes(edge.kind) || Math.abs(edge.from[2] - edge.to[2]) > 1e-4) continue
-    const key = `${edge.kind === 'eaves'} ${edge.from[2].toFixed(2)}`
-    const before = longest.get(key)
-    if (!before || lengthOf(edge) > lengthOf(before)) longest.set(key, edge)
+  const sorted = lines.filter(({ kind }) => kind !== 'step').toSorted((a, b) => lengthOf(b) - lengthOf(a))
+  const given = new Map<string, HeightAlong>()
+  const give = (key: string, found: HeightAlong) => { if (!given.has(key)) given.set(key, found) }
+  const isLevel = ({ from, to }: RoofLine) => Math.abs(from[2] - to[2]) <= 1e-4
+  const keyOf = (isEaves: boolean, height: number) => `${isEaves} ${height.toFixed(2)}`
+  for (const line of sorted.filter(isLevel)) give(keyOf(line.kind === 'eaves', line.from[2]), { height: line.from[2], from: pointOf(line.from), to: pointOf(line.to), isEnd: false })
+  for (const kind of ['hip', 'verge']) {
+    for (const line of sorted.filter((one) => one.kind === kind && !isLevel(one))) {
+      for (const [from, to] of [[line.from, line.to], [line.to, line.from]] as const) {
+        if (given.has(keyOf(true, from[2])) || isOnArc(lines, from)) continue
+        give(keyOf(false, from[2]), { height: from[2], from: pointOf(from), to: pointOf(to), isEnd: true })
+      }
+    }
   }
-  return [...longest.values()]
+  return [...given.values()]
+}
+
+const pointOf = ([x, y]: RoofLine['from']): Point => [x, y]
+
+/** Whether a place is only a step of a round edge. */
+function isOnArc(lines: readonly RoofLine[], [x, y]: RoofLine['from']): boolean {
+  const isHere = (spot: RoofLine['from']) => Math.hypot(spot[0] - x, spot[1] - y) < 1e-6
+  const ways = lines.flatMap(({ from, to }) => (isHere(from) ? [to] : isHere(to) ? [from] : [])).map((end) => Math.atan2(end[1] - y, end[0] - x))
+  return ways.length === 2 && Math.abs(Math.PI - Math.abs(ways[0]! - ways[1]!)) < ROUND
 }
 
 export const middleOf = ({ outer }: Polygon): Spot => {

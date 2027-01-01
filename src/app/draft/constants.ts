@@ -34,6 +34,8 @@ export const TURN = 90
 
 /** White space around the whole plan, in pixels. */
 export const EDGE = 56
+/** The same at the right of a wide plan, where the storeys and the zoom stand over it. */
+export const BESIDE = 104
 /** What an empty storey shows, in metres. */
 export const EMPTY = 16
 

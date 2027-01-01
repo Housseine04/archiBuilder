@@ -52,8 +52,8 @@ const HAND = 40
 const GAP = 6
 /** A lower plan has no room above and under what is chosen: its bars stay along its edges. */
 const LOW = 400
-/** The choice of the storey, in the top right corner. */
-const STOREYS = { width: 130, height: 60 }
+/** The choice of the storey, in the top right corner, while it is a single button. */
+const STOREYS: Size = { width: 130, height: 60 }
 /** What the figures of what is chosen or made take along the lower edge. */
 export const DOCK = 66
 
@@ -70,12 +70,12 @@ export const atFoot = (own: Size, size: Size, foot = 0): Spot => [Math.max(EDGE,
  * Above what it belongs to, because the hand comes from below. Under it, or at the top of the plan, when there is no room. Beside the choice
  * of the storey when it fits there.
  */
-export function barAt(around: Around, own: Size, size: Size, tip: Spot | null, figures: readonly Around[] = [], foot = 0): Spot {
+export function barAt(around: Around, own: Size, size: Size, tip: Spot | null, figures: readonly Around[] = [], foot = 0, storeys = STOREYS): Spot {
   if (isLowPlan(size)) return cornerFor([around, ...figures], own, size)
   const middle = Math.max(EDGE, Math.min((around.left + around.right) / 2 - own.width / 2, size.width - own.width - EDGE))
-  const beside = size.width - STOREYS.width - own.width
+  const beside = size.width - storeys.width - own.width
   const place = besideIt(middle, around, own, size, tip, figures, foot)
-  return place[1] < STOREYS.height && middle > beside && beside >= EDGE ? besideIt(beside, around, own, size, tip, figures, foot) : place
+  return place[1] < storeys.height && middle > beside && beside >= EDGE ? besideIt(beside, around, own, size, tip, figures, foot) : place
 }
 
 function besideIt(x: number, { top, bottom }: Around, own: Size, size: Size, tip: Spot | null, figures: readonly Around[], foot: number): Spot {

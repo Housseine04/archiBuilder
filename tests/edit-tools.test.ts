@@ -264,6 +264,22 @@ describe('floors and roofs', () => {
     expect(hand.steps()).toEqual(['Percer une trémie', 'Tracer la dalle', 'Tracer la dalle'])
   })
 
+  test('once another height is chosen, an outline inside the floor in hand is another floor: a split level', () => {
+    const hand = site([slabAt('floor', [[0, 0], [6, 0], [6, 4], [0, 4]])])
+    hand.board.select(['floor'])
+    hand.board.setTool('slab')
+    hand.board.choose({ slab })
+    hand.drag([3, 0.2], [5.8, 3.8])
+    hand.board.choose({ slab: { assembly: 'floor', level: 'L1' } })
+    hand.drag([3, 0], [6, 4])
+    expect(hand.steps()).toEqual(['Percer une trémie', 'Tracer la dalle'])
+    expect(hand.all('slab').map(({ top, holes }) => [top.level, holes.length])).toEqual([['L0', 1], ['L1', 0]])
+    // Another composition at the same height says nothing of what is drawn next: it still goes through this floor.
+    hand.board.choose({ slab: { assembly: 'roof', level: 'L1' } })
+    hand.drag([4, 1], [5, 2])
+    expect(hand.steps().at(-1)).toBe('Percer une trémie')
+  })
+
   test('a hole can be chosen, and taken away', () => {
     const hole = (x: number) => ({ points: [[x, 1], [x + 1, 1], [x + 1, 2], [x, 2]] })
     const hand = site([slabAt('floor', [[0, 0], [6, 0], [6, 4], [0, 4]]), { do: 'set', in: 'elements', id: 'floor', field: ['holes'], to: [hole(1), hole(4)] }])
@@ -416,6 +432,28 @@ describe('railings', () => {
     hand.tap([2.3, -0.3])
     expect(hand.all('railing')).toHaveLength(2)
     expect(hand.board.state().isDrawing).toBe(true)
+  })
+
+  test('leave the way open where a stair starts or arrives', () => {
+    const stair: Command = { do: 'add', to: 'elements', entry: {
+      id: 'stair', type: 'stair', storey: 'ground', path: { points: [[3.5, -1.8], [3.5, -5]] }, width: given(1), risers: given(17), thickness: given(0.15), from: { level: 'L0' }, to: { level: 'L1' },
+    } }
+    const hand = site([slabAt('balcony', [[1, -1.8], [5, -1.8], [5, -0.3], [1, -0.3]]), stair])
+    hand.board.setTool('railing')
+    hand.board.choose({ railing: { height: given(1.02), style: 'bars' } })
+    // The stair is 1 m wide around x = 3.50: what is left of the edge goes from 1 to 3 and from 4 to 5.
+    for (const x of [2, 4.5]) hand.tap([x, -1.8])
+    expect(hand.all('railing').map(({ path }) => sorted(path.points).map(([x]) => x))).toEqual([[1, 3], [4, 5]])
+  })
+
+  test('stand on the floor that they follow, half a level up too', () => {
+    const raised = slabAt('raised', [[6, 0], [9, 0], [9, 4], [6, 4]])
+    const hand = site([slabAt('floor', [[0, 0], [6, 0], [6, 4], [0, 4]]), { ...raised, entry: { ...(raised as { entry: { id: string } }).entry, top: { level: 'L0', offset: given(1.4) } } } as Command])
+    hand.board.setTool('railing')
+    hand.board.choose({ railing: { height: given(1.02), style: 'bars' } })
+    hand.tap([3, 0])
+    hand.tap([7.5, 0])
+    expect(hand.all('railing').map(({ base }) => base)).toEqual([{ level: 'L0' }, { level: 'L0', offset: given(1.4) }])
   })
 
   test('are drawn point by point', () => {

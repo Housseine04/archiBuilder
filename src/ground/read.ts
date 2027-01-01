@@ -21,7 +21,7 @@ const keptLand = memo<Ground['marks'], Land>()
  * the marks, the outline, the height of level 0,00 or the relief are others.
  */
 export function readGround(project: Project, ground: Ground, sea: Sea): GroundReading {
-  const land = keptLand(ground.marks, [ground.outline, known(sea.zero), sea.relief], () => readLand(ground, sea))
+  const land = landFrom(ground, sea)
   // Without the land, the values that a dig misses are still asked.
   const sky = land.terrain ? highestOf(land.terrain.surface) + 1 : 0
   const digs = ground.digs.map((dig) => readDig(project, dig, sky))
@@ -33,6 +33,9 @@ export function readGround(project: Project, ground: Ground, sea: Sea): GroundRe
     incomplete: land.terrain ? building.incomplete : [],
   }
 }
+
+/** The land of the given heights, before anything is dug or built in it. */
+export const landFrom = (ground: Ground, sea: Sea): Land => keptLand(ground.marks, [ground.outline, known(sea.zero), sea.relief], () => readLand(ground, sea))
 
 function readLand(ground: Ground, sea: Sea): Land {
   const { places, lines, questions, contradictions, left } = readMarks(ground, sea)

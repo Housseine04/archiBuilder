@@ -24,22 +24,28 @@ export const isUnknown = (height: Height) => height.offset !== undefined && 'sta
 
 /**
  * The same choices on another storey: what stood on the floor stands on the new floor, and what reached the next storey
- * reaches the one above. A height that has no counterpart there is unknown again.
+ * reaches the one above. What stood at a height of its own, such as half a level up, stands on the new floor too, unless this height
+ * is there as well. An upper end that has no counterpart there is unknown again.
  */
 export function onStorey(project: Project, { wall, slab, stair }: Choices, before: Id | null, after: Id | null): Partial<Choices> {
   const [old, other] = [find(project.storeys, before ?? ''), find(project.storeys, after ?? '')]
   if (!old || !other || old.level === other.level) return {}
   const [from, to] = [old.level, other.level]
   const [above, next] = [levelAbove(project, old)?.id, levelAbove(project, other)?.id]
-  const moved = (height: Height): Height => {
+  const at = (level: Id | undefined) => known(find(project.levels, level ?? '')?.elevation ?? UNKNOWN)
+  const [floor, ceiling] = [at(to), at(next)]
+  const isOver = (level: Id) => (at(level) ?? Infinity) > (floor ?? -Infinity)
+  const isHere = (level: Id) => level !== from && level !== above && isOver(level) && (at(level) ?? -Infinity) < (ceiling ?? Infinity)
+  const standing = (height: Height): Height => (height.level === from ? { ...height, level: to } : isHere(height.level) ? height : { level: to })
+  const reaching = (height: Height): Height => {
     if (height.level === from) return { ...height, level: to }
-    if (height.level !== above) return height
+    if (height.level !== above) return isOver(height.level) ? height : unknownFrom(to)
     return next === undefined ? unknownFrom(to) : { ...height, level: next }
   }
   return {
-    ...(wall && { wall: { ...wall, base: moved(wall.base), top: moved(wall.top) } }),
-    ...(slab && { slab: { ...slab, level: slab.level === from ? to : slab.level } }),
-    ...(stair && { stair: { ...stair, from: moved(stair.from), to: moved(stair.to) } }),
+    ...(wall && { wall: { ...wall, base: standing(wall.base), top: reaching(wall.top) } }),
+    ...(slab && { slab: { ...slab, level: isHere(slab.level) ? slab.level : to } }),
+    ...(stair && { stair: { ...stair, from: standing(stair.from), to: reaching(stair.to) } }),
   }
 }
 

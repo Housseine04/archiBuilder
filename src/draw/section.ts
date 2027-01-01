@@ -3,13 +3,12 @@ import { extentOf, isInSection } from '../core/sections'
 import type { Id, Point, Project, SectionLine } from '../core/types'
 import { byId, find, heightOf } from '../core/values'
 import { projectRooms, type Polygon } from '../plan'
-import { topOfBuilding } from '../shapes/roofs'
 import type { Shape } from '../shapes/types'
 import { cutMarks, cutShape, FILL, outlines, type CutPart, type CutShape } from './cut-marks'
 import { crossSection } from './cross-section'
 import { entrancesOf } from './entrances'
 import type { Body, Look as Surface, View } from './faces'
-import { groundMarks, heightMarks } from './heights'
+import { groundMarks, heightMarks, topsOf } from './heights'
 import { settingsOf, settle } from './label'
 import { landInSection, landOf, type Land, type LandView } from './land'
 import { landMarks } from './land-marks'
@@ -25,6 +24,7 @@ import { remakable } from './remake'
 import { cavities, crossed, cutPlaces, viewOf } from './section-plane'
 import { seenMarks, seenOf, type Seen } from './seen'
 import { bodiesOf, groundUnder, screenOf, sightOf } from './sight'
+import { tooLargeFor } from './too-large'
 import type { Drawing, Mark, NotYet, Spot } from './types'
 import { placesOf, withoutVolume, type LeftOut, type Place } from './unknown'
 import { absentWalls, nameMarks, waitingNames, type WaitingName } from './waiting-signs'
@@ -74,11 +74,14 @@ export function sectionDrawing(project: Project, sectionId: Id, shapes: Readonly
     ...(isShown ? [] : cutPlaces(places, section, view, mm)),
   ]
   const box = boxOf([...material, ...beyond])
+  const tooLarge = tooLargeFor(project, 'cette coupe', scale, box)
+  if (tooLarge) return { id, title, missing: [tooLarge] }
   const waiting = isShown ? [] : [...nameMarks(geometry.names, mm, look, true), ...absentWalls(project, lacking, shapes, view, box, mm, look)]
   const names = look.hides.has('room-names') ? [] : roomNames(project, section, view, solid.map(shape), beyond, waiting, box, mm, look)
+  const tops = topsOf(project, concerned.elements, [...beyond, ...material], mm)
   const around = land && geometry.land
-    ? landMarks(project, land, geometry.land, [...beyond, ...material], entrancesOf(project, land.terrain, new Set(cut.map((piece) => piece.shape)), view), mm, look)
-    : { under: [], walls: [], strip: null, over: [...groundMarks(box, ground && [ground[0] * mm, ground[1] * mm], look), ...heightMarks(project, box, topOfBuilding(project), mm, look)] }
+    ? landMarks(project, land, geometry.land, [...beyond, ...material], tops, entrancesOf(project, land.terrain, new Set(cut.map((piece) => piece.shape)), view), mm, look)
+    : { under: [], walls: [], strip: null, over: [...groundMarks(box, ground && [ground[0] * mm, ground[1] * mm], look), ...heightMarks(project, box, tops, mm, look)] }
   const behind = around.strip ? geometry.behind.flatMap((points) => partsOf(points, [around.strip], 'inside')) : []
   const marks = [
     ...around.under, ...behind.map((points) => line('edge', points.map(onPaper))), ...beyond,

@@ -51,9 +51,13 @@ export function windowPieces(project: Project, opening: Opening, hole: Hole, sea
   const free = clearOf(hole, frame.left, frame.right)
   const spans = spansBetween(free, uprightsOf(project, opening, hole, free), FRAME.width)
   const rows = spansBetween([low, high], barsOf(project, opening, [low, high]), FRAME.width).map(([low, high]): Row => ({ spans, low, high }))
+  const panes = (own: readonly Row[]) => piece('glass', glass, glassIn(hole, own, middleOf(seat), FRAME.glass, kit))
+  const isBay = opening.kind === 'glazed'
+  const way = isBay ? panes(rows.slice(0, 1)) : null
   return [
     piece('frame', opaque, frameIn(hole, seat, rows, low + FRAME.lining, kit)),
-    piece('glass', glass, glassIn(hole, rows, middleOf(seat), FRAME.glass, kit)),
+    way && { ...way, isWayThrough: true },
+    panes(isBay ? rows.slice(1) : rows),
   ]
 }
 

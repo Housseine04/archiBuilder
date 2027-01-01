@@ -64,3 +64,26 @@ test('an item stands on the floor under it', async () => {
   expect(extent(...shapes.get('low')!.pieces).z[0]).toBe(0)
   expect(extent(...shapes.get('high')!.pieces).z[0]).toBe(1.4)
 })
+
+describe('a wall that ends at the top of the floor over it', () => {
+  const upTo = (height: number) => wall('under', [3, 1], [3, 5], { assembly: 'thin', line: 'centre', external: false, base: at('zero'), top: at('zero', height) })
+  const topOf = async (...more: Command[]) => extent(...pieces((await shapesOf(house(...more))).get('under'), 'layer')).z
+
+  test('does not show in this floor, on which one walks', async () => {
+    expect(await topOf(upTo(2.9), slab('deck', box(0, 0, 12, 6), at('high'), { storey: 'et' }))).toEqual([0, 2.9 - SKIN])
+  })
+
+  test('has its own top beside this floor, or higher than it', async () => {
+    expect(await topOf(upTo(2.9), slab('deck', box(5, 0, 12, 6), at('high'), { storey: 'et' }))).toEqual([0, 2.9])
+    expect(await topOf(upTo(3), slab('deck', box(0, 0, 12, 6), at('high'), { storey: 'et' }))).toEqual([0, 3])
+  })
+
+  test('follows when the floor is drawn after it', async () => {
+    const before = house(upTo(2.9))
+    const { project, changed } = done(before, [slab('deck', box(0, 0, 12, 6), at('high'), { storey: 'et' })])
+    const shaper = await createShaper()
+    shaper.update(before)
+    shaper.update(project, changed)
+    expect(extent(...pieces(shaper.all().get('under'), 'layer')).z).toEqual([0, 2.9 - SKIN])
+  })
+})

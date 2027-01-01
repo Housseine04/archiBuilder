@@ -61,7 +61,11 @@ function FrontWindow({ own, window, at }: { own: RoofDormer; window: NonNullable
       <ValueField label={FRONTS.opening} fields={[at('width')]} rule="size" />
       <ValueField label={FRONTS.tall} fields={[at('height')]} rule="size" />
       {mullions.length === 0 && (
-        <NumberField label="Vantaux égaux" value={panels ?? 1} unit="count" onChange={(next) => change(`Vantaux : ${next}`, withAt(roof, at('panels'), next === 1 ? undefined : next))} />
+        <NumberField
+          label="Vantaux égaux" value={panels ?? null} unit="count" isPlain={panels === undefined}
+          onChange={(next) => change(`Vantaux : ${next}`, withAt(roof, at('panels'), next))}
+          onClear={() => change('Vantaux : à préciser', withAt(roof, at('panels'), undefined))}
+        />
       )}
       <Bars window={window} at={at} of="mullions" />
       <Bars window={window} at={at} of="transoms" />

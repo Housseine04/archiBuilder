@@ -60,11 +60,13 @@ const SIGNS = {
   railing: { cut: box(10, 86, 132, 14), asked: 'M128 86V38M30 38H134M40 38V86M58 38V86M76 38V86M94 38V86M112 38V86', dim: [158, 86, 158, 38] },
   depth: { cut: box(88, 0, 24, 56), line: 'M0 30H88M112 30H200', asked: box(56, 56, 88, 34), dim: [160, 90, 160, 56] },
   level: { line: 'M10 92H190', asked: 'M10 30H190', dim: [100, 92, 100, 30], zero: [24, 86] },
+  'level-under': { line: 'M10 30H190', asked: 'M10 92H190', dim: [100, 92, 100, 30], zero: [24, 24] },
   slope: { line: 'M20 92H184', asked: SLOPE, at: [72, 84] },
   overhang: { cut: box(70, 62, 24, 48), asked: 'M30 88 130 22 136 30 36 96Z', dim: [33, 104, 70, 104] },
   'roof-height': { line: 'M20 92H184', asked: 'M20 92 70 52 130 24 184 24', dim: [150, 92, 150, 24] },
   'roof-opening': { line: 'M30 100 60 20H180L150 100Z', asked: 'M84 76 96 42H134L122 76Z' },
   'ground-level': { cut: `${box(96, 10, 14, 62)}${box(96, 52, 104, 8)}`, line: 'M20 52H96', asked: 'M0 78H96', dim: [36, 78, 36, 52], zero: [64, 46] },
+  'ground-over': { cut: `${box(96, 10, 14, 62)}${box(96, 52, 104, 8)}`, line: 'M20 52H96', asked: 'M0 26H96', dim: [36, 52, 36, 26], zero: [64, 66] },
   headroom: { cut: ROOM, line: 'M20 98V74L150 8H190V98', asked: box(66, 51, 124, 47), dim: [66, 98, 66, 51] },
   step: { cut: `${box(0, 76, 104, 12)}${box(104, 48, 96, 40)}`, line: 'M104 76H150', dim: [130, 76, 130, 48] },
   sea: { line: 'M0 94q12-7 24 0t24 0t24 0t24 0t24 0t24 0t24 0t24 0t24 0', asked: 'M70 30H190M96 30V12h34v18', dim: [150, 92, 150, 30], zero: [84, 24] },
@@ -122,17 +124,29 @@ function ofElement(element: Element, field: Field): SignName | undefined {
 /** The answers of a question without figures, in the order in which the core numbers them. */
 const CHOICES: Record<string, readonly SignName[]> = { areaRule: ['faces-finished', 'faces-structure'], stairsInRooms: ['stairs-in', 'stairs'] }
 
+/** The signs of the heights that are on one side of level 0,00, and what shows them on the other side. */
+const OVER: Partial<Record<SignName, SignName>> = { 'ground-level': 'ground-over' }
+const UNDER: Partial<Record<SignName, SignName>> = { level: 'level-under' }
+
+function sided(name: SignName, value: number | null): { sign: Sign; isHeight: boolean } {
+  const isHeight = name in OVER || name in UNDER
+  if (!isHeight || value === null) return { sign: SIGNS[name], isHeight }
+  const { cut, line, zero }: Sign = SIGNS[name]
+  if (value === 0) return { sign: { cut, asked: line, at: zero }, isHeight }
+  return { sign: SIGNS[(value > 0 ? OVER[name] : UNDER[name]) ?? name], isHeight }
+}
+
 /** A sign with the value that is looked at, or a question mark. Undefined when there is nothing to draw. */
 export function signPicture(project: Project, question: Question, value: number | null, size: Size): Picture | undefined {
   const choices = CHOICES[String(question.setting?.[0])]
   const name = choices ? choices[(value ?? 1) - 1] : signOf(project, question)
   if (!name) return undefined
-  const sign: Sign = SIGNS[name]
+  const { sign, isHeight } = sided(name, value)
   const scale = Math.min((size.width - 32) / FIELD.width, (size.height - 24) / FIELD.height)
   const [left, top] = [(size.width - FIELD.width * scale) / 2, (size.height - FIELD.height * scale) / 2]
   const on = (x: number, y: number): Point => [left + x * scale, top + y * scale]
   const path = (text = '') => moved(text, scale, [left, top])
-  const text = value === null ? '?' : measure(value, question.unit ?? 'm')
+  const text = value === null ? '?' : isHeight ? levelText(value) : measure(value, question.unit ?? 'm')
   return {
     ...blank(size), still: path(sign.cut), gaps: path(sign.gaps), lines: path(sign.line),
     ...(sign.asked?.endsWith('Z') ? { asked: path(sign.asked) } : { newLines: path(sign.asked) }),

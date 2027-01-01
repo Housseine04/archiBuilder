@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, Group, Mesh, MeshStandardMaterial, RepeatWrapping, Scene as World, SRGBColorSpace, type Texture } from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 import type { Finish, Id } from '../core/types'
-import type { Land } from '../ground/land'
+import type { Land } from '../ground/types'
 import type { Piece, Shape } from '../shapes/types'
 import { GLASS_TINT, GROUND_COLOUR, NEUTRAL } from './constants'
 import { skinOf } from './crease'

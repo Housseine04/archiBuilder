@@ -10,7 +10,7 @@ import type { Volume } from '../shapes/types'
 import { goesThrough } from '../shapes/roofs'
 import { crossSection } from './cross-section'
 import { cutShape, outlines, type CutPart, type CutShape } from './cut-marks'
-import { figureAlong } from './figure-along'
+import { namedLine } from './figure-along'
 import type { Look } from './look'
 import { line } from './paper'
 import type { Ground } from './place'
@@ -126,7 +126,7 @@ function sliced({ positions, indices }: Volume, height: number): Polygon[] {
 
 /** The line where the ceiling is just as high as the height from which the areas count, with this height. */
 export const headroomMarks = (lines: ReadonlyArray<readonly [Point, Point]>, headroom: number, onPaper: (points: readonly Point[]) => Spot[], ground: Ground, look: Look): Mark[] =>
-  lines.map((ends) => onPaper(ends) as [Spot, Spot]).flatMap((ends) => [line('hidden', ends), ...figureAlong(ends, `h = ${metres(headroom)}`, 'dimension', ground, look)])
+  lines.map((ends) => onPaper(ends) as [Spot, Spot]).flatMap((ends) => namedLine(ends, `h = ${metres(headroom)}`, { line: 'hidden', text: 'dimension' }, ground, look))
 
 /** What the notes of a plan say of a roof that is not built yet. */
 export const roofLeftOut = (project: Project, { roof, reason }: WaitingRoof): LeftOut =>

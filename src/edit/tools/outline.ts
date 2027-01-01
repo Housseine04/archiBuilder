@@ -1,6 +1,6 @@
 import { crossesItself } from '../../core/geometry'
 import { flatten, segmentsOf } from '../../core/path'
-import type { Element, Id, Path, Point, Roof, Slab } from '../../core/types'
+import type { Element, Id, Path, Point, Project, Roof, Slab } from '../../core/types'
 import { heightOf, known } from '../../core/values'
 import { area, type Polygon } from '../../plan'
 import { union } from '../../plan/arrangement'
@@ -51,6 +51,8 @@ export const outlineTool = (kind: Kind): MakeTool => (bench) => {
   let typed: { width?: number; depth?: number } = {}
 
   const plate = () => plateOf(bench, kind)
+  const levelOf = () => (kind === 'slab' || kind === 'roof' ? bench.choices()[kind]?.level : undefined)
+  let level = levelOf()
 
   /** A pillar whose sides are known, around the hand. */
   function post(): Point[] | null {
@@ -77,8 +79,10 @@ export const outlineTool = (kind: Kind): MakeTool => (bench) => {
     const at = trace.held()?.at
     const choice = kind === 'slab' || kind === 'roof' ? bench.choices()[kind] : null
     if (!at || !choice || trace.points().length > 0 || plate() || (kind !== 'slab' && kind !== 'roof') || isCovered(bench.scene(), at, kind)) return null
-    const ring = followed(bench.scene(), at, kind, choice.level)
-    const circles = [...bench.scene().walls.values()].flatMap(({ wall, left, right }) => segmentsOf(wall.path, false).flatMap(({ arc }) =>
+    const isPitched = kind === 'roof' && (bench.choices().roof?.form ?? 'flat') !== 'flat'
+    const ring = followed(bench.scene(), at, isPitched ? 'pitched roof' : kind, choice.level)
+    const walls = [bench.scene(), bench.scene().below()].flatMap((scene) => [...(scene?.walls.values() ?? [])])
+    const circles = walls.flatMap(({ wall, left, right }) => segmentsOf(wall.path, false).flatMap(({ arc }) =>
       (arc ? [left, right].map((offset) => ({ centre: arc.centre, radius: arc.radius - Math.sign(arc.sweep) * offset })) : [])))
     return ring && withArcs(ring, circles)
   }
@@ -171,6 +175,12 @@ export const outlineTool = (kind: Kind): MakeTool => (bench) => {
       if (rect) keep({ points: rect })
       return null
     },
+    chosen() {
+      const [before, selected] = [level, plate()]
+      level = levelOf()
+      // Another height is for another floor, above or below the one that is selected.
+      if (selected && level !== undefined && level !== before && !isAtLevel(bench.scene().project, selected, level)) bench.select([])
+    },
     finish,
     back: trace.back,
     changed() {},
@@ -201,12 +211,15 @@ function hostOf(bench: Bench, kind: Kind, chosen: Slab | Roof | null, outline: P
   const { project, storey } = bench.scene()
   const choice = kind === 'slab' || kind === 'roof' ? bench.choices()[kind] : null
   if (!choice) return null
-  const height = heightOf(project, { level: choice.level })
-  const isLevel = ({ top }: Slab | Roof) => (height === undefined ? top.level === choice.level && !top.offset : Math.abs((heightOf(project, top) ?? Infinity) - height) <= JOINED)
   return Object.values(project.elements).find((one): one is Slab | Roof =>
-    (one.type === 'slab' || one.type === 'roof') && one.type === kind && one.storey === storey && isLevel(one)
+    (one.type === 'slab' || one.type === 'roof') && one.type === kind && one.storey === storey && isAtLevel(project, one, choice.level)
     // A hole can be filled again by something else.
     && isAround(one.outline, outline) && !one.holes.some((hole) => isAround(hole, outline))) ?? null
+}
+
+function isAtLevel(project: Project, { top }: Slab | Roof, level: Id): boolean {
+  const height = heightOf(project, { level })
+  return height === undefined ? top.level === level && !top.offset : Math.abs((heightOf(project, top) ?? Infinity) - height) <= JOINED
 }
 
 function isAround(path: Path, outline: Path): boolean {

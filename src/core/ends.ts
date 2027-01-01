@@ -1,7 +1,7 @@
 import { joinsOf } from './joins'
 import { sizesOf } from './opening'
 import { pointAt } from './path'
-import { sidesAcross } from './sides'
+import { pushed, sidesAcross } from './sides'
 import { depthOf, faceEnd, offsetsOf } from './solids'
 import { isUpright } from './tie'
 import type { Bound, Element, Id, Path, Point, Project, Wall } from './types'
@@ -77,6 +77,20 @@ function offsetOf(project: Project, wall: Wall, face: 'left' | 'right' | 'path')
   if (face === 'path') return 0
   if (wall.line !== face && depthOf(project, wall) === undefined) return undefined
   return offsetsOf(project, wall)[face === 'left' ? 0 : 1]
+}
+
+/** The corners of the face of a wall, from one end to the other, or the one place of anything else. None for a curve, or while a value is missing. */
+export function cornersOf(project: Project, bound: Bound): Point[] | undefined {
+  const wall = wholeFace(project, bound)
+  if (!wall || bound.kind !== 'wall') {
+    const at = pointOf(project, bound)
+    return at && [at]
+  }
+  const [sides, offset] = [sidesOfWall(wall), offsetOf(project, wall, bound.face)]
+  const ends = (['start', 'end'] as const).map((end) => wallEnd(project, wall, bound.face, end))
+  if (offset === undefined || !ends[0] || !ends[1] || sides.some(({ isCurved }) => isCurved)) return undefined
+  const { points } = pushed(wall.path, false, new Map(sides.map(({ index, direction: [x, y] }) => [index, times([-y, x], offset)])))
+  return [ends[0], ...points.slice(1, -1), ends[1]]
 }
 
 function pointOf(project: Project, bound: Bound): Point | undefined {

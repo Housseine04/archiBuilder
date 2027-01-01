@@ -20,6 +20,8 @@ const SHEETS: Record<Format, Sizes> = {
   A0: { width: 1189, height: 841, column: 120, band: 68, margin: 12 },
 }
 export const FORMATS = Object.keys(SHEETS) as Format[]
+/** Scales that an architect would choose, and that the settings of the project offer. */
+export const SCALES = [20, 50, 100, 200, 250, 500]
 /** White space around a drawing, in millimetres. */
 export const AIR = 5
 

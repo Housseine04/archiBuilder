@@ -1,6 +1,7 @@
 import { lazy } from '../core/memo'
 import { flatten } from '../core/path'
 import type { Id, Path, Point, Project, Room } from '../core/types'
+import { RAILING } from '../shapes/display'
 import { arrange, edgesOf, type Arrangement, type Line } from './arrangement'
 import { outlineOf } from './body'
 import { aboveStorey, groundsOf, type Floor, type Ground } from './floors'
@@ -38,6 +39,8 @@ const REACH = 0.01
 /** A floor edge turns here, in radians: it does not follow a curve. */
 const CORNER = 0.2
 const NEAR = 1e-6
+/** Where along a railing one looks at the floors beside it. */
+const ALONG = [0.1, 0.5, 0.9]
 
 /** The owners of the lines that are not always there. The others count from 0. */
 const FLOOR = -2
@@ -67,7 +70,10 @@ export function spacesOf(project: Project, storeyId: Id, storey: StoreyWalls, ou
     ...storey.incomplete.map(({ wall }, owner): Line => ({ points: openLine(wall.path, PAST), closed: false, owner })),
     ...elementsOf(project, storeyId, 'limit').map(({ path }): Line => ({ points: openLine(path, REACH), closed: false })),
   ]
-  const railings = elementsOf(project, storeyId, 'railing').map(({ path }): Line => ({ points: openLine(path, PAST), closed: false }))
+  const railings = elementsOf(project, storeyId, 'railing').flatMap(({ path }) => {
+    const points = openLine(path, PAST)
+    return points.slice(1).map((to, i): Line => ({ points: [points[i]!, to], closed: false }))
+  })
   const groundOf = groundsOf(project, storeyId)
   const walled = lazy(() => arrange([...lines, ...whole.flatMap(({ polygon }) => edgesOf(polygon))]))
   const others = lazy(() => beside.flatMap(({ outline }) => polygonOf(outline) ?? []))
@@ -86,7 +92,7 @@ export function spacesOf(project: Project, storeyId: Id, storey: StoreyWalls, ou
     if (faces.some((one) => isInBox(one.box, at) && contains(one.polygon, at) && !(isUnder(one) && isCovered(at)))) return null
 
     const plan = plans.get(ground) ?? arrange([
-      ...lines, ...(use === 'terrace' ? railings : []),
+      ...lines, ...(use === 'terrace' ? railings.filter((railing) => !isOnEdge(railing, ground)) : []),
       ...faces.flatMap((one) => edgesOf(one.polygon).map((line) => (isUnder(one) ? { ...line, owner: UNDER } : line))),
       ...ground.floors.flatMap(({ polygon }) => floorEdges(polygon)),
     ], isBound({
@@ -129,6 +135,17 @@ function isBound({ at, separates, isCovered, solids, endsAt }: Edges) {
       return (a && b) !== null || endsAt(a ? sides[1] : sides[0])
     })
   }
+}
+
+/** Whether a railing stands on the edge of a floor: the terrace ends at that edge, where it is built, and not at the middle of the rail. */
+function isOnEdge({ points }: Line, { at, separates }: Ground): boolean {
+  const [[x, y], [endX, endY]] = points as [Point, Point]
+  const [dx, dy] = [endX - x, endY - y]
+  const aside = RAILING.rail.width / Math.hypot(dx, dy)
+  return ALONG.every((part) => {
+    const [a, b] = [1, -1].map((side) => at([x + dx * part - dy * aside * side, y + dy * part + dx * aside * side])) as [Floor | null, Floor | null]
+    return separates(a, b)
+  })
 }
 
 /** The edges of a floor, a little longer at its corners. */

@@ -99,7 +99,7 @@
 
 .roof-unit { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; font-size: 14px; color: var(--quiet); }
 .roof-unit .choice { margin: 0; color: var(--ink); }
-.roof-unit .choice button { padding: 4px 14px; }
+.roof-unit .choice button { min-width: var(--touch); padding: 4px 14px; }
 
 /* Roof windows and dormers */
 

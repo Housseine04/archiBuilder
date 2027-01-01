@@ -8,12 +8,9 @@ import { missingForSheets } from './missing'
 import { line, moved, type Box } from './paper'
 import { countProposed } from './project'
 import { atScale, usualTexts, withUsualTexts } from './remake'
-import { AIR, FORMATS, middleOf, sizesOf, space, TURNS, type Format, type Place, type Turn } from './sheets'
+import { AIR, FORMATS, middleOf, SCALES, sizesOf, space, TURNS, type Format, type Place, type Turn } from './sheets'
 import { printable } from './text'
 import type { Drawing, Mark, Note, NotYet, Page, PicturePage, Spot, TooLarge } from './types'
-
-/** Scales that an architect would choose, and that the settings of the project offer. */
-const SCALES = [20, 50, 100, 200, 250, 500]
 
 /** A drawing on its sheet, with the title block and everything that the project says about its sheets. The sheet stands upright when the drawing only fits that way. */
 export function pageOf(project: Project, drawing: Drawing): Page | NotYet | TooLarge {

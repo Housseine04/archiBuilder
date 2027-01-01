@@ -228,6 +228,18 @@ describe('an outline', () => {
     expect(hand.steps()).toEqual(['Tracer la dalle'])
   })
 
+  test('once chosen, has the mark of a curved side on the curve', () => {
+    const hand = floor()
+    hand.tap([0, 0], [6, 0], [6, 4], [0, 4])
+    hand.drag([3, 0], [3, -1.5])
+    hand.tap([0, 0])
+    hand.board.setTool('select')
+    hand.board.select([hand.all('slab')[0]!.id])
+    expect(handles(hand)).toContainEqual([3, -1.5])
+    expect(handles(hand)).toContainEqual([6, 2])
+    expect(handles(hand)).not.toContainEqual([3, 0])
+  })
+
   test('takes a typed radius, and a typed length for its last side', () => {
     const hand = floor()
     hand.tap([0, 0], [6, 0])
@@ -285,6 +297,21 @@ describe('an outline', () => {
     for (const [x, y] of [from, to]) expect(Math.hypot(x - 3, y - 2.25)).toBeCloseTo(4.05, 4)
     const chord = Math.hypot(to[0] - from[0], to[1] - from[1])
     expect((chord * (1 + bulge * bulge)) / (4 * Math.abs(bulge))).toBeCloseTo(4.05, 4)
+  })
+
+  test('that follows the curved walls of the storey below has their arcs too', () => {
+    const hand = floor(BOX.map((command) => (command.do === 'add' && command.entry.id === 'south' ? curved('south', [0, 0], [6, 0], -0.5) : command)))
+    hand.board.setStorey('first')
+    hand.board.choose({ slab: { assembly: 'floor', level: 'L1' } })
+    hand.tap([3, 2])
+    // Those walls end where this floor is: it stays between them, and its arc is that of their inside face, of 3.75 m.
+    const { points, bulges = {} } = hand.all('slab')[0]!.outline
+    expect(Object.keys(bulges)).toHaveLength(1)
+    expect(points.length).toBeLessThanOrEqual(6)
+    for (const at of [Number(Object.keys(bulges)[0]), Number(Object.keys(bulges)[0]) + 1]) {
+      const [x, y] = points[at % points.length]!
+      expect(Math.hypot(x - 3, y - 2.25)).toBeCloseTo(3.75, 4)
+    }
   })
 
   test('that follows a round tower is a circle', () => {

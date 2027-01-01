@@ -1,7 +1,8 @@
+import { standsOnLevel } from './foot'
 import { list, of, quoted } from './french'
 import { roofValueName } from './roof'
 import { levelOf, nameOf, similarTo } from './similar'
-import type { Element, Field, GlobalValue, Project } from './types'
+import type { Element, Field, GlobalValue, Project, Roof } from './types'
 import { find } from './values'
 
 /** How a value is called, and how it is asked for. */
@@ -45,17 +46,25 @@ const UNITS = { m: ', en mètres', deg: ', en degrés', count: '' }
 export const askFor = (name: string, unit: GlobalValue['unit']) =>
   `${/^(le |l'angle)/.test(name) ? 'Quel' : 'Quelle'} est ${name}${UNITS[unit]} ?`
 
-/** The same value of one element, or of several that are alike. */
-export function wordsFor(project: Project, members: readonly Element[], at: Field, unit: GlobalValue['unit']): ValueWords {
-  const [first] = members as [Element]
+/** One slope is often that of all the sides that have one. Otherwise it says which: the others are known, or were found elsewhere. */
+function slopeName({ slopes }: Roof, fields: readonly Field[]): string {
+  const sides = fields.map((field) => String(Number(field[1]) + 1))
+  return sides.length === Object.keys(slopes).length ? 'la pente' : `la pente ${sides.length === 1 ? 'du côté' : 'des côtés'} ${list(sides)}`
+}
+
+/** The same value of one element, or of several that are alike. `fields` has its place in each of them. */
+export function wordsFor(project: Project, members: readonly Element[], fields: readonly Field[], unit: GlobalValue['unit']): ValueWords {
+  const [[first], [at]] = [members as [Element], fields as [Field]]
   const name = nameOf(project, first)
   const [field] = at
   if (field === 'position') {
     return { name: `la distance entre le début du mur et ${name}`, question: `À quelle distance du début de son mur se trouve ${name}, en mètres ?` }
   }
   if (field === 'risers') return { name: `le nombre de contremarches ${of(name)}`, question: `Combien de contremarches compte ${name} ?` }
-  // One slope is often that of all the sides that have one.
-  if (field === 'slopes') return { name: `la pente du côté ${Number(at[1]) + 1} ${of(name)}`, question: askFor(`la pente ${of(name)}`, unit) }
+  if (field === 'slopes' && first.type === 'roof') {
+    const slope = `${slopeName(first, fields)} ${of(name)}`
+    return { name: slope, question: askFor(slope, unit) }
+  }
   const storeys = list(Object.values(project.storeys)
     .filter((storey) => members.some((member) => member.storey === storey.id))
     .sort((a, b) => a.order - b.order)
@@ -63,7 +72,9 @@ export function wordsFor(project: Project, members: readonly Element[], at: Fiel
   const whose = members.length === 1 ? of(name) : `des ${members.length} ${similarTo(project, first).word.many} (${storeys})`
   const what = (first.type === 'roof' && roofValueName(first, at))
     || (at.at(-1) === 'offset' ? offsetName(project, first, at) : SIZES[at.join('.')] ?? partName(at))
-  return { name: `${what} ${whose}`, question: askFor(`${what} ${whose}`, unit) }
+  // It is measured from the foot of the wall, and a sheet tells it from the floor.
+  const from = field === 'sill' && members.some((member) => member.type === 'opening' && !standsOnLevel(project, member)) ? ' au-dessus du pied du mur' : ''
+  return { name: `${what}${from} ${whose}`, question: askFor(`${what}${from} ${whose}`, unit) }
 }
 
 function offsetName(project: Project, element: Element, at: Field): string {

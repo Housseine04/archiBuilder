@@ -33,6 +33,9 @@ export const NEW_STROKE = 4
 /** An item this close to a wall goes with its back against it. */
 export const BACKED = 0.25
 
+/** A stair that ends this close to the edge of a floor leads there. */
+export const ARRIVAL = 0.3
+
 /** How far a copy stands from what it copies, so that both are seen. */
 export const COPY = 0.5
 

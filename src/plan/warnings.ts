@@ -9,6 +9,7 @@ import { pointAt } from '../core/path'
 import { union } from './arrangement'
 import { clearOf, facesOf } from './faces'
 import { missesOf, type Miss } from './misses'
+import { openHoles } from './open-holes'
 import { contains, type Polygon } from './polygon'
 import { polygonOf, survey, type RoomShape } from './rooms'
 import { assemblyThickness, elementsOf, joinedWalls, type JoinedWalls } from './walls'
@@ -24,6 +25,7 @@ export function planWarnings(project: Project, rooms: Map<Id, RoomShape>): Warni
   return [
     ...openRooms(project, rooms),
     ...sharedSpaces(project, rooms),
+    ...openHoles(project, rooms),
     ...crossingPairs(project).flatMap((pair) => crossingWalls(project, pair)),
     ...missedPairs(project).flatMap((miss) => missedCorner(project, miss)),
     ...Object.keys(project.storeys).sort().flatMap((storey) => noFacade(project, storey, rooms)),

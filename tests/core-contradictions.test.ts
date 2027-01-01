@@ -151,7 +151,8 @@ describe('a written length that the model does not follow', () => {
     expect(right!.changes).toEqual(['partition0'])
     expect(pointsOf(right!.after, 'partition0')).toEqual([[4.1, 0], [4.1, 8]])
 
-    expect(left!.label).toBe('4,05 m, écrit sur la feuille « Plan RDC » : le mur « west 0 » se déplace de 10 cm vers la gauche')
+    // The floors, whose edge is on its path, do not go along.
+    expect(left!.label).toBe("4,05 m, écrit sur la feuille « Plan RDC » : le mur « west 0 » se déplace de 10 cm vers la gauche, mais une dalle de l'étage « RDC » et une dalle de l'étage « R+1 » restent en place")
     expect(pointsOf(left!.after, 'west0')).toEqual([[-0.1, 8], [-0.1, 0]])
     // The walls that it holds follow it, and the window stays where it is: 1,00 m from the old corner, 1,10 m from the new one.
     expect([pointsOf(left!.after, 'south0'), pointsOf(left!.after, 'north0')]).toEqual([[[-0.1, 0], [10, 0]], [[10, 8], [-0.1, 8]]])
@@ -165,7 +166,7 @@ describe('a written length that the model does not follow', () => {
   test('another length than the written one can be given: 4,20 - 3,95 = 0,25 m', () => {
     const { project, question } = only(disputes.roomWidth!.commands)
     const [first, second] = answersTo(project, question.id, 4.2)
-    expect([first!.label, second!.label]).toEqual(['4,20 m : le mur « partition 0 » se déplace de 25 cm vers la droite', '4,20 m : le mur « west 0 » se déplace de 25 cm vers la gauche'])
+    expect([first!.label, second!.label]).toEqual(['4,20 m : le mur « partition 0 » se déplace de 25 cm vers la droite', "4,20 m : le mur « west 0 » se déplace de 25 cm vers la gauche, mais une dalle de l'étage « RDC » et une dalle de l'étage « R+1 » restent en place"])
     expect(questions(second!.after)).toEqual([])
     expect(refusal(project, [answer(question, 0)])).toBe('Une distance doit être supérieure à zéro.')
   })

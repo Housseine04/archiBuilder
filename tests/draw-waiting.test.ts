@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'vitest'
-import type { Project } from '../src/core/types'
+import type { Command, Project } from '../src/core/types'
 import { elevationDrawing, planDrawing, sectionDrawing, type Mark } from '../src/draw'
 import { createShaper } from '../src/shapes'
-import { drawn, extent, segmentsOf, textsOf, withSettings } from './draw-reading'
+import { add, given } from './core-sample'
+import { drawn, extent, segmentsOf, textsOf, withSettings, type Dot } from './draw-reading'
 import { assembly, known, opening, straight, storey, unknown, wall } from './plan-building'
+import { pitched, roofed } from './roofed-house'
 
 /** A wall of 5.00 m, 0.20 m thick and 2.80 m high, with a window at 1.00 m whose width nobody gave. */
 const house = (window: Parameters<typeof opening>[4] = {}): Project => ({
@@ -108,3 +110,30 @@ test('the lines behind the name of a room stop around it in a section, and the c
     expect(clear.some(({ left, right, bottom, top }) => left < x && right > x && bottom < y && top > y + 1), text).toBe(true)
   }
 }, 60_000)
+
+describe('a window of a gable whose sill is not known', () => {
+  // A roof at 45° over 10.00 × 6.00 m. In the gable at x = 10, from y = 1.50 to 2.50, its underside is at 3.717 + 1.50 = 5.217 m and at 6.217 m.
+  const window: Command = add('elements', { id: 'gable-window', type: 'opening', storey: 'attic', name: 'F9', wall: 'attic-1', kind: 'window', position: given(1.5), width: given(1), sill: unknown, height: given(0.8) })
+  const project = { ...roofed([pitched(), window]), elevations: { east: { id: 'east', name: 'Est', towards: 180 }, south: { id: 'south', name: 'Sud', towards: 90 } }, sections: { across: { id: 'across', name: 'Coupe', from: [8, 2], to: [12, 2] } } } as Project
+  const shaped = async () => {
+    const shaper = await createShaper()
+    shaper.update(project)
+    return shaper.all()
+  }
+
+  test('is dashed up to the underside of the roof, and not above it', async () => {
+    const shapes = await shaped()
+    const dashed = segmentsOf(drawn(elevationDrawing(project, 'east', shapes)), 'incomplete').flat()
+    const underside = ([y]: Dot) => 4 - 0.2 * Math.SQRT2 + Math.min(y, 6 - y)
+    expect(Math.max(...dashed.map(([, z]) => z))).toBeCloseTo(6.217, 2)
+    for (const spot of dashed) expect(spot[1]).toBeLessThan(underside(spot) + 1e-3)
+    // Cut at y = 2.00, where the underside is at 5.717 m.
+    expect(Math.max(...segmentsOf(drawn(sectionDrawing(project, 'across', shapes)), 'incomplete').flat().map(([, z]) => z))).toBeCloseTo(5.717, 2)
+  })
+
+  test('is not dashed over the roof that is in front of it', async () => {
+    // From the south the slope of the roof hides what is behind it, above the eaves at 4.00 m. The line along the end of the roof stays.
+    const dashed = segmentsOf(drawn(elevationDrawing(project, 'south', await shaped())), 'incomplete')
+    expect(dashed.filter((ends) => ends.some(([x, z]) => z > 4.01 && x < 9.99))).toEqual([])
+  })
+})

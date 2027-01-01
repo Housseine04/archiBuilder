@@ -3,6 +3,7 @@ import type { Wanted } from './found'
 import { quoted } from './french'
 import { RULES } from './check'
 import { landValues } from './land-values'
+import { memo } from './memo'
 import { contentsOf } from './shape'
 import { groupOf } from './similar'
 import type { Element, Field, GlobalValue, Id, Project, Question, Value } from './types'
@@ -29,8 +30,12 @@ interface Group {
 /** An unknown value, or one that was found several times. */
 const isOfInterest = (value: Value) => value.status === 'unknown' || (value.status === 'proposed' && (value.candidates?.length ?? 0) > 0)
 
+const kept = memo<Project, readonly Wanted[]>()
+
 /** Every value that the building uses and that may be asked for. Those that are answered together are put together. */
-export function wantedValues(project: Project): Wanted[] {
+export const wantedValues = (project: Project): readonly Wanted[] => kept(project, [], () => wantedOf(project))
+
+function wantedOf(project: Project): Wanted[] {
   const [globals, levels, assemblies] = [new Map<Id, Need>(), new Map<Id, Need>(), new Map<Id, Need>()]
   const groups = new Map<string, Group>()
 
@@ -102,7 +107,7 @@ export function wantedValues(project: Project): Wanted[] {
   }
   for (const { key, value, unit, at, members, fields } of groups.values()) {
     wanted.push({
-      id: `missing:${key}`, importance: importanceOf(members[0]!, at), value, unit, users: [], words: wordsFor(project, members, at, unit),
+      id: `missing:${key}`, importance: importanceOf(members[0]!, at), value, unit, users: [], words: wordsFor(project, members, fields, unit),
       places: members.map(({ id }, i) => ({ in: 'elements', id, field: fields[i]! })),
     })
   }

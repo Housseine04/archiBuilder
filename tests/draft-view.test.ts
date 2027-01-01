@@ -37,11 +37,14 @@ describe('the plan on the screen', () => {
   })
 
   test('everything is seen, in the middle and as large as it can be', () => {
-    // 10 m by 5 m in 1112 × 812 px with 56 px free on each side: (1112 − 112) / 10 = 100 px per metre is less than (812 − 112) / 5 = 140.
-    const view = whole({ minX: 0, minY: 0, maxX: 10, maxY: 5 }, { width: 1112, height: 812 })
+    // 10 m by 5 m in 1160 × 812 px with 56 px free on each side, and 104 px on the right for the storeys:
+    // (1160 − 160) / 10 = 100 px per metre is less than (812 − 112) / 5 = 140.
+    const view = whole({ minX: 0, minY: 0, maxX: 10, maxY: 5 }, { width: 1160, height: 812 })
     expect(view.scale).toBeCloseTo(100, 6)
     near(toScreen(view, [0, 0]), [56, 656])
     near(toScreen(view, [10, 5]), [1056, 156])
+    // Upright, the building stays between the buttons, which are above and below it: (800 − 112) / 10.
+    expect(whole({ minX: 0, minY: 0, maxX: 10, maxY: 5 }, { width: 800, height: 1000 }).scale).toBeCloseTo(68.8, 6)
   })
 
   test('what is chosen elsewhere comes into sight, no closer than before', () => {
@@ -51,8 +54,8 @@ describe('the plan on the screen', () => {
     const far = revealed(VIEW, { minX: 30, minY: 2, maxX: 32, maxY: 4 }, size)
     expect(far.scale).toBe(50)
     near(toScreen(far, [31, 3]), [500, 400])
-    // 40 m wide, with 56 px free on each side: (1000 − 112) / 40 = 22.2 px per metre.
-    expect(revealed(VIEW, { minX: 0, minY: 0, maxX: 40, maxY: 10 }, size).scale).toBeCloseTo(22.2, 6)
+    // 40 m wide, with 56 px free on the left and 104 on the right: (1000 − 160) / 40 = 21 px per metre.
+    expect(revealed(VIEW, { minX: 0, minY: 0, maxX: 40, maxY: 10 }, size).scale).toBeCloseTo(21, 6)
   })
 
   test('a screen that turns keeps what was in its middle', () => {

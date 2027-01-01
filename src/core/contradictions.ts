@@ -13,6 +13,8 @@ import { asked, STAYS } from './open'
 import type { Open, Option } from './open'
 import { writtenOn } from './origins'
 import { limitFor, measuredIn } from './precision'
+import { reachBetween } from './slanted'
+import type { Reach } from './slanted'
 import type { Bound, Id, Project, Question, Warning } from './types'
 import { clean, differ, find, groupBy } from './values'
 import { withWrites } from './writes'
@@ -60,6 +62,7 @@ function lengthQuestion(project: Project, written: Written, rows: readonly Row[]
   const { id, bounds, dimensions, choice } = written
   const [spread, model, name] = [spreadOf(written), compare(project, written), lengthName(project, bounds)]
   const shown = modelName(project, bounds)
+  const reach = model ? undefined : reachBetween(project, bounds, written.along)
   const figures = [...groupBy(dimensions, ({ value }) => value)].sort(([a], [b]) => a - b)
 
   let question: Pick<Question, 'id' | 'text' | 'difference'>
@@ -67,7 +70,7 @@ function lengthQuestion(project: Project, written: Written, rows: readonly Row[]
     question = {
       id, difference: spread,
       text: `${said(name)} est écrite avec des valeurs différentes : ${list(figures.map(([value]) => metres(value)))} (écart de ${metres(spread)}).${
-        model ? ` ${capital(shown.one)} ${shown.gives} ${metres(model.model)}.` : ''} Quelle ${name.noun} retenir ?`,
+        model ? ` ${capital(shown.one)} ${shown.gives} ${metres(model.model)}.` : reach ? ` ${capital(reached(reach))}.` : ''} Quelle ${name.noun} retenir ?`,
     }
   } else {
     if (!model || isCovered || !isFar(project, model)) return undefined
@@ -80,7 +83,7 @@ function lengthQuestion(project: Project, written: Written, rows: readonly Row[]
 
   const row = rowFor(rows, written)
   const ways = (option: Omit<Option, 'writes'>): Option[] => {
-    if (!model) return [{ ...option, writes: [] }]
+    if (!model) return [{ ...option, ...(reach && { label: `${option.label} : ${STAYS}` }), writes: [] }]
     // Its neighbours are written too: they keep their length.
     const isInRow = row && row.row.figures[row.index] === option.value && row.row.wrong.includes(row.index)
     return isInRow ? optionsFor(project, row.row.line, row.row.target, option) : optionsFor(project, model.line, [option.value], option)
@@ -208,6 +211,32 @@ const isSaidBy = (projects: readonly Project[], { bounds, along, dimensions, cho
 
 /** Written with several figures, and nothing chosen yet. */
 const isDisputed = (written: Written) => written.choice === undefined && differ(spreadOf(written), 0, WRITTEN_GAP)
+
+/** "la maquette donne de 3,79 m à 3,87 m, car ces murs sont de biais". */
+const reached = ({ least, most }: Reach) => {
+  const [from, to] = [least, most].map((length) => metres(Math.round(length * 100) / 100))
+  return `la maquette donne ${from === to ? from : `de ${from} à ${to}`}, car ces murs sont de biais`
+}
+
+/**
+ * What is written between walls that are not parallel, and that the model has nowhere between them. Which of them should move, and where the
+ * figure was measured, is not known: nothing is offered.
+ */
+export function slantedLengths(project: Project): Warning[] {
+  return readFigures(project).lengths.flatMap((written) => {
+    const { bounds, along, dimensions, choice, id } = written
+    if (choice === 'keep' || isDisputed(written) || compare(project, written)) return []
+    const reach = reachBetween(project, bounds, along)
+    if (!reach) return []
+    const away = (figure: number) => Math.max(0, reach.least - figure, figure - reach.most)
+    const expected = choice ?? dimensions.reduce((a, b) => (away(b.value) < away(a.value) ? b : a)).value
+    if (!differ(away(expected), 0, limitFor(project, bounds, expected))) return []
+    return [{
+      id: `slanted:${id}`, text: `${said(lengthName(project, bounds), typeof choice === 'number' ? ' retenue' : ' écrite')} est de ${metres(expected)}, mais ${reached(reach)} : à vérifier.`,
+      concerns: [...new Set(bounds.flatMap((bound) => (bound.kind === 'level' ? [] : [holderOf(bound)])))],
+    }]
+  })
+}
 
 /** What was measured on a sheet and stays within the limit, but is far enough from what is written to be checked. */
 export function uncertainLengths(project: Project): Warning[] {

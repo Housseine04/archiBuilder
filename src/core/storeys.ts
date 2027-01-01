@@ -24,7 +24,7 @@ export function levelAbove(project: Project, storey: Storey): Level | null {
 }
 
 /** In metres: two storeys whose levels are closer are the parts of a split level. */
-const SPLIT = 2
+export const SPLIT = 2
 
 /** What counts on a storey without standing on it. */
 export interface Passing {

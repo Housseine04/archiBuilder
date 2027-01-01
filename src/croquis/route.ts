@@ -1,8 +1,10 @@
 import type { Point } from '../core/types'
 import { boxOf, contains, type Polygon } from '../plan/polygon'
 
-/** Side of the squares on which one walks, in metres. */
-const CELL = 0.12
+/** Side of the squares on which one walks, in metres, and how many of them there can be: they grow in a building that would have more. */
+const CELL = { least: 0.12, most: 1_500_000 }
+/** A way begins and ends on a square this close to where it is wanted, in metres. */
+const NEAR = 1
 /** One walks this far from the walls when there is room, in metres, and how much one wants to. */
 const SHY = { reach: 0.6, weight: 3 }
 /** How often the way is pulled straight, and the cells that it then keeps from the walls. */
@@ -19,13 +21,14 @@ export interface Walk {
 /** Every way that begins at a place. `open` are the rooms and the doors. */
 export function walkFrom(start: Point, open: readonly Polygon[]): Walk {
   const box = boxOf(open.flatMap(({ outer }) => outer))
-  const [columns, rows] = [Math.ceil((box.maxX - box.minX) / CELL) + 1, Math.ceil((box.maxY - box.minY) / CELL) + 1]
-  const centre = (cell: number): Point => [box.minX + (cell % columns) * CELL, box.minY + Math.floor(cell / columns) * CELL]
+  const side = Math.max(CELL.least, Math.sqrt(((box.maxX - box.minX) * (box.maxY - box.minY)) / CELL.most))
+  const [columns, rows] = [Math.ceil((box.maxX - box.minX) / side) + 1, Math.ceil((box.maxY - box.minY) / side) + 1]
+  const centre = (cell: number): Point => [box.minX + (cell % columns) * side, box.minY + Math.floor(cell / columns) * side]
   const free = new Uint8Array(columns * rows)
   for (const polygon of open) {
     const own = boxOf(polygon.outer)
-    for (let row = Math.floor((own.minY - box.minY) / CELL); row <= Math.ceil((own.maxY - box.minY) / CELL); row++) {
-      for (let column = Math.floor((own.minX - box.minX) / CELL); column <= Math.ceil((own.maxX - box.minX) / CELL); column++) {
+    for (let row = Math.floor((own.minY - box.minY) / side); row <= Math.ceil((own.maxY - box.minY) / side); row++) {
+      for (let column = Math.floor((own.minX - box.minX) / side); column <= Math.ceil((own.maxX - box.minX) / side); column++) {
         if (column < 0 || row < 0 || column >= columns || row >= rows) continue
         const cell = row * columns + column
         if (!free[cell] && contains(polygon, centre(cell), 0.02)) free[cell] = 1
@@ -34,8 +37,11 @@ export function walkFrom(start: Point, open: readonly Polygon[]): Walk {
   }
   const walls = distances(free, columns, rows)
   const nearest = ([x, y]: Point): number => {
-    let [best, least] = [-1, 1]
-    for (let cell = 0; cell < free.length; cell++) {
+    let [best, least] = [-1, NEAR]
+    const around = (at: number, count: number) => [Math.max(0, Math.floor((at - NEAR) / side)), Math.min(count - 1, Math.ceil((at + NEAR) / side))] as const
+    const [[left, right], [low, high]] = [around(x - box.minX, columns), around(y - box.minY, rows)]
+    for (let row = low; row <= high; row++) for (let column = left; column <= right; column++) {
+      const cell = row * columns + column
       if (!free[cell]) continue
       const [cx, cy] = centre(cell)
       const distance = Math.hypot(cx - x, cy - y)
@@ -56,7 +62,7 @@ export function walkFrom(start: Point, open: readonly Polygon[]): Walk {
       for (const [dx, dy] of AROUND) {
         const cell = next.cell + dy * columns + dx
         if (column + dx < 0 || column + dx >= columns || cell < 0 || cell >= free.length || !free[cell]) continue
-        const shy = Math.max(0, 1 - (walls[cell]! * CELL) / SHY.reach)
+        const shy = Math.max(0, 1 - (walls[cell]! * side) / SHY.reach)
         const total = next.cost + Math.hypot(dx, dy) * (1 + SHY.weight * shy)
         if (total >= cost[cell]!) continue
         cost[cell] = total
@@ -77,7 +83,7 @@ export function walkFrom(start: Point, open: readonly Polygon[]): Walk {
 
   /** As someone walks: straight where nothing is in the way, and in one curve around the corners. */
   function pulled(points: Point[]): Point[] {
-    const clear = ([x, y]: Point) => walls[Math.round((y - box.minY) / CELL) * columns + Math.round((x - box.minX) / CELL)] ?? 0
+    const clear = ([x, y]: Point) => walls[Math.round((y - box.minY) / side) * columns + Math.round((x - box.minX) / side)] ?? 0
     const least = points.map((point) => Math.min(PULL.clear, clear(point)))
     for (let time = 0; time < PULL.times; time++) {
       for (let i = 1; i < points.length - 1; i++) {

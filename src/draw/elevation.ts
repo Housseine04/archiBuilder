@@ -1,11 +1,10 @@
 import { memo } from '../core/memo'
 import type { ElevationView, Id, Point, Project } from '../core/types'
 import { find } from '../core/values'
-import { topOfBuilding } from '../shapes/roofs'
 import type { Shape } from '../shapes/types'
 import { entrancesOf } from './entrances'
 import { viewTowards, type Body, type Look as Surface, type View } from './faces'
-import { groundMarks, heightMarks } from './heights'
+import { groundMarks, heightMarks, topsOf } from './heights'
 import { edgesAt, landInFacade, landOf, type Land, type LandView } from './land'
 import { landMarks } from './land-marks'
 import { lookOf } from './look'
@@ -20,6 +19,7 @@ import { remakable } from './remake'
 import { seenMarks, seenOf, type Seen } from './seen'
 import { bodiesOf, groundUnder, screenOf, sightOf } from './sight'
 import { courses, toneOf } from './tones'
+import { tooLargeFor } from './too-large'
 import type { Drawing, Mark, NotYet, Spot } from './types'
 import { placesOf, withoutVolume, type LeftOut } from './unknown'
 import { absentWalls, nameMarks, waitingNames, type WaitingName } from './waiting-signs'
@@ -51,6 +51,8 @@ export function elevationDrawing(project: Project, elevationId: Id, shapes: Read
   })
   const building = [...tones, ...seenMarks(isPresented(project) ? { ...seen, waiting: [] } : seen, signsOf(project, shapes), mm)]
   const box = boxOf(building)
+  const tooLarge = tooLargeFor(project, 'cette façade', scale, box)
+  if (tooLarge) return { id, title, missing: [tooLarge] }
   const waiting = isPresented(project) ? [] : [...nameMarks(names, mm, look), ...absentWalls(project, lacking, shapes, view, box, mm, look)]
   const isOutside = shownOutside(project, elevation)
   const doors = [...seen.shown].filter((id) => {
@@ -58,9 +60,10 @@ export function elevationDrawing(project: Project, elevationId: Id, shapes: Read
     const wall = element?.type === 'opening' ? find(project.elements, element.wall) : undefined
     return wall && isOutside(wall)
   })
+  const tops = topsOf(project, seen.shown, building, mm)
   const ground = land && around
-    ? landMarks(project, land, around, building, entrancesOf(project, land.terrain, doors, viewTowards(elevation.towards)), mm, look)
-    : { under: [], over: [...groundMarks(box, null, look), ...heightMarks(project, box, topOfBuilding(project), mm, look)] }
+    ? landMarks(project, land, around, building, tops, entrancesOf(project, land.terrain, doors, viewTowards(elevation.towards)).filter(({ isFaced }) => isFaced), mm, look)
+    : { under: [], over: [...groundMarks(box, null, look), ...heightMarks(project, box, tops, mm, look)] }
   const marks = [...building, ...waiting, ...ground.under, ...ground.over]
   const notes = notesFor(project, everything([...seen.shown, ...lacking.map((one) => one.id)]), lacking, aboutLand)
   return remakable(drawingOf({ id, title, scale, ...notes }, marks), project, 'elevation', (other) => elevationDrawing(other, elevationId, shapes))

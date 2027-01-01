@@ -51,7 +51,7 @@ function changed(now: Kept, change: Change): Kept {
 }
 
 export function createShelf(place: Place, found: Found): Shelf {
-  const isOver = ({ removed, version }: Kept) => version === VERSION && removed !== null && Date.now() - removed > KEEPING_DAYS * DAY
+  const isOver = ({ removed, version }: Kept) => version <= VERSION && removed !== null && Date.now() - removed > KEEPING_DAYS * DAY
   const all = found?.all ?? []
   const state = createStore<ShelfState>({ all: new Map(all.filter((one) => !isOver(one)).map((one) => [one.id, one])), library: found?.library ?? [], keeping: 'kept', unkept: NONE })
   const listeners = new Set<(kept: Kept) => void>()

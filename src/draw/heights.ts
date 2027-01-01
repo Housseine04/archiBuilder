@@ -1,5 +1,7 @@
-import type { Project } from '../core/types'
-import { known } from '../core/values'
+import type { Id, Project } from '../core/types'
+import { byId, known } from '../core/values'
+import { roofOf } from '../roofs'
+import { isSloped, spanOf, topOfBuilding } from '../shapes/roofs'
 import { chain, isReadable, rowOf, stopsOf, strokeOf } from './chain'
 import type { Look } from './look'
 import { line, words, type Box } from './paper'
@@ -18,8 +20,11 @@ const APART = 2.8
 const GROUND = { left: 10, step: 2.4, stroke: 1.8, name: 1.5 }
 const GROUND_NAME = ['Sol tracé au', 'niveau 0,00']
 const OUTSIDE = 'Sol extérieur'
+const RIDGE = 'Faîte'
 /** Heights this close are one level, in metres. */
 const SAME = 0.005
+/** A line this close to a ridge is the ridge. In metres. */
+const ON = 0.001
 
 interface LevelMark {
   name: string
@@ -27,11 +32,40 @@ interface LevelMark {
   ink: Extract<Ink, 'level' | 'proposed'>
 }
 
+/** What a drawing shows over the levels, in metres. */
+export interface Tops {
+  /** Its highest point. Null while a part of the building has no volume. */
+  highest: number | null
+  ridges: { name: string; at: number }[]
+}
+
+/** They are calculated: their height is given to the centimetre. */
+const toCentimetres = (height: number) => Math.round(height * 100) / 100
+
+/**
+ * The highest point of a drawing, and the ridges that it shows. A section can leave the top of the building, or a ridge, behind the one who
+ * looks. `shown` are the elements in it.
+ */
+export function topsOf(project: Project, shown: ReadonlySet<Id>, drawn: readonly Mark[], mm: number): Tops {
+  const heights = drawn.flatMap((mark) => (mark.kind === 'line' ? mark.points : mark.kind === 'area' ? mark.rings.flat() : [])).map(([, y]) => y / mm)
+  const [whole, reach] = [topOfBuilding(project), heights.reduce((high, one) => Math.max(high, one), -Infinity)]
+  const ridges = [...shown].flatMap((id) => project.elements[id] ?? []).sort(byId).flatMap((roof) => {
+    const answer = roof.type === 'roof' && isSloped(roof) ? roofOf(project, roof) : undefined
+    const at = answer?.ok ? spanOf(answer.made).highest : undefined
+    return at !== undefined && heights.some((one) => Math.abs(one - at) < ON) ? [{ roof: roof.name, at: toCentimetres(at) }] : []
+  })
+  const isOne = ridges.every(({ at }) => at === ridges[0]!.at)
+  return {
+    highest: whole === null || reach > whole - 2 * SAME ? whole : toCentimetres(reach),
+    ridges: isOne ? ridges.slice(0, 1).map(({ at }) => ({ name: RIDGE, at })) : ridges.map(({ roof, at }) => ({ name: roof ? `${RIDGE} · ${roof}` : RIDGE, at })),
+  }
+}
+
 /**
  * The heights beside a section or a façade: the levels on the right, the storeys and the whole height on the left.
- * `top` is the highest point of the building in metres, or null while a part of it has no volume. `ground` is the height of level ground.
+ * `ground` is the height of level ground.
  */
-export function heightMarks(project: Project, building: Box, top: number | null, mm: number, look: Look, ground: number | null = null): Mark[] {
+export function heightMarks(project: Project, building: Box, { highest: top, ridges }: Tops, mm: number, look: Look, ground: number | null = null): Mark[] {
   const signOf = (isOpen: boolean): LevelMark['ink'] => (isOpen && !isPresented(project) ? 'proposed' : 'level')
   const own = Object.values(project.levels).flatMap(({ name, elevation }): LevelMark[] => {
     const at = known(elevation)
@@ -42,7 +76,9 @@ export function heightMarks(project: Project, building: Box, top: number | null,
     ...own.map((level) => (isGround(level) ? { ...level, name: `${level.name} · ${OUTSIDE}` } : level)),
     ...(ground === null || own.some(isGround) ? [] : [{ name: OUTSIDE, at: ground, ink: signOf(countProposedLand(project) > 0) }]),
   ].sort((a, b) => a.at - b.at)
-  const all: LevelMark[] = top === null || levels.some(({ at }) => Math.abs(at - top) < SAME) ? levels : [...levels, { name: 'Point haut', at: top, ink: 'level' as const }].sort((a, b) => a.at - b.at)
+  const all = [...(top === null ? [] : [{ name: 'Point haut', at: top }]), ...ridges]
+    .reduce<LevelMark[]>((marks, one) => (marks.some(({ at }) => Math.abs(at - one.at) < SAME) ? marks : [...marks, { ...one, ink: 'level' }]), levels)
+    .toSorted((a, b) => a.at - b.at)
   const left = (row: number) => ({ at: [building.minX - FIRST - look.size.dimension - row * rowOf(look), 0] as Spot, direction: [0, 1] as Spot, reach: -strokeOf(row) })
   const stops = stopsOf(all.map(({ at }) => at))
   const whole = top === null ? [] : [Math.min(0, stops[0] ?? 0), top]

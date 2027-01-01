@@ -1,7 +1,8 @@
 /// <reference lib="webworker" />
 import { differences } from '../../core/outputs'
 import type { Id, Project } from '../../core/types'
-import { createLandscaper, type Land } from '../../ground/land'
+import { createLandscaper } from '../../ground/land'
+import type { Land } from '../../ground/types'
 import { textureOf } from '../../library'
 import { createShaper, type Shape } from '../../shapes'
 import { createDrawings } from './drawings'

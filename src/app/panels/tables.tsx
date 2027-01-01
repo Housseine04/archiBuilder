@@ -57,9 +57,9 @@ function ByStorey({ table, kind }: { table: Table; kind: 'rooms' | 'openings' })
     <section key={storey}>
       <h3>{storey}<span>{rows.length}</span></h3>
       <ul className="rows">
-        {rows.map(({ id, cells }) => (
+        {rows.map(({ id, of = id, cells }) => (
           <li key={id}>
-            <button type="button" onClick={() => select([id])}>
+            <button type="button" onClick={() => select([of])}>
               {kind === 'rooms'
                 ? <><span>{cells[1] || 'Sans nom'}{cells[2] !== 'Intérieur' && <small>{cells[2]}</small>}</span><span className="figure">{area(cells[3])}</span></>
                 : <><span>{cells[1] || cells[2]}{cells[1] && <small>{cells[2]}</small>}</span><span className="figure">{metres(cells[3])} × {metres(cells[4])}<small>allège {metres(cells[5])}</small></span></>}

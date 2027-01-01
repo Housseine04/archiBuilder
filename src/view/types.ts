@@ -1,5 +1,5 @@
 import type { Finish, Id } from '../core/types'
-import type { Land } from '../ground/land'
+import type { Land } from '../ground/types'
 import type { Texture, TextureOf } from '../library/types'
 import type { Shape } from '../shapes/types'
 

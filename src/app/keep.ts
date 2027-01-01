@@ -11,10 +11,10 @@ export interface SavedView {
 }
 
 /**
- * Of the database, of each record and of each copy in a file.
+ * Of each record and of each copy in a file.
  * It goes up with every addition to the project format or to what is kept, so that an older app says so instead of misreading it.
  */
-export const VERSION = 2
+export const VERSION = 3
 
 /** What is kept of one project. Times are in milliseconds since 1970. */
 export interface Kept {

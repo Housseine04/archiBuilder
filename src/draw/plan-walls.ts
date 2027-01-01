@@ -1,6 +1,6 @@
 import type { Id, Wall } from '../core/types'
 import { find } from '../core/values'
-import { flatten, storeyPlan, type Polygon, type WallShape } from '../plan'
+import { flatten, planWalls, type Polygon, type WallShape } from '../plan'
 import { passingOn } from '../plan/passing'
 import { polygonOf } from '../plan/rooms'
 import { cutMarks, cutShape, edgesOutside, outlines, type CutPart, type CutShape } from './cut-marks'
@@ -39,7 +39,7 @@ export interface PlanStructure {
 
 export function structureOf({ project, storey, cut, of, above, compare }: PlanStorey): PlanStructure {
   const [walls, thin, tops, wider]: [PlanWall[], Wall[], Polygon[], Polygon[]] = [[], [], [], []]
-  for (const [id, shape] of storeyPlan(project, storey.id).walls) {
+  for (const [id, shape] of planWalls(project, storey.id)) {
     const wall = find(project.elements, id)
     if (wall?.type !== 'wall') continue
     if (!shape.ok) {

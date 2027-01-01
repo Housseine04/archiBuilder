@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import type { Command, Ground, Id, Path, Point, Project, SectionLine, Settings, Value } from '../src/core/types'
 import { elevationDrawing, pageOf, sectionDrawing, type Drawing } from '../src/draw'
+import { analyse } from '../src/project'
 import { createShaper } from '../src/shapes'
+import { add, after, set } from './core-sample'
 import { drawn, extent, lengthOf, missingOf, segmentsOf, textsOf, withSettings, type Dot } from './draw-reading'
 import { above, at, box, build, given, held, levels, open, plot, point, slab, unknown, walls } from './ground-building'
 
@@ -103,6 +105,18 @@ describe('the height of the entrances', () => {
     expect(heights(facade(project, 'north'))).toEqual([])
   })
 
+  // The south wall is an arc of 90° with a radius of 10 / √2 = 7.07 m, 11.11 m long. The middle of the door is at 2.00 m, 3.55 m before the top of the
+  // arc: it looks 3.55 / 7.07 rad = 29° to the west of the south, so that the west façade shows it from its side.
+  test('is not repeated on the façades that only see the door from its side', () => {
+    const bent = after(inLand(level(-0.45)), [
+      set('g0', ['path'], { points: [[0, 0], [10, 0]], bulges: { 0: -Math.tan(Math.PI / 8) } }), set('entrance', ['position'], given(1.5)),
+      add('elevations', { id: 'west', name: 'Ouest', towards: 0 }), add('elevations', { id: 'east', name: 'Est', towards: 180 }),
+    ])
+    shaper.update(bent)
+    const seen = (id: string) => heights(drawn(elevationDrawing(bent, id, shaper.all())))
+    expect(['south', 'north', 'west', 'east'].map(seen)).toEqual([['Seuil à 0,45 du sol'], [], [], []])
+  })
+
   // 0.00 and 0.30: the ground floor is a little sunk, and the balcony door, 2.70 m above the ground, is still not an entrance.
   test('says when the ground is higher', () => {
     expect(heights(facade(inLand(level(0.3))))).toEqual(['Seuil à 0,30 sous le sol'])
@@ -185,4 +199,29 @@ test('what is dug far from the building is cut off where the sheet has no room',
   const drawing = section(long)
   expect(drawing.width).toBeLessThan(316.01)
   expect(missingOf(pageOf(long, drawing))).toEqual([])
+})
+
+describe('a door or a window that the land covers', () => {
+  const said = (project: Project) => analyse(project).warnings.filter(({ id }) => id.startsWith('underground:')).map(({ text }) => text)
+
+  test('is told, unless a yard is dug in front of it', () => {
+    // The cellar door goes from −3,00 up to −3,20 + 0,20 + 2,10 = −0,90.
+    const text = "Une porte de l'étage « Sous-sol » est entièrement sous le terrain : son haut est à −0,90 m, et le sol devant elle à −0,15 m."
+    expect(said(inLand(level(-0.15)))).toEqual([text])
+    expect(said(inLand({ ...level(-0.15), ground: plot([], [yard]) }))).toEqual([])
+  })
+
+  test('is measured where it stands on sloping land', () => {
+    // From −1,50 in the street at y = −10 to +0,50 in the garden at y = 20. In front of the south wall, at y = −0,10: −1,50 + 2,00 × 9,9 / 30 = −0,84.
+    const slope = (street: number): Ground => ({ outline: box(-20, -10, 30, 20), digs: [], marks: [
+      { id: 'street', kind: 'line', path: { points: [[-20, -10], [30, -10]] }, height: above(street) }, { id: 'garden', kind: 'line', path: { points: [[-20, 20], [30, 20]] }, height: above(0.5) },
+    ] })
+    expect(said(inLand({ ground: slope(-1.5) }))).toEqual([expect.stringContaining('le sol devant elle à −0,84 m')])
+    // −2,00 + 2,50 × 9,9 / 30 = −1,17: lower than the top of the door.
+    expect(said(inLand({ ground: slope(-2) }))).toEqual([])
+  })
+
+  test('is not judged while nobody gives the height of the land', () => {
+    expect(said(inLand({}))).toEqual([])
+  })
 })

@@ -101,6 +101,18 @@ describe('double heights', () => {
     expect(areas(upstairs(room('void', 'Vide', [3, 3], { storey: 'et', use: 'void' })))).toEqual({ Salon: 60, Vide: null })
   })
 
+  test('says it when a large hole without a name counts in a room, and not for the hole of a stair', () => {
+    const upstairs = (hole: readonly [number, number, number, number], ...more: Command[]) =>
+      house(...shell('wall', [0, 12], { storey: 'et', base: at('high'), top: at('high', 3) }),
+        slab('deck', box(-0.34, -0.34, 12.34, 6.34), at('high'), { storey: 'et', holes: [box(...hole)] }), room('salon', 'Salon', [9, 3], { storey: 'et' }), ...more)
+    // 4 × 3 = 12, and nothing in it.
+    expect(warnings(upstairs([1, 1, 5, 4]))).toEqual(['Une trémie de 12,00 m² compte dans la surface de la pièce « Salon ». Si c\'est un vide, donnez-lui un nom : « Pièce », puis « Vide ».'])
+    expect(warnings(upstairs([1, 1, 5, 4], room('void', 'Vide', [3, 3], { storey: 'et', use: 'void' })))).toEqual([])
+    // A duct of 0,50 by 1 is not worth a word, nor 4 × 1,20 = 4,80 m² around a stair of 4 × 1.
+    expect(warnings(upstairs([1, 1, 1.5, 2]))).toEqual([])
+    expect(warnings(upstairs([1, 1, 5, 2.2], stair('stair', path([1.1, 1.6], [5.1, 1.6]), { storey: 'rdc', from: at('zero'), to: at('high') }))).filter((text) => text.includes('trémie'))).toEqual([])
+  })
+
   test('says it when nothing separates a void from a floor', () => {
     const project = house(...shell('wall'), whole, room('salon', 'Salon', [9, 3]), room('void', 'Vide', [3, 3], { use: 'void' }))
     expect(warnings(project)).toEqual(["La pièce « Salon » et la pièce « Vide » sont dans le même espace : rien n'y sépare le vide du plancher."])
@@ -190,6 +202,14 @@ describe('a terrace', () => {
   const terrace = (...more: Command[]) => house(...shell('wall'), whole, slab('deck', box(0, 6.34, 12, 9.34), at('zero', -0.02)), room('t', 'Terrasse', [6, 8], { use: 'terrace' }), ...more)
 
   test('goes to the edge of its slab', () => expect(areas(terrace())).toEqual({ Terrasse: 36 }))
+
+  test('goes to the edge of its slab behind a railing that stands on that edge, and not behind one that stands further in', () => {
+    // A rail is 5 cm wide: placed along the edge, its middle is 2,5 cm inside.
+    const around = (by: number) => railing('rail', path([by, 6.34], [by, 9.34 - by], [12 - by, 9.34 - by], [12 - by, 6.34]))
+    expect(areas(terrace(around(0.025)))).toEqual({ Terrasse: 36 })
+    // (12 − 2 × 0,50) × (3 − 0,50) = 27,50.
+    expect(areas(terrace(around(0.5)))).toEqual({ Terrasse: 27.5 })
+  })
 
   test('is not cut by a slab under it, nor by one overhead', () => {
     expect(areas(terrace(slab('tank', box(3, 7.34, 9, 12), at('zero', -0.6))))).toEqual({ Terrasse: 36 })

@@ -3,6 +3,7 @@ import { highestPoint } from '../core/highest'
 import type { Element, Id, Point, Project, Roof } from '../core/types'
 import { boxesMeet, boxOf, type Box, type Polygon } from '../plan/polygon'
 import { aboveCeiling, heightOn, roofOf, type BuiltRoof, type Surface } from '../roofs'
+import { aboveArcEdge, arcEdgesOf, type ArcEdge } from './arc-edges'
 import type { Block, Cutter } from './kit'
 import type { Volume } from './types'
 import { within } from './within'
@@ -14,6 +15,7 @@ export interface RoofOver {
   box: Box
   /** Its underside, as far as its top goes. */
   ceiling: Surface
+  arcEdges: ArcEdge[]
   /** The roof windows, where they are open in its underside. */
   windows: Polygon[]
   /** The lowest place of its underside, and its ridge. */
@@ -35,7 +37,7 @@ export const roofsOver = (project: Project): RoofOver[] =>
     if (!answer.ok) return []
     const ceiling = coverOf(answer.made)
     return [{
-      id: roof.id, storey: roof.storey, ceiling, box: boxOfSurface(ceiling), content: elementContent(project, roof), ...spanOf(answer.made),
+      id: roof.id, storey: roof.storey, ceiling, arcEdges: arcEdgesOf(answer.made.form, ceiling), box: boxOfSurface(ceiling), content: elementContent(project, roof), ...spanOf(answer.made),
       windows: answer.made.windows.map(({ inside }) => ({ outer: inside.map(([x, y]): Point => [x, y]), holes: [] })),
     }]
   })
@@ -90,8 +92,10 @@ export function meetingOf(element: Element, uprights: readonly Upright[], roofs:
 }
 
 /** What these roofs take from a part that goes up to a height. */
-export const takenBy = (roofs: readonly RoofOver[], top: number): Volume[] =>
-  roofs.map(({ ceiling, highest }) => aboveCeiling({ ceiling }, Math.max(top, highest) + 1))
+export const takenBy = (roofs: readonly RoofOver[], top: number): Volume[] => roofs.flatMap(({ ceiling, arcEdges, highest }) => {
+  const height = Math.max(top, highest) + 1
+  return [aboveCeiling({ ceiling }, height), ...arcEdges.map((edge) => aboveArcEdge(edge, height))]
+})
 
 /** The same surface, that much lower. */
 export const lowered = (surface: Surface, by: number): Surface => surface.map((plane) => ({ ...plane, level: plane.level - by }))

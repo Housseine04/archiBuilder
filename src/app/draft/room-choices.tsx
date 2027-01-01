@@ -5,7 +5,7 @@ import { ToggleSlot, Slot } from './fields'
 /** Names that need no keyboard. Any other one can be written. */
 const NAMES = ['Entrée', 'Séjour', 'Salle à manger', 'Cuisine', 'Chambre', 'Salle de bains', 'WC', 'Bureau', 'Dégagement', 'Cellier']
 /** The open part of a double height, and a duct. */
-const VOIDS = ['Vide', 'Gaine']
+const VOIDS = ['Double hauteur', 'Gaine']
 
 export function RoomChoices({ room, onChange }: { room: Choices['room']; onChange(room: Choices['room']): void }) {
   return (

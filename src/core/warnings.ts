@@ -1,10 +1,13 @@
-import { uncertainLengths } from './contradictions'
+import { RULES } from './check'
+import { slantedLengths, uncertainLengths } from './contradictions'
 import { uncertainFigure } from './found'
-import { capital, elementName, metres, of, quoted } from './french'
+import { capital, elementName, entryName, fieldName, metres, of, quoted } from './french'
 import { lengthOf } from './geometry'
+import { COLLECTIONS, usersOf } from './links'
 import { sizesOf } from './opening'
+import { contentsOf } from './shape'
 import { flightsOf, goingOf } from './stairs'
-import type { Element, Height, Id, Opening, Project, Stair, Wall, Warning } from './types'
+import type { Collection, Element, Field, Height, Id, Opening, Project, Stair, Wall, Warning } from './types'
 import { byId, clean, differ, groupBy, heightOf, resolve } from './values'
 import { wantedValues } from './wanted'
 
@@ -18,12 +21,38 @@ export function warnings(project: Project): Warning[] {
   return [
     ...storeyOrder(project),
     ...uncertainLengths(project),
+    ...slantedLengths(project),
     ...uncertainValues(project),
     ...elements.flatMap((element) => upsideDown(project, element)),
     ...elements.flatMap((element) => (element.type === 'stair' ? crampedLandings(project, element) : [])),
     ...elements.flatMap((element) =>
       element.type === 'wall' ? openingsOnWall(project, element, openings.get(element.id) ?? []) : []),
+    ...beyondLimits(project),
   ]
+}
+
+/** An older app let them be written, such as 16 m for a wall of 16 cm. */
+function beyondLimits(project: Project): Warning[] {
+  return COLLECTIONS.flatMap((collection) => Object.values<{ id: Id }>(project[collection]).flatMap((entry) => {
+    const first = excessOf(project, collection, entry)
+    return first ? [{ id: entry.id, first }] : []
+  }).sort(byId).map(({ id, first }) => ({
+    id: `limit:${collection}:${id}`,
+    text: `${capital(entryName(project, collection, id))} dépasse les limites (${fieldName(first.at)}) : ${first.problem}.`,
+    concerns: [id, ...usersOf(project, collection, id).map((user) => user.id)],
+  })))
+}
+
+/** The first figure of an entry that goes too far: one of its own, or a value of the building that it follows. */
+function excessOf(project: Project, collection: Collection, entry: { id: Id }): { at: Field; problem: string } | undefined {
+  const { excesses: [own], values } = contentsOf(collection, entry)
+  if (own) return own
+  for (const { at, param, rule } of values) {
+    const figure = 'global' in param ? resolve(project, param) : undefined
+    const excess = figure === undefined ? undefined : RULES[rule].reach(figure)
+    if (excess) return { at, problem: excess.problem }
+  }
+  return undefined
 }
 
 function uncertainValues(project: Project): Warning[] {

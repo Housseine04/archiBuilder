@@ -24,6 +24,8 @@ export interface Piece {
   behind?: Id | null
   /** For the lining of a floor or of a ceiling: the slab or the roof that carries it, with which it is hidden and moved. */
   carrier?: { storey: Id; isRoof: boolean }
+  /** For the glass of a bay, which opens as a door does: nobody says which of its panels, so a visitor goes through each of them. */
+  isWayThrough?: true
   positions: Float32Array
   indices: Uint32Array
 }

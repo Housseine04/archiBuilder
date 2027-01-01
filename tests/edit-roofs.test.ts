@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Roof, RoofDormer, RoofWindow } from '../src/core/types'
 import type { Choices } from '../src/edit/types'
-import { given, site, unknown } from './edit-hand'
+import { BOX, given, site, unknown } from './edit-hand'
 
 /** The long sides, 10.00 m, are 0 and 2; the short ones, 6.00 m, are 1 and 3. Nothing is known of a slope before somebody gives it. */
 const drawRoof = (more: Partial<NonNullable<Choices['roof']>> = {}) => {
@@ -33,6 +33,19 @@ describe('a new roof', () => {
     // The ridge is in the middle of 6.00 m.
     expect(lines.some((points) => points.length === 2 && points.every(([, y]) => Math.abs(y - 3) < 1e-6))).toBe(true)
     expect(hand.all('roof')).toEqual([])
+  })
+
+  test('around the façades that carry it: a flat one between them, a pitched one over them', () => {
+    const cornerOf = (form: 'flat' | 'two') => {
+      const hand = site(BOX)
+      hand.board.setTool('roof')
+      hand.board.choose({ roof: { assembly: 'floor', level: 'L1', form } })
+      hand.tap([3, 2])
+      return hand.all('roof')[0]!.outline.points.reduce((a, b) => (a[0] + a[1] < b[0] + b[1] ? a : b))
+    }
+    // The façades are 0.30 m thick around 6 by 4 m, and end at 3.00 m, where the roof is.
+    expect(cornerOf('flat')).toEqual([0, 0])
+    expect(cornerOf('two')).toEqual([-0.3, -0.3])
   })
 
   test('takes the slope that is typed for all its sides, in one step, and offers it again', () => {

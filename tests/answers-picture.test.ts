@@ -123,6 +123,21 @@ describe('what is not known yet', () => {
   })
 })
 
+test('the ground is drawn on the side of level 0,00 where its height is', () => {
+  const house = quiet()
+  const project = { ...house, settings: { ...house.settings, groundLevel: unknown } }
+  const question = analyse(project).questions.find(({ setting }) => setting?.[0] === 'groundLevel')!
+  const groundAt = (value: number) => pictureOf(project, question, { value, after: null }, SIZE)!
+  /** The figure stands between the ground and ±0,00, whose name is on the other side of its line. */
+  const readAt = (value: number) => {
+    const { dims: [dim], names: [zero] } = groundAt(value)
+    return { text: dim!.text, isOver: Math.max(dim!.from[1], dim!.to[1]) < zero!.at[1] }
+  }
+  expect([readAt(-1.2), readAt(1.2)]).toEqual([{ text: '−1,20', isOver: false }, { text: '+1,20', isOver: true }])
+  // At the level itself there is nothing to measure.
+  expect(groundAt(0)).toMatchObject({ dims: [], names: [{ text: '±0,00' }] })
+})
+
 test('every question of a building has a picture, before and after an answer', () => {
   for (const project of [disputed(), incompleteVilla()]) {
     for (const question of analyse(project).questions) {

@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, type Material, type Scene as World, type Vector3 } from 'three'
 import { heightOfLand } from '../ground/at'
 import { FAR } from '../ground/constants'
-import type { Land } from '../ground/land'
+import type { Land } from '../ground/types'
 import type { Volume } from '../shapes/types'
 import { linesGeometry } from './batch'
 import { BEYOND_COLOUR, GROUND, NEUTRAL } from './constants'

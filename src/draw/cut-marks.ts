@@ -1,6 +1,6 @@
 import type { LayerRole } from '../core/types'
 import { groupBy } from '../core/values'
-import type { Polygon } from '../plan/polygon'
+import { isSame, type Polygon } from '../plan/polygon'
 import { insulation } from './hatch'
 import type { Look } from './look'
 import { line, type Line } from './paper'
@@ -43,10 +43,21 @@ export function cutShape(parts: readonly CutPart[], onPaper: (polygon: Polygon) 
     parts: [...groupBy(parts, ({ role, look }) => (role === 'structure' ? role : `${role} ${look}`)).values()].flatMap((group) =>
       region(group.map(({ polygon }) => polygon), isLight(group[0]!) ? [...without, ...structure] : without).map((cut) => {
         const [{ role }, polygon] = [group[0]!, onPaper(cut)]
-        return { role, polygon, zigzag: role === 'insulation' ? insulation(polygon) : [] }
+        return { role, polygon, zigzag: role === 'insulation' ? signIn(cut, polygon) : [] }
       })),
     whole: region(parts.map(({ polygon }) => polygon), without).map(onPaper),
   }
+}
+
+/** After a change, most layers are what they were: their sign on paper is kept with them. */
+const signs = new WeakMap<Polygon, { onPaper: Polygon; zigzag: Spot[][] }>()
+
+function signIn(cut: Polygon, onPaper: Polygon): Spot[][] {
+  const before = signs.get(cut)
+  if (before && isSame(before.onPaper, onPaper)) return before.zigzag
+  const zigzag = insulation(onPaper)
+  signs.set(cut, { onPaper, zigzag })
+  return zigzag
 }
 
 const isLight = ({ role }: CutPart): boolean => role !== 'structure' && role !== 'unknown'

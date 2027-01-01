@@ -52,7 +52,10 @@ function clearOf(parts: readonly [Point, Point][]): (at: Point, towards: Point) 
   for (const part of parts) {
     const [[a, b], [c, d]] = part
     for (let i = cell(Math.min(a, c) - 2 * BESIDE); i <= cell(Math.max(a, c) + 2 * BESIDE); i++) {
-      for (let j = cell(Math.min(b, d) - 2 * BESIDE); j <= cell(Math.max(b, d) + 2 * BESIDE); j++) {
+      // The heights of the line in this column: a long slanting line has few squares around it.
+      const heightAt = (x: number) => b + (d - b) * Math.min(1, Math.max(0, (x - a) / (c - a)))
+      const [p, q] = c === a ? [b, d] : [heightAt(i * CELL - 2 * BESIDE), heightAt((i + 1) * CELL + 2 * BESIDE)]
+      for (let j = cell(Math.min(p, q) - 2 * BESIDE); j <= cell(Math.max(p, q) + 2 * BESIDE); j++) {
         const list = cells.get(keyOf(i, j))
         if (list) list.push(part)
         else cells.set(keyOf(i, j), [part])

@@ -43,6 +43,14 @@ describe('one element', () => {
     expect(written(markup)).toContain('Vantaux')
   })
 
+  test('how many equal panels a window has is asked with an empty field, never filled in', () => {
+    const project = house(...shell('wall'), opening('window'), opening('two', { position: given(4), panels: 2 }))
+    const field = (...chosen: Id[]) => panel('values', project, ...chosen).match(/<input[^>]*aria-label="Vantaux"[^>]*>/)?.[0]
+    expect(field('window')).toMatch(/placeholder="\?".*value=""/)
+    expect(field('two')).toContain('value="2"')
+    expect(field('window', 'two')).toMatch(/placeholder="divers".*value=""/)
+  })
+
   test('has each value once: what is folded under a name is no loose field', () => {
     const project = house(...shell('wall'),
       opening('window', { mullions: [given(0.6)], transoms: [given(1)], ledge: { side: 'right', out: given(0.06), thickness: given(0.04) }, jambs: { start: given(60) } }),

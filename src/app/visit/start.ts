@@ -1,8 +1,10 @@
-import type { Id, Point, Project } from '../../core/types'
+import type { Id, Opening, Point, Project } from '../../core/types'
+import { projectRooms } from '../../plan'
 import { polygonOf } from '../../plan/rooms'
 import { boxOf, contains, type Polygon } from '../../plan/polygon'
+import { placesInFront } from '../../shapes/in-front'
 import type { Scene } from '../../view/types'
-import { middleOf, type Box } from '../framing'
+import type { Box } from '../framing'
 
 /** A place where a visitor can stand: in a room, or on the floor of a storey that has none yet. */
 export interface Stand {
@@ -54,13 +56,14 @@ function placeInside(polygon: Polygon): Point | null {
   return null
 }
 
-/** Where a visitor stands on a storey: at the place asked for when it is in a room, or else in the nearest one. */
+/** Where a visitor stands on a storey: at the place asked for when it is in a room. Else in the room of the place `near`, or in the nearest one. */
 export function placeOn(stands: readonly Stand[], storey: Id, asked: Point | null, near = asked): Stand['at'] | null {
   const here = stands.filter((stand) => stand.storey === storey)
-  const within = asked && here.find(({ boundary }) => boundary && contains({ outer: [...boundary] as Point[], holes: [] }, asked))
-  if (within) return [asked[0], asked[1], within.at[2]]
+  const roomAt = (at: Point | null) => (at ? here.find(({ boundary }) => boundary && contains({ outer: [...boundary] as Point[], holes: [] }, at)) : undefined)
+  const within = roomAt(asked)
+  if (asked && within) return [asked[0], asked[1], within.at[2]]
   const gap = ({ at: [x, y] }: Stand) => (near ? Math.hypot(x - near[0], y - near[1]) : 0)
-  return here.sort((a, b) => gap(a) - gap(b))[0]?.at ?? null
+  return (roomAt(near) ?? here.sort((a, b) => gap(a) - gap(b))[0])?.at ?? null
 }
 
 /** The first storey above the ground where one can stand, or the highest one of a building that is all below. */
@@ -69,15 +72,18 @@ export function groundOf({ storeys }: Scene, stands: readonly Stand[]): Id | nul
   return (floors.find(({ order }) => order >= 0) ?? floors.at(-1))?.id ?? null
 }
 
-/** The middle of the first door in an external wall. */
-export function entranceOf({ elements }: Project, boxes: ReadonlyMap<Id, Box>, storey: Id): Point | null {
-  for (const element of Object.values(elements)) {
-    if (element.type !== 'opening' || element.kind !== 'door' || element.storey !== storey) continue
-    const wall = elements[element.wall]
-    const box = boxes.get(element.id)
-    if (wall?.type !== 'wall' || !wall.external || !box) continue
-    const [x, y] = middleOf(box)
-    return [x, y]
-  }
-  return null
+/** Just inside the first door through which one comes in from outside. A door to a terrace or a loggia only counts when there is no other. */
+export function entranceOf(project: Project, boxes: ReadonlyMap<Id, Box>, storey: Id): Point | null {
+  const terraces = [...projectRooms(project)].flatMap(([id, { boundary }]) => {
+    const room = project.elements[id]
+    return boundary && room?.type === 'room' && room.storey === storey && room.use === 'terrace' ? [boundary] : []
+  })
+  const doors = Object.values(project.elements).filter((element): element is Opening => element.type === 'opening' && element.kind === 'door' && element.storey === storey && boxes.has(element.id))
+  const inFrontOf = placesInFront(project)
+  const entrances = doors.flatMap((door) => {
+    const places = inFrontOf(door)
+    const [inside, outside] = [places.find(({ isOutside }) => !isOutside), places.find(({ isOutside }) => isOutside)]
+    return inside && outside ? [{ at: inside.at, isToTerrace: terraces.some((terrace) => contains(terrace, outside.at)) }] : []
+  })
+  return (entrances.find(({ isToTerrace }) => !isToTerrace) ?? entrances[0])?.at ?? null
 }

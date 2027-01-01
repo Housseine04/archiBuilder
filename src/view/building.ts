@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, PlaneGeometry, Scene as World, Vector3, type Material } from 'three'
 import type { Finish, Id } from '../core/types'
 import { groupBy } from '../core/values'
-import type { Land } from '../ground/land'
+import type { Land } from '../ground/types'
 import type { Shape } from '../shapes/types'
 import { createBatch, linesGeometry, type Batch } from './batch'
 import { CLEAR_OF_EARTH, GROUND, MUTED, STOREY_TIME } from './constants'

@@ -62,6 +62,14 @@ describe('a façade that swells outwards', () => {
     expect(radii(drawing)).toEqual(['R int. 6,80'])
   })
 
+  test('the room behind it has its largest depth, wherever its name leaves room for the line', () => {
+    // From the top of the arc at y = −3.60 to the wall at y = 6.00: 9.60 m. At 0.45 m from the middle, the line is 0.015 m shorter.
+    for (const at of [[6, 3], [5.5, 1], [6.3, -1]] as Point[]) {
+      const depths = figures(plan([...curved(-0.6), room('hall', at)])).filter((text) => text.startsWith('9,'))
+      expect(depths, String(at)).toEqual(['9,60'])
+    }
+  })
+
   test('its chains are arcs around the same centre', () => {
     const arcs = arcsOf(drawing)
     expect(arcs).toHaveLength(2)

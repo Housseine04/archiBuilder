@@ -15,6 +15,8 @@ import { atFoot, barAt, boxAround, DOCK, type Around } from './where'
 
 /** What can be turned where it stands, without pulling its neighbours. */
 const TURNS: readonly ElementType[] = ['item', 'pillar', 'lift', 'footing', 'stair']
+/** Between the bar and the choice of the storey, in pixels. */
+const AIR = 8
 
 export function SelectionBar({ easel, onValues }: { easel: Easel; onValues(): void }) {
   const { desk } = useWorkshop()
@@ -78,10 +80,14 @@ interface FloatingProps {
 function Floating({ around, size, tip, figures, foot, children }: FloatingProps) {
   const bar = useRef<HTMLDivElement>(null)
   const [own, setOwn] = useState<Size>({ width: 0, height: 0 })
+  const [storeys, setStoreys] = useState<Size>()
   useLayoutEffect(() => {
     const { offsetWidth: width, offsetHeight: height } = bar.current!
     if (width !== own.width || height !== own.height) setOwn({ width, height })
+    const list = bar.current!.parentElement!.querySelector<HTMLElement>('.draft-storeys')
+    const corner = list && { width: size.width - list.offsetLeft + AIR, height: list.offsetTop + list.offsetHeight + AIR }
+    if (corner && (corner.width !== storeys?.width || corner.height !== storeys.height)) setStoreys(corner)
   })
-  const [x, y] = around ? barAt(around, own, size, tip, figures, foot) : atFoot(own, size, foot)
+  const [x, y] = around ? barAt(around, own, size, tip, figures, foot, storeys) : atFoot(own, size, foot)
   return <div ref={bar} className="draft-selection" role="toolbar" aria-label="Sélection" style={{ transform: `translate(${Math.round(x)}px, ${Math.round(y)}px)`, visibility: own.width ? 'visible' : 'hidden' }}>{children}</div>
 }

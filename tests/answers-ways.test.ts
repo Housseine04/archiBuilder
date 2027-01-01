@@ -9,6 +9,7 @@ import { arrange, following } from '../src/app/answers/order'
 import { consequences, waysOf } from '../src/app/answers/ways'
 import { apply, type Command, type Project, type Question } from '../src/core'
 import { analyse } from '../src/project'
+import { incompleteVilla } from '../src/samples/villa'
 import { landOf, only, quiet } from './answers-sample'
 import { after, given, set, unknown } from './core-sample'
 import { chain, disputed, face, height, length, shown } from './disputed-building'
@@ -48,15 +49,26 @@ describe('an answer in its parts', () => {
 })
 
 describe('before an answer is accepted', () => {
+  test('the settings that the building then needs are announced with the other questions', () => {
+    const project = after(incompleteVilla(), [set('ground', ['elevation'], unknown, 'levels')])
+    const question = analyse(project).questions.find(({ id }) => id === 'missing:levels:ground')!
+    const [way] = waysOf(project, question, -0.15)
+    // The floor of « RDC » is then 15 cm under level 0,00, and nobody said how high the land is.
+    expect(way!.raises.map(({ id }) => id)).toContain('setting:groundLevel')
+    const before = new Set(analyse(project).questions.map(({ id }) => id))
+    expect(way!.raises).toEqual(analyse(way!.after).questions.filter(({ id }) => !before.has(id)))
+    expect(consequences(project, question, way!).at(-1)).toContain('2 nouvelles questions')
+  })
+
   test('a length says which end can give way', () => {
     // 4,05 m are written and 3,95 m are built: one of the two walls goes 10 cm away.
     const { project, question } = only([length('r', 4.05, face('west0', 'path'), face('partition0', 'left'))])
     expect(said(project, question, 4.05)).toEqual([
       expect.objectContaining({ head: '4,05 m', does: 'le mur « partition 0 » se déplace de 10 cm vers la droite' }),
-      expect.objectContaining({ does: 'le mur « west 0 » se déplace de 10 cm vers la gauche' }),
+      expect.objectContaining({ does: "le mur « west 0 » se déplace de 10 cm vers la gauche, mais une dalle de l'étage « RDC » et une dalle de l'étage « R+1 » restent en place" }),
     ])
     // A value that is on no sheet has the same two ends: 4,20 − 3,95 = 0,25 m.
-    expect(said(project, question, 4.2).map(({ does }) => does)).toEqual(['le mur « partition 0 » se déplace de 25 cm vers la droite', 'le mur « west 0 » se déplace de 25 cm vers la gauche'])
+    expect(said(project, question, 4.2).map(({ does }) => does)).toEqual(['le mur « partition 0 » se déplace de 25 cm vers la droite', "le mur « west 0 » se déplace de 25 cm vers la gauche, mais une dalle de l'étage « RDC » et une dalle de l'étage « R+1 » restent en place"])
   })
 
   test('one reads what else changes, counted when there are many', () => {

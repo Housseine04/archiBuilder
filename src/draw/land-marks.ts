@@ -3,9 +3,8 @@ import type { Point, Project } from '../core/types'
 import { groundDrawn, type GroundPaper } from '../ground/paper'
 import type { GroundLine } from '../ground/types'
 import type { Polygon } from '../plan/polygon'
-import { topOfBuilding } from '../shapes/roofs'
 import type { Entrance } from './entrances'
-import { heightMarks, landAround } from './heights'
+import { heightMarks, landAround, type Tops } from './heights'
 import { settingsOf, settle } from './label'
 import { stripOf, type Land, type LandView } from './land'
 import type { Look } from './look'
@@ -36,9 +35,9 @@ interface LandPaper extends GroundPaper {
 }
 
 /** The land of a section or a façade with its heights, to put under and over what is drawn of the building. */
-export function landMarks(project: Project, { level }: Land, land: LandView, drawn: readonly Mark[], entrances: readonly Entrance[], mm: number, look: Look): LandPaper {
+export function landMarks(project: Project, { level }: Land, land: LandView, drawn: readonly Mark[], tops: Tops, entrances: readonly Entrance[], mm: number, look: Look): LandPaper {
   const building = boxOf(drawn)
-  const heightsBeside = (box: Box) => heightMarks(project, { ...box, minX: box.minX - CLEAR }, topOfBuilding(project), mm, look, level)
+  const heightsBeside = (box: Box) => heightMarks(project, { ...box, minX: box.minX - CLEAR }, tops, mm, look, level)
   const { sheetFormat, style } = project.settings
   const beside = boxOf(heightsBeside(building))
   const width = Math.max(beside.maxX, building.maxX) - Math.min(beside.minX, building.minX)

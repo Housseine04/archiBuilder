@@ -1,11 +1,11 @@
 import { around } from './around'
 import {
-  anything, between, bySide, choice, figure, filled, flag, height, identifier, isObject, LIMITS, line, list, number, object, orNull,
-  outline, param, pixel, point, positive, printedArea, ref, seen, text, value, variant,
+  anything, BEARABLE, between, bySide, choice, figure, filled, flag, height, identifier, isObject, LIMITS, line, list, newExcess, number, object, orNull,
+  outline, over, param, pixel, point, positive, printedArea, ref, seen, text, value, variant,
 } from './check'
 import type { Check, Found } from './check'
 import { croquis } from './croquis'
-import { fieldName } from './french'
+import { fieldName, grouped } from './french'
 import { ground } from './ground'
 import { dividedOnce, heightOr, levels, panes } from './opening'
 import { roofParts } from './roof'
@@ -13,7 +13,8 @@ import { style } from './style'
 import { tie } from './tie'
 import type { Collection, ElementType, GlobalValue, Path, Point } from './types'
 
-const order = number((v) => Number.isInteger(v) && Math.abs(v) <= LIMITS.count, `il faut un nombre entier entre −${LIMITS.count} et ${LIMITS.count}`)
+const order = number(Number.isInteger, 'il faut un nombre entier', (v) =>
+  over(Math.abs(v), LIMITS.count, `il faut un nombre entier entre −${LIMITS.count} et ${LIMITS.count}`, BEARABLE.count))
 const voids = list(outline, 0, '', LIMITS.holes)
 
 const element = (required: Record<string, Check>, optional: Record<string, Check> = {}): Check =>
@@ -171,8 +172,8 @@ const ENTRIES: Record<Collection, Check> = {
 
 /** At a larger scale a whole building no longer fits on a sheet, and its hatches have no end. */
 const SCALES = { least: 10, most: 10_000 } as const
-const scale: Check = orNull((data, at, found) =>
-  positive(SCALES.most)(data, at, found) ?? (Number(data) < SCALES.least ? `${fieldName(at)} : il faut 1:${SCALES.least} ou plus petit` : undefined))
+const scale = orNull(number((v) => v > 0, 'il faut une valeur supérieure à zéro', (v) =>
+  over(-v, -SCALES.least, `il faut 1:${SCALES.least} ou plus petit`) ?? over(v, SCALES.most, `il faut 1:${grouped(SCALES.most)} ou plus grand`)))
 const limit = number((v) => v >= 0, 'il faut une valeur positive')
 
 const ALWAYS: Record<string, Check> = {
@@ -224,16 +225,20 @@ const COMMAND = variant('do', {
 })
 
 export interface Inspection extends Found {
+  /** Why it cannot be read at all. What only goes too far is in `excesses`. */
   problem: string | undefined
 }
 
 function inspect(check: Check, data: unknown): Inspection {
-  const found: Found = { refs: [], values: [], claims: [] }
+  const found: Found = { refs: [], values: [], claims: [], excesses: [] }
   const problem = check(data, [], found)
   return { problem, ...found }
 }
 
-export const commandProblem = (command: unknown) => inspect(COMMAND, command).problem
+/** Why data cannot be written. What was there before it may be beyond the limits, and stay so. */
+export const refusalOf = ({ problem, excesses }: Inspection, before?: Inspection): string | undefined => problem ?? newExcess(before?.excesses ?? [], excesses)
+
+export const commandProblem = (command: unknown) => refusalOf(inspect(COMMAND, command))
 
 export const inspectSettings = (settings: unknown) => inspect(SETTINGS, settings)
 

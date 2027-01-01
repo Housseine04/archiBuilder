@@ -4,10 +4,11 @@ import { effectOf } from './effect'
 import type { Shift } from './effect'
 import { list, quoted } from './french'
 import { layerWays } from './layers'
+import { leftBehind } from './left-behind'
 import { movedBy, told } from './motions'
 import type { Bound, Id, Project } from './types'
 import { clean, differ, known } from './values'
-import { leftGlobals, writesBetween } from './writes'
+import { leftGlobals, withWrites, writesBetween } from './writes'
 import type { Write } from './writes'
 
 /** Lengths that follow each other in the building, each one from a place to the next. */
@@ -50,7 +51,7 @@ export const totalOf = ({ at }: Line) => clean(Math.abs(at.at(-1)! - at[0]!))
 export function waysTo(project: Project, line: Line, lengths: readonly number[]): Way[] | { problem: string } {
   const { axis, bounds, at } = line
   const inside = layerWays(project, line, lengths)
-  if (inside) return inside
+  if (inside) return 'problem' in inside ? inside : inside.map((way) => ({ ...way, text: way.text + leaving(project, withWrites(project, way.writes)) }))
   const sign = at.at(-1)! < at[0]! ? -1 : 1
   const from = lengths.reduce<number[]>((places, length) => [...places, places.at(-1)! + sign * length], [0])
   const shiftsFrom = (fixed: number): Shift[] => bounds.map((bound, i) => ({ bound, by: rounded(at[fixed]! - from[fixed]! + from[i]! - at[i]!) }))
@@ -71,11 +72,16 @@ export function waysTo(project: Project, line: Line, lengths: readonly number[])
     }
     const writes = writesBetween(project, effect.project)
     const left = leftGlobals(project, writes).map((id) => quoted(project.globals[id]!.name))
-    const text = `${told(project, effect.motions)}${left.length > 0 ? `, sans plus suivre ${list(left)}` : ''}`
+    const text = `${told(project, effect.motions)}${left.length > 0 ? `, sans plus suivre ${list(left)}` : ''}${leaving(project, effect.project)}`
     const way = { writes, text, moves: movedBy(effect.motions), size: effect.motions.length }
     if (!ways.some(({ text }) => text === way.text)) ways.push(way)
   }
   return ways.length > 0 ? ways.sort((a, b) => a.size - b.size) : { problem }
+}
+
+function leaving(before: Project, after: Project): string {
+  const left = leftBehind(before, after)
+  return left && `, mais ${left}`
 }
 
 const rounded = (by: number) => (Math.abs(by) < SAME ? 0 : clean(by))

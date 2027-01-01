@@ -1,6 +1,6 @@
 import type { Point, Project } from '../core/types'
 import { byId, heightOf } from '../core/values'
-import { area, storeyPlan, type Polygon } from '../plan'
+import { area, planWalls, type Polygon } from '../plan'
 import { boxesMeet, boxOf as boxOfPoints } from '../plan/polygon'
 import { polygonOf } from '../plan/rooms'
 import { isSloped } from '../shapes/roofs'
@@ -19,6 +19,7 @@ import { remakable } from './remake'
 import { heightsOf, middleOf, roofSizes, slopeArrow } from './roof-figures'
 import { sectionMarks } from './section-marks'
 import { slopedRoofs, type PlanRoof, type RoofEdge } from './seen-roofs'
+import { tooLargeFor } from './too-large'
 import type { Drawing, Ink, Mark, NotYet, Spot } from './types'
 
 /** Something that is seen from above. It hides what is lower. */
@@ -50,6 +51,8 @@ export function roofPlan(project: Project): Drawing | NotYet {
     ...waiting.flatMap(({ outline }) => (outline ? [line('incomplete', onPaper(outline.outer), true)] : [])),
   ])
   const box = boxOf(building)
+  const tooLarge = tooLargeFor(project, 'ce plan', scale, box)
+  if (tooLarge) return { id, title, missing: [tooLarge] }
   const dimensions = look.dimensions.show === 'none' ? [] : roofSizes(built, flat.flatMap((roof) => [roof.polygon, ...parapetsOf(roof, uprights)]), mm, box, look)
   const walls = [...built, ...waiting].map(({ roof }) => line('edge', onPaper(roof.outline.points), true))
   const sections = look.hides.has('section-marks') ? [] : sectionMarks(project, mm, walls, boxOf([...building, ...dimensions]), look)
@@ -61,8 +64,8 @@ export function roofPlan(project: Project): Drawing | NotYet {
   }
   const figures = [
     ...(look.hides.has('levels') ? [] : [
-      ...built.flatMap((roof) => heightsOf(roof).flatMap(({ from, to }) =>
-        placed(figureAlong(onPaper([[from[0], from[1]], [to[0], to[1]]]) as [Spot, Spot], signed(Math.round(from[2] * 100) / 100), 'level', ground, look)))),
+      ...built.flatMap((roof) => heightsOf(roof).flatMap(({ height, from, to, isEnd }) =>
+        placed(figureAlong(onPaper([from, to]) as [Spot, Spot], signed(Math.round(height * 100) / 100), 'level', ground, look, isEnd)))),
       ...flat.flatMap(({ polygon, top }) => (top === undefined ? [] : placed(floorLevel(top, shape(polygon), middleOf(shape(polygon)), ground, look)))),
     ]),
     ...built.flatMap(({ built: { surfaces }, taken }) => surfaces[0]!.flatMap(({ polygon, slope, rise }) =>
@@ -125,7 +128,7 @@ function uprightsSeen(project: Project, onPaper: ToPaper): Seen[] {
     if (polygon && high !== undefined) tops.set(high, [...(tops.get(high) ?? []), polygon])
   }
   for (const storey of Object.keys(project.storeys)) {
-    for (const [id, shape] of storeyPlan(project, storey).walls) {
+    for (const [id, shape] of planWalls(project, storey)) {
       const wall = project.elements[id]
       const high = wall?.type === 'wall' ? heightOf(project, wall.top) : undefined
       if (shape.ok) add(shape.cap?.outline ?? shape.outline, high)

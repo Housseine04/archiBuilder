@@ -253,7 +253,7 @@ main { position: relative; flex: 1; min-height: 0; }
 .rows + .slider, .rows + .button { margin-top: 20px; }
 
 .choice { display: flex; border: 1px solid var(--rule); background: var(--sheet); margin-bottom: 12px; }
-.choice button { flex: 1 1 auto; min-width: var(--touch); min-height: var(--touch); padding: 4px 8px; text-align: center; font-size: 14px; }
+.choice button { flex: 1 1 auto; min-width: min-content; min-height: var(--touch); padding: 4px 8px; text-align: center; font-size: 14px; }
 .choice button + button { border-left: 1px solid var(--rule); }
 .choice button[aria-pressed='true'] { background: var(--accent); color: var(--sheet); }
 

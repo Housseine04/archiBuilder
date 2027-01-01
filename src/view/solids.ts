@@ -16,8 +16,8 @@ export interface Solid {
   body(): MeshBVH | null
 }
 
-/** Door leaves let the visitor through, and furniture never blocks a visit. */
-const stops = ({ role }: Piece) => role !== 'leaf' && role !== 'furniture'
+/** Door leaves and bays let the visitor through, and furniture never blocks a visit. */
+const stops = ({ role, isWayThrough }: Piece) => role !== 'leaf' && role !== 'furniture' && !isWayThrough
 
 export function createSolid(shape: Shape): Solid {
   const box = new Box3()

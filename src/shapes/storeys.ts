@@ -40,6 +40,7 @@ export interface StandingWall extends Standing, Pick<WallPart, 'assembly' | 'lay
 }
 
 export interface Plate extends Standing {
+  id: Id
   storey: Id
   isRoof: boolean
 }
@@ -89,7 +90,7 @@ export function platesOf(project: Project): Plate[] {
     const [high, thickness] = [heightOf(project, element.top), assemblyThickness(project, element.assembly)]
     const polygon = polygonOf(element.outline, element.holes)
     if (high === undefined || thickness === undefined || !polygon) return []
-    return [{ polygon, box: boxOf(polygon.outer), low: high - thickness, high, storey: element.storey, isRoof: element.type === 'roof' }]
+    return [{ id: element.id, polygon, box: boxOf(polygon.outer), low: high - thickness, high, storey: element.storey, isRoof: element.type === 'roof' }]
   })
 }
 

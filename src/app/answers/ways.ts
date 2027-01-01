@@ -3,6 +3,7 @@ import { elementNames } from '../../core/french'
 import { memo } from '../../core/memo'
 import type { Command, Id, Project, Question } from '../../core/types'
 import { find, given } from '../../core/values'
+import { analyse } from '../../project'
 import { kindsText } from '../panels/words'
 import { titleOf } from './facts'
 import { partsOf, type Said } from './label'
@@ -20,6 +21,9 @@ export interface Way {
   problem?: string
 }
 
+const asked = memo<Project, Question[]>()
+const askedOf = (project: Project) => asked(project, [], () => analyse(project).questions)
+
 const kept = memo<Project, Map<string, Way[]>>()
 const waysIn = (project: Project) => kept(project, [], () => new Map())
 const keyOf = ({ id }: Question, value: number) => `${id} ${value}`
@@ -36,7 +40,7 @@ export function waysOf(project: Project, question: Question, value: number): Way
 export const areReady = (project: Project, question: Question, value: number) => waysIn(project).has(keyOf(question, value))
 
 function tried(project: Project, question: Question, value: number): Way[] {
-  const answers = answersTo(project, question.id, value)
+  const answers = answersTo(project, question.id, value, askedOf)
   if (answers.length === 0 && question.setting) return [settled(project, question, value)]
   return answers.map(({ label, command, changes, raises, after, problem }) =>
     ({ said: partsOf(label), command, moves: command.moves ?? [], changes, raises, after, ...(problem !== undefined && { problem }) }))
@@ -46,9 +50,11 @@ function tried(project: Project, question: Question, value: number): Way[] {
 function settled(project: Project, { setting, candidates }: Question, value: number): Way {
   const command: Command = { do: 'settings', field: setting!, to: given(value) }
   const label = candidates.find((candidate) => candidate.value === value)?.label ?? ''
-  const way = { said: partsOf(label), command, moves: [], changes: [], raises: [] }
+  const way = { said: partsOf(label), command, moves: [], changes: [] }
   const result = apply(project, [command], 'architect')
-  return result.ok ? { ...way, after: result.project } : { ...way, after: project, problem: result.reason }
+  if (!result.ok) return { ...way, raises: [], after: project, problem: result.reason }
+  const before = new Set(askedOf(project).map(({ id }) => id))
+  return { ...way, raises: askedOf(result.project).filter(({ id }) => !before.has(id)), after: result.project }
 }
 
 /** More names than this are counted instead. */

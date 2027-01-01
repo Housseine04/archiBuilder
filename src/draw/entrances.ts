@@ -12,6 +12,8 @@ export interface Entrance {
   at: number
   /** Which way the outside is on the drawing, when the door is cut: -1 for the left, 1 for the right. 0 when one looks at the door. */
   out: -1 | 0 | 1
+  /** Whether the drawing looks at the outside of the door, and not along its wall. */
+  isFaced: boolean
   /** Top of its sill, and the ground. In metres above level 0,00. */
   threshold: number
   ground: number
@@ -25,6 +27,8 @@ const SAME = 0.005
 const SUNK = 1
 /** Floors this close are one floor. In metres. */
 const LEVEL = 0.02
+/** A façade looks at a door that turns less than this away from it. A door on a corner cut at 45° is seen from both sides. */
+const FACED = Math.cos((46 * Math.PI) / 180)
 
 /** The doors through which one comes in from the ground. A door of an upper floor, above another floor, is not one. */
 export function entrancesOf(project: Project, terrain: Terrain, openings: Iterable<Id>, view: View): Entrance[] {
@@ -46,13 +50,14 @@ export function entrancesOf(project: Project, terrain: Terrain, openings: Iterab
         const place: Point = [x - dy * aside, y + dx * aside]
         const height = groundAt(terrain, place)
         const out = Math.round(way * across(view)([-dy, dx])) as Entrance['out']
-        if (height !== null) return [{ at: across(view)(place), out, height }]
+        const isFaced = way * (dy * view.ahead[0] - dx * view.ahead[1]) > FACED
+        if (height !== null) return [{ at: across(view)(place), out, isFaced, height }]
       }
       return []
     })[0]
     const threshold = base + own.sill
     if (!ground || Math.abs(threshold - ground.height) < SAME) return []
     if (floors.some((floor) => floor > ground.height - SUNK && floor < threshold - LEVEL)) return []
-    return [{ at: ground.at, out: ground.out, threshold, ground: ground.height }]
+    return [{ at: ground.at, out: ground.out, isFaced: ground.isFaced, threshold, ground: ground.height }]
   })
 }
