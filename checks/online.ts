@@ -17,6 +17,7 @@ import { offline } from './steps/offline.ts'
 import { wholePath } from './steps/path.ts'
 import { plans } from './steps/plans.ts'
 import { projects } from './steps/projects.ts'
+import { surroundings } from './steps/site.ts'
 import { sketching } from './steps/sketching.ts'
 import { values } from './steps/values.ts'
 import { walking } from './steps/walking.ts'
@@ -46,7 +47,7 @@ if (account && isInRepository(account)) {
   process.exit(2)
 }
 const keys = account ? { file: account, invitation } : null
-const STEPS: Step[] = [...answers, ...building, ...values, ...walking, ...plans, ...files, ...offline, ...projects, ...sketching, ...drawing, ...levels, ...windows, ...signedIn(keys), ...wholePath(keys)]
+const STEPS: Step[] = [...answers, ...building, ...values, ...walking, ...plans, ...files, ...offline, ...projects, ...sketching, ...drawing, ...levels, ...windows, ...surroundings, ...signedIn(keys), ...wholePath(keys)]
 if (!given || !URL.canParse(given)) {
   console.error('Say which address to check: npm run check:online -- https://…')
   process.exit(2)

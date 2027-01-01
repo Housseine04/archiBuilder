@@ -1,8 +1,10 @@
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
+import { VERSION } from '../app/version'
 import { createClient } from './api'
 import type { Signals } from './connection'
 import { openCopies } from './database'
 import { createOnline, type Online } from './online'
+import { FORMAT } from './types'
 
 const signals: Signals = {
   isOnline: () => navigator.onLine,
@@ -20,5 +22,5 @@ export const startOnline = (): Online => createOnline({
   passkeys: { create: startRegistration, get: startAuthentication },
   copies: openCopies(),
   signals,
-  socket: (project, since) => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/projects/${encodeURIComponent(project)}/live?since=${since}`),
+  socket: (project, since) => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/projects/${encodeURIComponent(project)}/live?since=${since}&${FORMAT.query}=${VERSION}`),
 })

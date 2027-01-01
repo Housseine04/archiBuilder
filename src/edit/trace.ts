@@ -3,8 +3,8 @@ import { arcEntries, headingsOf, middleOfArc, pointsOf, pulled, pullHint, typed,
 import { axis, measure } from './ghost'
 import { JOINED, STILL } from './limits'
 import { angleOf, cleaned, dot, from as going, gap, minus, ofAngle, plus, times, towards, wholeTurn } from './plane'
-import { snap, snapMarks, type Snap } from './snap'
-import type { Bench, View } from './tool'
+import { snap, snapMarks, type Held, type Snap } from './snap'
+import type { View } from './tool'
 import type { Entry, Overlay, Touch } from './types'
 
 /** What a touch that ends has done. */
@@ -51,7 +51,7 @@ interface How {
   hasCurves?: boolean
 }
 
-export function createTrace(bench: Pick<Bench, 'scene'>, { least, stroke: drawn, hasFaces = true, beside, hasCurves = false }: How): Trace {
+export function createTrace(bench: { scene(): Held }, { least, stroke: drawn, hasFaces = true, beside, hasCurves = false }: How): Trace {
   let points: Point[] = []
   /** How each side is bent, by the point where it starts. The side of the last point closes the outline. */
   let bulges: Record<number, number> = {}

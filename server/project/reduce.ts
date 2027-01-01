@@ -1,7 +1,7 @@
 import { zeroOf } from '../../src/core/ground'
 import { COLLECTIONS } from '../../src/core/links'
 import { contentsOf, refsOfSetting } from '../../src/core/shape'
-import type { Collection, Element, Ground, Id, LandHeight, Project, Value } from '../../src/core/types'
+import type { Collection, Element, Ground, Id, LandHeight, Project, Surroundings, Value } from '../../src/core/types'
 import { byId, find, known } from '../../src/core/values'
 import { isPerson } from '../../src/library/people'
 import type { Shared, Shows, Views } from '../../src/online/types'
@@ -32,7 +32,7 @@ export function reduced(project: Project, views: Views, title: string, shows: Sh
       planCut: project.settings.planCut,
       titleBlock: null,
       ...(project.settings.style && { style: withoutBlock(project.settings.style) }),
-      ...(shows.surroundings && project.settings.around && { around: plain(project, project.settings.around) }),
+      ...(shows.surroundings && project.settings.around && { around: plain(project, asShown(project.settings.around)) }),
       ...(groundLevel && { groundLevel: plain(project, groundLevel) }),
       ...(land && { ground: land }),
       tolerance: project.settings.tolerance,
@@ -71,6 +71,10 @@ function landOf(project: Project, ground: Ground, isPlaceShown: boolean): Ground
     marks: land.marks.map((mark) => ({ ...mark, height: fromZero(mark.height), ...(mark.kind === 'line' && mark.end && { end: fromZero(mark.end) }) })),
   }
 }
+
+/** The surroundings with what the architect changed of them. Of what is hidden, only that it is. */
+const asShown = (around: Surroundings): Surroundings =>
+  ({ ...around, corrections: Object.fromEntries(Object.entries(around.corrections).map(([id, change]) => [id, change.hidden ? { hidden: true } : change])) })
 
 const lower = (value: Value, by: number | undefined): Value => (value.status === 'unknown' || by === undefined ? { status: 'unknown' } : { ...value, value: value.value - by })
 

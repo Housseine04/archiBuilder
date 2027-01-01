@@ -2,27 +2,11 @@ import { describe, expect, test } from 'vitest'
 import { makeModel } from '../src/around/model'
 import { hiding } from '../src/around/model/hiding'
 import { groundUnder } from '../src/around/model/under'
-import type { AroundModel, Extract, Mesh, ModelOrder } from '../src/around/types'
-import { around, box, given, neighbour, town, unknown } from './around-town'
+import type { AroundModel, Extract, ModelOrder } from '../src/around/types'
+import { around, box, given, heightAt, neighbour, town, unknown } from './around-town'
 
 const order = (own: Partial<ModelOrder> = {}): ModelOrder => ({ around: around(), north: 90, footprint: [], hasBasement: false, ...own })
 const made = (extract: Extract, own: Partial<ModelOrder> = {}): AroundModel => makeModel(extract, order(own))!
-
-/** The highest surface over a place, as one would measure it from above. */
-function heightAt({ positions, triangles }: Mesh, x: number, y: number): number | null {
-  let highest: number | null = null
-  for (let i = 0; i < triangles.length; i += 3) {
-    const [a, b, c] = [0, 1, 2].map((n) => [0, 1, 2].map((k) => positions[triangles[i + n]! * 3 + k]!)) as [number[], number[], number[]]
-    const size = (b[0]! - a[0]!) * (c[1]! - a[1]!) - (b[1]! - a[1]!) * (c[0]! - a[0]!)
-    if (Math.abs(size) < 1e-9) continue
-    const v = ((x - a[0]!) * (c[1]! - a[1]!) - (y - a[1]!) * (c[0]! - a[0]!)) / size
-    const w = ((b[0]! - a[0]!) * (y - a[1]!) - (b[1]! - a[1]!) * (x - a[0]!)) / size
-    if (v < -1e-6 || w < -1e-6 || v + w > 1 + 1e-6) continue
-    const z = a[2]! + v * (b[2]! - a[2]!) + w * (c[2]! - a[2]!)
-    highest = Math.max(highest ?? -Infinity, z)
-  }
-  return highest
-}
 
 describe('the ground', () => {
   test('nothing is shown while the height of level 0,00 is unknown', () => {

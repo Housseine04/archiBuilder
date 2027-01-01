@@ -1,11 +1,14 @@
+import { changed, shapeFrom } from '../../around/changes'
 import { isHidden, standingOf } from '../../around/heights'
 import { GROUND_KINDS, type Extract, type HeightFrom } from '../../around/types'
 import type { Id, Point, Surroundings } from '../../core/types'
 import type { Polygon } from '../../plan/polygon'
 import { COLOUR, FONT } from '../draft/constants'
+import { paintOverlay } from '../draft/overlay'
 import { barOf, toScreen, type Size, type View } from '../draft/view'
-import { GROUND, HANDLE } from './constants'
+import { GROUND, HANDLE, TREE } from './constants'
 import { handleOf, middleAt, standing, type Placement, type Placing } from './placing'
+import type { Over } from './site-hand'
 
 /** How a neighbour is drawn, by what is known of its height. The legend shows the same. */
 export const FILL: Record<HeightFrom | 'hidden', { fill: string | null; line: string; dash?: readonly number[] }> = {
@@ -22,6 +25,8 @@ export interface SitePicture {
   grounds: Array<{ path: Path2D; colour: string }>
   neighbours: Array<{ path: Path2D; look: (typeof FILL)[HeightFrom] }>
   trees: Path2D
+  /** Those that the architect added or moved. */
+  givenTrees: Path2D
   hiddenTrees: Path2D
 }
 
@@ -35,35 +40,43 @@ export function trace(polygons: readonly Polygon[]): Path2D {
 }
 
 const ORDER = ['green', 'pavement', 'street', 'water'] as const
-/** A tree without a width of its own, in metres. */
-const TREE = 2
 
-export function sitePicture({ grounds, neighbours, trees }: Extract, around: Surroundings): SitePicture {
-  const looks = new Map<HeightFrom | 'hidden', Polygon[]>()
+export function sitePicture(extract: Extract, around: Surroundings): SitePicture {
+  const { grounds } = extract
+  const { neighbours, trees } = changed(extract, around)
+  // What the architect drew, redrew or moved has the line of what the architect gave, whatever is known of its height.
+  const isGiven = (id: Id) => !isHidden(around, id) && shapeFrom(around, id) === 'architect'
+  const looks = new Map<string, { look: (typeof FILL)[HeightFrom]; polygons: Polygon[] }>()
   for (const one of neighbours) {
     const from = isHidden(around, one.id) ? 'hidden' : standingOf(one, around).from
-    looks.set(from, [...(looks.get(from) ?? []), ...one.footprint])
+    const look = isGiven(one.id) ? { ...FILL[from], line: FILL.architect.line } : FILL[from]
+    const same = looks.get(`${from} ${look.line}`) ?? { look, polygons: [] }
+    same.polygons.push(...one.footprint)
+    looks.set(`${from} ${look.line}`, same)
   }
   const ring = (path: Path2D, [x, y]: Point) => {
     path.moveTo(x + TREE, y)
     path.arc(x, y, TREE, 0, Math.PI * 2)
   }
-  const [shown, hidden] = [new Path2D(), new Path2D()]
-  for (const { id, at } of trees) ring(isHidden(around, id) ? hidden : shown, at)
+  const [shown, given, hidden] = [new Path2D(), new Path2D(), new Path2D()]
+  for (const { id, at } of trees) ring(isHidden(around, id) ? hidden : isGiven(id) ? given : shown, at)
   return {
     grounds: ORDER.filter((kind) => GROUND_KINDS.includes(kind)).map((kind) => ({ colour: GROUND[kind], path: trace(grounds.filter((one) => one.kind === kind).map(({ area }) => area)) })),
-    neighbours: [...looks].map(([from, polygons]) => ({ look: FILL[from], path: trace(polygons) })),
-    trees: shown, hiddenTrees: hidden,
+    neighbours: [...looks.values()].map(({ look, polygons }) => ({ look, path: trace(polygons) })),
+    trees: shown, givenTrees: given, hiddenTrees: hidden,
   }
 }
 
 export interface SiteScene {
   picture: SitePicture
   extract: Extract
+  around: Surroundings
   footprint: readonly Polygon[]
   placement: Placement
   /** While a gesture goes on. */
   placing: Placing | null
+  /** What follows the hand on a neighbour or a tree, and the handles of the one that is selected. */
+  over: Over
   selected: Id | null
   /** The north is not known: the building is only placed for now. */
   isOpen: boolean
@@ -89,17 +102,24 @@ export function paintSite(pen: CanvasRenderingContext2D, scene: SiteScene, view:
     pen.stroke(path)
   }
   for (const { path, colour } of picture.grounds) draw(path, colour, null)
+  // Where the maps end: nothing is moved or added further.
+  const end = new Path2D()
+  end.arc(0, 0, extract.radius, 0, Math.PI * 2)
+  draw(end, null, COLOUR.quiet, 1, [2, 5])
   for (const { path, look } of picture.neighbours) draw(path, look.fill, look.line, 0.8, look.dash)
   draw(picture.trees, 'rgb(150 170 120 / .35)', '#8c9a72', 0.8)
+  draw(picture.givenTrees, 'rgb(150 170 120 / .35)', FILL.architect.line, 0.8)
   draw(picture.hiddenTrees, null, FILL.hidden.line, 0.8, FILL.hidden.dash)
 
-  const chosen = extract.neighbours.find(({ id }) => id === selected)
-  const tree = extract.trees.find(({ id }) => id === selected)
+  const { neighbours, trees } = changed(extract, scene.around)
+  const chosen = neighbours.find(({ id }) => id === selected)
+  const tree = trees.find(({ id }) => id === selected)
   if (chosen) draw(trace(chosen.footprint), 'rgb(31 90 71 / .16)', COLOUR.accent, 2.4)
-  if (tree) {
+  const at = scene.over.tree ?? tree?.at
+  if (at) {
     const ring = new Path2D()
-    ring.arc(...tree.at, TREE, 0, Math.PI * 2)
-    draw(ring, null, COLOUR.accent, 2.4)
+    ring.arc(...at, TREE, 0, Math.PI * 2)
+    draw(ring, scene.over.tree ? 'rgb(31 90 71 / .16)' : null, COLOUR.accent, 2.4)
   }
   if (placing) draw(trace(standing(footprint, placement)), null, COLOUR.quiet, 1, [5, 4])
   const now = placing?.to ?? placement
@@ -108,6 +128,7 @@ export function paintSite(pen: CanvasRenderingContext2D, scene: SiteScene, view:
   pen.restore()
 
   if (footprint.length > 0) paintHandle(pen, scene, now, view)
+  paintOverlay(pen, scene.over, view, scene.over.tip, [])
   paintFrame(pen, view, size)
 }
 

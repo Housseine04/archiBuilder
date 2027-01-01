@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { LIVE, type Me, type News, type NewLink, type Opened, type ProjectCard, type Shared, type Upload } from '../src/online/types'
+import { VERSION } from '../src/app/version'
+import { FORMAT, LIVE, type Me, type News, type NewLink, type Opened, type ProjectCard, type Shared, type Upload } from '../src/online/types'
 import type { Project, Value } from '../src/project'
 import { sampleVilla } from '../src/samples/villa'
 import { createBrowser, put, type Browser } from './server-kit'
@@ -34,7 +35,7 @@ async function screen(browser: Browser, project: string, since: number) {
   const news: News[] = []
   const words: string[] = []
   const url = `${SERVER!.replace(/^http/, 'ws')}/api/projects/${project}/live?since=${since}`
-  const socket = new WebSocket(url, { headers: { Origin: SERVER!, Cookie: `__Host-session=${browser.cookie}` } } as never)
+  const socket = new WebSocket(url, { headers: { Origin: SERVER!, Cookie: `__Host-session=${browser.cookie}`, [FORMAT.header]: String(VERSION) } } as never)
   socket.onmessage = ({ data }) => { if (data === LIVE.pong) words.push(data); else news.push(JSON.parse(data as string) as News) }
   const closed = new Promise<number>((resolve) => { socket.onclose = ({ code }) => resolve(code) })
   await new Promise((resolve, reject) => { [socket.onopen, socket.onerror] = [resolve, reject] })

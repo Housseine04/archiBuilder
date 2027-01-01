@@ -103,7 +103,7 @@ export const RULES: Record<Rule, ReturnType<typeof ruled>> = {
 
 export const FORBIDDEN_NAMES = new Set<unknown>(['__proto__', 'constructor', 'prototype'])
 
-const fail = (at: Field, problem: string) => `${fieldName(at)} : ${problem}`
+export const fail = (at: Field, problem: string) => `${fieldName(at)} : ${problem}`
 
 export function isObject(data: unknown): data is Record<string, unknown> {
   return typeof data === 'object' && data !== null && !Array.isArray(data)

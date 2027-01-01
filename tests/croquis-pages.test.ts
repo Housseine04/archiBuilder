@@ -4,12 +4,14 @@ import { neighboursOf, neighboursReady } from '../src/app/croquis/neighbours'
 import { createStore } from '../src/app/store'
 import { createCroquis } from '../src/app/worker/croquis'
 import { createDrawings } from '../src/app/worker/drawings'
+import { makeModel } from '../src/around/model'
 import type { Project, Surroundings } from '../src/core/types'
 import type { Neighbour } from '../src/croquis'
 import { CROQUIS } from '../src/croquis/titles'
 import { wholeSvg } from '../src/croquis/svg'
 import { sampleVilla } from '../src/samples/villa'
 import { createShaper } from '../src/shapes'
+import { around as surroundings, box, neighbour, town } from './around-town'
 import { readPdf } from './draw-reading'
 
 /** What « Tout exporter » and the page of the croquis get from the worker. */
@@ -54,6 +56,19 @@ describe('the neighbours', () => {
     expect(beside).not.toBe(alone)
     expect(await site(structuredClone(east))).toBe(beside)
     expect(await site([])).toBe(alone)
+  }, 30_000)
+
+  test('are drawn on the croquis of the site as the architect changed them: redrawn, added or hidden', async () => {
+    // A shop a few metres east of the villa, well inside the circle of the croquis.
+    const maps = town({ neighbours: [neighbour('o-shop', box(18, 0, 6, 6), { height: 9 })] })
+    const beside = (own: Partial<Surroundings>) => makeModel(maps, { around: surroundings(own), north: 90, footprint: [], hasBasement: false })!.beside
+    const croquis = open(located)
+    const site = async (neighbours: Neighbour[]) => wholeSvg(await croquis.sheet({ id: 'site', neighbours }))
+    const [alone, onMap] = [await site([]), await site(beside({}))]
+    const redrawn = await site(beside({ corrections: { 'o-shop': { outline: [{ outer: box(18, 0, 6, 9), holes: [] }] } } }))
+    const added = await site(beside({ own: { 'a-1': { outline: [{ outer: box(-10, 0, 6, 6), holes: [] }], height: 6 } } }))
+    expect(new Set([alone, onMap, redrawn, added]).size).toBe(4)
+    expect(await site(beside({ corrections: { 'o-shop': { hidden: true } } }))).toBe(alone)
   }, 30_000)
 
   test('are no longer asked for, and the maps are credited on the sheet', async () => {

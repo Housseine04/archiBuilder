@@ -1,4 +1,6 @@
+import { VERSION } from '../src/app/version'
 import { passed, relay } from '../src/around/relay'
+import { FORMAT } from '../src/online/types'
 import { addressOf } from './connector/door'
 import { fields, flag, json, name, UUID, uuid, whole } from './given'
 import { answer, bytesOf, cookie, cookieOf, fileAnswer, jsonAnswer, privately, refusalAnswer, textOf } from './http'
@@ -29,6 +31,15 @@ type Open = (visit: Visit) => Promise<Response>
 type Signed = (visit: SignedVisit) => Promise<Response>
 
 const ARCHITECT = { author: 'architect' } as const
+
+/**
+ * A page of before does not know what was added to the project since. It would draw it wrongly without a word, and write over what it does not know:
+ * it is told to load itself again, in the words that it shows. Nothing of the project is read by it or changed for it.
+ */
+function checkFormat({ request, url }: Visit) {
+  const known = Number(request.headers.get(FORMAT.header) ?? url.searchParams.get(FORMAT.query))
+  if (!(known >= VERSION)) throw new Refusal('refused', "Ce projet vient d'une version plus récente d'archiBuilder. Rechargez la page, puis ouvrez-le à nouveau.")
+}
 
 const small = (request: Request) => textOf(request, LARGEST_REQUEST)
 const askerOf = ({ request, url, print }: Visit) => ({ host: url.hostname, origin: url.origin, print, from: placeOf(request.headers.get('CF-Connecting-IP') ?? '') })
@@ -65,9 +76,10 @@ const OPEN: Record<string, Open> = {
   },
   'GET shared/surroundings': async (visit) => {
     const { project, shows } = await linkOf(visit)
-    const file = shows.surroundings ? await visit.online.room(project).surroundings() : null
-    if (!file) throw missing()
-    return sent(visit.online, project, file)
+    const maps = shows.surroundings ? await visit.online.room(project).surroundings() : null
+    if (!maps) throw missing()
+    const { file, bytes } = await visit.online.files(project).readWithout(maps.file, maps.hidden)
+    return fileAnswer(bytes, file.name, file.type!)
   },
 }
 
@@ -137,7 +149,10 @@ const SIGNED: Record<string, Signed> = {
 
 /** For a project that can be opened. */
 const PROJECT: Record<string, Signed> = {
-  'GET projects/:': async ({ online, id }) => jsonAnswer(await online.room(id).open()),
+  'GET projects/:': async (visit) => {
+    checkFormat(visit)
+    return jsonAnswer(await visit.online.room(visit.id).open())
+  },
   'PATCH projects/:': async ({ request, online, id }) => {
     const change = fields(json(await small(request)), 'name', 'isArchived')
     const isArchived = change.isArchived === undefined ? null : flag(change.isArchived)
@@ -159,18 +174,26 @@ const PROJECT: Record<string, Signed> = {
     await online.account.projects.setUsed(copy, await online.files(copy).used())
     return answer(await online.account.projects.card(copy))
   },
-  'POST projects/:/changes': async ({ request, online, id }) => jsonAnswer(await online.room(id).change(ARCHITECT, await textOf(request, LARGEST_TEXT))),
+  'POST projects/:/changes': async (visit) => {
+    checkFormat(visit)
+    return jsonAnswer(await visit.online.room(visit.id).change(ARCHITECT, await textOf(visit.request, LARGEST_TEXT)))
+  },
   'GET projects/:/steps': async ({ url, online, id }) => {
     const before = url.searchParams.get('before')
     return answer(await online.room(id).steps(before === null ? null : uuid(before)))
   },
-  'GET projects/:/versions/:': async ({ online, id, parts }) => jsonAnswer(await online.room(id).version(parts[1]!)),
+  'GET projects/:/versions/:': async (visit) => {
+    checkFormat(visit)
+    return jsonAnswer(await visit.online.room(visit.id).version(visit.parts[1]!))
+  },
   'GET projects/:/copy': async ({ online, id }) => {
     const { name, bytes } = await online.files(id).copyOf(id)
     return fileAnswer(bytes, name, 'application/zip')
   },
-  'GET projects/:/live': async ({ request, url, online, id, session }) => {
+  'GET projects/:/live': async (visit) => {
+    const { request, url, online, id, session } = visit
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') throw missing()
+    checkFormat(visit)
     return online.room(id).live(request, session, whole(Number(url.searchParams.get('since') ?? NaN)))
   },
 

@@ -1,8 +1,9 @@
 import type { Point } from '../../core/types'
-import { known } from '../../core/values'
+import { find, known } from '../../core/values'
 import { heightOfLand } from '../../ground/at'
 import { union } from '../../plan/arrangement'
 import { boxesMeet, boxOf, contains } from '../../plan/polygon'
+import { changed } from '../changes'
 import { fromProject, toProject } from '../frame'
 import { isHidden, standingOf, treeStanding } from '../heights'
 import { OWNER, type AroundModel, type Beside, type Extract, type HeightFrom, type ModelOrder } from '../types'
@@ -20,9 +21,11 @@ const RING = { radius: 1.2, sides: 10 }
 const ESTIMATED: ReadonlySet<HeightFrom> = new Set(['storeys', 'rule'])
 
 /** Turns an extract into what the viewer draws. Null while level 0.00 has no height: nothing could be placed without a guess. */
-export function makeModel({ relief, neighbours, trees, grounds: areas, radius }: Extract, { around, north, footprint, hasBasement, land }: ModelOrder): AroundModel | null {
+export function makeModel(extract: Extract, { around, north, footprint, hasBasement, land }: ModelOrder): AroundModel | null {
   const zero = known(around.zero)
   if (zero === undefined) return null
+  const { relief, grounds: areas, radius } = extract
+  const { neighbours, trees } = changed(extract, around)
   const [place, back] = [toProject(around.at, north), fromProject(around.at, north)]
   const heights = heightsOf(relief)
   const onMaps = (at: Point) => heights(back(at)) - zero
@@ -52,9 +55,14 @@ export function makeModel({ relief, neighbours, trees, grounds: areas, radius }:
     const wide = Math.hypot(maxX - minX, maxY - minY) / 2
     const grounds = spots.map(ground)
     const [low, mean] = [Math.min(...grounds), grounds.reduce((sum, v) => sum + v, 0) / spots.length]
-    const foot = one.volume ? one.volume.points.reduce((least, v, i) => (i % 3 === 2 ? Math.min(least, v) : least), Infinity) - zero : mean
+    // Real faces are measured above the sea. Moved by the architect, they stand on the ground of their new place as they stood on that of the map.
+    const moved = one.volume && find(around.corrections, one.id)?.moved
+    const [east, north] = back(middle)
+    const lift = moved ? ground(middle) - ground(place([east - moved[0], north - moved[1]])) : 0
+    const solid = one.volume && lift !== 0 ? { ...one, volume: { ...one.volume, points: one.volume.points.map((value, i) => (i % 3 === 2 ? value + lift : value)) } } : one
+    const foot = solid.volume ? solid.volume.points.reduce((least, v, i) => (i % 3 === 2 ? Math.min(least, v) : least), Infinity) - zero : mean
     if (outlines.length > 0 && boxesMeet(building, { minX, minY, maxX, maxY }, BESIDE)) beside.push({ footprint: outlines, height: from === 'unknown' ? null : foot + top })
-    if (one.volume) volumes.solid(one, stand(middle, wide, low, foot + top, from), place, zero, ground, one.height ? top / one.height : 1)
+    if (solid.volume) volumes.solid(solid, stand(middle, wide, low, foot + top, from), place, zero, ground, one.height ? top / one.height : 1)
     else if (from === 'unknown') volumes.outline(outlines, stand(middle, wide, low, low, from), ground)
     else volumes.block(outlines, stand(middle, wide, low, mean + top, from), ground, bottom > 0 ? mean + bottom : null, mean + top)
   }

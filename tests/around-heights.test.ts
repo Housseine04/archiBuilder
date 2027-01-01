@@ -97,7 +97,7 @@ describe('the building in its place', () => {
 
   test('the maps collected again at the same place keep what the architect did', () => {
     const before = around({ at: [3, 4], zero: given(21), corrections: { a: { hidden: true } }, heights: { storey: given(3), building: unknown, tree: unknown } })
-    const [first] = placeAt(town({ id: 'new' }), null, [0, 0], 90, { around: before, centre: town().centre })
+    const [first] = placeAt(town({ id: 'new', neighbours: [neighbour('a', box(0, 0, 10, 10))] }), null, [0, 0], 90, { around: before, centre: town().centre })
     expect(first).toMatchObject({ to: { extract: 'new', at: [3, 4], zero: given(21), corrections: before.corrections } })
     const elsewhere = placeAt(town({ id: 'far', centre: { latitude: 50.9, longitude: 4.35 } }), null, [0, 0], 90, { around: before, centre: town().centre })
     expect(elsewhere[0]).toMatchObject({ to: { zero: { status: 'unknown' }, corrections: {}, heights: before.heights } })
@@ -105,7 +105,7 @@ describe('the building in its place', () => {
 
   test('each gesture is one step to undo, and removing the surroundings leaves nothing', () => {
     const session = createSession(villa)
-    for (const commands of [placeAt(town(), null, middle, 82), standAt([5, -3], 442), giveZero(21.5), giveHeight('storey', 3), hide(['a', 'b']), correct('c', 7), restore(['a'])]) expect(session.run(commands, { author: 'architect', label: 'Alentours' }).ok).toBe(true)
+    for (const commands of [placeAt(town(), null, middle, 82), standAt([5, -3], 442), giveZero(21.5), giveHeight('storey', 3), hide(around(), ['a', 'b']), correct(around(), 'c', 7), restore(['a'])]) expect(session.run(commands, { author: 'architect', label: 'Alentours' }).ok).toBe(true)
     const { around: now, north } = session.project.settings
     // 442° is one whole turn and 82°.
     expect(north).toEqual(given(82))

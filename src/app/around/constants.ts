@@ -14,6 +14,15 @@ export const NEAR_LOOK = 16
 /** The handle that turns the building: how far it stands from it, and its size, in pixels. */
 export const HANDLE = { away: 44, radius: 11 }
 
+/** A side shows a handle of its own when it is at least this long on the screen, in pixels: on a shorter one it would touch those of the corners. */
+export const SIDE_HANDLE = 28
+
+/** What holds the hand on the plan of the site reaches no further than this, in metres: the maps are not more precise. */
+export const MAGNET = 1
+
+/** A tree without a width of its own on the plan of the site, in metres. */
+export const TREE = 2
+
 /** Turning stops parallel to a wall nearer than this, in metres, when less than this is missing, in degrees. */
 export const ALIGN = { near: 25, angle: 1.5, shortest: 4 }
 

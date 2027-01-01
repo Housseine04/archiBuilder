@@ -2,8 +2,7 @@ import type { Id, Point } from '../../core/types'
 import { boxOf } from '../../plan/polygon'
 import { FINEST, HOLD, MOST_CORNERS } from '../limits'
 import { cross, dot, gap, minus, nearest, plus, rounded, times } from '../plane'
-import type { Scene } from '../scene'
-import { cornersBelow, nearestAxis, stepOf } from '../snap'
+import { cornersBelow, nearestAxis, stepOf, type Held } from '../snap'
 import type { Overlay, Touch } from '../types'
 
 /** What moves as a whole, and what it can hold on to. */
@@ -23,7 +22,7 @@ interface Shift {
 }
 
 /** How far something goes with the hand: corner on corner first, then in line with a corner, then by whole steps. */
-export function shiftOf(scene: Scene, { corners, moving, only, hasFaces }: Moved, press: Touch, hand: Touch): Shift {
+export function shiftOf(scene: Held, { corners, moving, only, hasFaces }: Moved, press: Touch, hand: Touch): Shift {
   const way = minus(hand.at, press.at)
   const directions = only ? [only] : hand.isStraight ? [nearestAxis(scene, way)] : scene.axes
   const { reach } = hand

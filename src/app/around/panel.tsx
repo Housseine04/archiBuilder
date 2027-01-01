@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { beneath } from '../../around/building'
+import { changed } from '../../around/changes'
 import { giveHeight, giveZero, hide, removeSurroundings } from '../../around/commands'
 import { heightsOf } from '../../around/model/ground'
 import { openHeights } from '../../around/heights'
@@ -29,7 +30,7 @@ export function AroundPanel() {
   const { stage } = useWorkshop()
   const isShown = useStage(({ display }) => display.surroundings)
   const { settings } = useStore(bench.desk.state, ({ project }) => project)
-  const { extract, footprint, model, isWorking, trouble } = useStore(bench.state, (state) => state)
+  const { extract, footprint, model, isWorking, trouble, note } = useStore(bench.state, (state) => state)
   const [isPlacing, setIsPlacing] = useState(false)
   const [isOnSite, setIsOnSite] = useState(false)
   const { tell, refusal } = useRefusal()
@@ -62,6 +63,12 @@ export function AroundPanel() {
         </div>
       )}
       {isWorking && <p className="note is-quiet" role="status">Calcul des alentours…</p>}
+      {note && (
+        <div className="around-ask" role="status">
+          <p>{typeset(note)}</p>
+          <div><button type="button" className="button" onClick={bench.acknowledge}>Compris</button></div>
+        </div>
+      )}
       {refusal}
       {extract && (
         <>
@@ -70,7 +77,7 @@ export function AroundPanel() {
           <button type="button" className="button around-wide" onClick={() => setIsOnSite(true)}>Placer le bâtiment sur le plan du site</button>
           <Zero extract={extract} around={around} north={north} footprint={footprint} run={run} />
           <Heights extract={extract} around={around} run={run} />
-          {model && extract.neighbours.length > 0 && <Legend extract={extract} around={around} />}
+          {model && changed(extract, around).neighbours.length > 0 && <Legend extract={extract} around={around} />}
           <Fold label="Sources" summary={`Cartes du ${dayOf(extract.collected)}`}>
             <ul className="around-sources">
               {extract.sources.map(({ id, gives, credit, link, licence, edition }) => (
@@ -113,7 +120,7 @@ function Under({ extract, around, north, footprint, run }: PlacedProps) {
   return (
     <div className="around-ask">
       <p>{typeset(`${isOne ? 'Un élément' : `${under.length} éléments`} de la carte ${isOne ? 'est' : 'sont'} à la place du bâtiment ou ${isOne ? 'entre' : 'entrent'} dedans.`)}</p>
-      <div><button type="button" className="button" onClick={() => run('Voisins masqués', hide(under.map(({ id }) => id)))}>{isOne ? 'Le masquer' : 'Les masquer'}</button></div>
+      <div><button type="button" className="button" onClick={() => run('Voisins masqués', hide(around, under.map(({ id }) => id)))}>{isOne ? 'Le masquer' : 'Les masquer'}</button></div>
     </div>
   )
 }

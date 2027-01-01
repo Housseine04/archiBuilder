@@ -6,6 +6,9 @@ import type { Overlay, Touch } from './types'
 
 type Reason = Extract<Overlay, { kind: 'snap' }>['to']
 
+/** What holds the hand: the plan of a storey, or anything else that gives its corners and its lines in the same way. */
+export type Held = Pick<Scene, 'corners' | 'edges' | 'walls' | 'axes' | 'faces' | 'below'>
+
 export interface Snap {
   at: Point
   /** Why this point. Null when it only keeps to whole steps. */
@@ -51,7 +54,7 @@ interface Guide extends Line {
 
 export const stepOf = (reach: number): number => (reach > STEP.from ? STEP.large : STEP.small)
 
-export function snap(scene: Scene, touch: Touch, aim: Aim = {}): Snap {
+export function snap(scene: Held, touch: Touch, aim: Aim = {}): Snap {
   const { at: hand, reach, isFree, isStraight } = touch
   const { from, first, direction } = aim
   if (isFree) return { at: toGrid(hand, [[1, 0], [0, 1]], FINEST), to: null, guides: [] }
@@ -66,7 +69,7 @@ export function snap(scene: Scene, touch: Touch, aim: Aim = {}): Snap {
   return onEdge(scene, touch, aim, guide) ?? inSpace(scene, touch, aim, guide)
 }
 
-function* cornersFor(scene: Scene, { left, moving, own }: Aim): Iterable<Point> {
+function* cornersFor(scene: Held, { left, moving, own }: Aim): Iterable<Point> {
   for (const { at, owner } of scene.corners) {
     if (left ? gap(left, at) > JOINED : !moving?.has(owner)) yield at
   }
@@ -75,16 +78,16 @@ function* cornersFor(scene: Scene, { left, moving, own }: Aim): Iterable<Point> 
 }
 
 /** Of the walls of the storey below. */
-export const cornersBelow = (scene: Scene): Point[] => [...scene.below()?.walls.values() ?? []].flatMap(({ wall }) => wall.path.points)
+export const cornersBelow = (scene: Held): Point[] => [...scene.below()?.walls.values() ?? []].flatMap(({ wall }) => wall.path.points)
 
 /** The faces that hold the hand, and not only the lines of the walls. */
-function facesFor(scene: Scene, hand: Point, { hasFaces, isWall, moving }: Aim): Edge[] {
+function facesFor(scene: Held, hand: Point, { hasFaces, isWall, moving }: Aim): Edge[] {
   if (!hasFaces && (!isWall || [...scene.walls.values()].some((place) => isInside(place, hand)))) return []
   return scene.faces().filter(({ owner }) => !moving?.has(owner) && (hasFaces || scene.walls.has(owner)))
 }
 
 /** On a wall: where it crosses another one or the line that the hand follows, at its middle, in line with a corner, or anywhere. */
-function onEdge(scene: Scene, { at: hand, reach }: Touch, aim: Aim, guide: Guide | null): Snap | null {
+function onEdge(scene: Held, { at: hand, reach }: Touch, aim: Aim, guide: Guide | null): Snap | null {
   const near = edgesNear(scene, hand, reach, aim)
   const [first] = near
   if (!first) return null
@@ -117,7 +120,7 @@ const lineOf = ({ from, to }: Edge): Line => ({ at: from, direction: towards(fro
 type OnEdge = { edge: Edge } & ReturnType<typeof nearestOn>
 
 /** The lines under the hand, the nearest first. A hand in the thickness of a wall is on its line. */
-function edgesNear(scene: Scene, hand: Point, reach: number, aim: Aim): OnEdge[] {
+function edgesNear(scene: Held, hand: Point, reach: number, aim: Aim): OnEdge[] {
   const within = (edges: readonly Edge[], limit: number) => edges.flatMap((edge): OnEdge[] => {
     if (aim.moving?.has(edge.owner) || !isNear(edge.box, hand, limit)) return []
     const on = nearestOn(hand, edge.from, edge.to)
@@ -142,13 +145,13 @@ function pushedOut({ from, to, owner }: Edge, by: number): Edge {
   return edgeOf(going(from, [y, -x], by), going(to, [y, -x], by), owner)
 }
 
-export function nearestAxis({ axes: [main, square] }: Scene, way: Point): Point {
+export function nearestAxis({ axes: [main, square] }: Held, way: Point): Point {
   const [a, b] = [dot(way, main), dot(way, square)]
   return Math.abs(a) >= Math.abs(b) ? times(main, Math.sign(a) || 1) : times(square, Math.sign(b))
 }
 
 /** The line that the hand follows from the last point: that of the walls nearby first, then every 15 degrees. */
-function guideOf(scene: Scene, { at: hand, reach }: Touch, { from, tracks = [] }: Aim): Guide | null {
+function guideOf(scene: Held, { at: hand, reach }: Touch, { from, tracks = [] }: Aim): Guide | null {
   const aside = ({ at, direction }: Line) => Math.abs(cross(direction, minus(hand, at)))
   const track = nearest(tracks, reach, aside)
   if (track) return forwards(track, hand)
@@ -174,7 +177,7 @@ function guideOf(scene: Scene, { at: hand, reach }: Touch, { from, tracks = [] }
 const forwards = ({ at, direction }: Line, hand: Point): Line => ({ at, direction: times(direction, dot(direction, minus(hand, at)) < 0 ? -1 : 1) })
 
 /** The nearest corner in line with the hand, along each direction of the building. */
-function alignmentsAt(scene: Scene, hand: Point, limit: number, aim: Aim): Line[] {
+function alignmentsAt(scene: Held, hand: Point, limit: number, aim: Aim): Line[] {
   return scene.axes.flatMap((direction): Line[] => {
     const at = nearest(cornersFor(scene, aim), limit + 1, (corner) => {
       const way = minus(hand, corner)
@@ -187,7 +190,7 @@ function alignmentsAt(scene: Scene, hand: Point, limit: number, aim: Aim): Line[
 }
 
 /** Away from the walls. */
-function inSpace(scene: Scene, { at: hand, reach }: Touch, aim: Aim, guide: Guide | null): Snap {
+function inSpace(scene: Held, { at: hand, reach }: Touch, aim: Aim, guide: Guide | null): Snap {
   const lines = alignmentsAt(scene, hand, reach * HOLD.alignment, aim)
   const [a, b] = lines
   if (guide) {
@@ -219,7 +222,7 @@ function onGuide({ at: start, direction }: Line, hand: Point, limit: number, rea
 }
 
 /** On the only line allowed, however far the hand is from it. */
-function onForced(scene: Scene, { at: hand, reach }: Touch, aim: Aim, line: Line): Snap {
+function onForced(scene: Held, { at: hand, reach }: Touch, aim: Aim, line: Line): Snap {
   const place = going(line.at, line.direction, Math.max(0, dot(minus(hand, line.at), line.direction)))
   for (const { edge } of edgesNear(scene, place, reach, aim)) {
     const at = meet(line.at, line.direction, edge.from, lineOf(edge).direction)
@@ -232,7 +235,7 @@ const toGrid = (at: Point, [main, square]: readonly [Point, Point], step: number
   cleaned(going(going([0, 0], main, rounded(dot(at, main), step)), square, rounded(dot(at, square), step)))
 
 /** The nearest place at whole steps along the directions of the building. */
-export const onGrid = ({ axes }: Scene, { at, reach }: Touch): Point => toGrid(at, axes, stepOf(reach))
+export const onGrid = ({ axes }: Held, { at, reach }: Touch): Point => toGrid(at, axes, stepOf(reach))
 
 /** What shows why a point is taken. */
 export const snapMarks = ({ at, to, guides }: Snap): Overlay[] => [

@@ -1,4 +1,5 @@
-import { isObject } from './check'
+import { goneProblem, withPart } from './around'
+import { isObject, LIMITS } from './check'
 import { closedBy, decidedBy } from './contradictions'
 import { copyStorey } from './copy'
 import { Draft } from './draft'
@@ -18,9 +19,15 @@ import type { Write } from './writes'
 /** The settings that Claude can propose, because sheets show them. */
 const READ_ON_SHEETS = new Set<unknown>(['north', 'groundLevel'])
 
+/** Settings changed by one group. Each one has all the settings checked again, which takes as long as they are: the app sends a handful, or one for each thing under the building. */
+const MOST_SETTINGS = LIMITS.count
+
 /** Applies a group of commands, or none of them. The given project is never modified. */
 export function apply(project: Project, commands: Command[], author: Author): Accepted | Refusal {
   if (!Array.isArray(commands)) return { ok: false, index: 0, reason: 'Il faut une liste de commandes.' }
+  if (commands.filter((command) => isObject(command) && command.do === 'settings').length > MOST_SETTINGS) {
+    return { ok: false, index: 0, reason: `Trop de réglages sont changés à la fois : il en faut ${MOST_SETTINGS} au plus.` }
+  }
   const draft = new Draft(project)
   for (const [index, command] of commands.entries()) {
     try {
@@ -69,9 +76,12 @@ function applyOne(draft: Draft, command: Command, author: Author): void {
       return move(draft, new Set(command.ids), command.by, author)
     case 'copy-storey':
       return copyStorey(draft, command.from, command.to, command.ids, author)
-    case 'settings':
+    case 'settings': {
       if (author !== 'architect' && !READ_ON_SHEETS.has(command.field[0])) refuse("Seul l'architecte peut changer ce réglage.")
-      return putSettings(draft, withField(project.settings, command.field, command.to, true), author)
+      const gone = goneProblem(project.settings, command.field)
+      if (gone) refuse(gone)
+      return putSettings(draft, withPart(project.settings, command.field, command.to, (target, field, to) => withField(target, field, to, true)) ?? withField(project.settings, command.field, command.to, true), author)
+    }
     case 'rename':
       project.name = command.name
       return

@@ -505,6 +505,24 @@ export interface CroquisChoices {
   facts?: Record<Id, CroquisFact>
 }
 
+/** The parts of a building seen from above, in metres to the east and north of the centre of the extract, to the centimetre. As `Polygon` of src/plan. */
+export type SiteOutline = Array<{ outer: Point[]; holes: Point[][] }>
+
+/** What the architect changed of a neighbour or a tree of the maps. Never empty: without a change, there is no correction. */
+export interface Correction {
+  /** It is not shown and casts no shadow. What else was changed of it waits. */
+  hidden?: true
+  /** From the ground. */
+  height?: number
+  /** Redrawn by the architect, in place of the outline of the map. */
+  outline?: SiteOutline
+  /** How far it stands from its place on the map, to the east and north. Never with `outline`, which says where it is. */
+  moved?: Point
+}
+
+/** A building or a tree that the architect drew. While it has no height, the rule of `heights` counts, as for those of the maps. */
+export type OwnThing = { outline: SiteOutline; height?: number } | { at: Point; height?: number }
+
 /** The real neighbourhood of the project. What the maps gave is kept beside the project, never in it. */
 export interface Surroundings {
   /** The extract of the maps, a file with this name. */
@@ -515,8 +533,10 @@ export interface Surroundings {
   zero: Value
   /** Given once for what the maps do not say: the height of one storey, of a whole building and of a tree. */
   heights: { storey: Value; building: Value; tree: Value }
-  /** Neighbours and trees that the architect took away or corrected. A height is counted from the ground. */
-  corrections: Record<Id, { hidden: true } | { height: number }>
+  /** Neighbours and trees of the maps that the architect took away or changed. */
+  corrections: Record<Id, Correction>
+  /** Buildings and trees that the maps do not have, or that are planned. Their names begin with « a- », which no name of the maps does. */
+  own?: Record<Id, OwnThing>
   /** Written wherever the surroundings are shown, as the licences ask. */
   credits: Array<{ text: string; link: string }>
 }

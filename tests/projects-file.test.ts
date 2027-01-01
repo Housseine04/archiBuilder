@@ -25,6 +25,21 @@ test('a copy holds the whole project and its views, under the name of the projec
   expect(readCopy(await file.text())).toEqual({ project: villa(), views: [view] })
 })
 
+test('a copy holds the surroundings as the architect changed them, and refuses those that no gesture makes', async () => {
+  const given = { status: 'confirmed', value: 21, origin: { kind: 'architect' } }
+  const around = (own: object) => ({
+    extract: 'carte', at: [0, 0], zero: given, heights: { storey: given, building: given, tree: given }, credits: [],
+    corrections: { voisin: { height: 7, outline: [{ outer: [[40, 0], [52, 0], [52, 9], [40, 9]], holes: [] }] }, arbre: { moved: [2, -1] } }, own,
+  })
+  const placed = (own: object) => ({ ...villa(), settings: { ...villa().settings, around: around(own) } }) as unknown as Project
+  const project = placed({ 'a-1': { outline: [{ outer: [[0, 40], [9, 40], [9, 52]], holes: [] }], height: 6 }, 'a-2': { at: [18, -22] } })
+  expect(readCopy(await copyOf('Essai', { project, views: [] }).text())).toEqual({ project, views: [] })
+  // The app of before these changes wrote version 3 and would misread them: it takes this copy for a newer one, and asks to reload the page.
+  expect(JSON.parse(await copyOf('Essai', { project, views: [] }).text()).version).toBeGreaterThan(3)
+  expect(readCopy(text(placed({ 'a-1': { outline: [{ outer: [[0, 40], [9, 40], [0, 52], [9, 52]], holes: [] }] } })))).toBe(DAMAGED)
+  expect(readCopy(text(placed({ 'a-1': { at: [1e300, 0] } })))).toBe(DAMAGED)
+})
+
 test('what was not answered yet is still unknown in a copy', async () => {
   const project = incompleteVilla()
   expect(readCopy(await copyOf('Essai', { project, views: [] }).text())).toEqual({ project, views: [] })

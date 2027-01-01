@@ -1,5 +1,5 @@
 import { footprintOf, middleOf, orderOf } from '../../around/building'
-import { placeAt } from '../../around/commands'
+import { carriedNote, carriedTo, leftNote, placeAt } from '../../around/commands'
 import type { Globe } from '../../around/frame'
 import { createSurvey, type Survey } from '../../around/survey'
 import type { AroundModel, Extract, LandShape } from '../../around/types'
@@ -26,6 +26,8 @@ export interface BenchState {
   model: AroundModel | null
   isWorking: boolean
   trouble: string | null
+  /** What the architect has to know of the changes that the maps collected last could not keep, until it is read. */
+  note: string | null
 }
 
 /** A place on the earth, with its address when one was searched. */
@@ -48,8 +50,13 @@ export interface AroundBench {
   chart: Survey['chart']
   /** Whether the real 3D buildings of Brussels can be asked: our server only passes them on to who is signed in. */
   hasRealVolumes(): boolean
-  /** Asks the maps and puts the building there, as one step to undo. Fails with a reason in French. */
-  collect(place: Place, options?: CollectOptions): Promise<void>
+  /**
+   * Asks the maps and puts the building there, as one step to undo. Fails with a reason in French.
+   * Gives what the architect has to know of the changes that the new maps could not keep, or null.
+   */
+  collect(place: Place, options?: CollectOptions): Promise<string | null>
+  /** The architect has read the note. */
+  acknowledge(): void
   /** Reads the file again when it could not be read. */
   retry(): void
   dispose(): void
@@ -65,7 +72,7 @@ const NOTHING = { key: '' }
 
 /** `relay` gives the path of our server that passes the 3D buildings of Brussels on, or null while nobody is signed in. */
 export function createAroundBench(desk: AroundDesk, extracts: Extracts, relay: () => string | null, survey: Survey = createSurvey()): AroundBench {
-  const state = createStore<BenchState>({ extract: null, footprint: [], model: null, isWorking: false, trouble: null })
+  const state = createStore<BenchState>({ extract: null, footprint: [], model: null, isWorking: false, trouble: null, note: null })
   const project = () => desk.state.get().project
   let isOld = false
   let isBusy = false
@@ -140,12 +147,18 @@ export function createAroundBench(desk: AroundDesk, extracts: Extracts, relay: (
       await extracts.keep(extract.id, file, options.signal)
       const { settings } = project()
       // The place of the project is the middle of its maps, also when their file is gone.
-      const centre = state.get().extract?.centre ?? settings.location
-      const before = settings.around && centre ? { around: settings.around, centre } : undefined
+      const maps = state.get().extract
+      const centre = maps?.centre ?? settings.location
+      const before = settings.around && centre ? { around: settings.around, centre, maps: maps ?? undefined } : undefined
       state.set({ extract })
       const reason = desk.run('Alentours', placeAt(extract, label, middleOf(footprintOf(project())), known(settings.north), before))
       if (reason) throw new Error(reason)
+      const kept = before && carriedTo(extract, before)
+      const note = kept ? carriedNote(kept) : before ? leftNote(before.around) : null
+      state.set({ note })
+      return note
     },
+    acknowledge: () => state.set({ note: null }),
     retry() { if (state.get().trouble) void follow() },
     dispose() {
       unfollow()

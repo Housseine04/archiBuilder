@@ -51,6 +51,9 @@
 .around-thing { display: flex; align-items: center; justify-content: space-between; min-height: 64px; margin-right: -12px; }
 .around-thing small { font-weight: 400; }
 .around-acts { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 16px; }
+.around-acts + .note { padding-top: 12px; }
+.around-acts.is-first { padding: 0 0 12px; }
+.around-stays { display: block; padding: 4px 0 6px; font-size: 13px; color: var(--quiet); }
 
 /* During a visit, the buttons stand above the credits. */
 @media (max-width: 780px) { .picture:has(> .around-credit) > .visit { bottom: 42px; } }

@@ -5,10 +5,11 @@ import { flatten, storeyPlan } from '../plan'
 import { union } from '../plan/arrangement'
 import { passingOn } from '../plan/passing'
 import { boxOf, contains, type Box, type Polygon } from '../plan/polygon'
+import { changed, isOwn, type Things } from './changes'
 import { toProject } from './frame'
 import { isHidden } from './heights'
 import { overlap } from './overlap'
-import type { Extract, LandShape, ModelOrder, Surroundings } from './types'
+import type { LandShape, ModelOrder, Surroundings } from './types'
 
 /** What the building covers on the ground: the walls and floors of its storey 0 and of the other parts of a split level, without its inner gaps. In project axes. */
 export function footprintOf(project: Project): Polygon[] {
@@ -58,19 +59,31 @@ export interface Beneath {
 }
 
 /** What the architect probably wants to hide first, the most covered before the others. Nothing is hidden by itself. */
-export function beneath({ neighbours, trees }: Pick<Extract, 'neighbours' | 'trees'>, around: Surroundings, north: number, footprint: readonly Polygon[]): Beneath[] {
+export function beneath(maps: Things, around: Surroundings, north: number, footprint: readonly Polygon[]): Beneath[] {
   if (footprint.length === 0) return []
   const place = toProject(around.at, north)
+  // Where the architect put them. What the architect drew is not a mistake of the maps: it is never proposed.
+  const { neighbours, trees } = changed(maps, around)
+  const isLeft = (id: string) => isHidden(around, id) || isOwn(around, id)
   const standing = neighbours.flatMap((one): Beneath[] => {
-    if (isHidden(around, one.id)) return []
-    const covered = one.footprint.map(({ outer, holes }): Polygon => ({ outer: outer.map(place), holes: holes.map((hole) => hole.map(place)) }))
-    const { area, share } = overlap(covered, footprint)
-    return area > LEAST.area && (share > LEAST.share || isDeep(covered, footprint)) ? [{ id: one.id, kind: 'neighbour', share }] : []
+    const share = isLeft(one.id) ? null : coveredShare(one.footprint, place, footprint)
+    return share === null ? [] : [{ id: one.id, kind: 'neighbour', share }]
   })
   const growing = trees.flatMap(({ id, at }): Beneath[] =>
-    (!isHidden(around, id) && footprint.some((one) => contains(one, place(at))) ? [{ id, kind: 'tree', share: 1 }] : []))
+    (!isLeft(id) && footprint.some((one) => contains(one, place(at))) ? [{ id, kind: 'tree', share: 1 }] : []))
   return [...standing.sort((a, b) => b.share - a.share), ...growing]
 }
+
+/** The share of an outline that the building covers, or null when that is no more than the precision of the maps or a shared wall. */
+function coveredShare(outline: readonly Polygon[], place: (at: Point) => Point, footprint: readonly Polygon[]): number | null {
+  const covered = outline.map(({ outer, holes }): Polygon => ({ outer: outer.map(place), holes: holes.map((hole) => hole.map(place)) }))
+  const { area, share } = overlap(covered, footprint)
+  return area > LEAST.area && (share > LEAST.share || isDeep(covered, footprint)) ? share : null
+}
+
+/** Whether a building that the architect added stands where the building of the project goes. Nothing asks to hide it: the architect is only told. */
+export const isOnBuilding = (maps: Things, around: Surroundings, north: number, footprint: readonly Polygon[], id: string): boolean =>
+  isOwn(around, id) && changed(maps, around).neighbours.some((one) => one.id === id && coveredShare(one.footprint, toProject(around.at, north), footprint) !== null)
 
 /** Whether two outlines go into each other further than the thickness of a wall: a circle that is as wide as that has its place in both. */
 function isDeep(a: readonly Polygon[], b: readonly Polygon[]): boolean {

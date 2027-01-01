@@ -1,4 +1,5 @@
-import type { Api, Problem } from './types'
+import { VERSION } from '../app/version'
+import { FORMAT, type Api, type Problem } from './types'
 
 /** The server answered, and refused. */
 export class Refused extends Error {
@@ -55,7 +56,7 @@ export function createClient(fetch: (address: string, init: RequestInit) => Prom
       const isBytes = body instanceof Blob || /\/(copy|surroundings|files\/:file)$/.test(what)
       const patience = AbortSignal.timeout(isBytes ? PATIENCE.bytes : PATIENCE.words)
       const address = addressOf(what, at) + (query ? `?${new URLSearchParams(query)}` : '')
-      const headers = { ...(body !== undefined && !isBytes && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) }
+      const headers = { [FORMAT.header]: String(VERSION), ...(body !== undefined && !isBytes && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) }
       try {
         const answer = await fetch(address, {
           method: what.slice(0, what.indexOf(' ')), headers, signal: signal ? AbortSignal.any([signal, patience]) : patience,

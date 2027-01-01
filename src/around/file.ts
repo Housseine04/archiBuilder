@@ -3,7 +3,7 @@ import type { Polygon } from '../plan/polygon'
 import { EXTRACT_TYPE, PER_METRE } from './constants'
 import { Bytes, Writer } from './read/bytes'
 import { MapTrouble, packed, unpacked } from './read/net'
-import { GROUND_KINDS, type Extract, type Neighbour } from './types'
+import { GROUND_KINDS, type Extract, type Neighbour } from './extract'
 
 /**
  * One file for everything that the maps gave, kept beside the project. It begins with the facts in JSON, then every length
@@ -71,6 +71,12 @@ export async function writeExtract({ relief: { heights, ...relief }, neighbours,
 }
 
 const rounded = (height: number | null) => (height === null ? null : Math.round(height * PER_METRE) / PER_METRE)
+
+/** The same file without some neighbours and trees, for who is not to know that they are there. */
+export async function withoutThings(file: Blob, ids: ReadonlySet<string>): Promise<Blob> {
+  const extract = await readExtract(file)
+  return writeExtract({ ...extract, neighbours: extract.neighbours.filter(({ id }) => !ids.has(id)), trees: extract.trees.filter(({ id }) => !ids.has(id)) })
+}
 
 export async function readExtract(file: Blob): Promise<Extract> {
   const unreadable = () => new MapTrouble("Le fichier des alentours n'est pas lisible. Retirez les alentours, puis choisissez à nouveau le lieu.")

@@ -3,13 +3,16 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { POLICY } from '../hosting/headers'
 import { keepingOf } from '../src/app/around/keeping'
 import { onlineExtracts, type ExtractStore } from '../src/app/around/extracts'
+import { hide } from '../src/around/commands'
+import { readExtract, writeExtract } from '../src/around/file'
+import type { Extract } from '../src/around/types'
 import { createClient } from '../src/online/api'
 import { createFiles } from '../src/online/files'
 import type { Online } from '../src/online/online'
 import type { NewLink, Problem, Shows, StoredFile, Upload } from '../src/online/types'
 import { apply } from '../src/project'
 import { sampleVilla } from '../src/samples/villa'
-import { around } from './around-town'
+import { around, box, neighbour, town } from './around-town'
 import { createBrowser, put, signedIn, type Browser } from './server-kit'
 
 afterEach(() => { vi.unstubAllGlobals() })
@@ -28,16 +31,16 @@ function filesOf(browser: Browser) {
 }
 
 describe('the maps of an online project', () => {
-  async function withExtract() {
+  async function withExtract(made: (id: string) => Blob | Promise<Blob> = () => extract()) {
     const { server, iPad } = await signedIn()
     const id = crypto.randomUUID()
     const placed = apply(sampleVilla(), [{ do: 'settings', field: ['around'], to: around({ extract: id, credits: [{ text: 'Carte inventée', link: 'https://carte.example' }] }) }], 'architect')
     if (!placed.ok) throw new Error(placed.reason)
     const project = await put(iPad, placed.project)
     const kept = onlineExtracts(filesOf(iPad), project)
-    const file = extract()
+    const file = await made(id)
     await kept.keep(id, file)
-    return { server, iPad, project, kept, id, file }
+    return { server, iPad, project, kept, id, file, around: placed.project.settings.around! }
   }
 
   test('are kept on the server under their own name, and come back unchanged on another device', async () => {
@@ -63,6 +66,37 @@ describe('the maps of an online project', () => {
     expect((await bytesOf(await shown.blob())).equals(await bytesOf(file))).toBe(true)
     expect((await visit(false)).status).toBe(404)
     expect((await createBrowser(server).send('GET /api/shared/surroundings')).status).not.toBe(200)
+  })
+
+  test('go to a visitor without the neighbours and the trees that the architect hid', async () => {
+    const maps = (id: string) => writeExtract(town({
+      id, neighbours: [neighbour('o-shop', box(20, -4, 10, 8), { height: 9 }), neighbour('u-hall', box(40, -4, 10, 8), { height: 11 })],
+      trees: [{ id: 't-oak', at: [0, 30], height: 9 }, { id: 't-lime', at: [5, 30], height: null }],
+    }))
+    const { server, iPad, project, kept, id, file, around: placed } = await withExtract(maps)
+    const shows: Shows = { storeys: null, furniture: true, people: true, finishes: true, surroundings: true, rooms: true, sections: true, elevations: true, views: true }
+    const { token } = await iPad.ask<NewLink>(`POST /api/projects/${project}/links`, { id: crypto.randomUUID(), title: 'Visite', ends: null, shows })
+    const visit = async () => readExtract(await (await createBrowser(server).send('GET /api/shared/surroundings', undefined, { Authorization: `Bearer ${token}` })).blob())
+    const namesOf = ({ neighbours, trees }: Extract) => [...neighbours, ...trees].map((one) => one.id)
+    expect(namesOf(await visit())).toEqual(['o-shop', 'u-hall', 't-oak', 't-lime'])
+
+    const change = { id: crypto.randomUUID(), base: 1, operation: { do: 'run', label: 'Voisins masqués', commands: hide(placed, ['u-hall', 't-oak']) } }
+    expect(await iPad.ask(`POST /api/projects/${project}/changes`, change)).toMatchObject({ version: 2 })
+    const shown = await visit()
+    expect(namesOf(shown)).toEqual(['o-shop', 't-lime'])
+    expect(shown.neighbours[0]).toMatchObject({ footprint: [{ outer: box(20, -4, 10, 8), holes: [] }], height: 9 })
+    expect(shown.trees[0]!.at).toEqual([5, 30])
+    expect(shown.relief.heights).toEqual((await readExtract(file)).relief.heights)
+    // The architect still has everything, to show them again.
+    expect((await bytesOf(await kept.read(id))).equals(await bytesOf(file))).toBe(true)
+  })
+
+  test('do not go to a visitor when something is hidden and they cannot be read', async () => {
+    const { server, iPad, project, around: placed } = await withExtract()
+    const shows: Shows = { storeys: null, furniture: true, people: true, finishes: true, surroundings: true, rooms: true, sections: true, elevations: true, views: true }
+    const { token } = await iPad.ask<NewLink>(`POST /api/projects/${project}/links`, { id: crypto.randomUUID(), title: 'Visite', ends: null, shows })
+    await iPad.ask(`POST /api/projects/${project}/changes`, { id: crypto.randomUUID(), base: 1, operation: { do: 'run', label: 'Voisin masqué', commands: hide(placed, ['u-hall']) } })
+    expect((await createBrowser(server).send('GET /api/shared/surroundings', undefined, { Authorization: `Bearer ${token}` })).status).toBe(404)
   })
 })
 

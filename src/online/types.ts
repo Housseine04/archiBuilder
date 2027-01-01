@@ -11,6 +11,12 @@ import type { ReadingApi } from '../reading/exchange'
  * The cookie of the session is set and read by the server alone. Every refusal is a `Problem`, whatever the address.
  */
 
+/**
+ * How a page says which format of the project it knows, the VERSION of src/app/version.ts: in this header of everything it asks,
+ * and under this name in the address of its live line, which has no headers. A page of before says nothing.
+ */
+export const FORMAT = { header: 'Archibuilder-Format', query: 'format' } as const
+
 // ---------------------------------------------------------------- refusals
 
 export interface Problem {
@@ -243,7 +249,7 @@ export interface Api extends ReadingApi {
   'POST /api/register': { takes: Ticket & { name: string; response: RegistrationResponseJSON }; gives: Registered }
   /** Open to whoever has the token. A wrong, ended or revoked link gives the same `missing`. */
   'GET /api/shared': { takes: null; gives: Shared }
-  /** The file of the surroundings, when the link shows them. */
+  /** The file of the surroundings, when the link shows them, without what the architect hid. */
   'GET /api/shared/surroundings': { takes: null; gives: Blob }
 
   'POST /api/sign-out': { takes: null; gives: null }

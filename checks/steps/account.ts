@@ -1,4 +1,6 @@
 import type { Locator } from '@playwright/test'
+import { VERSION as KNOWN } from '../../src/app/version.ts'
+import { FORMAT } from '../../src/online/types.ts'
 import { button, dialog, fileFrom, openMenu, press, pressButton, see, seeGone, shown } from '../app.ts'
 import { giveKeys, keepCredential, onlyForTests, readCredential, takeCredential, type Account } from '../credential.ts'
 import { must, Skipped, until, type BrowserStep } from '../step.ts'
@@ -22,11 +24,11 @@ async function fill(visitor: Visitor, what: Locator, words: string, text: string
   await what.fill(text)
 }
 
-export const askOnline = (visitor: Visitor, what: string) => visitor.page.evaluate(async (what) => {
+export const askOnline = (visitor: Visitor, what: string) => visitor.page.evaluate(async ({ what, headers }) => {
   const [method, path] = what.split(' ') as [string, string]
-  const answer = await fetch(path, { method })
+  const answer = await fetch(path, { method, headers })
   return { status: answer.status, body: answer.status === 200 ? await answer.json() : null }
-}, what)
+}, { what, headers: { [FORMAT.header]: String(KNOWN) } })
 
 /** What an earlier run could not take away. */
 export async function clean(visitor: Visitor) {

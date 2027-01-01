@@ -1,3 +1,4 @@
+import { withoutThings } from '../../src/around/file'
 import type { FileType, StoredFile, Upload } from '../../src/online/types'
 import { fields, json, name as nameOf, uuid, whole } from '../given'
 import { LARGEST_FILE, PIECE, PROJECT_FILES, sizeText, UPLOAD_KEPT } from '../limits'
@@ -114,6 +115,19 @@ export function createFiles({ store, pieces, now, wakeAt }: { store: Store; piec
       const file = stored(row)
       if (!file.isComplete) throw missing()
       return { file, bytes: streamOf(partsOf(row)) }
+    },
+
+    /** The maps of the surroundings for a visitor. What the architect hid is taken out of the file itself, and a file that cannot be read is not sent. */
+    async readWithout(id: string, hidden: string[]): Promise<{ file: StoredFile; bytes: ReadableStream<Uint8Array> }> {
+      const row = find(id)
+      const file = stored(row)
+      if (!file.isComplete) throw missing()
+      if (hidden.length === 0) return { file, bytes: streamOf(partsOf(row)) }
+      const parts: Uint8Array<ArrayBuffer>[] = []
+      for await (const part of partsOf(row)) parts.push(part)
+      const shown = await withoutThings(new Blob(parts), new Set(hidden)).catch(() => { throw missing() })
+      const bytes = new Uint8Array(await shown.arrayBuffer())
+      return { file, bytes: streamOf((async function* () { yield bytes })()) }
     },
 
     remove: (id: string) => remove(find(id).id),

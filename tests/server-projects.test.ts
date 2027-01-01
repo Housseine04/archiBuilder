@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { VERSION } from '../src/app/version'
 import type { Change, News, Opened, Operation, ProjectCard, Problem, StoredFile, Upload } from '../src/online/types'
 import { analyse, apply, emptyProject, type Command, type Project, type Value } from '../src/project'
 import { sampleVilla } from '../src/samples/villa'
@@ -38,6 +39,30 @@ test('a project comes back as it was sent, in the same order', async () => {
   // Sent again because the connection dropped: nothing is made twice.
   expect((await iPad.send(`PUT /api/projects/${id}`, { project: { ...villa, id, name: 'Autre' }, views })).status).toBe(200)
   expect((await open(iPad, id)).project.name).toBe(villa.name)
+})
+
+test('a page of before, which does not know the format of today, is told to load itself again: it reads nothing of the project and changes nothing', async () => {
+  const { server, iPad, passkey } = await signedIn()
+  const villa = sampleVilla()
+  const id = await put(iPad, villa)
+  const newer = { code: 'refused', text: "Ce projet vient d'une version plus récente d'archiBuilder. Rechargez la page, puis ouvrez-le à nouveau." }
+  for (const knows of [null, VERSION - 1]) {
+    const old = createBrowser(server, { knows })
+    await old.signIn(passkey)
+    expect(await old.ask(`GET /api/projects/${id}`)).toEqual(newer)
+    expect(await change(old, id, 1, run('Nom du projet', { do: 'rename', name: 'Autre' }))).toEqual(newer)
+    expect(await old.ask(`GET /api/projects/${id}/versions/${crypto.randomUUID()}`)).toEqual(newer)
+    expect((await old.send(`GET /api/projects/${id}/live?since=1`, undefined, LIVE)).status).toBe(422)
+    // What says nothing of what a project holds still answers: the list, and the way to sign out.
+    expect((await old.ask<{ projects: ProjectCard[] }>('GET /api/projects')).projects).toHaveLength(1)
+  }
+  expect(server.screens).toEqual([])
+  expect(await open(iPad, id)).toMatchObject({ version: 1, project: { name: villa.name } })
+  // The live line of a browser has no headers: it says it in its address.
+  const line = createBrowser(server, { knows: null })
+  await line.signIn(passkey)
+  expect((await line.send(`GET /api/projects/${id}/live?since=1&format=${VERSION}`, undefined, LIVE)).status).toBe(200)
+  expect(server.screens).toHaveLength(1)
 })
 
 test('a damaged project is refused as a whole', async () => {

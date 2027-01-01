@@ -9,7 +9,8 @@ import type { Far, Online } from '../server/online'
 import { createRoom } from '../server/project/room'
 import { routeTo } from '../server/route'
 import type { Store } from '../server/store'
-import type { News, Problem, Views } from '../src/online/types'
+import { VERSION } from '../src/app/version'
+import { FORMAT, type News, type Problem, type Views } from '../src/online/types'
 import type { Project } from '../src/project'
 import { createPasskey, type Options, type Passkey } from './server-passkey'
 
@@ -151,8 +152,11 @@ export function createServer({ hasInvitation = true, hasExamples = false } = {})
 
 export type Server = ReturnType<typeof createServer>
 
-/** A browser at one address, with its cookie. `answer` is the server of the tests, or `fetch` for a real one. */
-export function createBrowser({ answer: respond }: { answer(request: Request): Promise<Response> }, { origin = 'https://app.example.org', address = '192.0.2.1' } = {}) {
+/**
+ * A browser at one address, with its cookie. `answer` is the server of the tests, or `fetch` for a real one.
+ * Its page knows the format `knows` of the project, the present one unless it is a page of before, which says nothing: null.
+ */
+export function createBrowser({ answer: respond }: { answer(request: Request): Promise<Response> }, { origin = 'https://app.example.org', address = '192.0.2.1', knows = VERSION as number | null } = {}) {
   let cookie: string | null = null
 
   async function send(what: string, body?: unknown, headers: Record<string, string> = {}): Promise<Response> {
@@ -160,7 +164,7 @@ export function createBrowser({ answer: respond }: { answer(request: Request): P
     const isBytes = body instanceof Uint8Array
     const answer = await respond(new Request(`${origin}${path}`, {
       method,
-      headers: { 'CF-Connecting-IP': address, ...(method !== 'GET' && { Origin: origin }), ...(cookie !== null && { Cookie: `other=1; __Host-session=${cookie}` }), ...headers },
+      headers: { 'CF-Connecting-IP': address, ...(knows !== null && { [FORMAT.header]: String(knows) }), ...(method !== 'GET' && { Origin: origin }), ...(cookie !== null && { Cookie: `other=1; __Host-session=${cookie}` }), ...headers },
       ...(body !== undefined && { body: isBytes ? (body as Uint8Array<ArrayBuffer>) : typeof body === 'string' ? body : JSON.stringify(body) }),
     }))
     const given = answer.headers.get('Set-Cookie')

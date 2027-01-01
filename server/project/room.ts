@@ -259,8 +259,11 @@ export function createRoom({ store, now, tell, touched }: {
     shared: (title: string, shows: Shows): Json<Shared> =>
       JSON.stringify({ title, ...reduced(project(), views(), title, shows) } satisfies Shared),
 
-    /** The file of the surroundings as they are now, or null without any. */
-    surroundings: (): string | null => project().settings.around?.extract ?? null,
+    /** The file of the surroundings as they are now, and the names of what the architect hid of them. Null without any. */
+    surroundings: (): { file: string; hidden: string[] } | null => {
+      const { around } = project().settings
+      return around ? { file: around.extract, hidden: Object.entries(around.corrections).flatMap(([name, { hidden }]) => (hidden ? [name] : [])) } : null
+    },
 
     /** The texts of a complete copy: the first one is the project as it is. */
     papers: (): { name: string; version: string | null }[] => [

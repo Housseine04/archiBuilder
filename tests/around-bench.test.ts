@@ -37,7 +37,7 @@ function bench({ north = given(82) as Project['settings']['north'], relay = null
   const survey: Survey = {
     async collect({ centre, id, relay: path }) {
       relays.push(path)
-      open = town({ id, centre, neighbours: [neighbour(`n${++count}`, box(60, 60, 10, 10), { height: 9 })] })
+      open = town({ id, centre, neighbours: [neighbour(`n${++count}`, box(60, 60, 10, 10), { height: 9 })], trees: [{ id: 'oak', at: [90, 60], height: 7 }] })
       return { extract: open, file: await writeExtract(open) }
     },
     open: async (file) => (open = await readExtract(file)),
@@ -147,10 +147,10 @@ describe('the surroundings on the desk', () => {
   })
 
   test('several changes in a row end with the last one', async () => {
-    const { bench: desk, run, settled, model } = bench()
+    const { bench: desk, run, settled, model, project } = bench()
     await desk.collect(HERE)
     for (const height of [29, 29.5, 30]) run(giveZero(height))
-    run(hide(['n1']))
+    run(hide(project().settings.around!, ['n1']))
     await settled()
     expect(desk.state.get().model!.counts.measured).toBe(0)
     // One for the first change, which was already being made, and one for the last.
@@ -173,17 +173,23 @@ describe('the surroundings on the desk', () => {
   test('collected again after the file was lost, the building and the corrections stay', async () => {
     const { bench: desk, files, run, settled, undo, project } = bench()
     await desk.collect(HERE)
-    for (const commands of [standAt([12, -4], null), giveZero(30), hide(['n9'])]) expect(run(commands)).toBeNull()
+    for (const commands of [standAt([12, -4], null), giveZero(30), hide(project().settings.around!, ['n1', 'oak'])]) expect(run(commands)).toBeNull()
     run(removeSurroundings())
     await settled()
     files.clear()
     undo()
     await settled()
     expect(desk.state.get().trouble).not.toBeNull()
-    await desk.collect(HERE)
+    // The new maps name one neighbour differently: what was changed of it has nothing left to change, and the architect is told.
+    expect(await desk.collect(HERE)).toBe('Un de vos changements ne retrouve pas son voisin ou son arbre sur les nouvelles cartes : il est retiré.')
     await settled()
     expect(desk.state.get().trouble).toBeNull()
-    expect(project().settings.around).toMatchObject({ at: [12, -4], zero: given(30), corrections: { n9: { hidden: true } } })
+    expect(project().settings.around).toMatchObject({ at: [12, -4], zero: given(30), corrections: { oak: { hidden: true } } })
+    expect(project().settings.around!.corrections).not.toHaveProperty('n1')
+    // The sentence waits beside the surroundings until it is read, whatever window was closed meanwhile.
+    expect(desk.state.get().note).toMatch(/^Un de vos changements ne retrouve pas/)
+    desk.acknowledge()
+    expect(desk.state.get().note).toBeNull()
   }, 20000)
 
   test('a file that could not be read is read again on request', async () => {

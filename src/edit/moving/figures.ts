@@ -169,7 +169,7 @@ function itemFigures(scene: Scene, item: Item): Figures {
 }
 
 /** On the sheet. */
-function sideOf([x, y]: Point): string {
+export function sideOf([x, y]: Point): string {
   if (Math.abs(x) >= Math.abs(y)) return x > 0 ? 'à droite' : 'à gauche'
   return y > 0 ? 'en haut' : 'en bas'
 }

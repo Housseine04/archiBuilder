@@ -29,7 +29,9 @@ const everything = (): Project => wholeHouse(
   settings('location', { latitude: 12.3456, longitude: 65.4321, name: SECRET }),
   settings('around', {
     extract: 'b5f0e2c4-1111-4222-8333-444455556666', at: [3, 4], zero: given(21.5), heights: { storey: given(3), building: given(9), tree: given(8) },
-    corrections: { way1: { hidden: true }, way2: { height: 7 } }, credits: [{ text: 'Carte inventée', link: 'https://carte.example' }],
+    corrections: { way1: { hidden: true }, way2: { height: 7 }, way3: { hidden: true, height: 5, outline: [{ outer: [[40, 0], [52, 0], [52, 9], [40, 9]], holes: [] }] }, tree1: { moved: [2, -1] } },
+    own: { 'a-shed': { outline: [{ outer: [[-30, 5], [-24, 5], [-24, 9], [-30, 9]], holes: [] }], height: 3.2 }, 'a-elm': { at: [18, -22] } },
+    credits: [{ text: 'Carte inventée', link: 'https://carte.example' }],
   }),
   settings('croquis', {
     hand: { tool: 'ink', looseness: 0.6 }, people: true, serving: { bedroom: true }, facts: { area: { text: { now: SECRET, was: 'Surface' } } },
@@ -73,6 +75,9 @@ const CHANGES: Record<string, Command[]> = {
   'Une des lectures': [{ do: 'set', in: 'elements', id: 'F2', field: ['width'], to: given(1.55) }],
   Feuille: [{ do: 'set', in: 'sheets', id: SHEETS[1], field: ['shows'], to: { kind: 'section', section: 'AA' } }],
   Alentours: [{ do: 'settings', field: ['around', 'corrections'], to: { way1: { hidden: true } } }],
+  'Voisin redessiné': [{ do: 'settings', field: ['around', 'corrections', 'way2'], to: { height: 7, outline: [{ outer: [[60, 0], [70, 0], [70, 8], [64, 12]], holes: [] }] } }],
+  'Bâtiment ajouté': [{ do: 'settings', field: ['around', 'own', 'a-new'], to: { outline: [{ outer: [[0, 40], [9, 40], [9, 52]], holes: [] }] } }],
+  'Arbre déplacé': [{ do: 'settings', field: ['around', 'own', 'a-elm'], to: { at: [19.5, -22], height: 11 } }],
   Croquis: [{ do: 'settings', field: ['croquis', 'hand'], to: { tool: 'felt' } }],
   Personne: [{ do: 'move', ids: ['person-0'], by: [0.5, 0] }],
 }
@@ -124,6 +129,10 @@ test('a client who sees all of it learns nothing that is private', async () => {
   const areas = (one: Project) => [...analyse(one).rooms].map(([room, { area }]) => [one.elements[room]!.name, area])
   expect(areas(shown)).toEqual(areas(house))
   expect(shown.settings).toMatchObject({ around: { credits: [{ text: 'Carte inventée' }] }, ground: { digs: [{ kind: 'well' }] } })
+  // The visitor sees the neighbours as the architect changed them. Of a hidden one, nothing but that it is hidden.
+  const { around } = house.settings
+  expect(shown.settings.around).toMatchObject({ own: around!.own, corrections: { ...around!.corrections, way3: { hidden: true } } })
+  expect(shown.settings.around!.corrections.way3).toEqual({ hidden: true })
 
   // Without the surroundings nothing says where the plot is, and without people nobody stands there.
   const bare = JSON.parse(await seen({ surroundings: false, people: false, sections: false, elevations: false })) as Shared

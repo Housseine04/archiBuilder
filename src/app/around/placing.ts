@@ -1,4 +1,5 @@
 import { middleOf } from '../../around/building'
+import { changed } from '../../around/changes'
 import { fromProject } from '../../around/frame'
 import { isHidden } from '../../around/heights'
 import type { Extract } from '../../around/types'
@@ -97,14 +98,15 @@ const directionOf = ([[ax, ay], [bx, by]]: [Point, Point]) => Math.atan2(by - ay
 const sidesOf = (polygons: readonly Polygon[]) => polygons.flatMap(({ outer }) => outer.map((a, i): [Point, Point] => [a, outer[(i + 1) % outer.length]!]))
 
 /** The walls that the building can be parallel to: long enough, around it, and not those of a hidden neighbour. Nearest first. */
-export function wallsAround({ neighbours }: Extract, around: Surroundings, [x, y]: Point): Array<[Point, Point]> {
+export function wallsAround(extract: Extract, around: Surroundings, [x, y]: Point): Array<[Point, Point]> {
   const gap = ([[ax, ay], [bx, by]]: [Point, Point]) => Math.hypot((ax + bx) / 2 - x, (ay + by) / 2 - y)
-  return neighbours.filter(({ id }) => !isHidden(around, id)).flatMap(({ footprint }) => sidesOf(footprint))
+  return changed(extract, around).neighbours.filter(({ id }) => !isHidden(around, id)).flatMap(({ footprint }) => sidesOf(footprint))
     .filter((side) => lengthOf(side) >= ALIGN.shortest && gap(side) < ALIGN.near).sort((a, b) => gap(a) - gap(b))
 }
 
-/** The neighbour or the tree under the hand, hidden ones included. The smallest wins, as one can stand inside another. */
-export function thingAt({ neighbours, trees }: Extract, at: Point, reach: number): Id | null {
+/** The neighbour or the tree under the hand, where the architect put it, hidden ones included. The smallest wins, as one can stand inside another. */
+export function thingAt(extract: Extract, around: Surroundings, at: Point, reach: number): Id | null {
+  const { neighbours, trees } = changed(extract, around)
   const tree = trees.find((one) => Math.hypot(one.at[0] - at[0], one.at[1] - at[1]) < Math.max(reach, 1))
   if (tree) return tree.id
   const size = ({ outer }: Polygon) => Math.max(...outer.map(([x]) => x)) - Math.min(...outer.map(([x]) => x))

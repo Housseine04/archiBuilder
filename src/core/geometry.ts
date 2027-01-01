@@ -59,13 +59,18 @@ export function areaOf(path: Path): number {
   }, 0)
 }
 
-/** Whether two straight sides of a closed path cross. Sides that only touch do not. */
+type Side = Pick<Segment, 'from' | 'to'>
+
+const sideOf = ({ from, to }: Side, [x, y]: Point) => {
+  const gap = ((to[0] - from[0]) * (y - from[1]) - (to[1] - from[1]) * (x - from[0])) / Math.hypot(to[0] - from[0], to[1] - from[1])
+  return Math.abs(gap) < 1e-4 ? 0 : Math.sign(gap)
+}
+
+/** Whether two straight sides cross. Sides that only touch do not. */
+export const sidesCross = (a: Side, b: Side): boolean => sideOf(a, b.from) * sideOf(a, b.to) < 0 && sideOf(b, a.from) * sideOf(b, a.to) < 0
+
+/** Whether two straight sides of a closed path cross. */
 export function crossesItself(path: Path): boolean {
   const sides = segmentsOf(path, true).filter(({ bulge }) => bulge === 0)
-  const sideOf = ({ from, to }: Segment, [x, y]: Point) => {
-    const gap = ((to[0] - from[0]) * (y - from[1]) - (to[1] - from[1]) * (x - from[0])) / Math.hypot(to[0] - from[0], to[1] - from[1])
-    return Math.abs(gap) < 1e-4 ? 0 : Math.sign(gap)
-  }
-  return sides.some((a, i) => sides.slice(i + 1).some((b) =>
-    sideOf(a, b.from) * sideOf(a, b.to) < 0 && sideOf(b, a.from) * sideOf(b, a.to) < 0))
+  return sides.some((a, i) => sides.slice(i + 1).some((b) => sidesCross(a, b)))
 }
