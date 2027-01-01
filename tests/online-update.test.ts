@@ -128,6 +128,22 @@ test('an app left open for days looks for a newer version when it comes back in 
   expect(container.registration.updates).toBe(1)
 })
 
+test('asked to, it looks for a newer version at once, and the return in front waits again from then', async () => {
+  container.controller = new Worker()
+  const update = follow()
+  await soon()
+  const back = () => page.dispatchEvent(new Event('visibilitychange'))
+  clock = HOUR / 4
+  update.look()
+  expect(container.registration.updates).toBe(1)
+  clock = HOUR / 2
+  back()
+  expect(container.registration.updates).toBe(1)
+  clock = HOUR
+  back()
+  expect(container.registration.updates).toBe(2)
+})
+
 test('a version that never takes over does not block the page', async () => {
   vi.useFakeTimers()
   container.controller = new Worker()

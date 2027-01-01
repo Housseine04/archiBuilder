@@ -14,6 +14,7 @@ import { useDesk, useWorkshop } from '../context'
 import { DOUBT, typeset } from '../number'
 import { Icon } from '../parts/icons'
 import { Choice } from '../parts/choice'
+import { LinesHere } from '../online/frame'
 import { NumberField } from '../parts/number-field'
 import { useRefusal } from '../parts/refusal'
 import { useStore } from '../store'
@@ -156,6 +157,7 @@ function Plan({ bench, extract, around, footprint, north, onClose }: PlanProps) 
           <button type="button" className="icon-button" aria-label="Revenir au bâtiment" onClick={() => board.current?.home()}><Icon name="target" /></button>
         </div>
         <Credits around={around} />
+        <LinesHere />
       </div>
       <div className="around-side">
         {refusal}

@@ -3,7 +3,7 @@ import type { Problem } from '../src/online/types'
 import { Refusal } from './refusal'
 
 const STATUS: Record<Problem['code'], number> = {
-  'signed-out': 401, confirm: 403, missing: 404, behind: 409, refused: 422, invalid: 400, 'too-large': 413, 'too-many': 429, full: 507, failed: 500,
+  'signed-out': 401, confirm: 403, missing: 404, behind: 409, refused: 422, outdated: 422, invalid: 400, 'too-large': 413, 'too-many': 429, full: 507, failed: 500,
 }
 
 /** An answer is for this browser, now: it is kept nowhere, shown in no frame, and no other site can read it. */

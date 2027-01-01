@@ -75,9 +75,14 @@ a.button { display: inline-block; color: inherit; text-decoration: none; }
 /* What is fixed in the app stays inside this part. */
 .online-content { position: relative; height: 100%; contain: layout; }
 .online-lines { position: absolute; z-index: 1; bottom: var(--lines); left: 50%; transform: translateX(-50%); display: grid; gap: 4px; justify-items: center; width: max-content; max-width: calc(100% - 184px); }
+/* The credit of the maps, at the foot of the picture, stays readable: the lines stand above it. */
+.online-frame:has(.picture > .around-credit) { --lines: calc(28px + var(--bottom)); }
 /* In the drawing its foot has the help and the switches: they stay free, and so does the middle of the plan. */
 .online-frame:has(.draft-foot):not(:has(.projects)) { --lines: calc(56px + var(--bottom)); }
-.online-frame:has(.draft-foot):not(:has(.projects)) .online-lines { left: calc(84px + var(--left)); transform: none; justify-items: start; }
+.online-frame:has(.draft-foot):not(:has(.projects)) > .online-lines { left: calc(84px + var(--left)); transform: none; justify-items: start; }
+/* On a screen that covers the app, the lines stand over it: on the plan of the site, above the credit and between the scale and the zoom. */
+.online-lines-here { --lines: calc(28px + var(--bottom)); position: absolute; inset: 0; pointer-events: none; }
+.online-lines-here > .online-lines { max-width: calc(100% - 260px); pointer-events: auto; }
 .online-lines > p { display: flex; align-items: center; gap: 4px 12px; min-height: var(--touch); padding: 0 12px 0 16px; border: 1px solid var(--ink); background: var(--sheet); font-size: 14px; line-height: 1.3; }
 .online-lines > p > span { padding: 8px 0; }
 .online-lines > p.is-refused { border-color: var(--refused); color: var(--refused); }
@@ -127,10 +132,12 @@ a.button { display: inline-block; color: inherit; text-decoration: none; }
   .look-storeys button { min-width: 56px; padding: 0 14px; }
   .look-storeys button[aria-pressed='true']::before { inset-inline: 14px; }
   /* Above the buttons that are under the thumb. */
-  .online-frame { --lines: calc(60px + var(--bottom)); }
+  .online-frame, .online-frame:has(.picture > .around-credit) { --lines: calc(60px + var(--bottom)); }
   .online-frame:has(.draft-foot):not(:has(.projects)) { --lines: calc(178px + var(--bottom)); }
-  .online-frame .online-lines, .online-frame:has(.draft-foot):not(:has(.projects)) .online-lines { left: 8px; width: auto; right: 8px; max-width: none; transform: none; justify-items: stretch; }
-  .online-frame:has(.draft-foot):not(:has(.projects)) .online-lines { right: 60px; }
+  .online-frame > .online-lines, .online-frame:has(.draft-foot):not(:has(.projects)) > .online-lines, .online-lines-here > .online-lines { left: 8px; width: auto; right: 8px; max-width: none; transform: none; justify-items: stretch; }
+  .online-frame:has(.draft-foot):not(:has(.projects)) > .online-lines { right: 60px; }
+  /* Beside the buttons of the zoom. */
+  .online-lines-here > .online-lines { right: 64px; }
   .online-lines > p { justify-content: space-between; }
   .invitation-code { font-size: 16px; letter-spacing: 0; }
 }

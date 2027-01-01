@@ -21,6 +21,8 @@ export interface OnlineState {
   isTakenOut: boolean
   /** Changes that were still waiting here, and went with it. */
   lost: number
+  /** The server said that this page is of before: nothing of a project online is read or changed until the newer version is loaded. */
+  isOutdated: boolean
 }
 
 /** Everything that the screens need of the server. */
@@ -60,18 +62,19 @@ export interface OnlineOutside {
   socket(project: Id, since: number): Socket
 }
 
-const NOTHING: OnlineState = { cards: [], storage: null, offline: new Set(), left: new Set(), isTakenOut: false, lost: 0 }
+const NOTHING: Omit<OnlineState, 'isOutdated'> = { cards: [], storage: null, offline: new Set(), left: new Set(), isTakenOut: false, lost: 0 }
 
 export function createOnline({ client: { ask: askServer }, passkeys, copies, signals, socket }: OnlineOutside): Online {
   const client: Client = {
     ask: (what, ...order) => askServer(what, ...order).catch((error: unknown) => {
       if (isRefused(error, 'signed-out')) expire()
+      if (isRefused(error, 'outdated') && !state.get().isOutdated) state.set({ isOutdated: true })
       if (error instanceof Lost) connection.failed()
       throw error
     }),
   }
   const { ask } = client
-  const state = createStore(NOTHING)
+  const state = createStore<OnlineState>({ ...NOTHING, isOutdated: false })
   const account = createAccount(client, passkeys, copies)
   // A refusal is an answer: the server is there.
   const connection = createConnection(() => account.refresh().catch((error: unknown) => { if (isAway(error)) throw error }), signals)
@@ -160,7 +163,7 @@ export function createOnline({ client: { ask: askServer }, passkeys, copies, sig
 
   /** What a closed project still had to send leaves without waiting for the architect to open it again. */
   async function sendLeft() {
-    if (isSendingLeft) return
+    if (isSendingLeft || state.get().isOutdated) return
     isSendingLeft = true
     let isSent = false
     try {
@@ -200,7 +203,7 @@ export function createOnline({ client: { ask: askServer }, passkeys, copies, sig
       copies, connection, signals,
       onEnd(why) {
         if (why === 'signed-out') expire()
-        else void list()
+        else if (why === 'gone') void list()
       },
     })
     lines.add(line)

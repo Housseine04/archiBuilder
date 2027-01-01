@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Refused } from '../src/online/api'
 import { createConnection } from '../src/online/connection'
 import { createLine, OFFLINE, type Line } from '../src/online/line'
+import { OUTDATED } from '../src/online/types'
 import type { Wall } from '../src/project'
 import { add, after, given, set } from './core-sample'
 import { FakeServer, FakeSignals, memory } from './online-server'
@@ -404,4 +405,52 @@ test('after a new sign-in, what was waiting leaves', async () => {
   line.resume()
   await soon()
   expect([line.state.get().waiting, startOf(server.project)]).toEqual([0, 1])
+})
+
+const tooOld = () => new Refused({ code: 'outdated', text: OUTDATED })
+
+test('a page that a newer server refuses says so, asks nothing more, and its change waits for the newer page, which sends it', async () => {
+  const { open, ends, copies } = device()
+  const old = await open()
+  await soon()
+  server.refuses = [tooOld()]
+  run(old, 'Déplacement', move(1))
+  await soon()
+  expect([old.state.get().end, ends, old.state.get().waiting, old.state.get().refused, server.sockets.size]).toEqual(['outdated', ['outdated'], 1, [], 0])
+  expect(run(old, 'Autre', move(1))).toMatch(/nouvelle version/)
+  await later(60)
+  expect([server.received.length, copies.all.size, startOf(server.project)]).toEqual([1, 1, 0])
+  old.dispose()
+
+  const newer = await open()
+  expect([newer.state.get().end, newer.state.get().waiting, startOf(server.project), copies.all.size]).toEqual([null, 0, 1, 0])
+})
+
+test('a project opened from its copy on a page that the server finds too old says so before anything is changed', async () => {
+  const { copies, signals, connection } = device()
+  const ends: string[] = []
+  server.isBlocking = true
+  const kept = server.read()
+  await soon()
+  const line = createLine('P', await kept, [], {
+    send: server.send, read: () => Promise.reject(tooOld()), open: server.open, copies, connection, signals, onEnd: (why) => ends.push(why),
+  })
+  await later(5)
+  expect([line.state.get().end, ends]).toEqual(['outdated', ['outdated']])
+  expect(run(line, 'Déplacement', move(1))).toMatch(/nouvelle version/)
+  expect(server.received).toEqual([])
+})
+
+test('a change that a page of before kept as refused for its own age is sent by the newer page, which says so; one refused for another reason stays', async () => {
+  const { open, copies } = device()
+  const waiting = (id: string, order: number, reason: string, metres: number) =>
+    copies.keepWaiting({ id, project: 'P', order, reason, change: { id, base: 0, operation: { do: 'run', label: `${metres} m`, commands: move(metres) } } })
+  await waiting('one', 1, OUTDATED, 1)
+  await waiting('two', 2, "Il n'y a plus de place.", 10)
+  await waiting('three', 3, OUTDATED, 2)
+  const line = await open()
+  expect([server.labels, startOf(server.project)]).toEqual([['1 m', '2 m'], 3])
+  expect(line.state.get().refused.map(({ id }) => id)).toEqual(['two'])
+  expect(line.state.get().notice).toBe('2 changements refusés avant la mise à jour de la page sont envoyés maintenant.')
+  expect([...copies.all.keys()]).toEqual(['two'])
 })

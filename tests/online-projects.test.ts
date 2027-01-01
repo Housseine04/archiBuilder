@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { createClient } from '../src/online/api'
 import { createOnline, type Online } from '../src/online/online'
 import type { Waiting } from '../src/online/copies'
-import type { Me, Opened, Problem, ProjectCard, StoredFile } from '../src/online/types'
+import { OUTDATED, type Me, type Opened, type Problem, type ProjectCard, type StoredFile } from '../src/online/types'
 import { emptyProject } from '../src/project'
 import { FakeSignals, memory } from './online-server'
 
@@ -141,6 +141,22 @@ test('a change that was on its way leaves as soon as the app is opened, without 
   await online.account.signIn()
   await vi.waitFor(() => expect([isSent, copies.all.size, online.state.get().left.size]).toEqual([true, 0, 0]))
   await vi.waitFor(() => expect(names(online)).toContain('Maison A'))
+})
+
+test('a page that the server finds too old knows it from the first refusal, and no longer sends by itself what a closed project left', async () => {
+  answers['POST /api/projects/a/changes'] = () => Response.json({ code: 'outdated', text: OUTDATED }, { status: 422 })
+  await copies.keepProject('a', opened('a'))
+  await copies.keepWaiting({ id: 'x', project: 'a', order: 1, reason: null, change: { id: 'x', base: 1, operation: { do: 'run', label: 'Nom', commands: [{ do: 'rename', name: 'Maison A' }] } } })
+  const online = start()
+  expect(online.state.get().isOutdated).toBe(false)
+  await online.account.signIn()
+  await vi.waitFor(() => expect(online.state.get().isOutdated).toBe(true))
+  await soon()
+  // The change waits on the device for the newer page: it is not refused, and the list does not ask for it again.
+  expect((await copies.waiting('a')).map(({ reason }) => reason)).toEqual([null])
+  await online.refresh()
+  await soon()
+  expect(asked.filter((what) => what === 'POST /api/projects/a/changes')).toHaveLength(1)
 })
 
 test('a project added on another device is in the list when the app comes back in front', async () => {
