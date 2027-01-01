@@ -23,6 +23,8 @@ export interface BrowserStep extends Common {
    * visit needs several in one second. 0 is a device that cannot show 3D, for the steps that are not about it.
    */
   sharpness: 0 | 0.2 | 0.3 | 0.5 | 1
+  /** Gets exactly what the address answers. Every other step is shown the invented examples, also where one signs in first. */
+  isStranger?: true
   run(visitor: Visitor): Promise<Note>
 }
 

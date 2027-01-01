@@ -379,7 +379,7 @@ Connector contract:
 - The Brussels 3D building files are converted in advance by a separate job, because they are too heavy for the free server plan and cannot be downloaded directly by a browser. Every other source is requested for the needed area only.
 - The relief source matched the official Brussels height within 0.2 m at the one point checked. More points are compared before it is relied on.
 - Address search uses the official Brussels and Belgian services, and OpenStreetMap's service abroad, on request only and never while typing. The provider can be changed without rebuilding the app.
-- OpenStreetMap's service has [conditions of use](https://operations.osmfoundation.org/policies/nominatim/) that the owner must accept knowingly **(to confirm)**: at most one request per second, no suggestions while typing, stored results, a visible credit, requests that identify the app, and no personal or confidential data. For a private client's address abroad, the pin or coordinates are used instead.
+- OpenStreetMap's service has [conditions of use](https://operations.osmfoundation.org/policies/nominatim/), accepted by the owner on 1 January 2027: at most one request per second, no suggestions while typing, stored results, a visible credit, requests that identify the app, and no personal or confidential data. For a private client's address abroad, the pin or coordinates are used instead.
 - Downloading surroundings always reveals the area to the map source, though not the project. The app says so before the first download.
 - The extract, its date, source and licence are saved in the project.
 - A GLB contains the building alone unless the architect adds the surroundings. OpenStreetMap-based surroundings are then kept as a separate part with their licence notice, because the licence is unclear for 3D models.
@@ -499,7 +499,6 @@ None. The repository contains no code yet, so these seams set the pattern.
 | Trying step 2 on a second building | Acceptance of step 2 | An invented building is drawn for the test |
 | When a difference is small enough not to ask | Step 1 | The proposed limits are used and stay adjustable |
 | Paying for Cloudflare if the free limits are too low | First online version | The free plan is used and what does not fit is reported |
-| Conditions of the OpenStreetMap address search | Step 3, addresses outside Belgium | Pin or coordinates only |
 
 The repository is public by the owner's choice, so nothing specific to a project is ever written in it.
 

@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "archi",
+  "project_id": "b4896f81-12f1-4fbd-bbd9-6a918d240242"
+}

@@ -1,0 +1,10 @@
+# Settings of beads for this project.
+issue-prefix: archi
+
+# Nothing about the use of this project is sent to the makers of beads.
+metrics:
+  disabled: true
+
+# issues.jsonl is what the repository keeps: it follows every change.
+export:
+  auto: true

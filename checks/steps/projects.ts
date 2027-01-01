@@ -1,5 +1,5 @@
 import { button, dialog, needs, open, openMenu, press, pressButton, see, seeGone, type, valueOf } from '../app.ts'
-import { must, type BrowserStep } from '../step.ts'
+import { must, Skipped, type BrowserStep } from '../step.ts'
 import type { Visitor } from '../visitor.ts'
 
 const NAME = 'Maison inventée'
@@ -41,6 +41,19 @@ async function start(visitor: Visitor) {
 }
 
 export const projects: BrowserStep[] = [
+  {
+    name: 'the main address asks to sign in first, and shows no building', on: ['ipad', 'phone'], sharpness: 0, limit: 60, isStranger: true,
+    async run(visitor) {
+      const { page, address } = visitor
+      const me = await fetch(new URL('/api/me', address)).then((answer) => answer.json()).catch(() => null) as { isSignedIn?: boolean; hasExamples?: boolean } | null
+      if (typeof me?.isSignedIn !== 'boolean') throw new Skipped('this copy has no accounts')
+      if (me.hasExamples) throw new Skipped('this is the test address, which opens with the examples')
+      await page.goto(address.href)
+      await see(page.getByRole('heading', { name: 'Vos projets en ligne' }), 'The page to sign in')
+      await see(button(visitor, 'Se connecter').or(button(visitor, "J'ai un code d'invitation")), 'The way to sign in')
+      must(!(await page.getByText(/exemple/i).first().isVisible()), 'an invented building is shown')
+    },
+  },
   {
     name: 'a new project starts from its name alone, and is kept', on: ['ipad', 'laptop', 'phone'], sharpness: 0, limit: 60,
     async run(visitor) {

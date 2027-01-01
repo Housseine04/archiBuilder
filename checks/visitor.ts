@@ -24,7 +24,7 @@ export interface Visitor {
 
 export const launch = (): Promise<Browser> => chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 
-export async function visit(browser: Browser, address: URL, device: DeviceName, { sharpness }: Pick<BrowserStep, 'sharpness'>): Promise<Visitor> {
+export async function visit(browser: Browser, address: URL, device: DeviceName, { sharpness, isStranger }: Pick<BrowserStep, 'sharpness' | 'isStranger'>): Promise<Visitor> {
   const context = await browser.newContext({ ...DEVICES[device], locale: 'fr-FR', deviceScaleFactor: sharpness || 1 })
   const outside: string[] = []
   const complaints: string[] = []
@@ -42,6 +42,7 @@ export async function visit(browser: Browser, address: URL, device: DeviceName, 
   })
   context.on('weberror', (error) => complaints.push(error.error().message))
   if (sharpness === 0) await context.addInitScript(withoutPicture)
+  if (!isStranger) await context.addInitScript(withExamples)
   const page = await context.newPage()
   return { device, address, page, sharpness: sharpness || 1, session: await context.newCDPSession(page), outside, complaints, leave: () => context.close() }
 }
@@ -52,4 +53,15 @@ function withoutPicture() {
   HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...more: unknown[]) {
     return kind === 'webgl2' ? null : Reflect.apply(getContext, this, [kind, ...more])
   } as typeof getContext
+}
+
+/** Runs in the page. The main address asks to sign in first: there is then no building to check before somebody has an account. */
+function withExamples() {
+  const ask = window.fetch.bind(window)
+  window.fetch = async (what, more) => {
+    const answer = await ask(what, more)
+    if (new URL(what instanceof Request ? what.url : what, location.href).pathname !== '/api/me') return answer
+    const me = await answer.clone().json().catch(() => null) as { isSignedIn?: boolean } | null
+    return me?.isSignedIn === false ? Response.json({ ...me, hasExamples: true }) : answer
+  }
 }
