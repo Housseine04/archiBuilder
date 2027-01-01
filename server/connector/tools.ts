@@ -7,6 +7,7 @@ import { propose } from '../../src/reading/propose'
 import { recorded } from '../../src/reading/record'
 import type { Opened } from '../../src/online/types'
 import { createAttempts } from '../account/attempts'
+import { SAVES } from '../limits'
 import type { Online } from '../online'
 import { Refusal } from '../refusal'
 import type { Errand, Keeping } from './keeping'
@@ -68,16 +69,16 @@ export function createTools(keeping: Keeping, online: Pick<Online, 'account' | '
   const open = async (project: Id) => JSON.parse(await online.room(project).open()) as Opened
 
   /** Makes the commands for the project as it is, and again when a change came from elsewhere in the meantime. */
-  async function change(project: Id, request: { id: Id; label: string }, make: (now: Project) => { commands: Command[]; kept?: () => void }): Promise<{ before: Project }> {
+  async function change(project: Id, request: { id: Id; label: string }, make: (now: Project) => { commands: Command[]; kept?: () => void }): Promise<void> {
     for (let left = TRIES; ; left--) {
       const { version, project: now } = await open(project)
       const { commands, kept } = make(now)
-      if (commands.length === 0) return { before: now }
+      if (commands.length === 0) return
       try {
         const change = { id: crypto.randomUUID(), base: version, operation: { do: 'run', label: request.label, commands } }
         await online.room(project).change({ author: 'claude', request }, JSON.stringify(change))
         kept?.()
-        return { before: now }
+        return
       } catch (error) {
         if (!(error instanceof Refusal) || error.problem.code !== 'behind' || left === 0) throw error
       }
@@ -111,6 +112,17 @@ export function createTools(keeping: Keeping, online: Pick<Online, 'account' | '
     return errand
   }
   const refuse = (words: string): never => { throw no(words) }
+
+  /** Saves with a code, as long as it has not served too much. It is counted first: several calls can come at the same moment. What is refused does not count. */
+  async function saving<T>({ code }: Errand, work: () => Promise<T>): Promise<T> {
+    if (!keeping.errands.save(code, SAVES)) throw no(`Ce code a déjà servi ${SAVES} fois. Demande à l'architecte de copier une nouvelle ligne dans archiBuilder.`)
+    try {
+      return await work()
+    } catch (error) {
+      keeping.errands.unsaved(code)
+      throw error
+    }
+  }
 
   function sheetOf({ kind, project, sheets }: Errand, { feuille }: Given) {
     if (kind !== 'read') throw no('Ce code sert à changer le projet, pas à lire des feuilles.')
@@ -149,7 +161,8 @@ export function createTools(keeping: Keeping, online: Pick<Online, 'account' | '
       const { reading } = state
       const { lignes, ajout } = given
       if (reading && ajout !== true) throw no('La lecture de cette feuille est déjà enregistrée. Pour la compléter : ajout.')
-      const { things, problems } = await save(errand.project, state, typeof lignes === 'string' ? lignes : '', true, { id: keeping.errands.request(errand.code, ''), label: READING })
+      const { things, problems } = await saving(errand, () =>
+        save(errand.project, state, typeof lignes === 'string' ? lignes : '', true, { id: keeping.errands.request(errand.code, ''), label: READING }))
       const left = leftOf(errand, (await open(errand.project)).project)
       return text([
         `${things} choses enregistrées.`,
@@ -173,12 +186,13 @@ export function createTools(keeping: Keeping, online: Pick<Online, 'account' | '
         const { project } = await open(errand.project)
         return text(`Essai : rien n'est enregistré.\n${effectOf(project, tried(project)) || 'Aucun avertissement ni question de plus.'}`)
       }
-      let after: Project | null = null
-      const { before } = await change(errand.project, { id: keeping.errands.request(errand.code, label), label }, (now) => {
-        after = tried(now)
+      // The effect is known before anything is saved: what cannot be calculated stays out of the project.
+      let effect = ''
+      await saving(errand, () => change(errand.project, { id: keeping.errands.request(errand.code, label), label }, (now) => {
+        effect = effectOf(now, tried(now))
         return { commands }
-      })
-      return text(`C'est proposé dans le projet.\n${effectOf(before, after!)}`.trim())
+      }))
+      return text(`C'est proposé dans le projet.\n${effect}`.trim())
     },
   }
 

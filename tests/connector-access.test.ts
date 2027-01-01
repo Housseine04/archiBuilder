@@ -109,14 +109,23 @@ test('a device that is removed takes Claude with it even when it has signed out 
   expect((await claude.ping(claude.tokens!.access_token)).status).toBe(401)
 })
 
-test('a recovery code that someone found lets no Claude stay once its session is ended', async () => {
+test('a recovery code that someone found lets no Claude in, unless a device is added, which the architect sees and removes', async () => {
   const { server, iPad, codes } = await signedIn()
   const [thief, claude] = [createBrowser(server), claudeOf(server)]
   await thief.ask('POST /api/sign-in/code', { code: codes[0] })
+  expect(await thief.ask('POST /api/claude/entrance/yes', { query: await claude.ask() })).toEqual({
+    code: 'confirm', text: "Un code de secours ne suffit pas pour relier Claude. Ajoutez d'abord cet appareil, ou connectez-vous avec un appareil déjà ajouté.",
+  })
+  expect(await connections(iPad)).toEqual([])
+  expect(await kept(server, '')).toBe(0)
+
+  await thief.register({}, createPasskey(), 'Inconnu')
   await letIn(thief, claude)
-  expect((await connections(iPad)).map(({ from }) => from)).toEqual(['Code de secours'])
-  const { sessions } = await iPad.ask<{ sessions: SignedIn[] }>('GET /api/devices')
-  await iPad.send(`DELETE /api/sessions/${sessions.find(({ isThis }) => !isThis)!.id}`)
+  expect((await connections(iPad)).map(({ from }) => from)).toEqual(['Inconnu'])
+  // Signing out and new codes change nothing, but the device is in the list.
+  await thief.send('POST /api/sign-out')
+  const { devices } = await iPad.ask<{ devices: Device[] }>('GET /api/devices')
+  await iPad.send(`DELETE /api/devices/${devices.find(({ name }) => name === 'Inconnu')!.id}`)
   expect((await claude.ping(claude.tokens!.access_token)).status).toBe(401)
   expect(await connections(iPad)).toEqual([])
 })

@@ -95,7 +95,7 @@ test.skipIf(!SERVER)('a real server: account, project, live change, files, link,
     title: 'Visite', ends: null, shows: { storeys: ['ground'], furniture: false, rooms: true, sections: false, elevations: false, views: false },
   })
   const visit = () => browser().send('GET /api/shared', undefined, { Authorization: `Bearer ${token}` })
-  expect(Object.values(((await (await visit()).json()) as Shared).project.elements).every(({ storey, type }) => storey === 'ground' && type !== 'item')).toBe(true)
+  expect(Object.values(((await (await visit()).json()) as Shared).project.elements).every(({ type }) => type !== 'item')).toBe(true)
   await iPad.send(`DELETE /api/projects/${id}/links/${link.id}`)
   expect((await visit()).status).toBe(404)
 

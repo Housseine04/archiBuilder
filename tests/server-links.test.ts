@@ -3,6 +3,7 @@ import type { Roof } from '../src/core/types'
 import type { Link, NewLink, Problem, Shared, Shows } from '../src/online/types'
 import { analyse, apply, type Command, type Origin, type Project, type Value } from '../src/project'
 import { incompleteVilla, sampleVilla } from '../src/samples/villa'
+import { planDrawing } from '../src/draw'
 import { createBrowser, DAY, put, signedIn, type Browser } from './server-kit'
 
 const ALL: Shows = { storeys: null, furniture: true, rooms: true, sections: true, elevations: true, views: true }
@@ -59,7 +60,7 @@ test('a link opens without an account and shows the building', async () => {
   const shared = await seen(phone, token)
   expect([shared.title, shared.project.name, shared.views]).toEqual(['Visite de la maison', 'Visite de la maison', [{ id: 'street', name: 'Rue' }]])
   // The visitor sees the same rooms and the same areas as the architect.
-  const areas = (one: Project) => [...analyse(one).rooms].map(([id, { area }]) => [id, area])
+  const areas = (one: Project) => [...analyse(one).rooms].map(([id, { area }]) => [one.elements[id]!.name, area])
   expect(areas(shared.project)).toEqual(areas(sampleVilla()))
   expect((await iPad.ask<{ links: Link[] }>(`GET /api/projects/${project}/links`)).links).toEqual([made])
   expect((await phone.send('GET /api/projects')).status).toBe(401)
@@ -76,7 +77,7 @@ test('nothing private is in what a visitor receives', async () => {
   const { project: shown } = JSON.parse(text) as Shared
   expect(shown).toMatchObject({ globals: {}, sheets: {}, dimensions: {}, settled: {}, settings: { location: null, titleBlock: null, style: { lines: 1.5 } } })
   // The windows of the roof are there, as they were drawn.
-  expect((shown.elements.roof as Roof).openings).toMatchObject([{ id: 'skylight', kind: 'window', width: { value: 0.8 } }, { id: 'dormer', kind: 'dormer', width: { value: 2 } }])
+  expect((Object.values(shown.elements).find(({ name, type, ...one }) => type === 'roof' && 'openings' in one) as Roof).openings).toMatchObject([{ kind: 'window', width: { value: 0.8 } }, { kind: 'dormer', width: { value: 2 } }])
   // It is still a project that the core accepts, and an unconfirmed figure still says so.
   expect(apply(shown, [{ do: 'rename', name: 'Essai' }], 'architect').ok).toBe(true)
   expect(analyse(shown).rooms.size).toBe(analyse(secret).rooms.size)
@@ -103,11 +104,37 @@ test('what is not chosen is absent, with all that belongs to it', async () => {
   expect(new Set(levels(closed))).toEqual(new Set(['–']))
 
   const ground = await shown({ storeys: ['ground'] })
-  expect(Object.keys(ground.project.storeys)).toEqual(['ground'])
+  expect(Object.values(ground.project.storeys).map(({ name }) => name)).toEqual([villa.storeys.ground!.name])
   const count = Object.values(villa.elements).filter(({ storey }) => storey === 'ground').length
-  expect(Object.values(ground.project.elements).every(({ storey }) => storey === 'ground')).toBe(true)
   expect(Object.keys(ground.project.elements).length).toBe(count)
   expect(Object.keys((await shown({ storeys: [] })).project.elements)).toEqual([])
+})
+
+test('an identifier is a word that somebody chose: a visitor only gets numbers, and sees the same drawings', { timeout: 30_000 }, async () => {
+  const { iPad } = await signedIn()
+  const villa = sampleVilla()
+  const storeyed = [{ id: 'v1', name: 'Étage', display: { storey: 'first', furniture: true } }, { id: 'v2', name: 'Tout', display: { storey: null } }]
+  const project = await put(iPad, villa, storeyed)
+  const text = await (await visit(iPad, (await link(iPad, project, { rooms: false })).token)).text()
+  const chosen = [...Object.keys(villa.elements), ...Object.keys(villa.finishes), ...Object.keys(villa.assemblies), ...Object.keys(villa.levels)].filter((id) => id.includes('-'))
+  expect(chosen).toContain('first-bedroom-1')
+  for (const id of chosen) expect(text, id).not.toContain(`"${id}"`)
+
+  const { project: shown, views } = (JSON.parse(text) as Shared)
+  const [, first] = Object.values(shown.storeys)
+  expect(views).toEqual([{ ...storeyed[0], display: { storey: first!.id, furniture: true } }, storeyed[1]])
+  // Every reference still finds what it names, and what is drawn over what stays the same.
+  expect(apply(shown, [{ do: 'move', ids: Object.values(shown.elements).filter(({ type }) => type !== 'opening').map(({ id }) => id), by: [1, 0] }], 'architect').ok).toBe(true)
+  const named = (await seen(iPad, (await link(iPad, project)).token)).project
+  const marks = (one: Project) => Object.keys(one.storeys).map((id) => {
+    const drawing = planDrawing(one, id)
+    return 'missing' in drawing ? drawing.missing : drawing.marks
+  })
+  // The architect also has the names of the windows, of the doors, of the layers and of the finishes.
+  const elements = Object.fromEntries(Object.entries(villa.elements).map(([id, { name, ...one }]) => [id, one.type === 'room' ? { ...one, name } : one]))
+  const finishes = Object.fromEntries(Object.entries(villa.finishes).map(([id, finish]) => [id, { ...finish, name: '–' }]))
+  const assemblies = Object.fromEntries(Object.entries(villa.assemblies).map(([id, one]) => [id, { ...one, name: '–', layers: one.layers.map((layer) => ({ ...layer, name: '–' })) }]))
+  expect(marks(named)).toEqual(marks({ ...villa, finishes, assemblies, elements: elements as Project['elements'] }))
 })
 
 test('what is incomplete for the architect is incomplete for the visitor', async () => {

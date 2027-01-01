@@ -140,6 +140,15 @@ test('ten wrong codes stop that place for ten minutes, and nobody else', async (
   expect((await thief.ask('POST /api/sign-in/code', { code: 'AAAAA' })).code).toBe('refused')
 })
 
+test('a right code between the wrong ones opens no way to go on trying', async () => {
+  const { server, codes } = await signedIn()
+  const thief = createBrowser(server, { address: '198.51.100.7' })
+  const wrong = async () => (await thief.ask('POST /api/sign-in/code', { code: 'AAAAA' })).code
+  for (let n = 0; n < 9; n++) expect(await wrong()).toBe('refused')
+  expect(await thief.ask<Me>('POST /api/sign-in/code', { code: codes[0] })).toMatchObject({ isSignedIn: true })
+  expect([await wrong(), await wrong()]).toEqual(['refused', 'too-many'])
+})
+
 test('the addresses of one IPv6 network count as one place', async () => {
   const { server } = await signedIn()
   for (let n = 0; n < 10; n++) await createBrowser(server, { address: `2001:db8:1:2:${n}::1` }).ask('POST /api/sign-in/code', { code: 'A' })

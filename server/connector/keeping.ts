@@ -33,6 +33,7 @@ export function createKeeping(store: Store, now: () => number) {
   store.all('CREATE TABLE IF NOT EXISTS connections (id TEXT PRIMARY KEY, name TEXT, device_name TEXT, since INTEGER, used INTEGER, owner INTEGER, session TEXT, device TEXT) WITHOUT ROWID')
   store.all('CREATE TABLE IF NOT EXISTS errands (code TEXT PRIMARY KEY, project TEXT, kind TEXT, sheets TEXT, ends INTEGER) WITHOUT ROWID')
   store.all('CREATE TABLE IF NOT EXISTS requests (code TEXT, text TEXT, id TEXT, PRIMARY KEY (code, text)) WITHOUT ROWID')
+  store.all('CREATE TABLE IF NOT EXISTS saves (code TEXT PRIMARY KEY, count INTEGER) WITHOUT ROWID')
   store.all('CREATE TABLE IF NOT EXISTS sheets (project TEXT, sheet TEXT, parts TEXT, lines TEXT, at INTEGER, used TEXT, PRIMARY KEY (project, sheet)) WITHOUT ROWID')
   store.all('CREATE TABLE IF NOT EXISTS pictures (project TEXT, sheet TEXT, n INTEGER, bytes BLOB, PRIMARY KEY (project, sheet, n))')
 
@@ -51,12 +52,12 @@ export function createKeeping(store: Store, now: () => number) {
       use({ id, used }: Kept) { if (now() - (used ?? 0) > USED_EVERY) store.all('UPDATE connections SET used = ? WHERE id = ?', now(), id) },
       end: (id: Id): boolean => store.all('DELETE FROM connections WHERE id = ? RETURNING id', id).length > 0,
       /** Another architect took over. The lines given to the Claude of the earlier one end too. */
-      endAll() { for (const table of ['connections', 'errands', 'requests']) store.all(`DELETE FROM ${table}`) },
+      endAll() { for (const table of ['connections', 'errands', 'requests', 'saves']) store.all(`DELETE FROM ${table}`) },
     },
 
     errands: {
       add(project: Id, kind: Errand['kind'], sheets: Id[]): Errand {
-        store.all('DELETE FROM requests WHERE code IN (SELECT code FROM errands WHERE ends < ?)', now())
+        for (const table of ['requests', 'saves']) store.all(`DELETE FROM ${table} WHERE code IN (SELECT code FROM errands WHERE ends < ?)`, now())
         store.all('DELETE FROM errands WHERE ends < ?', now())
         const errand = { code: newCode(CODE_LENGTH), project, kind, sheets, ends: now() + WORK_LASTS }
         store.all('INSERT INTO errands VALUES (?, ?, ?, ?, ?)', errand.code, project, kind, JSON.stringify(sheets), errand.ends)
@@ -71,6 +72,13 @@ export function createKeeping(store: Store, now: () => number) {
         store.all('INSERT OR IGNORE INTO requests VALUES (?, ?, ?)', code, text, crypto.randomUUID())
         return store.all<{ id: Id }>('SELECT id FROM requests WHERE code = ? AND text = ?', code, text)[0]!.id
       },
+      /** One more time that something is saved with this code: false when it has served as many times as it may. */
+      save(code: string, most: number): boolean {
+        store.all('INSERT OR IGNORE INTO saves VALUES (?, 0)', code)
+        return store.all('UPDATE saves SET count = count + 1 WHERE code = ? AND count < ? RETURNING count', code, most).length > 0
+      },
+      /** Nothing was saved after all. */
+      unsaved(code: string) { store.all('UPDATE saves SET count = count - 1 WHERE code = ?', code) },
     },
 
     sheets: {
@@ -108,7 +116,7 @@ export function createKeeping(store: Store, now: () => number) {
 
     /** The project is gone for good. */
     forget(project: Id) {
-      store.all('DELETE FROM requests WHERE code IN (SELECT code FROM errands WHERE project = ?)', project)
+      for (const table of ['requests', 'saves']) store.all(`DELETE FROM ${table} WHERE code IN (SELECT code FROM errands WHERE project = ?)`, project)
       for (const table of ['errands', 'pictures', 'sheets']) store.all(`DELETE FROM ${table} WHERE project = ?`, project)
     },
   }

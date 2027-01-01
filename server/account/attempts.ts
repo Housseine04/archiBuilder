@@ -15,16 +15,20 @@ export function createAttempts(now: () => number, words: (minutes: number) => st
     const found = wrong.get(key)
     return found && now() - found.since < ATTEMPTS.pause ? found : undefined
   }
-  /** Counts one attempt before it is made, so that those sent together are all seen. What it gives is called when it succeeds: the count starts again. */
+  /**
+   * Counts one attempt before it is made, so that those sent together are all seen. What it gives is called when it succeeds, and takes this one back:
+   * the wrong ones before it still count, or whoever has one right code could try others without end.
+   */
   function begin(key: string): () => void {
-    const before = current(key)
-    if (before && before.count >= ATTEMPTS.count) {
-      const wait = Math.ceil((before.since + ATTEMPTS.pause - now()) / 1000)
+    const place = current(key) ?? { count: 0, since: now() }
+    if (place.count >= ATTEMPTS.count) {
+      const wait = Math.ceil((place.since + ATTEMPTS.pause - now()) / 1000)
       throw new Refusal('too-many', words(Math.ceil(wait / 60)), { wait })
     }
     if (wrong.size >= PLACES) wrong.clear()
-    wrong.set(key, { since: before?.since ?? now(), count: (before?.count ?? 0) + 1 })
-    return () => { wrong.delete(key) }
+    place.count++
+    wrong.set(key, place)
+    return () => { place.count-- }
   }
 
   return {

@@ -33,8 +33,7 @@ type DeviceRow = Passkey & Device
 export interface Source {
   owner: number
   session: string
-  /** Null after a recovery code. */
-  device: string | null
+  device: string
 }
 
 /** What lets a passkey be registered. */
@@ -46,6 +45,7 @@ const SEEN_EVERY = 60 * MINUTE
 
 const signedOut = () => new Refusal('signed-out', 'Connectez-vous pour continuer.')
 const notProved = () => new Refusal('confirm', "Confirmez que c'est bien vous : connectez-vous à nouveau avec cet appareil.")
+const notADevice = () => new Refusal('confirm', "Un code de secours ne suffit pas pour relier Claude. Ajoutez d'abord cet appareil, ou connectez-vous avec un appareil déjà ajouté.")
 const unknownDevice = () => new Refusal('refused', "Cet appareil n'a pas été reconnu. Réessayez, ou utilisez un code de secours.")
 const wrongCode = () => new Refusal('refused', "Ce code n'est pas bon, ou il a déjà servi.")
 const wrongInvitation = () => new Refusal('refused', "Cette invitation n'est pas bonne, ou elle n'est plus valable.")
@@ -162,9 +162,13 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
       return { session: session.id }
     },
 
-    /** From where someone else is let in, which asks for a recent passkey. `name` is the one of the device. */
+    /**
+     * From where someone else is let in, which asks for a recent passkey. `name` is the one of the device.
+     * A recovery code is not enough: whoever found it would leave somebody here whom the list of the devices does not show.
+     */
     source(print: string): Source & { name: string } {
       const session = proved(print)
+      if (session.device === null) throw notADevice()
       return { owner: owner(), session: session.id, device: session.device, name: nameOf(session) }
     },
     isTrusted: ({ owner: by, session, device }: Source): boolean => by === owner() && store.all('SELECT 1 FROM removed WHERE id IN (?, ?)', session, device).length === 0,

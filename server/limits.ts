@@ -37,5 +37,8 @@ export const HANDOVER_INVITATION = 7 * DAY
 /** Wrong attempts from one place, or from one connection of Claude, then a pause. The others are not concerned. */
 export const ATTEMPTS = { count: 10, pause: 10 * MINUTE }
 
+/** What Claude saves with one line that the architect copied. A whole project read and changed takes some tens, and each of them is written for good. */
+export const SAVES = 200
+
 export const sizeText = (bytes: number) =>
   bytes >= 1024 * MB ? `${(bytes / 1024 / MB).toFixed(1).replace('.', ',')} Go` : `${Math.ceil(bytes / MB)} Mo`

@@ -19,11 +19,16 @@ export const INVITATION = 'une invitation inventée pour les tests'
 export const MINUTE = 60_000
 export const DAY = 24 * 60 * MINUTE
 
+/** In bytes: a row of a Durable Object holds no more. https://developers.cloudflare.com/durable-objects/platform/limits/ */
+const LARGEST_CELL = 2 * 1024 * 1024
+
 function createStore(): Store {
   const database = new DatabaseSync(':memory:')
   return {
-    all: <Row>(query: string, ...values: (string | number | null | ArrayBuffer)[]) =>
-      database.prepare(query).all(...values.map((value) => (value instanceof ArrayBuffer ? new Uint8Array(value) : value))) as Row[],
+    all<Row>(query: string, ...values: (string | number | null | ArrayBuffer)[]) {
+      if (values.some((value) => (typeof value === 'string' ? Buffer.byteLength(value) : value instanceof ArrayBuffer ? value.byteLength : 0) > LARGEST_CELL)) throw new Error('string or blob too big: SQLITE_TOOBIG')
+      return database.prepare(query).all(...values.map((value) => (value instanceof ArrayBuffer ? new Uint8Array(value) : value))) as Row[]
+    },
     together(work) {
       database.exec('BEGIN')
       try {
@@ -71,11 +76,12 @@ export function createServer({ hasInvitation = true } = {}) {
   const lazily = <T>(make: (id: string) => T) => {
     const made = new Map<string, T>()
     const at = (id: string) => made.get(id) ?? made.set(id, make(id)).get(id)!
-    return Object.assign(at, { erase: (id: string) => { made.delete(id); gone.push(id) } })
+    return Object.assign(at, { erase: (id: string) => { made.delete(id); gone.push(id) }, sleep: () => made.clear() })
   }
+  const roomStores = lazily(createStore)
   const open = (project: string) => screens.filter((screen) => screen.project === project && screen.isClosed === null)
   const rooms = lazily((id) => createRoom({
-    store: createStore(), now, touched: account.projects.touch,
+    store: roomStores(id), now, touched: account.projects.touch,
     tell: (news) => { for (const screen of open(id)) screen.news.push(JSON.parse(news)) },
   }))
   const files = lazily((_: string) => {
@@ -127,6 +133,8 @@ export function createServer({ hasInvitation = true } = {}) {
     screens,
     wait(duration: number) { time += duration },
     now,
+    /** The projects are forgotten from the memory, and read again from what was written. */
+    sleep() { rooms.sleep() },
     /** What the alarm of the account does. */
     sweep() {
       for (const id of account.projects.over()) {
