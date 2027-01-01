@@ -1,22 +1,68 @@
 import type { Id, Point, Project } from '../../core/types'
-import { contains } from '../../plan/polygon'
+import { polygonOf } from '../../plan/rooms'
+import { boxOf, contains, type Polygon } from '../../plan/polygon'
 import type { Scene } from '../../view/types'
 import { middleOf, type Box } from '../framing'
 
-type Room = Scene['rooms'][number]
-
-/** Where a visitor stands on a storey: at the place asked for when it is in a room, or in the middle of the nearest one. */
-export function placeOn(scene: Scene, storey: Id, asked: Point | null, near = asked): Room['at'] | null {
-  const rooms = scene.rooms.filter((room) => room.storey === storey)
-  const within = asked && rooms.find(({ boundary }) => boundary && contains({ outer: [...boundary], holes: [] }, asked))
-  if (within) return [asked[0], asked[1], within.at[2]]
-  const gap = ({ at: [x, y] }: Room) => (near ? Math.hypot(x - near[0], y - near[1]) : 0)
-  return rooms.sort((a, b) => gap(a) - gap(b))[0]?.at ?? null
+/** A place where a visitor can stand: in a room, or on the floor of a storey that has none yet. */
+export interface Stand {
+  storey: Id
+  at: readonly [number, number, number]
+  boundary: Scene['rooms'][number]['boundary']
 }
 
-/** The first storey above the ground, or the highest one of a building that is all below. */
-export function groundOf({ storeys }: Scene): Id | null {
-  const floors = [...storeys].sort((a, b) => a.order - b.order)
+/** How far a floor may be from the level of its storey, in metres: a threshold, a finish. */
+const NEAR = 0.5
+/** Places tried on a floor, across and along, and how far from its edge they are looked for first, in metres. */
+const TRIED = 11
+const INSIDE = [1.5, 0.8, 0.4, 0]
+
+/** Every place to stand. `volumes` are the boxes of the elements that have a volume, because nobody stands on a floor without thickness. */
+export function standsOf({ elements }: Project, { storeys, rooms }: Scene, volumes: ReadonlyMap<Id, Box>): Stand[] {
+  const floors = Object.values(elements).flatMap((element) => {
+    if (element.type !== 'slab' && element.type !== 'roof') return []
+    const [box, polygon] = [volumes.get(element.id), polygonOf(element.outline, element.holes)]
+    return box && polygon ? [{ top: box.max[2], polygon }] : []
+  })
+  const isCarried = ([x, y, z]: Stand['at']) => Math.abs(z) <= NEAR || floors.some(({ top, polygon }) => Math.abs(top - z) <= NEAR && contains(polygon, [x, y]))
+  const inRooms = rooms.filter(({ at }) => isCarried(at))
+  return [
+    ...inRooms,
+    ...storeys.flatMap(({ id, elevation }): Stand[] => {
+      if (elevation === null || inRooms.some(({ storey }) => storey === id)) return []
+      const floor = floors.find(({ top }) => Math.abs(top - elevation) <= NEAR)
+      const place = floor && placeInside(floor.polygon)
+      return place ? [{ storey: id, at: [...place, elevation], boundary: null }] : []
+    }),
+  ]
+}
+
+/** As far from the edges as there is room for, near the middle. */
+function placeInside(polygon: Polygon): Point | null {
+  const { minX, minY, maxX, maxY } = boxOf(polygon.outer)
+  const middle: Point = [(minX + maxX) / 2, (minY + maxY) / 2]
+  const steps = Array.from({ length: TRIED }, (_, i) => (i + 0.5) / TRIED)
+  const places = steps.flatMap((u) => steps.map((v): Point => [minX + (maxX - minX) * u, minY + (maxY - minY) * v]))
+    .sort((a, b) => Math.hypot(a[0] - middle[0], a[1] - middle[1]) - Math.hypot(b[0] - middle[0], b[1] - middle[1]))
+  for (const margin of INSIDE) {
+    const found = places.find((place) => contains(polygon, place, -margin))
+    if (found) return found
+  }
+  return null
+}
+
+/** Where a visitor stands on a storey: at the place asked for when it is in a room, or else in the nearest one. */
+export function placeOn(stands: readonly Stand[], storey: Id, asked: Point | null, near = asked): Stand['at'] | null {
+  const here = stands.filter((stand) => stand.storey === storey)
+  const within = asked && here.find(({ boundary }) => boundary && contains({ outer: [...boundary] as Point[], holes: [] }, asked))
+  if (within) return [asked[0], asked[1], within.at[2]]
+  const gap = ({ at: [x, y] }: Stand) => (near ? Math.hypot(x - near[0], y - near[1]) : 0)
+  return here.sort((a, b) => gap(a) - gap(b))[0]?.at ?? null
+}
+
+/** The first storey above the ground where one can stand, or the highest one of a building that is all below. */
+export function groundOf({ storeys }: Scene, stands: readonly Stand[]): Id | null {
+  const floors = storeys.filter(({ id }) => stands.some(({ storey }) => storey === id)).sort((a, b) => a.order - b.order)
   return (floors.find(({ order }) => order >= 0) ?? floors.at(-1))?.id ?? null
 }
 

@@ -28,7 +28,7 @@ export interface Display {
   cut: { kind: 'vertical'; angle: number; offset: number } | { kind: 'horizontal'; height: number } | null
   /** Null means the neutral light, used and labelled while north or the place is unknown. */
   sun: { date: Date } | null
-  selected: Id | null
+  selected: readonly Id[]
 }
 
 export interface Visitor {

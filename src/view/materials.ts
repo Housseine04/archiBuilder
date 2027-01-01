@@ -27,6 +27,7 @@ export function storeyMaterials(shared: Shared) {
   const uMuted = { value: 0 }
   const own = { ...shared, uCut, uMuted, uMutedColour: { value: new Color(MUTED_COLOUR) }, uIncomplete: { value: new Color(INCOMPLETE) } }
   const lines = (nearer: number) => make(shaders.line, { uCut, uWidth, uLine, uPixel: shared.uPixel, uNearer: { value: nearer } }, { ...over, side: DoubleSide })
+  const accent = new Color(ACCENT).convertLinearToSRGB()
   const uWidth = { value: LINE.width }
   const uLine = { value: new Vector4(...new Color(INK).convertLinearToSRGB().toArray(), LINE.strength) }
   const counting = (side: typeof FrontSide | typeof BackSide) => make(shaders.shape, { uCut, uTone: { value: new Vector4() } }, {
@@ -46,6 +47,8 @@ export function storeyMaterials(shared: Shared) {
     caster: make(shaders.shape, { uCut, uTone: { value: new Vector4(1, 0, 0, 1) } }, { side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 }),
     backs: counting(BackSide),
     fronts: counting(FrontSide),
+    chosen: make(shaders.shape, { uCut, uTone: { value: new Vector4(accent.r, accent.g, accent.b, 1).multiplyScalar(SELECTED_TINT) } }, { ...over, side: DoubleSide }),
+    chosenLines: make(shaders.line, { uCut, uWidth: { value: LINE.selected }, uLine: { value: new Vector4(accent.r, accent.g, accent.b, 1) }, uPixel: shared.uPixel, uNearer: { value: LINE.nearerOnLining } }, { ...over, side: DoubleSide }),
   }
 }
 
@@ -67,17 +70,6 @@ export function groundMaterial(shared: Shared): ShaderMaterial {
 export const materialOver = (shader: { vertex: string; fragment: string }, uniforms: Record<string, IUniform>) => make(shader, uniforms, over)
 
 export const backdropMaterial = (shared: Shared) => make(shaders.backdrop, shared, { side: DoubleSide, depthWrite: false })
-
-export function selectionMaterials(shared: Shared) {
-  const accent = new Color(ACCENT)
-  const srgb = accent.clone().convertLinearToSRGB()
-  const uCut = { value: new Vector4() }
-  return {
-    uCut,
-    faces: make(shaders.shape, { uCut, uTone: { value: new Vector4(srgb.r, srgb.g, srgb.b, 1).multiplyScalar(SELECTED_TINT) } }, { ...over, side: DoubleSide }),
-    lines: make(shaders.line, { uCut, uWidth: { value: LINE.selected }, uLine: { value: new Vector4(srgb.r, srgb.g, srgb.b, 1) }, uPixel: shared.uPixel, uNearer: { value: LINE.nearerOnLining } }, { ...over, side: DoubleSide }),
-  }
-}
 
 /** The program without a plane is faster, so the plane is part of it only while something is cut. */
 export function setCut(materials: Iterable<ShaderMaterial>, on: boolean): void {

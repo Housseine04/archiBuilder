@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Root } from 'react-dom/client'
 import { createClient, isRefused } from '../../online/api'
 import { Failure } from '../failure'
+import { createSelection } from '../selection'
 import { createStage } from '../stage'
 import { WorkshopContext, type Workshop } from '../context'
 import { createGuestDesk } from './desk'
@@ -29,7 +30,7 @@ function Guest({ token }: { token: string }) {
       document.title = shared.title
       const desk = createGuestDesk(shared)
       // Without a shelf: a client keeps nothing, and no screen of this page asks for it.
-      setAnswer({ is: 'here', workshop: { desk, stage: createStage(desk), leave: () => undefined } as unknown as Workshop })
+      setAnswer({ is: 'here', workshop: { desk, stage: createStage(desk, createSelection(desk)), leave: () => undefined } as unknown as Workshop })
     }, (error: unknown) => { if (!isGone) setAnswer({ is: isRefused(error, 'missing') ? 'ended' : 'lost' }) })
     return () => { isGone = true }
   }, [token, attempt])

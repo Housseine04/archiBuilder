@@ -108,7 +108,7 @@ describe.each(PROJECTS)('with %s', (_, project) => {
     ]) {
       building.show(display, 0, true)
       building.step(1)
-      for (const id of Object.keys(project.elements)) building.mark(id)
+      for (const id of Object.keys(project.elements)) building.choose([id])
       expect([...building.centre(), building.reach(), ...building.corners().flat()].every(Number.isFinite)).toBe(true)
       expect(building.reach()).toBeGreaterThan(0)
     }
