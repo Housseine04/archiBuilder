@@ -1,17 +1,17 @@
 import { around } from './around'
 import {
-  anything, bySide, choice, filled, flag, height, identifier, isObject, line, list, number, object, orNull,
-  outline, param, point, positive, printedArea, ref, RULES, seen, text, value, variant,
+  anything, between, bySide, choice, figure, filled, flag, height, identifier, isObject, LIMITS, line, list, number, object, orNull,
+  outline, param, pixel, point, positive, printedArea, ref, seen, text, value, variant,
 } from './check'
 import type { Check, Found } from './check'
 import { croquis } from './croquis'
-import { fieldName } from './french'
+import { fieldName, grouped } from './french'
 import { roofParts } from './roof'
 import { style } from './style'
 import type { Collection, ElementType, GlobalValue, Path, Point } from './types'
 
-const wholeNumber = number(Number.isInteger, 'il faut un nombre entier')
-const count = number(RULES.count.accepts, RULES.count.needs)
+const order = number((v) => Number.isInteger(v) && Math.abs(v) <= LIMITS.count, `il faut un nombre entier entre −${LIMITS.count} et ${LIMITS.count}`)
+const voids = list(outline, 0, '', LIMITS.holes)
 
 const element = (required: Record<string, Check>, optional: Record<string, Check> = {}): Check =>
   object({ id: identifier, type: anything, storey: ref('storeys'), ...required }, { name: text, seen, ...optional })
@@ -20,7 +20,7 @@ const roof: Check = (data, at, found) => {
   const { outline: edge, holes } = (isObject(data) ? data : {}) as { outline?: Path; holes?: Path[] }
   const sides = [edge, ...(Array.isArray(holes) ? holes : [])].reduce((total, path) => total + (path?.points?.length ?? 0), 0)
   return element({
-    outline, holes: list(outline), assembly: ref('assemblies'), top: height, slopes: bySide(sides, param('slope')),
+    outline, holes: voids, assembly: ref('assemblies'), top: height, slopes: bySide(sides, param('slope')),
   }, roofParts(sides))(data, at, found)
 }
 
@@ -40,11 +40,11 @@ const ELEMENTS: Record<ElementType, Check> = {
     },
     {
       leaf: object({ hinge: choice('start', 'end'), side: choice('left', 'right') }, { double: flag }),
-      panels: count,
+      panels: figure('count'),
       finish: ref('finishes'),
     },
   ),
-  slab: element({ outline, holes: list(outline), assembly: ref('assemblies'), top: height }),
+  slab: element({ outline, holes: voids, assembly: ref('assemblies'), top: height }),
   roof,
   stair: element(
     { path: line, width: param('size'), risers: param('count'), from: height, to: height, thickness: param('size') },
@@ -63,7 +63,7 @@ const ELEMENTS: Record<ElementType, Check> = {
   ),
   item: element(
     { model: identifier, at: point, rotation: number() },
-    { scale: list(positive, 3), colour: filled, variant: filled },
+    { scale: list(positive(LIMITS.enlarged), 3), colour: filled, variant: filled },
   ),
 }
 
@@ -82,7 +82,7 @@ const exactly = (length: number, item: Check): Check => (data, at, found) =>
 
 /** They go around the sheet without crossing. On a picture y goes down, so that clockwise is positive. */
 const fourCorners: Check = (data, at, found) => {
-  const problem = exactly(4, point)(data, at, found)
+  const problem = exactly(4, pixel)(data, at, found)
   if (problem) return problem
   const corners = data as Point[]
   const turns = corners.every((b, i) => {
@@ -99,17 +99,18 @@ const ENTRIES: Record<Collection, Check> = {
     count: globalValue('count', 'count'),
   }),
   levels: object({ id: identifier, name: filled, elevation: value('distance') }),
-  storeys: object({ id: identifier, name: filled, order: wholeNumber, level: ref('levels') }),
+  storeys: object({ id: identifier, name: filled, order, level: ref('levels') }),
   assemblies: object({
     id: identifier,
     name: filled,
     layers: list(
       object(
-        { name: filled, role: choice('structure', 'insulation', 'cavity', 'finish'), thickness: param('size') },
+        { name: filled, role: choice('structure', 'insulation', 'cavity', 'finish'), thickness: param('thickness') },
         { material: ref('finishes') },
       ),
       1,
       'il faut au moins une couche',
+      LIMITS.layers,
     ),
   }),
   finishes: object({
@@ -129,25 +130,28 @@ const ENTRIES: Record<Collection, Check> = {
       unknown: object({ kind: anything }),
     }),
   }, {
-    size: exactly(2, positive),
-    placed: object({ at: point, rotation: number(), metresPerPixel: positive }),
-    source: object({ corners: fourCorners, evened: flag }, { page: count }),
+    size: exactly(2, positive(LIMITS.pixels)),
+    placed: object({ at: pixel, rotation: number(), metresPerPixel: positive(LIMITS.distance) }),
+    source: object({ corners: fourCorners, evened: flag }, { page: number((v) => Number.isInteger(v) && v > 0, 'il faut un numéro de page') }),
   }),
   dimensions: object({
     id: identifier,
     sheet: ref('sheets'),
-    value: positive,
+    value: positive(LIMITS.distance),
     measures: variant('kind', {
       levels: distinctEnds(object({ kind: anything, from: ref('levels'), to: ref('levels') })),
-      chain: object({ kind: anything, parts: list(ref('dimensions'), 1, 'il faut au moins une cote') }),
+      chain: object({ kind: anything, parts: list(ref('dimensions'), 1, 'il faut au moins une cote', LIMITS.points) }),
       length: object({ kind: anything, label: filled }),
     }),
-  }, { at: exactly(2, point), seen }),
+  }, { at: exactly(2, pixel), seen }),
   sections: distinctEnds(object({ id: identifier, name: filled, from: point, to: point })),
   elevations: object({ id: identifier, name: filled, towards: number() }),
 }
 
-const scale = orNull(positive)
+/** At a larger scale a whole building no longer fits on a sheet, and its hatches have no end. */
+const SCALES = { least: 10, most: 10_000 } as const
+const scale: Check = orNull((data, at, found) =>
+  positive(SCALES.most)(data, at, found) ?? (Number(data) < SCALES.least ? `${fieldName(at)} : il faut 1:${SCALES.least} ou plus petit` : undefined))
 const limit = number((v) => v >= 0, 'il faut une valeur positive')
 
 const SETTINGS = object({
@@ -155,8 +159,8 @@ const SETTINGS = object({
   location: orNull(
     object(
       {
-        latitude: number((v) => Math.abs(v) <= 90, 'il faut un nombre entre −90 et 90'),
-        longitude: number((v) => Math.abs(v) <= 180, 'il faut un nombre entre −180 et 180'),
+        latitude: between(-90, 90),
+        longitude: between(-180, 180),
       },
       { name: text },
     ),
@@ -164,7 +168,7 @@ const SETTINGS = object({
   areaRule: orNull(choice('finished-faces', 'structure-faces')),
   sheetFormat: orNull(choice('A4', 'A3', 'A2', 'A1', 'A0')),
   scales: object({ plan: scale, section: scale, elevation: scale }),
-  planCut: orNull(positive),
+  planCut: orNull(figure('size')),
   titleBlock: orNull(object({ project: text, client: text, author: text })),
   tolerance: object({ length: limit, ratio: limit, uncertain: limit, area: limit }),
 }, { style, croquis, around, headroom: value('size') })
@@ -186,6 +190,7 @@ const COMMAND = variant('do', {
   rename: object({ do: anything, name: filled }),
   answer: object({ do: anything, question: filled, value: (data, at, found) => (data === 'keep' ? undefined : number()(data, at, found)) }),
   accept: object({ do: anything, values: list(object({ in: collection, id: identifier, field })) }),
+  review: object({ do: anything, in: collection, id: identifier, keep: flag }),
 })
 
 export interface Inspection extends Found {

@@ -119,9 +119,9 @@ export interface Change {
 /** Steps with the same `request` come from one request of Claude. They are taken back together. */
 export type Step = HistoryEntry & { request?: Id }
 
-/** One place of the project: an entry of a collection, one setting, one settled question, or the name (`id` is then empty). */
+/** One place of the project: an entry of a collection, one setting, one settled question, what Claude replaced, or the name (`id` is then empty). */
 export interface Placed {
-  in: Collection | 'settings' | 'settled' | 'name'
+  in: Collection | 'settings' | 'settled' | 'replaced' | 'name'
   id: Id
   /** What is there now. Absent when it was removed. */
   to?: unknown

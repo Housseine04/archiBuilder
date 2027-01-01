@@ -5,6 +5,9 @@ export const COLLECTIONS = [
   'globals', 'levels', 'storeys', 'assemblies', 'finishes', 'elements', 'sheets', 'dimensions', 'sections', 'elevations',
 ] as const satisfies readonly Collection[]
 
+/** Everything that a project holds besides its name, by place. */
+export const PARTS = [...COLLECTIONS, 'settings', 'settled', 'replaced'] as const
+
 export interface Place {
   in: Collection
   id: Id

@@ -1,4 +1,4 @@
-import { COLLECTIONS } from '../core/links'
+import { PARTS } from '../core/links'
 import type { Project } from '../core/types'
 import type { News, Opened, Placed } from './types'
 
@@ -32,6 +32,5 @@ function withChanges(project: Project, changes: readonly Placed[]): Project {
   return next as unknown as Project
 }
 
-const PARTS = new Set<string>([...COLLECTIONS, 'settings', 'settled'])
 /** A newer server may speak of something that this version does not know. */
-const isPart = (name: string): name is Exclude<Placed['in'], 'name'> => PARTS.has(name)
+const isPart = (name: string): name is Exclude<Placed['in'], 'name'> => (PARTS as readonly string[]).includes(name)

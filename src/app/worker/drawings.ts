@@ -70,6 +70,7 @@ export function createDrawings(shapes: () => ReadonlyMap<Id, Shape>) {
 const wordsOf = (project: Project) => JSON.stringify([
   analyse(project).questions.map(({ text, concerns }) => [text, concerns]),
   Object.values(project.elements).map((element) => [element.id, element.name, isProposed(project, element)]),
+  project.replaced,
 ])
 
 /** Much smaller in a PDF than the same picture without loss. */

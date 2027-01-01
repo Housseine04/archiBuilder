@@ -109,6 +109,9 @@ export function list(names: string[]): string {
   return `${shown.slice(0, -1).join(', ')} et ${shown.at(-1)}`
 }
 
+/** As it is, with its thousands apart: "1 000", "0,25", "−90". */
+export const grouped = (value: number) => String(value).replace('.', ',').replace('-', '−').replace(/\B(?=(\d{3})+$)/g, '\u202f')
+
 /** Centimetres, or millimetres when they matter: "3,05", "0,145", "−0,45". */
 export function decimal(value: number): string {
   const text = (Math.round(value * 1000) / 1000 || 0).toFixed(3)
@@ -178,6 +181,22 @@ const FIELDS: Record<string, string> = {
   texts: 'textes',
   logo: 'logo',
   colour: 'couleur',
+  at: 'emplacement',
+  from: 'départ',
+  to: 'arrivée',
+  rotation: 'orientation',
+  towards: 'direction',
+  wall: 'mur',
+  line: 'côté du tracé',
+  external: 'mur extérieur ou non',
+  leaf: "sens d'ouverture",
+  kind: 'genre',
+  type: 'genre',
+  style: 'genre',
+  use: 'usage',
+  model: 'modèle',
+  variant: 'variante',
+  pattern: 'motif',
 }
 
 /** The French name of a field, or its path when only a program can have made the mistake. */

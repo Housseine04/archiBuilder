@@ -1,5 +1,7 @@
+import { LIMITS, RULES } from '../core/check'
 import { models } from '../library'
 import type { Point } from '../core/types'
+import { figureOf, metres } from './figures'
 import type { KeptReading, Kind, Part, Problem, Reading, Thing, Unit } from './types'
 
 /** What Claude does not say about its certainty. */
@@ -94,7 +96,7 @@ const THINGS: Record<string, (words: Words) => Body<Thing>> = {
   porte: opening('door'), fenetre: opening('window'), baie: opening('glazed'), passage: opening('void'),
   piece: room('interior'), terrasse: room('terrace'),
   escalier: (words) => ({
-    kind: 'stair', points: words.points(2), ...words.figures({ l: 'width', n: 'risers' }), ...optional('steps', words.after('marches', () => [words.count(), words.count()] as const)),
+    kind: 'stair', points: words.points(2), ...counted(words.figures({ l: 'width', n: 'risers' })), ...optional('steps', words.after('marches', () => [words.count(), words.count()] as const)),
   }),
   poteau: (words) => ({ kind: 'block', type: 'pillar', ends: words.ends() }),
   ascenseur: (words) => ({ kind: 'block', type: 'lift', ends: words.ends() }),
@@ -110,6 +112,13 @@ class Unreadable extends Error {}
 
 function refuse(reason: string): never {
   throw new Unreadable(reason)
+}
+
+/** A wrong number of steps is told to Claude, who can look again. */
+function counted<T extends { risers?: string }>(stair: T): T {
+  const figure = figureOf(stair.risers ?? '')
+  const problem = figure && RULES.count.problem(figure.number)
+  return problem ? refuse(`« ${stair.risers} » : ${problem}`) : stair
 }
 
 const optional = <K extends string, T>(key: K, value: T | undefined) => (value === undefined ? {} : { [key]: value }) as { [key in K]?: T }
@@ -167,6 +176,8 @@ class Words {
   /** A figure as it is written. */
   figure(): string {
     const text = this.text() ?? refuse('il faut un chiffre entre guillemets')
+    const figure = figureOf(text)
+    if (figure && Math.abs(metres(figure, 'mm')) > LIMITS.distance) refuse(`« ${text} » est trop grand`)
     return /\d/.test(text) ? text : refuse(`« ${text} » n'est pas un chiffre`)
   }
 

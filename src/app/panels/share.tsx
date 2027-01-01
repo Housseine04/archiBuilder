@@ -21,12 +21,12 @@ export function SharePage({ places, field, label, rule }: Pick<ParamFieldProps, 
   const { back } = usePanel()
   const { tell, refusal } = useRefusal()
   const [isNaming, setIsNaming] = useState(false)
-  const { unit, accepts } = RULES[rule]
+  const { unit, problem } = RULES[rule]
   const param = common(places, (place) => fieldOf(find<{ id: Id }>(project[place.in], place.id), field) as Param | undefined)?.value
   const value = param ? resolve(project, param) ?? null : null
   const own = param && !isShared(param) ? param : undefined
   const text = (one: number | undefined | null) => (one === undefined || one === null ? '?' : `${written(one, unit)}${UNIT[unit] && ` ${UNIT[unit]}`}`)
-  const suited = Object.values(project.globals).filter((global) => global.unit === unit && (global.value.status === 'unknown' || accepts(global.value.value)))
+  const suited = Object.values(project.globals).filter((global) => global.unit === unit && (global.value.status === 'unknown' || !problem(global.value.value)))
 
   function give(to: Param, name: string) {
     const reason = run(`${label} : ${name}`, giveTo(places, field, to))

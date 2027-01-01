@@ -1,12 +1,10 @@
-import { COLLECTIONS } from '../../src/core/links'
+import { COLLECTIONS, PARTS } from '../../src/core/links'
 import type { Patch } from '../../src/core/session'
 import type { Project } from '../../src/core/types'
 import type { Placed } from '../../src/online/types'
 import type { Store } from '../store'
 
 /** The present state of a project, one row for each place, so that a change writes only what it touches. */
-
-const PARTS = [...COLLECTIONS, 'settings', 'settled'] as const
 
 const placeOf = (key: string): Pick<Placed, 'in' | 'id'> => {
   const cut = key.indexOf('/')
@@ -22,7 +20,7 @@ export function createPlaces(store: Store) {
   return {
     fill(project: Project) {
       put('name/', project.name)
-      for (const part of PARTS) for (const [id, entry] of Object.entries(project[part])) put(`${part}/${id}`, entry)
+      for (const part of PARTS) for (const [id, entry] of Object.entries(project[part] ?? {})) put(`${part}/${id}`, entry)
     },
     write(patch: Patch, side: 'before' | 'after') {
       for (const [key, change] of patch) {
@@ -35,7 +33,7 @@ export function createPlaces(store: Store) {
       for (const { key, data } of store.all<{ key: string; data: string }>('SELECT key, data FROM places ORDER BY rowid')) {
         const place = placeOf(key)
         if (place.in === 'name') project.name = JSON.parse(data)
-        else (project[place.in] as Record<string, unknown>)[place.id] = JSON.parse(data)
+        else ((project[place.in] ??= {}) as Record<string, unknown>)[place.id] = JSON.parse(data)
       }
       return project as unknown as Project
     },
