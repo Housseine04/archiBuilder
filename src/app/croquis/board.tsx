@@ -44,14 +44,15 @@ export function Board({ project, all, choices, change, pdf, sheet, onSettings, o
 
 /** A croquis with its notes, without the sheet around it. */
 function Picture({ loaded }: { loaded: Loaded | undefined }) {
-  const size = { viewBox: `0 0 ${FIELD.width} ${FIELD.height}` }
-  if (!loaded) return <svg {...size} />
-  const { sheet: { at, scale, width, height, notes }, url } = loaded
-  const [left, top] = toSheet({ at, scale, height }, [0, FIELD.height])
+  return <svg viewBox={`0 0 ${FIELD.width} ${FIELD.height}`}>{loaded && <Cut loaded={loaded} {...FIELD} />}</svg>
+}
+
+function Cut({ loaded: { sheet, url }, width, height }: { loaded: Loaded; width: number; height: number }) {
+  const [left, top] = toSheet(sheet, [0, height])
   return (
-    <svg viewBox={`${left} ${top} ${FIELD.width * scale} ${FIELD.height * scale}`}>
-      <image href={url} width={width} height={height} />
-      {notes.map(({ id, leader, written }) => <g key={id} dangerouslySetInnerHTML={{ __html: leader + written }} />)}
+    <svg width={width} height={height} viewBox={`${left} ${top} ${width * sheet.scale} ${height * sheet.scale}`}>
+      <image href={url} width={sheet.width} height={sheet.height} />
+      {sheet.notes.map(({ id, leader, written }) => <g key={id} dangerouslySetInnerHTML={{ __html: leader + written }} />)}
     </svg>
   )
 }

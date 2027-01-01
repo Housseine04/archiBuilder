@@ -70,15 +70,15 @@ export const TOOLS: Record<Hand['tool'], Tool> = {
     pressure: 0.9, tail: 0.35, opacity: 0.72, letters: 0.1,
     grain: [0.5, 0.3, 1.1, 0.2, 0.3, 0.35, 0.8, 0.25, 1.7, 0.3, 0.4, 0.2, 0.9, 0.4],
     strokes: {
-      shade: { step: 0.62, width: 0.62, opacity: 0.19, turns: [0, 7], reach: 24 },
-      shadow: { step: 0.55, width: 0.66, opacity: 0.3, turns: [0, 11], reach: 18 },
-      glass: { step: 0.6, width: 0.6, opacity: 0.3, turns: [0, 9], reach: 17 },
+      shade: { step: 0.62, width: 0.6, opacity: 0.16, turns: [0, 7], reach: 24 },
+      shadow: { step: 0.55, width: 0.64, opacity: 0.25, turns: [0, 11], reach: 18 },
+      glass: { step: 0.6, width: 0.58, opacity: 0.29, turns: [0, 9], reach: 17 },
       ground: { step: 1.2, width: 0.7, opacity: 0.14, turns: [0], reach: 40 },
-      idea: { step: 0.62, width: 0.62, opacity: 0.3, turns: [0, 8], reach: 22 },
+      idea: { step: 0.62, width: 0.58, opacity: 0.17, turns: [0, 8], reach: 22 },
     },
     washes: {
       shade: { colour: GRAPHITE, opacity: 0.07 }, shadow: { colour: GRAPHITE, opacity: 0.13 }, glass: { colour: GRAPHITE, opacity: 0.15 },
-      ground: { colour: GRAPHITE, opacity: 0.04 }, idea: { colour: GREEN, opacity: 0.09 },
+      ground: { colour: GRAPHITE, opacity: 0.04 }, idea: { colour: GREEN, opacity: 0.07 },
     },
   },
   felt: {

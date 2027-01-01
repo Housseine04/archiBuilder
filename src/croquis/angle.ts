@@ -118,10 +118,14 @@ function walkerAt({ minX, minY, maxX, maxY, high }: Around, towards: number): { 
   return { from: [x - distance * Math.cos(turn), y - distance * Math.sin(turn), EYES], distance }
 }
 
+/** A few strokes of ground in front of the building: below its foot, from and to, in millimetres. */
+const FRONT = [[6.5, 152, 246], [10, 176, 226], [11.5, 84, 158]] as const
+
 /** The horizon stops before the building: one line on each side, and a few strokes of ground in front. */
 function horizon(pad: ReturnType<typeof createPad>, y: number, left: number, right: number) {
   pad.line([8, y], [Math.max(14, left - 6), y], 'thin')
   pad.line([right + 6, y], [Math.max(FIELD.width - 8, right + 14), y], 'thin')
+  for (const [below, from, to] of FRONT) pad.line([from, GROUND - below], [to, GROUND - below], 'ghost')
 }
 
 function beyond(pad: ReturnType<typeof createPad>, a: Spot, b: Spot) {

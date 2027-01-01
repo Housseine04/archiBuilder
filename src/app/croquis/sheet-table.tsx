@@ -1,5 +1,4 @@
-import { memo, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
-import type { Id } from '../../core/types'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import type { CroquisSheet, SheetNote } from '../../croquis'
 import { createPad } from '../../croquis/pad'
 import { toSheet } from '../../croquis/spots'
@@ -21,8 +20,10 @@ const SLIDE = 80
 export function SheetTable({ loaded: { sheet, url }, hand, bench }: { loaded: Loaded; hand: Hand; bench: Bench }) {
   const [frame, image, canvas, over] = [useRef<HTMLDivElement>(null), useRef<HTMLImageElement>(null), useRef<HTMLCanvasElement>(null), useRef<SVGGElement>(null)]
   const table = useRef<Table>(null)
-  useImperativeHandle(table, () => createTable({ frame: frame.current!, image: image.current!, canvas: canvas.current!, over: over.current! }, bench), [bench])
-  useEffect(() => { const { current } = table; return () => current?.dispose() }, [bench])
+  useEffect(() => {
+    table.current = createTable({ frame: frame.current!, image: image.current!, canvas: canvas.current!, over: over.current! }, bench)
+    return () => table.current?.dispose()
+  }, [bench])
   useEffect(() => table.current?.open({ id: sheet.id, url, width: sheet.width, height: sheet.height, at: sheet.at, scale: sheet.scale }), [sheet, url])
 
   function key(event: React.KeyboardEvent) {
@@ -101,5 +102,3 @@ const Line = memo(function Line({ stroke, hand, sheet }: { stroke: Stroke; hand:
   }, [stroke, hand, sheet])
   return <g dangerouslySetInnerHTML={{ __html: svg }} />
 })
-
-export const isOn = (sheet: CroquisSheet, id: Id | null): SheetNote | undefined => sheet.notes.find((note) => note.id === id)

@@ -22,6 +22,8 @@ const PRESS = 17
 const NARROW = 0.9
 /** What is left of a surface between two others is not a surface when it is thinner than this, in millimetres. */
 const SLIVER = 0.25
+/** A pencil covers a surface with strokes close to each other, over a lighter tone. Small marks are only filled. */
+const FULL = { from: 8, under: 0.72, angle: 52, step: 0.55, opacity: 0.42 }
 /** A long line is drawn again, beside itself. */
 const AGAIN = { from: 12, aside: 0.35 }
 
@@ -184,7 +186,8 @@ export function createPad(hand: Hand): Pad {
           const at = (along: number): Spot => [a[0] + dx * along - dy * shift, a[1] + dy * along + dx * shift]
           const slip = () => (next() - 0.5) * 2 * Math.min(length * 0.1, 0.1 + 0.55 * looseness)
           for (let from = slip(), isLast = false; !isLast;) {
-            isLast = length - from < reach * 1.3
+            // The longest of the strokes below still ends on the surface.
+            isLast = length - from < reach * 1.5
             const to = isLast ? length + slip() : from + reach * (0.5 + next())
             const middle = at((from + to) / 2)
             // Light comes back from the ground, so that shade is lighter below.
@@ -228,7 +231,16 @@ export function createPad(hand: Hand): Pad {
     },
     fill(rings, colour = 'line') {
       const moved = rings.map((ring) => wavering(ring, chance('fill', ring.slice(0, 3)), 0.05 + 0.13 * looseness))
-      traces.push({ kind: 'fill', colour: tool.colours[colour], opacity: tool.opacity, rings: moved })
+      const { minX, minY, maxX, maxY } = boxOf(rings)
+      const isLarge = Math.min(maxX - minX, maxY - minY) > FULL.from
+      traces.push({ kind: 'fill', colour: tool.colours[colour], opacity: tool.opacity * (tool.grain && isLarge ? FULL.under : 1), rings: moved })
+      if (!tool.grain || !isLarge) return
+      for (const [a, b] of stretches(rings, [], { angle: FULL.angle, step: FULL.step, origin })) {
+        const next = chance('full', [a, b])
+        traces.push({
+          kind: 'line', colour: tool.colours[colour], opacity: hundredth(FULL.opacity * (0.5 + next())), width: hundredth(FULL.step * (0.9 + 0.5 * next())), end: 'flat', points: [rounded(a), rounded(b)],
+        })
+      }
     },
   }
 }

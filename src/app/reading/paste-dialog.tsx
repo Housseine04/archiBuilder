@@ -8,8 +8,8 @@ import { useTask } from '../online/use-task'
 import { Dialog } from '../parts/dialog'
 import type { Drawer } from '../sheets/drawer'
 import { CopyLine } from './copy-line'
-import { cutSheet } from './cutting'
 import type { Readings } from './home'
+import { prepareSheet } from './prepare'
 
 interface PasteDialogProps {
   sheet: Sheet
@@ -27,11 +27,7 @@ export function PasteDialog({ sheet, drawer, readings, onDone, onClose }: PasteD
   const { run, refusal, isBusy } = useTask()
 
   async function prepare() {
-    const file = await drawer.open(sheet)
-    if (!file) throw new Error("L'image de cette feuille n'est pas sur cet appareil.")
-    const { parts, pictures } = await cutSheet(file.straight)
-    await readings.home.prepare(sheet.id, parts)
-    for (const [n, picture] of pictures.entries()) await readings.home.send(sheet.id, n, picture)
+    const pictures = await prepareSheet(sheet, drawer, readings.home)
     setFiles(pictures.map((picture, n) => new File([picture], `${sheet.name.replace(/[\\/:*?"<>|]/g, ' ')} ${n + 1}.png`, { type: 'image/png' })))
   }
   async function take() {

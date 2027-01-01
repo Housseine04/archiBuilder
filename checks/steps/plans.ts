@@ -1,4 +1,4 @@
-import { button, fileFrom, needs, open, openDrawing, press, pressButton, see } from '../app.ts'
+import { button, fileFrom, needs, open, openDrawing, press, pressButton } from '../app.ts'
 import { fingers, placeOf } from '../hands.ts'
 import { readPdf, readSvg, widthUnder, type Sheet } from '../ruler.ts'
 import { metres, millimetres, must, until, type BrowserStep } from '../step.ts'
@@ -69,15 +69,13 @@ export const plans: BrowserStep[] = [
     name: 'another look of the drawings keeps their scale', on: ['ipad'], sharpness: 0, limit: 60,
     async run(visitor) {
       await openPlan(visitor)
-      const style = button(visitor, /^(Style|Aspect|Présentation)( des (dessins|plans|feuilles))?$/)
+      const style = button(visitor, 'Style des dessins')
       await needs(style, 'a style of drawings')
       const before = (await exported(visitor, 'SVG')).content.toString()
-      await press(visitor, style, 'The style of the drawings')
-      const others = visitor.page.getByRole('dialog').or(visitor.page.getByRole('complementary')).locator('[aria-pressed="false"], [role="radio"][aria-checked="false"]')
-      await see(others, 'Another style to choose')
+      await press(visitor, style, 'The button « Style des dessins »')
+      const others = visitor.page.getByRole('group', { name: 'Styles prêts' }).locator('[aria-pressed="false"]')
       await press(visitor, others.first(), 'Another style')
-      const save = button(visitor, /^(Enregistrer|Appliquer|Fermer)$/).first()
-      if (await save.isVisible()) await press(visitor, save, 'The button that keeps the style')
+      await pressButton(visitor, 'Retour aux dessins')
       const after = await until(async () => (await exported(visitor, 'SVG')).content.toString(), (svg) => svg !== before, () => 'the exported plan keeps its former look', 10_000)
       measured(readSvg(after), 'SVG in its new look')
     },

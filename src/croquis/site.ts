@@ -5,7 +5,7 @@ import { boxOf } from './angle'
 import { footprintsOf } from './envelope'
 import { fromAbove, type Place } from './eye'
 import { arrow, bigArrow, northArrow, scaleBar, sunMark } from './figures'
-import { write } from './lettering'
+import { write, writtenWidth } from './lettering'
 import { createPad, type Pad } from './pad'
 import { placeOf, targetsOf } from './places'
 import { railsOf } from './rails'
@@ -131,7 +131,12 @@ const towards = (name: string) => (/^[eo]/.test(name) ? `à l'${name}` : `au ${n
 function label(pad: Pad, text: string, [x, y]: Spot, by: number) {
   const [dx, dy] = [x - MIDDLE[0], y - MIDDLE[1]]
   const far = Math.hypot(dx, dy) || 1
-  write(pad, [text], [x + (dx / far) * by, y + (dy / far) * by - 1.1], { size: 2.2, align: 'centre', colour: 'idea' })
+  const size = 2.2
+  const [cx, cy] = [x + (dx / far) * by, y + (dy / far) * by]
+  const [wide, high] = [writtenWidth(text, size) / 2 + 0.7, size / 2 + 0.7]
+  // The circle of the horizon stops on each side of the hour.
+  pad.paper([[[cx - wide, cy - high], [cx + wide, cy - high], [cx + wide, cy + high], [cx - wide, cy + high]]])
+  write(pad, [text], [cx, cy - size / 2], { size, align: 'centre', colour: 'idea' })
 }
 
 /** Arrows of a way in and of an opening keep this far from each other, in millimetres. */
