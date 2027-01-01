@@ -1,9 +1,11 @@
 import type { Point, Project } from '../core/types'
 import { byId, heightOf } from '../core/values'
 import { area, storeyPlan, type Polygon } from '../plan'
+import { boxesMeet, boxOf as boxOfPoints } from '../plan/polygon'
 import { polygonOf } from '../plan/rooms'
 import { isSloped } from '../shapes/roofs'
 import { edgesOutside } from './cut-marks'
+import { withoutDoubles } from './doubles'
 import { figureAlong } from './figure-along'
 import { lookOf } from './look'
 import { notesFor } from './notes'
@@ -41,14 +43,15 @@ export function roofPlan(project: Project): Drawing | NotYet {
   const look = lookOf(style)
   const onPaper = (points: readonly Point[]) => points.map(([x, y]): Spot => [x * mm, y * mm])
   const shape = ({ outer, holes }: Polygon): Polygon => ({ outer: outer.map(([x, y]) => [x * mm, y * mm]), holes: holes.map((hole) => hole.map(([x, y]) => [x * mm, y * mm])) })
-  const seen = [...built.map((roof) => slopedSeen(roof, onPaper)), ...flatSeen(project, onPaper), ...uprightsSeen(project, onPaper)].sort((a, b) => b.high - a.high)
-  const building = [
+  const [flat, uprights] = [flatRoofs(project), uprightsSeen(project, onPaper)]
+  const seen = [...built.map((roof) => slopedSeen(roof, onPaper)), ...flatSeen(project, onPaper), ...uprights].sort((a, b) => b.high - a.high)
+  const building = withoutDoubles([
     ...seen.flatMap(({ marks }, i) => marks(seen.slice(0, i).flatMap(({ polygons }) => polygons))),
     ...waiting.flatMap(({ outline }) => (outline ? [line('incomplete', onPaper(outline.outer), true)] : [])),
-  ]
+  ])
   const box = boxOf(building)
-  const dimensions = look.dimensions.show === 'none' ? [] : roofSizes(built, flatRoofs(project).map(({ polygon }) => polygon), mm, box, look)
-  const walls = boxOf([...built, ...waiting].map(({ roof }) => line('edge', onPaper(roof.outline.points))))
+  const dimensions = look.dimensions.show === 'none' ? [] : roofSizes(built, flat.flatMap((roof) => [roof.polygon, ...parapetsOf(roof, uprights)]), mm, box, look)
+  const walls = [...built, ...waiting].map(({ roof }) => line('edge', onPaper(roof.outline.points), true))
   const sections = look.hides.has('section-marks') ? [] : sectionMarks(project, mm, walls, boxOf([...building, ...dimensions]), look)
   const ground = groundOf(boxOf([...building, ...dimensions]))
   ground.add([...building, ...dimensions, ...sections], WEIGHT.opening)
@@ -60,7 +63,7 @@ export function roofPlan(project: Project): Drawing | NotYet {
     ...(look.hides.has('levels') ? [] : [
       ...built.flatMap((roof) => heightsOf(roof).flatMap(({ from, to }) =>
         placed(figureAlong(onPaper([[from[0], from[1]], [to[0], to[1]]]) as [Spot, Spot], signed(Math.round(from[2] * 100) / 100), 'level', ground, look)))),
-      ...flatRoofs(project).flatMap(({ polygon, top }) => (top === undefined ? [] : placed(floorLevel(top, shape(polygon), middleOf(shape(polygon)), ground, look)))),
+      ...flat.flatMap(({ polygon, top }) => (top === undefined ? [] : placed(floorLevel(top, shape(polygon), middleOf(shape(polygon)), ground, look)))),
     ]),
     ...built.flatMap(({ built: { surfaces }, taken }) => surfaces[0]!.flatMap(({ polygon, slope, rise }) =>
       (slope === 0 ? [] : placed(slopeArrow(shape(largestOf(region([polygon], taken)) ?? polygon), rise, slope, ground, look))))),
@@ -88,7 +91,19 @@ function slopedSeen({ roof, ceiling, highest, edges }: PlanRoof, onPaper: ToPape
   }
 }
 
-const flatRoofs = (project: Project) => Object.values(project.elements).sort(byId).flatMap((element) => {
+interface FlatRoof {
+  polygon: Polygon
+  top: number | undefined
+}
+
+/** What rises above a flat roof, on it or around it. */
+function parapetsOf({ polygon, top }: FlatRoof, uprights: readonly Seen[]): Polygon[] {
+  const box = boxOfPoints(polygon.outer)
+  return top === undefined ? [] : uprights.filter(({ high }) => high > top)
+    .flatMap(({ polygons }) => polygons.filter(({ outer }) => boxesMeet(boxOfPoints(outer), box)))
+}
+
+const flatRoofs = (project: Project): FlatRoof[] => Object.values(project.elements).sort(byId).flatMap((element) => {
   const polygon = element.type === 'roof' && !isSloped(element) ? polygonOf(element.outline, element.holes) : null
   return polygon && element.type === 'roof' ? [{ polygon, top: heightOf(project, element.top) }] : []
 })

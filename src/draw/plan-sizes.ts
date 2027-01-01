@@ -3,7 +3,7 @@ import type { Point, Project } from '../core/types'
 import type { Polygon } from '../plan'
 import { stationsOf, type Station } from '../shapes/ribbon'
 import { arcChains, type Arc, type Row } from './arc-sizes'
-import { chain, isReadable, rowOf, SMALLEST, stopsOf } from './chain'
+import { chain, isReadable, rowOf, SMALLEST, stopsOf, strokeOf, type ChainPlace } from './chain'
 import { between, printed, printedWithin } from './figures'
 import type { Look } from './look'
 import { boxOf, type Box } from './paper'
@@ -25,8 +25,8 @@ const ASIDE = 30
 const PULL = 0.5
 /** A line across a figure, compared with a line across a line. */
 const OVER_FIGURE = 4
-/** Length of the thin lines of a chain towards the building. */
-const REACH = 3
+/** Space kept free at both ends of a chain. */
+const CLEAR = 10
 /** Lines this close are the same, in metres. */
 const NEAR = 0.002
 /** The short straight parts of a curve turn less than this from one to the next, in radians. */
@@ -83,9 +83,9 @@ export function outsideOf(project: Project, walls: readonly PlanWall[], openings
 /**
  * The dimensions around the building: openings, breaks of the façade, and the whole length on each side of the sheet.
  * Walls that no side of the sheet faces have their own chain beside them, where it crosses the least.
- * `box` is what is already drawn, on paper, and `ground` what lies on the floor.
+ * `building` is what is already drawn, on paper, and `ground` what lies on the floor.
  */
-export function outsideChains({ edges, bays, arcs }: Outside, box: Box, ground: Ground, mm: number, look: Look): Mark[] {
+export function outsideChains({ edges, bays, arcs }: Outside, building: readonly Mark[], ground: Ground, mm: number, look: Look): Mark[] {
   if (edges.length === 0) return []
   const [first, besideWall] = [FIRST, BESIDE_WALL].map((space) => space + look.size.dimension) as [number, number]
   const left = new Set(bays)
@@ -136,9 +136,11 @@ export function outsideChains({ edges, bays, arcs }: Outside, box: Box, ground: 
   }))
   // The chains beside oblique walls stand between the building and the chains of the sides.
   const around = boxOf(beside)
+  const boxes = building.map((mark) => boxOf([mark]))
   const sides = rowsOf.flatMap(({ side, rows }) => {
-    const [drawn, passed] = [sidePlace(side, box, 0), sidePlace(side, around, 0)].map(({ at }) => at[0] * side.out[0] + at[1] * side.out[1]) as [number, number]
-    return rows.flatMap(({ stops, figures }, i) => chain(stops, mm, sidePlace(side, box, Math.max(first, passed - drawn + REACH + 1) + i * rowOf(look)), look, { figures }))
+    const box = boxFacing(side, rows[0]!.stops, boxes, mm)
+    const [drawn, passed] = [outermost(side, box), outermost(side, around)]
+    return rows.flatMap(({ stops, figures }, i) => chain(stops, mm, sidePlace(side, drawn + Math.max(first, passed - drawn + strokeOf(0) + 1) + i * rowOf(look), strokeOf(i)), look, { figures }))
   })
   return [...beside, ...sides]
 }
@@ -178,10 +180,22 @@ function turnAt([ax, ay]: Point, [x, y]: Point, [bx, by]: Point): number {
   return Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy))
 }
 
-function sidePlace({ out: [ox, oy] }: Side, box: Box, distance: number): { at: Spot; direction: Spot; reach: number } {
-  if (oy !== 0) return { at: [0, oy < 0 ? box.minY - distance : box.maxY + distance], direction: [1, 0], reach: -oy * REACH }
-  return { at: [ox < 0 ? box.minX - distance : box.maxX + distance, 0], direction: [0, 1], reach: ox * REACH }
+/** What stands between the building and a chain. What lies further along that side does not push the chain away. */
+function boxFacing({ out: [ox] }: Side, stops: readonly number[], boxes: readonly Box[], mm: number): Box {
+  const [from, to] = [stops[0]! * mm - CLEAR, stops.at(-1)! * mm + CLEAR]
+  const facing = boxes.filter(({ minX, minY, maxX, maxY }) => (ox === 0 ? maxX > from && minX < to : maxY > from && minY < to))
+  return {
+    minX: Math.min(...facing.map(({ minX }) => minX)), minY: Math.min(...facing.map(({ minY }) => minY)),
+    maxX: Math.max(...facing.map(({ maxX }) => maxX)), maxY: Math.max(...facing.map(({ maxY }) => maxY)),
+  }
 }
+
+/** How far a box goes towards a side of the sheet. */
+const outermost = ({ out: [ox, oy] }: Side, { minX, minY, maxX, maxY }: Box): number => (oy !== 0 ? (oy < 0 ? -minY : maxY) : ox < 0 ? -minX : maxX)
+
+/** The place of a chain on one side of the sheet, `distance` measured like `outermost`. */
+const sidePlace = ({ out: [ox, oy] }: Side, distance: number, stroke: number): ChainPlace =>
+  (oy !== 0 ? { at: [0, oy * distance], direction: [1, 0], reach: -oy * stroke } : { at: [ox * distance, 0], direction: [0, 1], reach: ox * stroke })
 
 /** The nearest edge to one side of the sheet, at a distance along that side. */
 function nearestAt(edges: readonly Edge[], at: number): { edge: Edge; depth: number } | undefined {

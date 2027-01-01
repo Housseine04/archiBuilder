@@ -1,5 +1,5 @@
 import type { Point } from '../core/types'
-import { chain, figureOf, rowOf } from './chain'
+import { chain, figureOf, rowOf, strokeOf } from './chain'
 import { printed } from './figures'
 import type { Look } from './look'
 import { words } from './paper'
@@ -36,8 +36,8 @@ export interface Row {
 
 /** On paper, in millimetres: no chain goes around the centre of an arc closer than this, without the height of the figures. */
 const NARROWEST = 4
-/** Length of the thin lines of the outer chains towards the wall. */
-const REACH = 3
+/** From a wall to the radius written in front of it, when its hollow has no room. */
+const IN_FRONT = 3
 /** Between the first chain and the wall, where no thin line goes. */
 const CLEAR = 2
 
@@ -56,13 +56,13 @@ export function arcChains(arc: Arc, rows: readonly Row[], from: number, mm: numb
     if (isSaid) return []
     const middle = start + (turn * length) / radius / 2
     // In the hollow, or in front of it when there is no room.
-    const away = textWidth(note, size, { font }) < face * mm ? (face * mm) / 2 : -Math.abs(radius - face) * mm - REACH
+    const away = textWidth(note, size, { font }) < face * mm ? (face * mm) / 2 : -Math.abs(radius - face) * mm - IN_FRONT
     return [words('dimension', [centre[0] + away * Math.cos(middle), centre[1] + away * Math.sin(middle) - size / 2], note, size, { font })]
   }
   const depth = (shown.length - 1) * row
   return placed((away) => shown.flatMap(({ stops, figures }, i) => {
     const around = face * mm + out * (away + i * row)
-    const reach = turn * out * (i === 0 ? away - CLEAR : REACH)
+    const reach = turn * out * (i === 0 ? away - CLEAR : strokeOf(i))
     return chain(stops, around / radius, { centre, radius: around, start, turn, reach }, look, { figures, ...(i === shown.length - 1 && !isSaid && { note }) })
   }), hollow - depth)
 }

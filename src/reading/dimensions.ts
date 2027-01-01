@@ -31,8 +31,10 @@ export function dimensionSteps(source: Source, near: number, name: string, model
 
 function tieOf({ project, storey }: Model, source: Source, { at, ends, certainty }: Measure['figure']): Tie | null {
   const { place } = source
-  const isExact = ends.every(place.isWritten)
-  const found = betweenOn(project, storey, ends.map((end) => place.lay(place.metres(end))) as [Point, Point], place.precision)
+  const [a, b] = squared(ends.map(place.metres), place.precision) as [Point, Point]
+  // Beside its own direction, a figure stands anywhere.
+  const isExact = ([0, 1] as const).every((axis) => a[axis] === b[axis] || [a, b].every((end) => place.written[axis].includes(end[axis])))
+  const found = betweenOn(project, storey, [place.lay(a), place.lay(b)], place.precision)
   return found && { ...found, seen: seenAt(source, at, isExact ? certainty : certainty * MEASURED) }
 }
 

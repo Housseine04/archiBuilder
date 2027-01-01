@@ -1,5 +1,6 @@
 import { capital, decimal, entryName, fieldName, metres, squareMetres } from '../core/french'
 import { COLLECTIONS, type Place } from '../core/links'
+import { lengthName } from '../core/length-names'
 import { contentsOf, inspectSettings, type Inspection } from '../core/shape'
 import type { Collection, Field, Id, Origin, Point, Project, WrittenDimension } from '../core/types'
 import { find } from '../core/values'
@@ -41,12 +42,15 @@ export function notesOn(project: Project, sheet: Id): Note[] {
       const { value } = data as { value?: number }
       if (!origin || value === undefined) continue
       const isArea = field.at(-1) === 'printedArea'
-      const rule = values.find(({ at }) => at === field)?.rule
+      // What else was found for a value is kept inside it.
+      const inside = field.indexOf('candidates')
+      const of = inside < 0 ? field : field.slice(0, inside)
+      const rule = values.find(({ at }) => at.join() === of.join())?.rule
       const place = placeOf(field)
       notes.push({
         id: [place.in, 'id' in place ? place.id : '', ...field].join('/'), kind: isArea ? 'area' : 'value', at: origin.at ? [origin.at] : null,
         text: isArea ? squareMetres(value) : rule === 'direction' || rule === 'slope' ? `${decimal(value)}°` : rule === 'count' ? String(value) : metres(value),
-        about: isArea ? name : place.in === 'settings' ? 'Direction du nord' : `${name}, ${fieldName(field)}`,
+        about: isArea ? name : place.in === 'settings' ? 'Direction du nord' : `${name}, ${fieldName(of)}`,
         isMeasured: origin.kind === 'measured', place,
       })
     }
@@ -69,8 +73,15 @@ const spotsOf = ([a, b]: readonly [Point, Point]): readonly Point[] => (a[0] ===
 const nameOf = (project: Project, collection: Collection, entry: { id: Id; name?: string }) =>
   entry.name || capital(entryName(project, collection, entry.id))
 
+/** « Cote 3 » is a name that the app gave. */
+const isNumbered = (label: string) => /^Cote [\d,]+( sur |$)/.test(label)
+
 function meaningOf(project: Project, { measures }: WrittenDimension): string {
-  if (measures.kind === 'length') return measures.label
+  if (measures.kind === 'length') {
+    if (!measures.between || !isNumbered(measures.label)) return measures.label
+    const { noun, rest } = lengthName(project, [measures.between.from, measures.between.to])
+    return capital(`${noun} ${rest}`)
+  }
   if (measures.kind === 'chain') return `Total de ${measures.parts.length} cotes`
   const [from, to] = [measures.from, measures.to].map((id) => find(project.levels, id)?.name ?? '?')
   return `Hauteur entre ${from} et ${to}`

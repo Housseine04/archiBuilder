@@ -1,6 +1,6 @@
 import { models } from '../library'
 import type { Point } from '../core/types'
-import type { Drawn, Figured, KeptReading, Kind, Part, Problem, Reading, Thing, Unit } from './types'
+import { VOID, type Drawn, type Figured, type KeptReading, type Kind, type Part, type Problem, type Reading, type Thing, type Unit } from './types'
 
 /** What Claude does not say about its certainty. */
 const UNSAID = 0.8
@@ -86,7 +86,7 @@ const opening = (type: 'door' | 'window' | 'glazed' | 'void') => (words: Words):
 const room = (use: 'interior' | 'terrace') => (words: Words): Body<Thing> =>
   ({ kind: 'room', use, at: words.point(), name: words.text() ?? refuse('il faut un nom entre guillemets'), ...optional('area', words.text()) })
 /** A cross on a plan often has no name. */
-const open = (words: Words): Body<Thing> => ({ kind: 'room', use: 'void', at: words.point(), name: words.text() ?? 'Vide' })
+const open = (words: Words): Body<Thing> => ({ kind: 'room', use: 'void', at: words.point(), name: words.text() ?? VOID })
 
 /** One line for each thing, as `guide.ts` explains them to Claude. */
 const THINGS: Record<string, (words: Words) => Body<Thing>> = {

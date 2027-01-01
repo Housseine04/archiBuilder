@@ -28,6 +28,7 @@ const ASIDE = [-0.12, 0.12, -0.24, 0.24, -0.36, 0.36]
 const CROSSED = 2
 /** The sign of a floor level is made smaller where there is little room. */
 const LEVEL_SIZES = [1, 0.75]
+const AROUND_LEVEL = 1
 
 export interface PlanRoom {
   room: Room
@@ -68,7 +69,9 @@ export function roomSizes({ boundary }: PlanRoom, ground: Ground, furniture: Gro
   return [main, [-main[1], main[0]] as const].map(forwards).flatMap((direction) => {
     const middle = widestAcross(boundary, direction, [0], ground, furniture, mm, look)
     const marks = middle.length > 0 ? middle : widestAcross(boundary, direction, ASIDE, ground, furniture, mm, look)
-    ground.add(marks, WEIGHT.text)
+    // The second one may cross the line of the first, but not its figure.
+    ground.add(marks.filter(({ kind }) => kind !== 'text'), WEIGHT.opening)
+    ground.add(marks.filter(({ kind }) => kind === 'text'), WEIGHT.text)
     return marks
   })
 }
@@ -136,7 +139,7 @@ export function floorLevel(elevation: number, shape: Polygon, wanted: Spot, grou
     const boxAt = ([x, y]: Spot): Box => ({ minX: x - radius, maxX: x - radius + width, minY: y - radius, maxY: y + radius })
     const found = bestPlace(placesIn(boxOf(shape.outer), STEP), wanted, (spot) => {
       const box = boxAt(spot)
-      return fits(box, shape) ? ground.under(box) : null
+      return fits(box, shape) ? ground.under(grown(box, AROUND_LEVEL)) : null
     }, 0.12)
     if (!found || found.weight >= WEIGHT.text) continue
     const [x, y] = found.place

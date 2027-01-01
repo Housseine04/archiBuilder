@@ -265,11 +265,22 @@ These terms are used in the code, the connector and the tests.
 ### Project format
 
 - The project is a versioned document of elements with permanent identifiers, in metres and degrees. It stores inputs only, never calculated geometry.
-- Each value stores its origin, its status and, when it comes from a sheet, the place on that sheet.
+- Each value stores its origin, its status and, when it comes from a sheet, the place on that sheet. Other figures that were found for it are kept beside it as candidates.
+- The place of an element stores on which sheet it was seen. A single point of a line can come from another sheet than the rest.
 - Everything Claude writes is **proposed**, with a degree of certainty, until the architect accepts it, one by one or by group. Claude can never set the origin "given by the architect". What the architect traces or types is confirmed.
 - **An unknown value is a real state, not a default.** The element is drawn only as far as its known values allow. A wall without a height is shown as its flat outline, in the "incomplete" style, never at an assumed height. Sections, façades and the GLB leave it out and list it as missing. An area that depends on an unknown value is shown as "to be completed".
 - Walls follow a line that may be straight or curved, and have layers. Slabs and roofs are outlines with layers, a level and slopes. Levels belong to zones, not to whole storeys, so split levels and double heights fit from the start.
-- Written dimensions are stored as read, even when they are totals or part of a chain. The core compares each total with the sum of its parts, and each total height with the levels.
+- A wall can have a coping, and another composition above a height. A layer that was seen and that nobody has explained yet is kept as such.
+- An opening has even panes, or uprights and crossbars at given places. It can have splayed jambs and a ledge, and its sill or its head can follow a level.
+- A roof has a slope for each side, and no slope is a gable. A side can have an overhang, a gable up to a height, or a second slope above the first. The slopes can be cut flat at a height. Roof windows and dormers belong to the roof and are placed along a side and up its slope.
+- A stair can have landings, also in a straight flight, and a railing can follow a stair.
+- A footing can have holes, and say that only a part of it was seen.
+- A room is inside, a terrace or a void. A void, for a double height or a duct, has a name and a boundary, and no area. A limit divides an open space into rooms without a wall.
+- The land is a setting of the project: the limits of the plot, heights at points, along lines and over flat areas, and what is dug, as wells and ramps with what holds the earth on each side. Heights are given above level 0.00 or above the sea. Without it, one height of the ground outside is enough. The building is taken out of the land by calculation, never stored.
+- The rules for areas are settings without a default: the height under a slope from which an area counts, the difference in height from which two floors are two rooms, and whether the place of a stair counts. Each is asked once the building needs it.
+- A presentation version is a choice of the drawing style: the drawings no longer mark what is still to be confirmed, and one line of the title block says it.
+- New fields are optional. A project saved before them opens unchanged.
+- Written dimensions are stored as read, even when they are totals or part of a chain. The core compares each total with the sum of its parts, and each total height with the levels. A dimension can say what it runs between in the model: levels, faces of walls, edges of openings, corners. It is then compared with the model as well.
 - Printed areas are stored as read. Displayed areas are always calculated, with the measuring convention chosen for the project.
 
 ### Missing and contradictory values
@@ -281,6 +292,7 @@ These terms are used in the code, the connector and the tests.
 - A printed area that differs from the calculated one by more than 5 % raises one grouped question per storey **(to confirm)**.
 - A written value and a measurement raise a question only beyond a tolerance, because a phone photo distorts. This is an exception to "always ask" **(to confirm)**. Proposed: 10 cm or 2 %, whichever is larger. A gap between 5 cm and that limit is marked uncertain, so that an 80 cm door read as 90 cm is not missed.
 - Drawn elements that cannot work together, such as a stair arriving under a room, raise a warning.
+- Each answer says what it moves and which questions it opens before it is given. The architect can leave a question for later: it stays open, after the others.
 - Questions about levels, outline and storey heights come before details such as sills and door heights.
 - Surroundings are the only exception to "no estimates". When public data has no height for a neighbouring building or a tree, the architect is asked once per project for the rule to apply, and the affected items are marked as estimated.
 
@@ -305,7 +317,7 @@ These terms are used in the code, the connector and the tests.
 
 ### Drawings
 
-- Plans, sections and façades are produced from the model as vector drawings in real millimetres. PDF and SVG come from the same drawing, so they cannot differ.
+- Plans, sections and façades are produced from the model as vector drawings in real millimetres. PDF and SVG come from the same drawing, so they cannot differ. A building with a sloped roof also has a roof plan.
 - Sheet format, scale, title block and conventions come from the project's own answers.
 - Croquis use the same drawings with a hand-drawn style. Notes are attached to elements or places, not to pixels, so they follow the model.
 

@@ -6,14 +6,14 @@ import { passingOn } from '../plan/passing'
 import { contains } from '../plan/polygon'
 import { wallsUnder } from './along'
 import { assemblyFor, plateAssembly } from './assemblies'
-import { bulgesOf, straightOf } from './curves'
+import { bulgesOf, slabAround, straightOf } from './curves'
 import { figureOf, pairOf } from './figures'
 import { eavesOf, isHalf, storeysOver, topsOf, type Tops } from './heights'
 import { elementId } from './ids'
 import { lettersOf } from './names'
 import type { Drawn, Note, Of, Step, Thing } from './types'
 import { between, count, figureBeside, said, seenAt, slopeOf, UNKNOWN, written, type Said, type Source } from './values'
-import { drawnWalls, onWalls, squared, type DrawnWall } from './walls'
+import { drawnWalls, onWalls, squared, upToWalls, type DrawnWall } from './walls'
 
 /** An opening this far from its wall was given to the wrong one, in metres. */
 const FAR = 0.8
@@ -83,7 +83,11 @@ function commandsOf(plan: Plan, thing: Thing, walls: readonly DrawnWall[]): Comm
   const { project, storey, source, tops } = plan
   const { metres, lay, turn, precision } = source.place
   const laid = (drawn: Drawn, points: readonly Point[]) => ({ points: points.map(lay), ...bulgesOf(drawn, points, source.place) })
-  const line = (drawn: Drawn) => laid(drawn, squared(drawn.points.map(metres), precision))
+  const own = (drawn: Drawn) => {
+    const points = squared(drawn.points.map(metres), precision)
+    return { points, ...bulgesOf(drawn, points, source.place) }
+  }
+  const line = (drawn: Drawn) => laid(drawn, own(drawn).points)
   const outline = (drawn: Drawn) => laid(drawn, onWalls(aroundOf(drawn.points.map(metres), precision), walls, precision))
   const base = { id: elementId(source.sheet, thing.id), storey: storey.id }
   const floor = { level: storey.level }
@@ -92,7 +96,7 @@ function commandsOf(plan: Plan, thing: Thing, walls: readonly DrawnWall[]): Comm
     case 'room': return [element({
       ...base, type: 'room', name: thing.name, at: lay(metres(thing.at)), use: thing.use, seen: seenAt(source, thing.at, thing.certainty, true), ...printed(source, thing),
     })]
-    case 'limit': return [element({ ...base, type: 'limit', path: line(thing), seen: seenOf(source, thing, thing.points) })]
+    case 'limit': return [element({ ...base, type: 'limit', path: laid(thing, upToWalls(own(thing), walls, precision).points), seen: seenOf(source, thing, thing.points) })]
     case 'stair': {
       // What is drawn on the last storey is the top of the stair that comes from below.
       const next = storeysOver(project, storey)[0]?.storey
@@ -106,13 +110,13 @@ function commandsOf(plan: Plan, thing: Thing, walls: readonly DrawnWall[]): Comm
     }
     case 'slab': {
       const assembly = plateAssembly(project, 'slab')
-      const holes = plan.things.filter((one) => one.kind === 'hole').filter((hole) => isIn(hole, thing))
+      const holes = plan.things.filter((one) => one.kind === 'hole').filter((hole) => slabAround(plan.things, hole) === thing)
       return [...assembly.commands, element({
         ...base, type: 'slab', outline: outline(thing), holes: holes.map(outline), assembly: assembly.id, top: floor, seen: seenOf(source, thing, thing.points),
       })]
     }
     case 'hole': {
-      if (!plan.things.some((one) => one.kind === 'slab' && isIn(thing, one))) plan.note(thing, "Cette trémie n'est dans aucun plancher lu : elle n'est pas reprise.")
+      if (!slabAround(plan.things, thing)) plan.note(thing, "Cette trémie n'est dans aucun plancher lu : elle n'est pas reprise.")
       return []
     }
     case 'roof': {
@@ -219,7 +223,6 @@ function aroundOf(points: readonly Point[], precision: number): Point[] {
   return [around.at(-1)!, ...around.slice(0, -1)]
 }
 
-const isIn = (hole: Thing, slab: Drawn) => contains({ outer: slab.points, holes: [] }, hole.at)
 
 /** The place on a line that is nearest to a point, and its distance from the start of the line. */
 function alongWall(points: readonly Point[], at: Point): { along: number; gap: number; direction: Point } {

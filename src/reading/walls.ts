@@ -90,8 +90,18 @@ function straighten(walls: ReadonlyArray<{ spots: Spot[]; half: number | null }>
 
 const mean = (values: readonly number[]) => values.reduce((sum, one) => sum + one, 0) / values.length
 
+/** A limit goes on into the walls that it stops at: it leaves nothing open beside them. */
+export function upToWalls(line: Path, walls: readonly DrawnWall[], precision: number): Path {
+  const reaching = { ...line, points: [...line.points] }
+  for (const end of ['start', 'end'] as const) {
+    if (line.bulges?.[end === 'start' ? 0 : line.points.length - 2] === undefined) joinEnd(reaching, end, walls, precision)
+    else joinCurve(reaching, end, walls, precision)
+  }
+  return reaching
+}
+
 /** Takes an end to the line of the wall that it stops at, along its own direction. */
-function joinEnd(wall: DrawnWall, end: 'start' | 'end', walls: readonly DrawnWall[], precision: number): void {
+function joinEnd(wall: Path, end: 'start' | 'end', walls: readonly DrawnWall[], precision: number): void {
   const last = end === 'start' ? 0 : wall.points.length - 1
   const [at, before] = [wall.points[last]!, wall.points[end === 'start' ? 1 : last - 1]!]
   const direction = towards(before, at)
@@ -118,7 +128,7 @@ function joinEnd(wall: DrawnWall, end: 'start' | 'end', walls: readonly DrawnWal
 }
 
 /** Takes the end of a curve to the nearest end of another wall, or else to the nearest place of its line. */
-function joinCurve(wall: DrawnWall, end: 'start' | 'end', walls: readonly DrawnWall[], precision: number): void {
+function joinCurve(wall: Path, end: 'start' | 'end', walls: readonly DrawnWall[], precision: number): void {
   const last = end === 'start' ? 0 : wall.points.length - 1
   const at = wall.points[last]!
   const others = walls.filter((other) => other !== wall)
@@ -155,7 +165,7 @@ function isInsideLeft({ points }: DrawnWall, external: readonly DrawnWall[]): bo
   return crossed(1) % 2 === 1 || crossed(-1) % 2 === 0
 }
 
-/** The line of a stair or of a railing, straight along the sheet where it was meant to be. */
+/** A line, straight along the sheet where it was meant to be. */
 export function squared(points: readonly Point[], precision: number): Point[] {
   const next = points.map(([x, y]) => [x, y] as [number, number])
   next.slice(1).forEach((b, i) => {

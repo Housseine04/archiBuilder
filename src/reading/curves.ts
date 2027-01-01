@@ -1,10 +1,13 @@
 import { flatten } from '../core/path'
 import type { Path, Point } from '../core/types'
 import { cross, dot, minus } from '../edit/plane'
-import type { Drawn, Place } from './types'
+import { contains } from '../plan/polygon'
+import type { Drawn, Of, Place, Thing } from './types'
 
 /** How finely a curve is kept: half a millimetre on a wall of ten metres. */
 const FINE = 1e4
+/** How far the straight sides of a curve on the screen are from it. */
+const HALF_PIXEL = 0.5
 
 /** The curves of a line, once its points are laid out in metres. */
 export function bulgesOf({ arcs = {} }: Pick<Drawn, 'arcs'>, points: readonly Point[], { measured }: Pick<Place, 'measured'>): Pick<Path, 'bulges'> {
@@ -24,9 +27,13 @@ function bulgeThrough(from: Point, to: Point, through: Point): number {
 
 /** A line of a sheet with its curves, in pixels, for the screens. */
 export const drawnLine = ({ points, arcs }: Drawn, isClosed = false): Point[] => {
-  const bulges = bulgesOf({ arcs }, points, { measured: (at) => at })
-  return bulges.bulges ? flatten({ points, ...bulges }, isClosed, 0.5) : isClosed ? [...points, points[0]!] : [...points]
+  const line = flatten({ points, ...bulgesOf({ arcs }, points, { measured: (at) => at }) }, isClosed, HALF_PIXEL)
+  return isClosed ? [...line, line[0]!] : line
 }
+
+/** The floor that a hole is drawn in. */
+export const slabAround = (things: readonly Thing[], { at }: Thing): Of<'slab'> | undefined =>
+  things.find((thing): thing is Of<'slab'> => thing.kind === 'slab' && contains({ outer: drawnLine(thing), holes: [] }, at))
 
 /** The same side, read from its other end. */
 export const turnedRound = (arcs: Drawn['arcs'], count: number): NonNullable<Drawn['arcs']> =>

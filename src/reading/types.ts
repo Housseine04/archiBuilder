@@ -51,6 +51,9 @@ export interface Drawn {
   arcs?: Readonly<Record<number, Point>>
 }
 
+/** What a void is called when the sheet does not name it. */
+export const VOID = 'Vide'
+
 /** The figures of a thing. */
 export type Figured = 'text' | 'width' | 'height' | 'sill' | 'thickness' | 'risers'
 

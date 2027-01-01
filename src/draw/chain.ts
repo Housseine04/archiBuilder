@@ -96,6 +96,9 @@ function readable(angle: number): { turned: number; up: 1 | -1 } {
 /** From one chain to the next one outside it. */
 export const rowOf = ({ size }: Look) => ROW + 2 * size.dimension
 
+/** Length of the thin lines of a row of chains towards what is measured. From the second row on, a figure beside the row before may stand in front of them. */
+export const strokeOf = (row: number) => (row === 0 ? 3 : 2)
+
 /** A line of dimensions between stops given in metres. Figures that would touch its strokes are moved beside it. */
 export function chain(stops: readonly number[], mm: number, place: ChainPlace | ArcPlace, look: Look = PLAIN, { figures, note }: Shown = {}): Mark[] {
   const places = stopsOf(stops)

@@ -15,7 +15,7 @@ import { landInSection, landOf, type Land, type LandView } from './land'
 import { landMarks } from './land-marks'
 import { lookOf, type Look } from './look'
 import { notesFor } from './notes'
-import { boxOf, drawingOf, line, type Box } from './paper'
+import { boxOf, drawingOf, grown, line, type Box } from './paper'
 import { groundOf, WEIGHT } from './place'
 import { waitingLines } from './places'
 import { isPresented, plainMarks, signsOf } from './presentation'
@@ -29,10 +29,14 @@ import { placesOf, withoutVolume, type LeftOut, type Place } from './unknown'
 
 /** Material this close to the ground, above or below, stops it. In metres. */
 const AT_GROUND = 0.05
+/** A line of the ground this close to the edge of material runs along it. In metres. */
+const AT_EDGE = 0.005
 /** Further than any building, in metres. */
 const FAR = 1000
 /** What a name covers of what is seen behind the plane counts a little more than furniture on a plan. */
 const SEEN_BEHIND = 3
+/** More white space around a name than on a plan, on paper in millimetres: the lines behind it are longer. */
+const AROUND_NAME = 1.5
 
 /** What a vertical plane cuts, and everything that is seen behind it. */
 export function sectionDrawing(project: Project, sectionId: Id, shapes: ReadonlyMap<Id, Shape>): Drawing | NotYet {
@@ -132,7 +136,7 @@ function makeGeometry(project: Project, section: SectionLine, shapes: ReadonlyMa
   const solid = region(cut.filter(isMaterial).map(({ polygon }) => polygon))
   const ground = groundIn(solid)
   const gaps = cavities(project, section, view)
-  const around = land && landInSection(land, section, view)
+  const around = land && withoutCut(landInSection(land, section, view), solid)
   const earth = around ? [...around.earth, ...around.walls] : earthOf(project, ground, bodies)
   const screens = [...cut.map(({ polygon }) => polygon), ...gaps, ...earth].flatMap((polygon) => screenOf(polygon, 0))
   const sight = sightOf(bodies, { fronts: [...screens, ...(around?.ends.screens ?? [])], edges: [] }, 0)
@@ -142,6 +146,10 @@ function makeGeometry(project: Project, section: SectionLine, shapes: ReadonlyMa
     seen: seenOf(sight, waitingLines(shapes, lacking, places, view, sight)),
   }
 }
+
+/** The line of the ground stops at what stands in it: a stair that starts below it is cut like a wall. */
+const withoutCut = (land: LandView, solid: readonly Polygon[]): LandView =>
+  ({ ...land, top: land.top.flatMap(({ kind, points }) => partsOf(points, solid, 'outside', AT_EDGE).map((part) => ({ kind, points: part }))) })
 
 function roleOf({ look: { role, type }, layer }: Body): CutPart['role'] | null {
   if (type === 'lift') return null
@@ -191,7 +199,7 @@ function roomNames(project: Project, section: SectionLine, view: View, solid: Po
     if (!longest) return []
     const [left, right] = [longest[0] * mm, longest[1] * mm]
     const within = { minX: left + 1, maxX: right - 1, minY: (floor + 0.3) * mm, maxY: (floor + 2.6) * mm }
-    const name = settle(settingsOf([{ text: element.name, size: size.room, strong: true, ink: 'text', font }]), [(left + right) / 2, (floor + 1.5) * mm], within, 1, ground.under)
+    const name = settle(settingsOf([{ text: element.name, size: size.room, strong: true, ink: 'text', font }]), [(left + right) / 2, (floor + 1.5) * mm], within, 1, (box) => ground.under(grown(box, AROUND_NAME)))
     const marks = name?.marks ?? []
     ground.add(marks, WEIGHT.text)
     return marks

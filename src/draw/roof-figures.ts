@@ -1,7 +1,7 @@
 import type { Point } from '../core/types'
 import type { Polygon } from '../plan'
 import type { RoofLine } from '../roofs'
-import { chain, isReadable, rowOf, stopsOf } from './chain'
+import { chain, isReadable, rowOf, stopsOf, strokeOf } from './chain'
 import type { Look } from './look'
 import { boxOf, line, words, type Box } from './paper'
 import { bestPlace, fits, placesIn, type Ground } from './place'
@@ -11,7 +11,8 @@ import type { Mark, Spot } from './types'
 /** On paper, in millimetres. */
 const ARROW = { lengths: [7, 5, 4], head: 2, half: 0.6, step: 0.5 }
 const FROM_ROOF = 8
-const REACH = 3
+/** The edge of a lower roof is not measured when it is nearer than this to something that is. */
+const APART = 6
 
 /** For each height at which a ridge, a break or an eaves is level, the longest line there. */
 export function heightsOf({ built }: PlanRoof): RoofLine[] {
@@ -58,7 +59,7 @@ export function slopeArrow(slope: Polygon, rise: Point, angle: number, ground: G
   return []
 }
 
-/** The whole size of the roofs, and where their walls and their ridges are, under the drawing and on its left. */
+/** The whole size of the roofs, and where their walls and their ridges are, under the drawing and on its left. `flat` are the flat roofs, with the parapets around them. */
 export function roofSizes(roofs: readonly PlanRoof[], flat: readonly Polygon[], mm: number, { minX, minY }: Box, look: Look): Mark[] {
   const ends = roofs.flatMap(({ edges }) => edges.flatMap(({ from, to }) => [from, to]))
   const others = flat.flatMap(({ outer }) => outer)
@@ -67,16 +68,18 @@ export function roofSizes(roofs: readonly PlanRoof[], flat: readonly Polygon[], 
     const walls = roofs.flatMap(({ roof }) => roof.outline.points.map((point) => point[axis]))
     const ridges = roofs.flatMap(({ built }) => built.lines.filter(({ kind, from, to }) => kind === 'ridge' && Math.abs(from[axis] - to[axis]) < 1e-6).map(({ from }) => from[axis]))
     const beside = others.map((point) => point[axis])
-    const whole = [Math.min(...all, ...beside), Math.max(...all, ...beside)]
-    const detail = [...whole, ...walls, ...ridges, ...[all, beside].filter((stops) => stops.length > 0).flatMap((stops) => [Math.min(...stops), Math.max(...stops)])]
+    const endsOf = (stops: number[]) => (stops.length > 0 ? [Math.min(...stops), Math.max(...stops)] : [])
+    const whole = endsOf([...all, ...beside])
+    const main = [...whole, ...walls, ...ridges, ...endsOf(all)]
+    const detail = [...main, ...endsOf(beside).filter((stop) => main.every((other) => Math.abs(stop - other) * mm > APART))]
     return isReadable(stopsOf(detail), mm, look) ? [detail, whole] : [whole]
   }
   const along = (axis: 0 | 1) => rows(axis).filter((stops, i, list) => i === 0 || stopsOf(stops).length !== stopsOf(list[0]!).length).flatMap((stops, i) => {
     const [away, start] = [FROM_ROOF + i * rowOf(look), Math.min(...stops)]
     const own = stops.map((stop) => stop - start)
     return axis === 0
-      ? chain(own, mm, { at: [start * mm, minY - away], direction: [1, 0], reach: REACH }, look)
-      : chain(own, mm, { at: [minX - away, start * mm], direction: [0, 1], reach: -REACH }, look)
+      ? chain(own, mm, { at: [start * mm, minY - away], direction: [1, 0], reach: strokeOf(i) }, look)
+      : chain(own, mm, { at: [minX - away, start * mm], direction: [0, 1], reach: -strokeOf(i) }, look)
   })
   return [...along(0), ...along(1)]
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Command } from '../src/core'
-import { planDrawing } from '../src/draw'
+import { planDrawing, type Drawing } from '../src/draw'
 import { add, given } from './core-sample'
 import { drawn, lengthOf, segmentsOf, textsOf, type Dot } from './draw-reading'
 import { at, box, gallery, house, limit, room, shell, slab } from './levels-house'
@@ -39,6 +39,26 @@ describe('the plan of a mezzanine', () => {
     const inside = (plan: ReturnType<typeof hole>) => segmentsOf(plan, 'far-edge').filter(([from, to]) => isIn(from, 1, 5) && isIn(to, 1, 5))
     expect(lengthOf(inside(hole()))).toBeCloseTo(10, 6)
     expect(lengthOf(inside(hole(room('void', 'Vide', [3, 3], { use: 'void' }))))).toBeCloseTo(10, 6)
+  })
+})
+
+describe('a window above the height at which a plan is cut', () => {
+  /** What is drawn of it in the wall, over its width of 1 m. */
+  const isShown = (plan: Drawing, position: number) =>
+    segmentsOf(plan, 'opening', 'above').flat().some(([x, y]) => x > position - 0.01 && x < position + 1.01 && y < 0)
+
+  test('is on the plan of the floor under it, and not on the one below this floor', () => {
+    // The mezzanine at 2,90 begins 7 m from the left. The sills are at 3,80.
+    const project = gallery(pane('over-void', 2, 3.8), pane('over-deck', 9, 3.8))
+    const [below, above] = [drawn(planDrawing(project, 'rdc')), drawn(planDrawing(project, 'et'))]
+    expect([isShown(below, 2), isShown(below, 9), isShown(above, 9)]).toEqual([true, false, true])
+  })
+
+  test('stays on the only plan of a storey with floors at two heights', () => {
+    // Half a storey up, at 1,40, the plane at 1,20 passes under the floor, and the sill is 0,90 above it.
+    const project = house(...shell('wall', [0, 12], { top: at('high', 3) }), slab('left', box(-0.34, -0.34, 6, 6.34), at('zero')),
+      slab('right', box(6, -0.34, 12.34, 6.34), at('zero', 1.4)), room('sejour', 'Séjour', [3, 3]), room('bureau', 'Bureau', [9, 3]), pane('half', 9, 2.3))
+    expect(isShown(drawn(planDrawing(project, 'rdc')), 9)).toBe(true)
   })
 })
 

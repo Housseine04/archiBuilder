@@ -1,6 +1,6 @@
 import type { Project } from '../core/types'
 import { known } from '../core/values'
-import { chain, isReadable, rowOf, stopsOf } from './chain'
+import { chain, isReadable, rowOf, stopsOf, strokeOf } from './chain'
 import type { Look } from './look'
 import { line, words, type Box } from './paper'
 import { signed } from './plan-rooms'
@@ -43,14 +43,13 @@ export function heightMarks(project: Project, building: Box, top: number | null,
     ...(ground === null || own.some(isGround) ? [] : [{ name: OUTSIDE, at: ground, ink: signOf(countProposedLand(project) > 0) }]),
   ].sort((a, b) => a.at - b.at)
   const all: LevelMark[] = top === null || levels.some(({ at }) => Math.abs(at - top) < SAME) ? levels : [...levels, { name: 'Point haut', at: top, ink: 'level' as const }].sort((a, b) => a.at - b.at)
-  const left = (row: number): Spot => [building.minX - FIRST - look.size.dimension - row * rowOf(look), 0]
+  const left = (row: number) => ({ at: [building.minX - FIRST - look.size.dimension - row * rowOf(look), 0] as Spot, direction: [0, 1] as Spot, reach: -strokeOf(row) })
   const stops = stopsOf(all.map(({ at }) => at))
   const whole = top === null ? [] : [Math.min(0, stops[0] ?? 0), top]
-  const upwards = { direction: [0, 1] as Spot, reach: -3 }
   return [
     ...(look.dimensions.show === 'none' ? [] : [
-      ...(isReadable(stops, mm, look) ? chain(stops, mm, { at: left(0), ...upwards }, look) : []),
-      ...(stops.length > 2 ? chain(whole, mm, { at: left(1), ...upwards }, look) : []),
+      ...(isReadable(stops, mm, look) ? chain(stops, mm, left(0), look) : []),
+      ...(stops.length > 2 ? chain(whole, mm, left(1), look) : []),
     ]),
     ...(look.hides.has('levels') ? [] : levelMarks(all, building.maxX + levelsFrom(look), mm, look)),
   ]

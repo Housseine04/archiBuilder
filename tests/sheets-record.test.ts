@@ -126,6 +126,21 @@ describe('what a figure of a plan measures', () => {
     expect(tieOf(record(plan, one, { kind: 'length', label: 'Un meuble', between: null }), one.id)).toBeUndefined()
   })
 
+  test('on the sheet, a figure without a name of its own is called after what it measures', () => {
+    const one = figure(1.5, '1,50', on(start, -1), on(end, -1))
+    const aboutOf = (label: string) => notesOn(record(plan, one, { kind: 'length', label }), 's').find(({ id }) => id === one.id)!.about
+    expect(aboutOf('Cote 1')).toMatch(/^Largeur de la fenêtre/)
+    expect(aboutOf('Baie du séjour')).toBe('Baie du séjour')
+  })
+
+  test('each of two figures found for one value is shown where it was read', () => {
+    const read = (value: number, y: number) => ({ value, origin: { kind: 'written', sheet: 's', at: [100, y], text: String(value) }, certainty: 0.5 })
+    const project = done(plan, [{ do: 'set', in: 'elements', id: 'window0', field: ['width'], to: { status: 'proposed', ...read(1.5, 100), candidates: [read(1.56, 300)] } }])
+    const notes = notesOn(project, 's').filter(({ place }) => place.in === 'elements')
+    expect(notes.map(({ text, at }) => [text, at])).toEqual([['1,50 m', [[100, 100]]], ['1,56 m', [[100, 300]]]])
+    for (const { about } of notes) expect(about).toMatch(/, largeur$/)
+  })
+
   test('a figure that ends where nothing stands says nothing of the model', () => {
     expect(measuredBy(plan, figure(1, '1,00', on(from + 4.5, 4), on(from + 5.5, 4)))).toBeNull()
   })

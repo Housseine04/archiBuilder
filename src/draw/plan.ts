@@ -7,13 +7,14 @@ import { flatten, projectRooms, type Polygon, type RoomShape } from '../plan'
 import { area as areaOf, contains } from '../plan/polygon'
 import { uncovered } from './clip'
 import { cutMarks, outlines, toneOf } from './cut-marks'
+import { withoutDoubles } from './doubles'
 import { symbolOf } from './furniture'
 import type { Row } from './label'
 import { lookOf, type Look } from './look'
 import { notesFor } from './notes'
 import { boxOf, drawingOf, grown, line, words, type Box } from './paper'
 import { groundOf, WEIGHT, type Ground } from './place'
-import { floorMarks, floorsOf } from './plan-floors'
+import { floorEdges, floorsOf, voidMarks } from './plan-floors'
 import { openingLabelAt, openingMarks, openingsOf } from './plan-openings'
 import { floorLevel, roomLabel, roomSizes, rowsOfRoom, type PlanRoom } from './plan-rooms'
 import { headroomMarks, roofLeftOut, roofsOf } from './plan-roofs'
@@ -33,6 +34,10 @@ import { warningAbout, type LeftOut } from './unknown'
 
 /** How far from the drawing the list of the rooms without place for their name can go, in millimetres of paper. */
 const NAMES = 60
+/** White space between the name of a void and its cross, in millimetres of paper. */
+const AIR = 1
+/** From where the architect named a room to the level of its floor: under the name rather than over it. In millimetres of paper. */
+const UNDER_NAME = 4
 
 /** The plan of a storey, cut at the height chosen for the project. Names of doors and windows are shown on request. */
 export function planDrawing(project: Project, storeyId: Id, { openingLabels = false } = {}): Drawing | NotYet {
@@ -52,7 +57,7 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   const plan = planStorey(project, storey, planCut, mm)
   const { of, onPaper, shape } = plan
   const rooms = projectRooms(project)
-  const { structure, cut, uncut, openings, floors, floorLines, ways, circulation, outside, roofs } = geometryOf(plan, rooms)
+  const { structure, cut, uncut, openings, floors, floorLines, voids, ways, circulation, stairs, outside, roofs } = geometryOf(plan, rooms)
   const covers = roofs.covers.map(shape)
 
   const furniture = look.hides.has('furniture') ? []
@@ -60,21 +65,19 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   const walls = [...cutMarks(cut, look.cut), ...cutMarks(roofs.cut, look.cut), ...uncut, ...roofs.marks]
   const floorShown = look.hides.has('finishes') ? floorLines.filter(({ ink }) => ink !== 'finish') : floorLines
   const openingLines = uncovered(openings.flatMap((opening) => openingMarks(project, opening, onPaper, { hasLeaves: !look.hides.has('doors'), tone: toneOf(look.cut) })), covers)
-  const building = [...walls, ...floorShown, ...openingLines, ...circulation]
+  const building = withoutDoubles([...walls, ...floorShown, ...openingLines, ...circulation])
   if (building.length === 0) return { id, title, missing: ["Cet étage n'a encore rien à dessiner."] }
 
   // Texts go where the drawing leaves room for them.
   const box = boxOf(building)
-  // What ends over the overhang of a roof is outside the building.
-  const wallsBox = roofs.marks.length > 0 && structure.walls.length > 0 ? boxOf(structure.walls.map(({ shape: { outline } }) => line('cut', onPaper(outline.outer), true))) : box
   const onFloor = groundOf(box)
-  onFloor.add([...furniture, ...floorShown], WEIGHT.furniture)
-  const dimensions = look.dimensions.show === 'none' ? [] : outsideChains(outside, box, onFloor, mm, look)
+  onFloor.add([...furniture, ...floorShown, ...voids, ...stairs], WEIGHT.furniture)
+  const dimensions = look.dimensions.show === 'none' ? [] : outsideChains(outside, building, onFloor, mm, look)
   const around = boxOf([...building, ...dimensions])
   const sheet = grown(around, NAMES * Math.max(1, look.texts))
   const ground = groundOf(sheet)
   ground.add(walls, WEIGHT.wall)
-  ground.add(floorShown, WEIGHT.floor)
+  ground.add([...floorShown, ...voids], WEIGHT.floor)
   ground.add(furniture, WEIGHT.furniture)
   ground.add(openingLines, WEIGHT.opening)
   ground.add(circulation, WEIGHT.stair)
@@ -108,8 +111,8 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   symbols.add(furniture, WEIGHT.furniture)
   const sizes = look.dimensions.show === 'all' ? planRooms.filter(({ room }) => !isPartlyHidden(rooms.get(room.id), roofs.covers)).flatMap((room) => roomSizes(room, ground, symbols, mm, look)) : []
 
-  const drawn = [...building, ...furniture, ...labels, ...limits, ...names, ...levels, ...sizes, ...dimensions]
-  const sections = look.hides.has('section-marks') ? [] : sectionMarks(project, mm, wallsBox, boxOf(drawn), look)
+  const drawn = [...building, ...uncovered(voids, placesOf(names)), ...furniture, ...labels, ...limits, ...names, ...levels, ...sizes, ...dimensions]
+  const sections = look.hides.has('section-marks') ? [] : sectionMarks(project, mm, structure.walls.length > 0 ? outlines('cut', structure.walls.map((wall) => shape(wall.shape.outline))) : building, boxOf(drawn), look)
   const shown = [
     ...plan.elements.filter((element) => element.storey === storey.id),
     ...ways.arriving, ...ways.lifts, ...roofs.shown, ...roofs.waiting.map(({ roof }) => roof), ...ways.railings, ...of('slab', neighbour(project, storey, 1)?.id ?? ''),
@@ -130,11 +133,11 @@ function geometryOf(plan: PlanStorey, rooms: ReadonlyMap<Id, RoomShape>) {
 }
 
 function makeGeometry(plan: PlanStorey, rooms: ReadonlyMap<Id, RoomShape>) {
-  const { project, of } = plan
+  const { project, storey, of } = plan
   const boundariesOf = (use: Room['use']) => of('room').filter((room) => room.use === use).flatMap((room) => rooms.get(room.id)?.boundary ?? [])
   const structure = structureOf(plan)
   const inside = [...boundariesOf('interior'), ...boundariesOf('void')]
-  const openings = openingsOf(project, structure.walls, plan.cut, inside)
+  const openings = openingsOf(project, structure.walls, plan.cut, { storey: storey.id, rooms: inside })
   const [floors, ways] = [floorsOf(plan), waysOf(plan)]
   const roofs = roofsOf(plan, structure, floors.flatMap(({ polygons }) => polygons))
   const seen = (marks: readonly Mark[]) => uncovered(marks, roofs.covers.map(plan.shape))
@@ -142,8 +145,10 @@ function makeGeometry(plan: PlanStorey, rooms: ReadonlyMap<Id, RoomShape>) {
     structure, openings, floors, ways, roofs,
     cut: structureCut(plan, structure, [...openings.filter(({ at }) => at === 'open').map(({ polygon }) => polygon), ...roofs.covers]),
     uncut: seen(uncutMarks(plan, structure)),
-    floorLines: seen(floorMarks(plan, floors, boundariesOf('terrace'), [...structure.solid, ...structure.low])),
-    circulation: seen(wayMarks(plan, ways)),
+    floorLines: seen(floorEdges(plan, floors, boundariesOf('terrace'), [...structure.solid, ...structure.low])),
+    voids: seen(voidMarks(plan, floors)),
+    circulation: seen(wayMarks(plan, ways, structure.solid)),
+    stairs: seen(wayMarks(plan, { ...ways, railings: [] }, structure.solid)),
     outside: outsideOf(project, structure.walls, openings, inside),
   }
 }
@@ -187,6 +192,12 @@ function largestOf({ settings: { sheetFormat, style } }: Project, look: Look): S
   return [width - 2 * reachOf(look), height - 2 * reachOf(look)]
 }
 
+/** The places of some texts, with white space around them. */
+const placesOf = (marks: readonly Mark[]): Polygon[] => marks.filter(({ kind }) => kind === 'text').map((mark) => {
+  const { minX, minY, maxX, maxY } = grown(boxOf([mark]), AIR)
+  return { outer: [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]], holes: [] }
+})
+
 const hasRows = (rows: readonly Row[]): rows is [Row, ...Row[]] => rows.length > 0
 
 /** The largest room that stands on a floor, to write its level there. A terrace only when there is no room inside. */
@@ -194,7 +205,7 @@ function levelPlace(rooms: readonly PlanRoom[], floor: Polygon[]): { boundary: P
   const on = rooms.filter(({ boundary, at }) => boundary && floor.some((polygon) => contains(polygon, at)))
   const isOutside = ({ room }: PlanRoom) => Number(room.use === 'terrace')
   const largest = on.sort((a, b) => isOutside(a) - isOutside(b) || (b.area ?? 0) - (a.area ?? 0))[0]
-  return largest && { boundary: largest.boundary!, at: largest.at }
+  return largest && { boundary: largest.boundary!, at: [largest.at[0], largest.at[1] - UNDER_NAME] }
 }
 
 /** Openings without a place, or that do not fit in their wall, and items that the library does not know. */

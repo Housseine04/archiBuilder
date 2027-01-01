@@ -11,7 +11,7 @@ import { readLines } from './lines'
 import { onSheet, placingOf } from './place'
 import { planSteps } from './plan'
 import { laidOut, wallsOf } from './propose'
-import type { KeptReading, Note, Thing } from './types'
+import { VOID, type KeptReading, type Note, type Thing } from './types'
 import type { Source } from './values'
 
 /** One difference between a newer plan and the project, to be taken or left. */
@@ -126,9 +126,13 @@ export function compare(project: Project, kept: KeptReading): { differences: Dif
   for (const [id, { entry, commands }] of entries) {
     if (entry.type !== 'room') continue
     const shape = roomAt(project, storey.id, rooms.map((room) => room.id), entry.at)
-    const room = rooms.find((one) => one.id === shape) ?? rooms.find(({ name }) => name === entry.name)
-    if (!room) say('added', `la pièce « ${entry.name} » en plus`, things.get(id)!, null, commands)
-    else if ((room.name ?? '').toLowerCase() !== entry.name!.toLowerCase()) {
+    const isNamed = entry.name !== VOID
+    const room = rooms.find((one) => one.id === shape) ?? (isNamed ? rooms.find(({ name }) => name === entry.name) : undefined)
+    const isOpened = room && (room.use === 'void') !== (entry.use === 'void')
+    if (!room) say('added', entry.use === 'void' ? `un vide en plus${isNamed ? ` : « ${entry.name} »` : ''}` : `la pièce « ${entry.name} » en plus`, things.get(id)!, null, commands)
+    else if (isOpened) {
+      say('changed', `${elementName(project, room)} ${entry.use === 'void' ? "est un vide : il n'y a plus de sol" : 'a un sol maintenant'}`, things.get(id)!, room, [{ do: 'set', in: 'elements', id: room.id, field: ['use'], to: entry.use }])
+    } else if (isNamed && (room.name ?? '').toLowerCase() !== entry.name!.toLowerCase()) {
       say('changed', `${elementName(project, room)} s'appelle maintenant « ${entry.name} »`, things.get(id)!, room, [{ do: 'set', in: 'elements', id: room.id, field: ['name'], to: entry.name }])
     }
   }

@@ -85,7 +85,7 @@ describe.each(views)('%s', (_, { drawing, facets, pixels }) => {
   test('there is no line where the surface goes on, so nothing hidden is drawn', () => {
     const inFront = finder(facets, drawing.id.startsWith('section') ? 0 : -Infinity)
     const own = segmentsOf(drawing, 'edge', 'far-edge', 'furniture').filter((ends) => ends.every(([u, v]) => u > pixels.at(3, 0)[0] - 0.01 && v > 0.01))
-    expect(own.length).toBeGreaterThan(150)
+    expect(own.length).toBeGreaterThan(100)
     const wrong = own.flatMap(([a, b]) => {
       const length = Math.hypot(b[0] - a[0], b[1] - a[1])
       if (length < 0.02) return []

@@ -5,6 +5,7 @@ import { boxOf, contains } from '../plan/polygon'
 import { polygonOf } from '../plan/rooms'
 import { isSloped } from '../shapes/roofs'
 import { edgesOutside } from './cut-marks'
+import { alone } from './doubles'
 import { line } from './paper'
 import type { PlanStorey } from './plan-storey'
 import { neighbour } from './project'
@@ -29,8 +30,12 @@ export function floorsOf({ project, of, above }: PlanStorey): PlanFloor[] {
   }))
 }
 
+/** The marks of the floors, with a cross in the voids. */
+export const floorMarks = (plan: PlanStorey, floors: readonly PlanFloor[], terraces: readonly Polygon[], covers: readonly Polygon[]): Mark[] =>
+  [...floorEdges(plan, floors, terraces, covers), ...voidMarks(plan, floors)]
+
 /** The edges of the floors and of the lower flat roofs that are seen, the limits between the rooms and, dashed, what hangs above. `covers` hides them. */
-export function floorMarks(plan: PlanStorey, floors: readonly PlanFloor[], terraces: readonly Polygon[], covers: readonly Polygon[]): Mark[] {
+export function floorEdges(plan: PlanStorey, floors: readonly PlanFloor[], terraces: readonly Polygon[], covers: readonly Polygon[]): Mark[] {
   const { project, storey, cut, of, above, onPaper, shape } = plan
   const under = (id: Id | undefined) => of('roof', id ?? '').filter((roof) => !isSloped(roof)).flatMap(({ outline, holes, top }) => {
     const [polygon, height] = [polygonOf(outline, holes), above(top)]
@@ -42,26 +47,25 @@ export function floorMarks(plan: PlanStorey, floors: readonly PlanFloor[], terra
   const hanging = own.filter((roof) => !isSeen(roof)).map(({ polygon }) => polygon)
   const lower = under(neighbour(project, storey, -1)?.id).filter(isSeen).map(({ polygon }) => polygon)
   const overhead = region(of('slab', neighbour(project, storey, 1)?.id ?? '').flatMap(({ outline, holes }) => polygonOf(outline, holes) ?? []))
-  const floor = region(floors.flatMap(({ polygons }) => polygons))
+  const floor = floors.flatMap(({ polygons }) => polygons)
+  const edges = [...floors.flatMap(({ polygons }) => edgesOutside('edge', polygons, covers, onPaper)), ...edgesOutside('edge', seen, covers, onPaper)]
   return [
     ...region(terraces, covers).map((polygon): Mark => ({ kind: 'area', ink: 'finish', rings: ringsOf(shape(polygon)) })),
-    ...floors.flatMap(({ polygons }) => edgesOutside('edge', polygons, covers, onPaper)),
-    ...edgesOutside('edge', seen, covers, onPaper),
+    ...edges,
     ...edgesOutside('far-edge', lower, [...covers, ...floor], onPaper),
     ...edgesOutside('above', overhead, covers, onPaper),
     ...edgesOutside('above', hanging, covers, onPaper),
-    ...of('limit').flatMap(({ path }) => partsOf(flatten(path, false), covers, 'outside')).flatMap((part) => dashDot(onPaper(part))),
-    ...voidMarks(plan, floor),
+    ...of('limit').flatMap(({ path }) => partsOf(flatten(path, false), covers, 'outside')).flatMap((part) => alone(onPaper(part), edges)).flatMap(dashDot),
   ]
 }
 
 /** A cross in the voids, and in the holes of the floor that are neither for a void, nor for a stair, nor for a lift. */
-function voidMarks({ project, elements, of, onPaper }: PlanStorey, floor: readonly Polygon[]): Mark[] {
+export function voidMarks({ project, elements, of, onPaper }: PlanStorey, floors: readonly PlanFloor[]): Mark[] {
   const voids = of('room').filter(({ use }) => use === 'void')
   const shapes = voids.length === 0 ? undefined : projectRooms(project)
   const taken = [...voids.map(({ at }) => at), ...elements.flatMap((element) =>
     element.type === 'stair' ? element.path.points : element.type === 'lift' ? element.outline.points : [])]
-  const holes = floor.flatMap(({ holes }) => holes).filter((hole) => !taken.some((at) => contains({ outer: hole, holes: [] }, at)))
+  const holes = region(floors.flatMap(({ polygons }) => polygons)).flatMap(({ holes }) => holes).filter((hole) => !taken.some((at) => contains({ outer: hole, holes: [] }, at)))
   return [
     ...voids.flatMap(({ id }) => crossIn(shapes?.get(id)?.boundary ?? null)),
     ...holes.flatMap((hole) => {

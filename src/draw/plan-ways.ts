@@ -1,7 +1,7 @@
 import { arrivesOn, railingsOf } from '../core/stairs'
 import type { Railing, Stair } from '../core/types'
 import { resolve } from '../core/values'
-import { flatten, pathLength } from '../plan'
+import { flatten, pathLength, type Polygon } from '../plan'
 import { ribbon } from '../shapes/ribbon'
 import { line } from './paper'
 import { railingMarks } from './plan-railings'
@@ -30,9 +30,10 @@ export function waysOf({ project, storey, elements, of, compare }: PlanStorey): 
   }
 }
 
-export function wayMarks(plan: PlanStorey, { leaving, arriving, lifts, railings }: PlanWays): Mark[] {
-  const { project, storey, cut, compare, onPaper } = plan
-  const stairs = stairMarks(project, leaving, arriving, storey.level, cut, onPaper)
+/** `walls` are those that the plane cuts. */
+export function wayMarks(plan: PlanStorey, { leaving, arriving, lifts, railings }: PlanWays, walls: readonly Polygon[] = []): Mark[] {
+  const { project, storey, cut, compare, onPaper, shape } = plan
+  const stairs = stairMarks(project, leaving, arriving, storey.level, cut, walls.map(shape), onPaper)
   const followed = (railing: Railing) => elementOf(plan, railing.stair)
   return [
     ...stairs.marks,

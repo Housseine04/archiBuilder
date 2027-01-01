@@ -173,9 +173,10 @@ describe('on the drawings', () => {
   })
 
   test('the plan of its own storey cuts it 1,20 m above the floor', () => {
-    // 1.20 / 0.1875 = 6.4 risers, so 6.4 × 0.30 = 1.92 m. The rest is dashed: its edge, the 8th riser, and the second flight.
+    // 1.20 / 0.1875 = 6.4 risers, so 6.4 × 0.30 = 1.92 m, where the break line stands. The rest is dashed: the 8th riser, and the second flight.
     const plan = drawn(planDrawing(house, 'ground'))
-    expect(placesOf(segmentsOf(plan, 'above'))).toEqual([1.92, 2.1, ...Array.from({ length: 8 }, (_, i) => 3.1 + 0.3 * i)].map((x) => expect.closeTo(x, 5)))
+    expect(segmentsOf(plan, 'edge').filter((ends) => ends.every(([x]) => Math.abs(x - 1.92) < 1e-6)).length).toBeGreaterThan(0)
+    expect(placesOf(segmentsOf(plan, 'above'))).toEqual([2.1, ...Array.from({ length: 8 }, (_, i) => 3.1 + 0.3 * i)].map((x) => expect.closeTo(x, 5)))
   })
 
   test('the section cuts a landing 0,15 m thick', async () => {
