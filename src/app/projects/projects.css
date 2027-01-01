@@ -1,0 +1,134 @@
+.open-project { height: 100%; }
+
+h1 { font-size: 28px; font-weight: 400; letter-spacing: -.015em; line-height: 1.2; }
+
+/* List */
+
+.projects { position: fixed; z-index: 4; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--paper); touch-action: pan-y; }
+.projects-page { width: min(1240px, 100%); margin: 0 auto; padding: calc(36px + var(--top)) calc(40px + var(--right)) calc(48px + var(--bottom)) calc(40px + var(--left)); }
+.projects header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-bottom: 28px; }
+.projects h1 { flex: 1; }
+.projects-page > h2 { margin-top: 48px; padding: 20px 0 16px; border-top: 1px solid var(--rule); }
+.projects-none { padding: 8px 0 16px; color: var(--quiet); }
+
+.search { display: flex; align-items: center; gap: 8px; min-height: var(--touch); padding: 0 10px; border: 1px solid var(--rule); background: var(--sheet); }
+.search:focus-within { box-shadow: inset 0 -2px var(--accent); }
+.search .icon { width: 20px; height: 20px; color: var(--quiet); }
+.search input { width: 180px; appearance: none; }
+.search input:focus { outline: none; }
+.search input::-webkit-search-cancel-button { appearance: none; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 32px 24px; }
+.cards.is-small { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.card { position: relative; }
+.card-plan { display: grid; place-items: center; aspect-ratio: 4 / 3; margin-bottom: 12px; padding: 14px; border: 1px solid var(--rule); background: var(--sheet); }
+.card-foot { display: flex; align-items: flex-start; }
+.card-open { flex: 1; min-width: 0; min-height: var(--touch); align-self: stretch; display: flex; flex-direction: column; }
+/* The whole card opens the project, except its menu. */
+.card-open::after { content: ''; position: absolute; inset: 0; }
+.card-open:focus-visible { outline: none; }
+.card-open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 4px; }
+.card:has(.card-open:active) .card-plan { background: var(--accent-wash); }
+.card-name { font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.card small { padding-top: 2px; }
+.card .card-due { color: var(--accent); }
+.card .icon-button { z-index: 1; margin: -11px -10px 0 0; color: var(--quiet); }
+
+.plan-picture { display: block; width: 100%; height: 100%; min-height: 0; overflow: visible; }
+.plan-solid { fill: var(--ink); fill-rule: evenodd; }
+.plan-gaps { fill: var(--sheet); stroke: var(--quiet); stroke-width: .6; vector-effect: non-scaling-stroke; }
+.plan-lines { fill: none; stroke: var(--quiet); stroke-width: 1; vector-effect: non-scaling-stroke; }
+
+.removed { margin-top: 40px; border-top: 1px solid var(--rule); }
+.removed.fold[open] { padding-left: 0; box-shadow: none; }
+.removed .rows li { align-items: center; padding: 8px 0; }
+.removed .rows .button { flex: none; justify-content: center; min-height: var(--touch); padding: 8px 16px; }
+.removed-name { flex: 1; }
+
+.menu.is-anchored { inset: auto; margin: 0; position-area: bottom span-left; position-try-fallbacks: top span-left; width: 270px; border-top: 1px solid var(--rule); }
+
+.project.is-due .project-name::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 8px; border-radius: 50%; vertical-align: 2px; background: var(--accent); }
+
+.wide-input { width: 100%; min-height: 52px; padding: 0 14px; border: 1px solid var(--ink); background: var(--sheet); font-size: 18px; }
+
+/* New project */
+
+.new-project { position: fixed; z-index: 4; inset: 0; display: grid; grid-template: minmax(0, 1fr) auto / 320px minmax(0, 1fr); background: var(--paper); }
+.steps { padding: calc(36px + var(--top)) 28px 24px calc(40px + var(--left)); border-right: 1px solid var(--rule); overflow-y: auto; }
+.steps h1 { padding-bottom: 28px; }
+.steps button { display: flex; gap: 14px; width: 100%; min-height: 64px; padding: 10px 0; }
+.steps li + li button { border-top: 1px solid var(--rule); }
+.steps button[aria-current] { color: var(--accent); }
+.step-number { flex: none; width: 18px; font-weight: 500; }
+.step-name { min-width: 0; overflow-wrap: anywhere; }
+.step-body { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.step-page { width: min(600px, 100%); padding: calc(40px + var(--top)) 48px 40px; }
+.step-page > h2 { padding-bottom: 16px; font-size: 22px; font-weight: 400; letter-spacing: -.01em; }
+.new-project footer { grid-column: 1 / -1; display: flex; gap: 12px; padding: 14px calc(24px + var(--right)) calc(14px + var(--bottom)) calc(40px + var(--left)); border-top: 1px solid var(--rule); background: var(--sheet); }
+.new-project footer span { flex: 1; }
+.new-project footer .is-main { min-width: 132px; }
+
+.step-page h3 { padding-top: 24px; }
+.step-page .number-entry input:only-child { text-align: center; }
+/* « Plus tard » has no unit. */
+:is(.step-page, .settings) .number-entry input:placeholder-shown + span { display: none; }
+
+.floors { margin-top: 16px; border-bottom: 2px solid var(--ink); }
+.floors li { display: grid; grid-template-columns: minmax(0, 1fr) 140px; align-items: center; gap: 16px; min-height: 60px; border-top: 1px solid var(--quiet); }
+.floors .field, .floors .number { min-height: 0; padding: 0; border: 0; }
+.floors .field > span, .floors .number-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.floors .field input { width: 100%; border-color: transparent; background: transparent; padding: 0; }
+.floors .field input:focus { border-color: var(--rule); background: var(--sheet); padding: 0 10px; }
+.floors .number { display: block; }
+.floors .number-control { justify-content: flex-end; }
+.floors > li > .figure { justify-self: end; padding-right: 10px; }
+
+.rows.is-plain li { padding: 12px 0; }
+
+.text-field .refusal { padding: 4px 0 8px; }
+.text-field.is-refused input { border-color: var(--refused); }
+
+/* Settings of the project */
+
+.dialog.is-wide { width: min(880px, calc(100vw - 32px)); }
+.settings-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 48px; }
+.settings h3:first-child { padding-top: 8px; }
+.settings .field > span { min-width: 0; }
+.settings .field input, .step-page .field input { width: 62%; }
+.north { display: grid; grid-template-columns: 168px minmax(0, 1fr); align-items: center; gap: 20px; }
+.north .number { display: block; border: 0; }
+.north .number-control { padding-top: 8px; }
+.dial { display: block; width: 168px; height: 168px; touch-action: none; cursor: grab; border-radius: 50%; }
+.dial-ring { fill: none; stroke: var(--quiet); stroke-width: 1; }
+.dial-arrow { fill: var(--accent); stroke: var(--accent); stroke-width: 2; }
+.dial-letter { font-size: 16px; font-weight: 500; text-anchor: middle; fill: var(--accent); }
+
+@media (max-width: 860px) {
+  .new-project { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .steps { padding: calc(20px + var(--top)) calc(24px + var(--right)) 0 calc(24px + var(--left)); border: 0; border-bottom: 1px solid var(--rule); overflow: visible; }
+  .steps h1 { padding-bottom: 12px; font-size: 22px; }
+  .steps ol { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  .steps li { flex: 1 0 auto; }
+  .steps li + li button { border: 0; }
+  .steps button { min-height: var(--touch); padding: 8px 4px 8px 0; font-size: 14px; align-items: center; box-shadow: inset 0 -2px transparent; }
+  .steps button[aria-current] { box-shadow: inset 0 -2px var(--accent); }
+  .steps small, .step-number { display: none; }
+  .step-page { padding: 28px 24px; margin: 0 auto; }
+  .new-project footer { padding: 12px calc(16px + var(--right)) calc(12px + var(--bottom)) calc(16px + var(--left)); }
+}
+
+@media (max-width: 640px) {
+  .projects-page { padding: calc(20px + var(--top)) calc(16px + var(--right)) calc(32px + var(--bottom)) calc(16px + var(--left)); }
+  .projects h1 { flex: 1 0 100%; }
+  .projects header .button { flex: 1; }
+  .search { flex: 1 0 100%; }
+  .search input { flex: 1; width: auto; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; }
+  .cards.is-small { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .steps small { display: none; }
+  .new-project footer { gap: 8px; }
+  .new-project footer .button { padding: 10px 12px; }
+  .new-project footer .is-main { min-width: 104px; }
+  .floors li { grid-template-columns: minmax(0, 1fr) 120px; }
+  .settings section + section h3:first-child { padding-top: 28px; }
+}

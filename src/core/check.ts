@@ -152,6 +152,7 @@ const origin = variant('kind', {
   written: object({ kind: anything, sheet: ref('sheets') }, { at: point, text }),
   measured: object({ kind: anything, sheet: ref('sheets'), precision: positive }, { at: point }),
   architect: object({ kind: anything }),
+  request: object({ kind: anything, text: filled }),
 })
 
 const claim = (check: Check): Check => (data, at, found) => {
@@ -162,13 +163,21 @@ const claim = (check: Check): Check => (data, at, found) => {
 
 export const printedArea = claim(object({ value: positive, origin }))
 
+const certainty = number((v) => v >= 0 && v <= 1, 'il faut un nombre entre 0 et 1')
+
+/** What Claude saw on a sheet: only the architect confirms it. */
+export const seen = claim(variant('status', {
+  proposed: object({ status: anything, origin, certainty }),
+  confirmed: object({ status: anything, origin }),
+}))
+
 const valueShape = claim(variant('status', {
   unknown: object({ status: anything }),
   proposed: object({
     status: anything,
     value: number(),
     origin,
-    certainty: number((v) => v >= 0 && v <= 1, 'il faut un nombre entre 0 et 1'),
+    certainty,
   }),
   confirmed: object({ status: anything, value: number(), origin }),
 }))

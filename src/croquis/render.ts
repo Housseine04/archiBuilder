@@ -1,0 +1,58 @@
+import type { Point } from '../core/types'
+import type { Spot } from '../draw/types'
+import { cutBy } from './cut'
+import type { Place } from './eye'
+import type { Pad } from './pad'
+import type { Plane, Scene, View } from './scene'
+import { FIELD } from './sketch'
+
+export interface Look {
+  onPaper: (place: Point) => Spot
+  /** Towards the sun. Without it nothing is shaded. */
+  sun: Place | null
+  /** Direction of the strokes on the ground and on flat roofs, in degrees. */
+  flat: number
+  /** A factor on every tone. */
+  strength?: number
+}
+
+/** Strokes of a wall fall, those of glass lean. In degrees. */
+const FALLING = 90
+const LEANING = 62
+const UPRIGHT = 0.3
+/** How much lighter shade gets towards the ground, and glass. */
+const FADE = { shade: 0.45, glass: 0.6 }
+
+/** Shades what is seen, then draws its lines. */
+export function drawView(pad: Pad, scene: Scene, view: View, { onPaper, sun, flat, strength = 1 }: Look): void {
+  const lit = sun && scene.lit(sun, view.eye)
+  const placed = (rings: readonly Point[][]) => rings.map((ring) => ring.map(onPaper))
+  for (const { plane, rings } of view.planes) {
+    const isFlat = Math.abs(plane.normal[2]) > UPRIGHT
+    if (plane.type === 'ground' && !isFlat) continue
+    const on = plane.type === 'ground' ? placed(rings).map(onField).filter((ring) => ring.length > 2) : placed(rings)
+    if (on.length === 0) continue
+    if (plane.role === 'glass') {
+      pad.tone(on, 'glass', { angle: LEANING, fade: FADE.glass, strength: isFlat ? 0.4 : strength })
+      continue
+    }
+    if (!sun || !lit) continue
+    const isTurnedAway = facing(plane, sun) <= 1e-3
+    pad.tone(on, isTurnedAway ? 'shade' : 'shadow', {
+      angle: isFlat ? flat : FALLING, strength, fade: isFlat ? 0 : FADE.shade, without: isTurnedAway ? [] : placed(lit(plane)),
+    })
+  }
+  for (const { points, weight } of view.lines) {
+    const on = points.map(onPaper)
+    if (on.length === 2) pad.line(on[0]!, on[1]!, weight, { isDouble: weight === 'profile' })
+    else pad.path(on, weight)
+  }
+}
+
+const facing = ({ normal }: Plane, sun: Place) => normal[0] * sun[0] + normal[1] * sun[1] + normal[2] * sun[2]
+
+/** Nothing of the ground is drawn nearer to the edge of the field, in millimetres. */
+const EDGE = 4
+/** The part of a surface that is on the paper. */
+const onField = (ring: readonly Spot[]): Spot[] => cutBy(cutBy(cutBy(cutBy(ring,
+  ([x]) => x - EDGE), ([x]) => FIELD.width - EDGE - x), ([, y]) => y - EDGE), ([, y]) => FIELD.height - EDGE - y)

@@ -32,9 +32,11 @@ const lines = files.map((file, i) => {
   return `  [${JSON.stringify(`/${relative(from, file).split(sep).join('/')}`)}, { body: file${i}, type: ${JSON.stringify(type)}, tag: '${tag}' }],`
 })
 writeFileSync(join(to, 'index.ts'), `import { siteOf } from '../hosting/site.ts'
+import { appOf } from '../server'
 ${files.map((_, i) => `import file${i} from './${i}.bin'`).join('\n')}
 
-export default siteOf(new Map([
+export { AccountObject, FilesObject, ProjectObject } from '../server'
+export default appOf(siteOf(new Map([
 ${lines.join('\n')}
-]))
+])))
 `)

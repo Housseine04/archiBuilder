@@ -54,7 +54,7 @@ describe('the volume of a wall', () => {
 
   test('each layer is a volume, and the cavity stays empty', async () => {
     const shapes = await shapesOf(wall('w', path([0, 0], [5, 0]), { assembly: 'facade', line: 'left', external: true }))
-    const layers = shapes.get('w')!.pieces
+    const layers = pieces(shapes.get('w'), 'layer')
     // 5.00 × 3.00 = 15.00 m², times 0.02, 0.18, 0.12 and 0.10 m.
     expect(layers.map((layer) => [layer.layer, Number(volume(layer).toFixed(4))])).toEqual([['finish', 0.3], ['structure', 2.7], ['insulation', 1.8], ['finish', 1.5]])
     // The inside face is on the path. The facing is from 0.35 to 0.45 m outside it.
@@ -76,7 +76,7 @@ describe('the volume of a wall', () => {
 
 describe('the finish of a wall', () => {
   const finishes = async (...commands: Parameters<typeof shapesOf>) =>
-    Object.fromEntries([...await shapesOf(...commands)].filter(([, { type }]) => type === 'wall').map(([id, { pieces }]) => [id, pieces.map(({ finish }) => finish)]))
+    Object.fromEntries([...await shapesOf(...commands)].filter(([, { type }]) => type === 'wall').map(([id, shape]) => [id, pieces(shape, 'layer').map(({ finish }) => finish)]))
   const facade = { assembly: 'facade', external: true, finish: 'render' }
   const corners = [[0, 0], [6, 0], [6, 4], [0, 4]] as const
 

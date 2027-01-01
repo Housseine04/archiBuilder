@@ -1,0 +1,159 @@
+import { useEffect, useState } from 'react'
+import type { Id, Project } from '../../core/types'
+import { addressOf } from '../../online/api'
+import type { Online } from '../../online/online'
+import type { ProjectCard } from '../../online/types'
+import { typeset } from '../number'
+import { Dialog } from '../parts/dialog'
+import { Menu } from '../parts/menu'
+import { NameDialog } from '../parts/name-dialog'
+import { PlanPicture } from '../parts/plan-picture'
+import { useStore } from '../store'
+import { LinksDialog } from './links'
+import { useTask } from './use-task'
+import { onDay } from './when'
+
+interface OnlineProjectsProps {
+  online: Online
+  onOpen(id: Id): void
+  onSignIn(): void
+  onAccount(): void
+}
+
+type Asked = { what: 'rename' | 'remove'; card: ProjectCard } | { what: 'links'; card: ProjectCard; project: Project }
+
+/** The part of the list that is online: the same on every device of the architect. */
+export function OnlineProjects({ online, onOpen, onSignIn, onAccount }: OnlineProjectsProps) {
+  const me = useStore(online.account.state, (state) => state.me)
+  const isLost = useStore(online.connection.state, (state) => state.isLost)
+  const { cards, storage, offline, left } = useStore(online.state, (state) => state)
+  const [asked, setAsked] = useState<Asked | null>(null)
+  const { run, refusal } = useTask()
+  useEffect(() => { void online.refresh() }, [online])
+
+  if (!me?.isSignedIn) {
+    return (
+      <section className="online-projects">
+        <h2>En ligne</h2>
+        <p className="projects-none">Un projet en ligne s'ouvre sur tous vos appareils et peut être montré à vos clients par un lien.</p>
+        <button type="button" className="button" disabled={isLost} onClick={onSignIn}>Se connecter</button>
+        {isLost && <p className="note is-quiet">Pas de connexion.</p>}
+      </section>
+    )
+  }
+
+  const latest = [...cards].sort((a, b) => b.changed - a.changed)
+  const active = latest.filter(({ removed, isArchived }) => !removed && !isArchived)
+  const archived = latest.filter(({ removed, isArchived }) => !removed && isArchived)
+  const removed = latest.filter((card) => card.removed)
+
+  async function showLinks(card: ProjectCard) {
+    await run(async () => {
+      const { project } = await online.client.ask('GET /api/projects/:id', { at: { id: card.id } })
+      setAsked({ what: 'links', card, project })
+    })
+  }
+
+  const actionsOf = (card: ProjectCard) => (isLost ? [] : [
+    { name: 'Liens pour vos clients', onChoose: () => void showLinks(card) },
+    { name: 'Renommer', onChoose: () => setAsked({ what: 'rename', card }) },
+    { name: 'Dupliquer', onChoose: () => void run(() => online.duplicate(card.id, `${card.name} (copie)`)) },
+    { name: 'Télécharger une copie complète', onChoose: () => download(card.id) },
+    { name: card.isArchived ? 'Sortir des archives' : 'Archiver', onChoose: () => void run(() => online.change(card.id, { isArchived: !card.isArchived })) },
+    { name: 'Supprimer', onChoose: () => setAsked({ what: 'remove', card }) },
+  ])
+  const list = (some: ProjectCard[], label: string) => (
+    <ul className="cards" aria-label={label}>
+      {some.map((card) => <OnlineCard key={card.id} online={online} card={card} isHere={offline.has(card.id)} isLate={left.has(card.id)} isLost={isLost} actions={actionsOf(card)} onOpen={() => onOpen(card.id)} />)}
+    </ul>
+  )
+
+  return (
+    <section className="online-projects">
+      <header>
+        <h2>En ligne</h2>
+        <button type="button" className="link" disabled={isLost} onClick={onAccount}>Compte et appareils</button>
+      </header>
+      {isLost && <p className="note">Pas de connexion. Les projets déjà ouverts ici peuvent être regardés, pas changés.</p>}
+      {refusal}
+      {active.length === 0 && storage !== null && <p className="projects-none">Aucun projet en ligne.</p>}
+      {list(active, 'Projets en ligne')}
+      {archived.length > 0 && (
+        <details className="fold removed">
+          <summary><span>Archives</span><span className="figure">{archived.length}</span></summary>
+          {list(archived, 'Projets archivés')}
+        </details>
+      )}
+      {removed.length > 0 && (
+        <details className="fold removed">
+          <summary><span>Supprimés récemment</span><span className="figure">{removed.length}</span></summary>
+          <ul className="rows">
+            {removed.map((card) => (
+              <li key={card.id}>
+                <span className="removed-name">{card.name}<small>{`effacé pour de bon ${onDay(card.removed!.ends)}`}</small></span>
+                <button type="button" className="button" disabled={isLost} onClick={() => void run(() => online.takeBack(card.id))}>Reprendre</button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {asked?.what === 'links' && <LinksDialog online={online} id={asked.card.id} project={asked.project} onClose={() => setAsked(null)} />}
+      {asked?.what === 'rename' && (
+        <NameDialog
+          title="Renommer le projet" label="Nom du projet" name={asked.card.name} onClose={() => setAsked(null)}
+          onName={(name) => {
+            void run(() => online.change(asked.card.id, { name }))
+            return null
+          }}
+        />
+      )}
+      {asked?.what === 'remove' && (
+        <Dialog title={typeset(`Supprimer « ${asked.card.name} » ?`)} onClose={() => setAsked(null)}>
+          <p>{typeset("Ses liens ne s'ouvriront plus. Vous pourrez le reprendre pendant 30 jours, dans « Supprimés récemment ».")}</p>
+          <div className="dialog-buttons">
+            <button type="button" className="button" onClick={() => setAsked(null)}>Garder</button>
+            <button type="button" className="button is-main" onClick={() => { setAsked(null); void run(() => online.remove(asked.card.id)) }}>Supprimer</button>
+          </div>
+        </Dialog>
+      )}
+    </section>
+  )
+}
+
+/** The server makes the file while it is sent, so the browser saves it without going through the page. */
+function download(id: Id) {
+  const link = document.createElement('a')
+  link.href = addressOf('GET /api/projects/:id/copy', { id })
+  link.download = ''
+  link.click()
+}
+
+interface OnlineCardProps {
+  online: Online
+  card: ProjectCard
+  isHere: boolean
+  isLate: boolean
+  isLost: boolean
+  actions: React.ComponentProps<typeof Menu>['actions']
+  onOpen(): void
+}
+
+function OnlineCard({ online, card, isHere, isLate, isLost, actions, onOpen }: OnlineCardProps) {
+  const [project, setProject] = useState<Project | null>(null)
+  useEffect(() => { if (isHere) void online.picture(card.id).then(setProject) }, [online, card.id, card.changed, isHere])
+  const isOut = isLost && !isHere
+  return (
+    <li className="card">
+      <div className="card-plan">{isHere ? <PlanPicture project={project} /> : <small>{isOut ? 'Connexion nécessaire' : 'Pas encore ouvert ici'}</small>}</div>
+      <div className="card-foot">
+        <button type="button" className="card-open" disabled={isOut} onClick={onOpen}>
+          <span className="card-name">{card.name}</span>
+          <small>{`modifié ${onDay(card.changed)}`}</small>
+          {isLate && <small className="card-due">Des changements ne sont pas encore en ligne</small>}
+        </button>
+        {actions.length > 0 && <Menu label={`Actions sur ${card.name}`} actions={actions} />}
+      </div>
+    </li>
+  )
+}

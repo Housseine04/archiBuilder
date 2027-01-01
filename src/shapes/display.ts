@@ -25,6 +25,9 @@ export const DOOR = {
   gap: 0.004,
 }
 
+/** Thickness of the linings, less than what a door frame stands out, and enough to hide the surface behind from far away. */
+export const SKIN = 0.003
+
 /** It shows on which side a door opens. */
 export const HANDLE = { above: 1.05, fromEdge: 0.05, length: 0.13, proud: 0.045, height: 0.02, colour: '#8c8f92' }
 

@@ -1,11 +1,11 @@
+import { decimal } from '../../core/french'
 import { known } from '../../core/values'
 import { sunPosition } from '../../view/sun'
 import { useDesk, useStage, useWorkshop } from '../context'
-import { read } from '../number'
-import { NumberField } from '../parts/number-field'
+import { typeset } from '../number'
 import { Slider } from '../parts/slider'
 import { Switch } from '../parts/switch'
-import { given } from '../sharing'
+import { SettingsLink } from './settings-link'
 
 const two = (value: number) => String(value).padStart(2, '0')
 const dayOf = (date: Date) => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`
@@ -15,7 +15,7 @@ const clockOf = (date: Date) => new Intl.DateTimeFormat('fr', { timeZoneName: 'l
 const DAYS = [{ name: '21 mars', at: '03-21' }, { name: '21 juin', at: '06-21' }, { name: '21 déc.', at: '12-21' }]
 
 export function SunPanel() {
-  const { desk, stage } = useWorkshop()
+  const { stage } = useWorkshop()
   const { north, location } = useDesk((state) => state.project.settings)
   const { sun } = useStage((state) => state.display)
   const towards = known(north)
@@ -25,8 +25,7 @@ export function SunPanel() {
     return (
       <>
         <p className="note">Il manque {missing} pour placer le soleil. La lumière est neutre.</p>
-        {towards === undefined && <NumberField label="Nord (90° = haut du plan)" value={null} unit="deg" isPlain onChange={(value) => desk.run('Direction du nord', [{ do: 'settings', field: ['north'], to: given(value) }])} />}
-        {!location && <Place />}
+        <SettingsLink isMain>Réglages du projet</SettingsLink>
       </>
     )
   }
@@ -61,30 +60,8 @@ export function SunPanel() {
           {isNight(date) && <p className="note">Le soleil est couché.</p>}
         </>
       )}
-      <p className="note is-quiet">{location.name ?? `${location.latitude}, ${location.longitude}`}</p>
+      <p className="note is-quiet">{location.name ?? typeset(`${decimal(location.latitude)}° ; ${decimal(location.longitude)}°`)}</p>
+      <SettingsLink>Changer le lieu ou le nord</SettingsLink>
     </>
-  )
-}
-
-/** The place in coordinates, given together. */
-function Place() {
-  const { desk } = useWorkshop()
-  return (
-    <form
-      className="stack" onSubmit={(event) => {
-        event.preventDefault()
-        const data = new FormData(event.currentTarget)
-        const [latitude, longitude] = ['latitude', 'longitude'].map((name) => read(String(data.get(name))) ?? Number.NaN)
-        const error = desk.run('Lieu du projet', [{ do: 'settings', field: ['location'], to: { latitude, longitude } }])
-        const field = event.currentTarget.elements.namedItem('latitude') as HTMLInputElement
-        field.setCustomValidity(error ?? '')
-        if (error) field.reportValidity()
-      }}
-    >
-      {[['latitude', 'Latitude'], ['longitude', 'Longitude']].map(([name, label]) => (
-        <label key={name} className="field"><span>{label}</span><input name={name} type="text" inputMode="text" required onChange={(event) => event.target.form?.querySelector('input')?.setCustomValidity('')} /></label>
-      ))}
-      <button type="submit" className="button">Placer</button>
-    </form>
   )
 }

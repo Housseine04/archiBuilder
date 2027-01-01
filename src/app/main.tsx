@@ -1,25 +1,21 @@
 import { createRoot } from 'react-dom/client'
-import { App } from './app'
 import './app.css'
-import { WorkshopContext } from './context'
-import { createDesk } from './desk'
+import { openDatabase } from './database'
 import { Failed, Failure } from './failure'
-import { createKeeper } from './keep'
-import { createStage } from './stage'
+import { placeOf } from './keep'
+import { Root } from './projects/root'
+import { createShelf, readAll } from './shelf'
 
 // Safari zooms the whole page with two fingers, even over a button.
 for (const name of ['gesturestart', 'gesturechange']) document.addEventListener(name, (event) => event.preventDefault())
 
 const root = createRoot(document.getElementById('app')!)
-const keeper = createKeeper()
+const place = placeOf(openDatabase(() => root.render(<div className="loading" role="status"><p>Fermez les autres onglets d'archiBuilder pour continuer.</p></div>)))
 try {
-  // Safari can lose the storage once and find it again.
-  const kept = await keeper.all().catch(keeper.all).catch(() => null)
-  // What could not be read is never written over: the app works, and says at the first change that it keeps nothing.
-  const desk = createDesk(kept ? keeper : { ...keeper, write: () => Promise.reject(new Error('Storage was not read')), onChange: () => undefined }, kept ?? [])
-  const stage = createStage(desk)
-  root.render(<WorkshopContext value={{ desk, stage }}><Failure onReset={keeper.clear}><App /></Failure></WorkshopContext>)
+  // Safari can lose the storage once and find it again. What could not be read is never written over.
+  const shelf = createShelf(place, await readAll(place).catch(() => readAll(place)).catch(() => null))
+  root.render(<Failure><Root shelf={shelf} /></Failure>)
 } catch (error) {
-  root.render(<Failed onReset={keeper.clear} />)
+  root.render(<Failed />)
   throw error
 }

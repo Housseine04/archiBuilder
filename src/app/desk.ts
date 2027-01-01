@@ -1,12 +1,17 @@
-import { analyse, createSession, type Command, type Id, type Project, type Question, type RoomShape, type Session, type Warning } from '../project'
+import { analyse, createSession, type Command, type Id, type Project, type Question, type RoomShape, type Warning } from '../project'
 import type { Shape } from '../shapes'
 import { createEngine, type Engine } from './engine'
 import { EXAMPLES, type ExampleId } from './examples'
-import type { Keeper, Kept, SavedView } from './keep'
+import { VERSION, type Kept, type SavedView } from './keep'
+import { troubleOf } from './projects/trouble'
+import type { Shelf } from './shelf'
 import { createStore, type Store } from './store'
 
 export interface DeskState {
-  example: ExampleId
+  /** What this device keeps the project under. */
+  id: Id
+  /** The invented building that it is, or null for a project of the architect. */
+  example: ExampleId | null
   project: Project
   questions: Question[]
   warnings: Warning[]
@@ -14,8 +19,6 @@ export interface DeskState {
   views: SavedView[]
   canUndo: boolean
   canRedo: boolean
-  /** `refused` when this device keeps nothing, `overtaken` when another tab was faster and its version stays. */
-  keeping: 'kept' | 'refused' | 'overtaken'
   /** The calculation stopped. */
   isStopped: boolean
 }
@@ -29,30 +32,36 @@ export interface Desk {
   undo(): void
   redo(): void
   saveViews(views: SavedView[]): void
-  open(example: ExampleId): void
   /** Forgets every change made to this example. */
   reset(): void
   retry(): void
   /** The first call is told of every volume already made. */
   onShapes(listener: (shapes: ReadonlyMap<Id, Shape | null>) => void): void
+  dispose(): void
 }
 
-export function createDesk(keeper: Keeper, all: Kept[]): Desk {
-  const kept = new Map(all.map((one) => [one.example, one]))
+/** The project as it is kept, or an example that was not changed yet. */
+export const contentOf = ({ id, example, project }: Pick<Kept, 'id' | 'example' | 'project'>): Project => {
+  if (project) return project
+  if (!example) throw new Error(`Nothing is kept of ${id}`)
+  return EXAMPLES[example].make()
+}
+
+/** What is not kept yet. */
+export const blank = (id: Id, example: ExampleId | null, project: Project | null): Kept =>
+  ({ version: VERSION, id, revision: 0, example, project, views: [], opened: 0, changed: 0, uncopied: 0, removed: null })
+
+export function createDesk(shelf: Shelf, first: Kept): Desk {
+  const { id, example } = first
   const shapes = new Map<Id, Shape>()
   let listener: ((shapes: ReadonlyMap<Id, Shape | null>) => void) | null = null
-  let session: Session
+  const start = contentOf(first)
+  let session = createSession(start)
   /** Steps taken back that can be done again. */
   let undone = 0
 
-  const stateOf = (example: ExampleId): Pick<DeskState, 'example' | 'project' | 'views'> => {
-    const { project, views } = kept.get(example) ?? { project: null, views: [] }
-    return { example, project: project ?? EXAMPLES[example].make(), views }
-  }
   const lookAt = (project: Project) => ({ project, ...analyse(project) })
-  const first = stateOf(all[0]?.example ?? 'villa')
-  session = createSession(first.project)
-  const state = createStore<DeskState>({ ...first, ...lookAt(first.project), canUndo: false, canRedo: false, keeping: 'kept', isStopped: false })
+  const state = createStore<DeskState>({ id, example, views: first.views, ...lookAt(start), canUndo: false, canRedo: false, isStopped: false })
 
   const engine = createEngine({
     shapes(made) {
@@ -64,58 +73,13 @@ export function createDesk(keeper: Keeper, all: Kept[]): Desk {
     },
     stopped: () => state.set({ isStopped: true }),
   })
-  engine.update(first.project, null)
+  engine.update(start, null)
 
-  /** When each project was last read or written here. Any other time in the storage comes from another tab. */
-  const seen = new Map(all.map(({ example, at }) => [example, at]))
-  const due = new Set<ExampleId>()
-  // One thing after the other. The last state is always written, even when changes come faster than the device keeps them.
-  let storage = Promise.resolve()
-  const next = (job: () => Promise<void>) => { storage = storage.then(job, job) }
-
-  function keep(project: Project | null) {
-    const { example, views } = state.get()
-    kept.set(example, { example, project, views, at: Date.now() })
-    due.add(example)
-    next(write)
-  }
-
-  async function write() {
-    for (const example of due) {
-      due.delete(example)
-      const keeping = await writeOne(kept.get(example)!).catch(() => 'refused' as const)
-      if (keeping !== state.get().keeping) state.set({ keeping })
-    }
-  }
-
-  async function writeOne(mine: Kept): Promise<'kept' | 'overtaken'> {
-    const { example } = mine
-    const before = await keeper.write(mine)
-    const isOvertaken = before !== undefined && before.at !== seen.get(example)
-    seen.set(example, mine.at)
-    if (!isOvertaken) return 'kept'
-    // What the other tab has written goes back. What was changed here is asked again.
-    const theirs = { ...before, at: mine.at + 1 }
-    await keeper.write(theirs)
-    due.delete(example)
-    takeIn(theirs)
-    return 'overtaken'
-  }
-
-  async function readAgain() {
-    for (const other of await keeper.all().catch(() => [])) {
-      if (!due.has(other.example) && other.at > (seen.get(other.example) ?? 0)) takeIn(other)
-    }
-  }
-  keeper.onChange(() => next(readAgain))
-
-  function takeIn(other: Kept) {
-    const { example, at } = other
-    const isSame = contentOf(kept.get(example)) === contentOf(other)
-    kept.set(example, other)
-    seen.set(example, at)
-    if (example === state.get().example && !isSame) load(example)
-  }
+  const kept = () => shelf.state.get().all.get(id) ?? first
+  shelf.open(kept())
+  const unlisten = shelf.onTheirs((other) => {
+    if (other.id === id && other.removed === null && !troubleOf(other)) load(other)
+  })
 
   function show(changed: Parameters<Engine['update']>[1]) {
     const { project } = session
@@ -123,22 +87,21 @@ export function createDesk(keeper: Keeper, all: Kept[]): Desk {
     state.set({ ...lookAt(project), canUndo: session.history().some((step) => !step.undone), canRedo: undone > 0 })
   }
 
+  const keep = (change: Partial<Kept>) => {
+    const before = kept()
+    shelf.put({ ...before, ...change, changed: Date.now(), uncopied: before.uncopied + 1 })
+  }
+
   function changeTo(changed: Parameters<Engine['update']>[1]) {
     show(changed)
-    keep(session.project)
+    keep({ project: session.project })
   }
 
-  function load(example: ExampleId) {
-    const wanted = stateOf(example)
-    session = createSession(wanted.project)
+  function load(other: Pick<Kept, 'id' | 'example' | 'project' | 'views'>) {
+    session = createSession(contentOf(other))
     undone = 0
-    state.set(wanted)
+    state.set({ views: other.views })
     show(null)
-  }
-
-  function start(example: ExampleId) {
-    load(example)
-    keep(kept.get(example)?.project ?? null)
   }
 
   return {
@@ -165,13 +128,12 @@ export function createDesk(keeper: Keeper, all: Kept[]): Desk {
     },
     saveViews(views) {
       state.set({ views })
-      keep(kept.get(state.get().example)?.project ?? null)
+      keep({ views })
     },
-    open: start,
     reset() {
-      const { example } = state.get()
-      kept.delete(example)
-      start(example)
+      const fresh = blank(id, example, null)
+      load(fresh)
+      shelf.put({ ...fresh, opened: kept().opened })
     },
     retry() {
       state.set({ isStopped: false })
@@ -181,8 +143,9 @@ export function createDesk(keeper: Keeper, all: Kept[]): Desk {
       listener = next
       if (shapes.size > 0) next(shapes)
     },
+    dispose() {
+      unlisten()
+      engine.dispose()
+    },
   }
 }
-
-/** Opening a project writes it again without any change. */
-const contentOf = (one: Kept | undefined) => JSON.stringify([one?.project ?? null, one?.views ?? []])

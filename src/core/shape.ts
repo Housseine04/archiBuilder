@@ -1,15 +1,19 @@
+import { around } from './around'
 import {
   anything, bySide, choice, filled, flag, height, identifier, isObject, line, list, number, object, orNull,
-  outline, param, point, positive, printedArea, ref, RULES, text, value, variant,
+  outline, param, point, positive, printedArea, ref, RULES, seen, text, value, variant,
 } from './check'
 import type { Check, Found } from './check'
-import type { Collection, ElementType, GlobalValue, Path } from './types'
+import { croquis } from './croquis'
+import { fieldName } from './french'
+import { style } from './style'
+import type { Collection, ElementType, GlobalValue, Path, Point } from './types'
 
 const wholeNumber = number(Number.isInteger, 'il faut un nombre entier')
 const count = number(RULES.count.accepts, RULES.count.needs)
 
 const element = (required: Record<string, Check>, optional: Record<string, Check> = {}): Check =>
-  object({ id: identifier, type: anything, storey: ref('storeys'), ...required }, { name: text, ...optional })
+  object({ id: identifier, type: anything, storey: ref('storeys'), ...required }, { name: text, seen, ...optional })
 
 const roof: Check = (data, at, found) => {
   const sides = isObject(data) ? ((data.outline as Path | undefined)?.points?.length ?? 0) : 0
@@ -40,9 +44,10 @@ const ELEMENTS: Record<ElementType, Check> = {
   ),
   slab: element({ outline, holes: list(outline), assembly: ref('assemblies'), top: height }),
   roof,
-  stair: element({
-    path: line, width: param('size'), risers: param('count'), from: height, to: height, thickness: param('size'),
-  }),
+  stair: element(
+    { path: line, width: param('size'), risers: param('count'), from: height, to: height, thickness: param('size') },
+    { corners: choice('steps', 'landing') },
+  ),
   pillar: element({ outline, base: height, top: height }, { finish: ref('finishes') }),
   railing: element(
     { path: line, base: height, height: param('size'), style: choice('bars', 'glass', 'solid') },
@@ -50,7 +55,10 @@ const ELEMENTS: Record<ElementType, Check> = {
   ),
   lift: element({ outline, base: height, top: height }),
   footing: element({ outline, top: height, depth: param('size') }),
-  room: element({ at: point, use: choice('interior', 'terrace') }, { printedArea }),
+  room: element(
+    { at: point, use: choice('interior', 'terrace') },
+    { finishes: object({}, { floor: ref('finishes'), walls: ref('finishes'), ceiling: ref('finishes') }), printedArea },
+  ),
   item: element(
     { model: identifier, at: point, rotation: number() },
     { scale: list(positive, 3), colour: filled, variant: filled },
@@ -65,6 +73,21 @@ const distinctEnds = (check: Check): Check => (data, at, found) => {
   if (problem) return problem
   const { from, to } = data as { from: unknown; to: unknown }
   return String(from) === String(to) ? "le départ et l'arrivée sont identiques" : undefined
+}
+
+const exactly = (length: number, item: Check): Check => (data, at, found) =>
+  list(item)(data, at, found) ?? ((data as unknown[]).length === length ? undefined : `${fieldName(at)} : il en faut ${length}`)
+
+/** They go around the sheet without crossing. On a picture y goes down, so that clockwise is positive. */
+const fourCorners: Check = (data, at, found) => {
+  const problem = exactly(4, point)(data, at, found)
+  if (problem) return problem
+  const corners = data as Point[]
+  const turns = corners.every((b, i) => {
+    const [a, c] = [corners.at(i - 1)!, corners[(i + 1) % 4]!]
+    return (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) > 0
+  })
+  return turns ? undefined : 'les quatre coins ne font pas le tour de la feuille'
 }
 
 const ENTRIES: Record<Collection, Check> = {
@@ -103,6 +126,10 @@ const ENTRIES: Record<Collection, Check> = {
       elevation: object({ kind: anything, side: ref('elevations') }),
       unknown: object({ kind: anything }),
     }),
+  }, {
+    size: exactly(2, positive),
+    placed: object({ at: point, rotation: number(), metresPerPixel: positive }),
+    source: object({ corners: fourCorners, evened: flag }, { page: count }),
   }),
   dimensions: object({
     id: identifier,
@@ -113,7 +140,7 @@ const ENTRIES: Record<Collection, Check> = {
       chain: object({ kind: anything, parts: list(ref('dimensions'), 1, 'il faut au moins une cote') }),
       length: object({ kind: anything, label: filled }),
     }),
-  }),
+  }, { at: exactly(2, point), seen }),
   sections: distinctEnds(object({ id: identifier, name: filled, from: point, to: point })),
   elevations: object({ id: identifier, name: filled, towards: number() }),
 }
@@ -126,8 +153,8 @@ const SETTINGS = object({
   location: orNull(
     object(
       {
-        latitude: number((v) => Math.abs(v) <= 90, 'il faut un nombre entre -90 et 90'),
-        longitude: number((v) => Math.abs(v) <= 180, 'il faut un nombre entre -180 et 180'),
+        latitude: number((v) => Math.abs(v) <= 90, 'il faut un nombre entre −90 et 90'),
+        longitude: number((v) => Math.abs(v) <= 180, 'il faut un nombre entre −180 et 180'),
       },
       { name: text },
     ),
@@ -138,7 +165,7 @@ const SETTINGS = object({
   planCut: orNull(positive),
   titleBlock: orNull(object({ project: text, client: text, author: text })),
   tolerance: object({ length: limit, ratio: limit, uncertain: limit, area: limit }),
-})
+}, { style, croquis, around })
 
 const field = list(
   (data, at) => (typeof data === 'string' || Number.isInteger(data) ? undefined : `${at.join('.')} : champ non valable`),

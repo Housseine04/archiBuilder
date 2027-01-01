@@ -58,7 +58,8 @@ function applyOne(draft: Draft, command: Command, author: Author): void {
         const entry = entryOf(project, collection, id)
         const value = fieldOf(entry, field) as Value | undefined
         if (value?.status !== 'proposed') refuse(`Il n'y a pas de valeur proposée ici (${fieldName(field)}).`)
-        const confirmed: Value = { status: 'confirmed', value: value.value, origin: value.origin }
+        // What was seen on a sheet without a figure, such as a shape, is accepted in the same way.
+        const confirmed = { status: 'confirmed', ...(value.value !== undefined && { value: value.value }), origin: value.origin }
         put(draft, collection, id, withField(entry, field, confirmed), author)
       }
   }

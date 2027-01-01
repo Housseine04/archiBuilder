@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
-import { useDesk, useStage, useWorkshop } from './context'
-import { EXAMPLES, type ExampleId } from './examples'
-import { Dialog } from './parts/dialog'
+import { useEffect, useRef, useState } from 'react'
+import { useDesk, useShelf, useStage, useWorkshop } from './context'
+import { EXAMPLES } from './examples'
 import { Icon } from './parts/icons'
+import { NameDialog } from './parts/name-dialog'
+import { needsCopy, saveCopy, uncopiedText } from './projects/actions'
+import { ResetDialog } from './projects/projects'
+import { SettingsDialog } from './projects/settings-form'
 
 export type Tab = 'maquette' | 'visit' | 'plans'
 
@@ -17,13 +20,16 @@ export function TopBar({ tab, onTab }: { tab: Tab; onTab(tab: Tab): void }) {
   const { desk } = useWorkshop()
   const canUndo = useDesk((state) => state.canUndo)
   const canRedo = useDesk((state) => state.canRedo)
-  const keeping = useDesk((state) => state.keeping)
+  const keeping = useShelf((state) => state.keeping)
   const picture = useStage((state) => state.picture)
+  const bar = useRef<HTMLElement>(null)
 
   useEffect(() => {
     const listen = (event: KeyboardEvent) => {
+      // Behind the list of the projects, nothing changes.
+      if (bar.current?.closest('[inert]')) return
       // A field takes back its own letters.
-      if (event.target instanceof HTMLInputElement && event.target.type === 'text') return
+      if (event.target instanceof HTMLInputElement && ['text', 'search'].includes(event.target.type)) return
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return
       const key = event.key.toLowerCase()
       const does = key === 'y' || (key === 'z' && event.shiftKey) ? desk.redo : key === 'z' ? desk.undo : null
@@ -36,7 +42,7 @@ export function TopBar({ tab, onTab }: { tab: Tab; onTab(tab: Tab): void }) {
   }, [desk])
 
   return (
-    <header className="top-bar">
+    <header ref={bar} className="top-bar">
       <ProjectMenu />
       <nav className="tabs" aria-label="Écrans">
         {TABS.map(({ id, name }) => (
@@ -53,36 +59,40 @@ export function TopBar({ tab, onTab }: { tab: Tab; onTab(tab: Tab): void }) {
 }
 
 function ProjectMenu() {
-  const { desk } = useWorkshop()
+  const { shelf, desk, leave } = useWorkshop()
   const example = useDesk((state) => state.example)
+  const id = useDesk((state) => state.id)
   const name = useDesk((state) => state.project.name)
-  const [isAsking, setIsAsking] = useState(false)
+  const kept = useShelf((state) => state.all.get(id))
+  const [asked, setAsked] = useState<'settings' | 'rename' | 'reset' | null>(null)
+  const isDue = kept !== undefined && needsCopy(kept)
   const close = () => document.getElementById('project-menu')?.hidePopover()
+  const choose = (does: () => void) => () => {
+    close()
+    does()
+  }
   return (
     <>
-      <button type="button" className="project" popoverTarget="project-menu">
+      <button type="button" className={`project${isDue ? ' is-due' : ''}`} popoverTarget="project-menu">
         <span className="project-name">{name}</span>
-        <span className="project-kind">{EXAMPLES[example].name}</span>
+        {example && <span className="project-kind">{EXAMPLES[example].name}</span>}
         <Icon name="down" />
       </button>
       <div id="project-menu" className="menu" popover="auto">
-        {(Object.keys(EXAMPLES) as ExampleId[]).map((id) => (
-          <button key={id} type="button" aria-pressed={id === example} onClick={() => { close(); if (id !== example) desk.open(id) }}>
-            {EXAMPLES[id].name}{id === example && <Icon name="check" />}
-          </button>
-        ))}
+        <button type="button" onClick={choose(leave)}>Tous les projets</button>
         <hr />
-        <button type="button" onClick={() => { close(); setIsAsking(true) }}>Revenir à l'exemple d'origine</button>
+        <button type="button" onClick={choose(() => setAsked('settings'))}>Réglages du projet</button>
+        {!example && <button type="button" onClick={choose(() => setAsked('rename'))}>Renommer</button>}
+        {kept && (
+          <button type="button" onClick={choose(() => void saveCopy(shelf, kept))}>
+            <span>Enregistrer une copie{isDue && <small>{uncopiedText(kept.uncopied)}</small>}</span>
+          </button>
+        )}
+        {example && <button type="button" onClick={choose(() => setAsked('reset'))}>Revenir à l'exemple d'origine</button>}
       </div>
-      {isAsking && (
-        <Dialog title="Revenir à l'exemple d'origine ?" onClose={() => setIsAsking(false)}>
-          <p>Vos changements et vos vues de cet exemple seront effacés.</p>
-          <div className="dialog-buttons">
-            <button type="button" className="button" onClick={() => setIsAsking(false)}>Garder mes changements</button>
-            <button type="button" className="button is-main" onClick={() => { setIsAsking(false); desk.reset() }}>Tout effacer</button>
-          </div>
-        </Dialog>
-      )}
+      {asked === 'settings' && <SettingsDialog onClose={() => setAsked(null)} />}
+      {asked === 'rename' && <NameDialog title="Renommer le projet" label="Nom du projet" name={name} onName={(next) => desk.run('Nom du projet', [{ do: 'rename', name: next }])} onClose={() => setAsked(null)} />}
+      {asked === 'reset' && <ResetDialog onClose={() => setAsked(null)} onReset={desk.reset} />}
     </>
   )
 }

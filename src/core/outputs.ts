@@ -20,17 +20,27 @@ export function outputs(project: Project): Map<OutputId, string> {
   const onStorey = groupBy(elements, (element) => element.storey)
 
   const rooms = new Map<Id, string>()
+  const linings = new Map<Id, string>()
   for (const near of onStorey.values()) {
     const bounds = boundsOf(project, near, outlines)
-    for (const element of near) if (element.type === 'room') rooms.set(element.id, sign([element.at, settings.areaRule, bounds[element.use]]))
+    for (const element of near) {
+      if (element.type !== 'room') continue
+      const around = [element.at, bounds[element.use]]
+      rooms.set(element.id, sign([settings.areaRule, around]))
+      const { floor, walls, ceiling } = element.finishes ?? {}
+      const looks = [floor, walls, ceiling].map((finish) => finishOf(project, finish) ?? null)
+      // The openings and the floors around it are left to those who make the linings.
+      if (looks.some((look) => look !== null)) linings.set(element.id, sign([around, looks]))
+    }
   }
 
   const result = new Map<OutputId, string>()
   for (const [id, { signature }] of drawn) result.set(`solid:${id}`, signature)
+  for (const [id, signature] of linings) result.set(`solid:${id}`, signature)
   for (const [id, signature] of rooms) result.set(`room:${id}`, signature)
 
   const stairs = elements.filter((element) => element.type === 'stair')
-  const sheet = [settings.sheetFormat, settings.titleBlock]
+  const sheet = [settings.sheetFormat, settings.titleBlock, settings.style]
   const sections = Object.values(project.sections).sort(byId)
   for (const storey of storeys) {
     const height = heightOf(project, { level: storey.level })
@@ -231,7 +241,9 @@ function contentOf(project: Project, e: Upright | Item): unknown[] {
     case 'roof': return [
       e.type, e.outline, e.holes, layersIn(project, e), height(e.top), Object.entries(e.slopes).map(([side, slope]) => [side, number(slope)]),
     ]
-    case 'stair': return [e.type, e.path, number(e.width), number(e.risers), height(e.from), height(e.to), number(e.thickness)]
+    case 'stair': return [
+      e.type, e.path, number(e.width), number(e.risers), height(e.from), height(e.to), number(e.thickness), ...(e.corners === 'landing' ? [e.corners] : []),
+    ]
     case 'pillar': return [e.type, e.outline, height(e.base), height(e.top), finishOf(project, e.finish)]
     case 'railing': return [e.type, e.path, height(e.base), number(e.height), e.style, finishOf(project, e.finish)]
     case 'lift': return [e.type, e.outline, height(e.base), height(e.top)]

@@ -1,0 +1,152 @@
+import { describe, expect, test } from 'vitest'
+import { analyse, apply, emptyProject, type Command, type Project } from '../src/project'
+import { measuredOn, notesOn } from '../src/sheets/notes'
+import { forgotten, nextLabel, recorded, recut, scaleFrom, withoutSheet, type Figure, type Meaning } from '../src/sheets/record'
+import { toProject } from '../src/sheets/place'
+import type { Corners } from '../src/sheets/types'
+import { sampleVilla } from '../src/samples/villa'
+
+function done(project: Project, commands: Command[] | { refused: string }): Project {
+  if ('refused' in commands) throw new Error(commands.refused)
+  const result = apply(project, commands, 'architect')
+  if (!result.ok) throw new Error(result.reason)
+  return result.project
+}
+
+const refusal = (project: Project, commands: Command[]) => {
+  const result = apply(project, commands, 'architect')
+  return result.ok ? null : result.reason
+}
+
+const known = (value: number) => ({ status: 'confirmed', value, origin: { kind: 'architect' } })
+const WHOLE: Corners = [[0, 0], [2000, 0], [2000, 1000], [0, 1000]]
+
+/** Three levels, of which the last has no height yet, and a section on paper of 2000 × 1000 pixels. */
+const start = done(emptyProject('p', "Maison d'essai"), [
+  { do: 'add', to: 'levels', entry: { id: 'ground', name: 'RDC', elevation: known(0) } },
+  { do: 'add', to: 'levels', entry: { id: 'first', name: 'R+1', elevation: known(3) } },
+  { do: 'add', to: 'levels', entry: { id: 'roof', name: 'Toiture', elevation: { status: 'unknown' } } },
+  { do: 'add', to: 'sheets', entry: { id: 's', name: 'Coupe', shows: { kind: 'unknown' }, size: [2000, 1000], source: { corners: WHOLE, evened: false } } },
+])
+
+let count = 0
+const figure = (value: number, text: string, ...at: Figure['at']): Figure => ({ id: `d${++count}`, sheet: 's', value, text, at })
+const record = (project: Project, one: Figure, meaning: Meaning) => done(project, recorded(project, one, meaning))
+
+describe('figures read on a sheet by hand', () => {
+  test('a length keeps its two ends', () => {
+    const project = record(start, figure(5, '5,00', [100, 500], [600, 500]), { kind: 'length', label: 'Façade sud' })
+    expect(notesOn(project, 's')).toMatchObject([{ kind: 'dimension', at: [[100, 500], [600, 500]], text: '5,00 m', about: 'Façade sud', isMeasured: false }])
+  })
+
+  test('a figure that was only tapped has one place', () => {
+    const project = record(start, figure(2.9, '2,90', [100, 500]), { kind: 'levels', from: 'ground', to: 'first' })
+    expect(notesOn(project, 's')).toMatchObject([{ at: [[100, 500]], about: 'Hauteur entre RDC et R+1' }])
+  })
+
+  test('a height that disagrees is kept as written, and the app asks which one is right', () => {
+    const project = record(start, figure(2.8, '2,80', [100, 500]), { kind: 'levels', from: 'ground', to: 'first' })
+    // The levels give 3,00 − 0,00 = 3,00. The sheet says 2,80, and the limit is 0,10.
+    expect(Object.values(project.dimensions).map(({ value }) => value)).toEqual([2.8])
+    const [question] = analyse(project).questions
+    expect(question!.text).toContain('2,80 m')
+    expect(question!.text).toContain('3,00 m')
+  })
+
+  test('a total that is not the sum of its parts becomes a question', () => {
+    let project = start
+    const parts = [2.5, 1.2].map((value) => {
+      const one = figure(value, '', [0, 0], [1, 1])
+      project = record(project, one, { kind: 'length', label: nextLabel(project) })
+      return one.id
+    })
+    expect(notesOn(project, 's').map(({ about }) => about)).toEqual(['Cote 1', 'Cote 2'])
+    const right = record(project, figure(3.7, '3,70', [0, 900]), { kind: 'total', parts })
+    expect(analyse(right).questions.some(({ id }) => id.startsWith('chain:'))).toBe(false)
+    // 2,50 + 1,20 = 3,70, and the sheet says 4,00.
+    const wrong = record(project, figure(4, '4,00', [0, 900]), { kind: 'total', parts })
+    expect(analyse(wrong).questions.some(({ id }) => id.startsWith('chain:'))).toBe(true)
+  })
+
+  test('the height of a level that has none comes from the sheet', () => {
+    const project = record(start, figure(6.1, '+6,10', [900, 40]), { kind: 'level', level: 'roof' })
+    expect(project.levels.roof!.elevation).toEqual({ status: 'confirmed', value: 6.1, origin: { kind: 'written', sheet: 's', at: [900, 40], text: '+6,10' } })
+    expect(notesOn(project, 's')).toMatchObject([{ kind: 'value', text: '6,10 m', about: 'Toiture, hauteur du niveau' }])
+  })
+
+  test('the height of a level that has one is kept beside it', () => {
+    const project = record(start, figure(3.4, '+3,40', [900, 40]), { kind: 'level', level: 'first' })
+    expect(project.levels.first!.elevation).toEqual(known(3))
+    expect(analyse(project).questions[0]!.text).toContain('3,40 m')
+  })
+
+  test('a printed area is compared with the calculated one', () => {
+    const villa = done(sampleVilla(), [{ do: 'add', to: 'sheets', entry: { id: 's', name: 'Plan', shows: { kind: 'unknown' } } }])
+    const room = Object.values(villa.elements).find((element) => element.type === 'room' && !element.printedArea && analyse(villa).rooms.get(element.id)?.area)!
+    const printed = record(villa, figure(99, '99,00', [10, 20]), { kind: 'area', room: room.id })
+    expect(notesOn(printed, 's')).toMatchObject([{ kind: 'area', text: '99,00 m²', about: room.name, at: [[10, 20]] }])
+    expect(analyse(printed).questions.length).toBe(analyse(villa).questions.length + 1)
+  })
+})
+
+describe('the scale', () => {
+  const given = record(start, figure(5, '5,00', [100, 500], [600, 500]), { kind: 'length', label: 'A' })
+  const project = record(given, figure(4, '4,00', [100, 100], [100, 510]), { kind: 'length', label: 'B' })
+  const [a, b] = Object.values(project.dimensions) as [Project['dimensions'][string], Project['dimensions'][string]]
+
+  test('comes from the dimension that is trusted, and the others are checked against it', () => {
+    expect(measuredOn(project, b)).toBeNull()
+    const scaled = done(project, scaleFrom(project, a))
+    // 5 m over 500 pixels. The other one is 410 pixels long: 4,10 m, 0,10 more than what is written.
+    expect(scaled.sheets.s!.placed!.metresPerPixel).toBeCloseTo(0.01, 9)
+    expect(measuredOn(scaled, a)!.difference).toBeCloseTo(0, 9)
+    expect(measuredOn(scaled, b)!.length).toBeCloseTo(4.1, 9)
+    expect(measuredOn(scaled, b)!.difference).toBeCloseTo(0.1, 9)
+  })
+
+  test('other corners move what was noted, and its place in the building stays', () => {
+    const scaled = done(project, scaleFrom(project, a))
+    // A margin of 100 pixels is cut on the left, and of 50 at the top.
+    const next = done(scaled, recut(scaled, 's', { corners: [[100, 50], [2000, 50], [2000, 1000], [100, 1000]], evened: false }, { width: 1900, height: 950 }))
+    const moved = next.dimensions[a.id]!
+    moved.at!.flat().forEach((value, i) => expect(value).toBeCloseTo([0, 450, 500, 450][i]!, 6))
+    const before = toProject(scaled.sheets.s!.placed!, { width: 2000, height: 1000 }, [100, 500])
+    const after = toProject(next.sheets.s!.placed!, { width: 1900, height: 950 }, moved.at![0])
+    after.forEach((value, i) => expect(value).toBeCloseTo(before[i]!, 6))
+    expect(measuredOn(next, moved)!.difference).toBeCloseTo(0, 6)
+  })
+})
+
+describe('taking away', () => {
+  test('a figure', () => {
+    const project = record(start, figure(5, '5,00', [0, 0], [1, 1]), { kind: 'length', label: 'A' })
+    expect(done(project, forgotten(project, notesOn(project, 's')[0]!.id, 's')).dimensions).toEqual({})
+  })
+
+  test('a sheet, with its dimensions and their totals', () => {
+    const one = figure(2, '', [0, 0], [1, 1])
+    const part = record(start, one, { kind: 'length', label: 'A' })
+    const project = record(part, figure(2, '', [0, 5]), { kind: 'total', parts: [one.id] })
+    const after = done(project, withoutSheet(project, 's'))
+    expect([after.sheets, after.dimensions]).toEqual([{}, {}])
+  })
+
+  test('not a sheet from which a height comes, and the core says what uses it', () => {
+    const project = record(start, figure(6.1, '+6,10', [900, 40]), { kind: 'level', level: 'roof' })
+    expect(refusal(project, withoutSheet(project, 's'))).toBe("La feuille « Coupe » ne peut pas être supprimée : le niveau « Toiture » l'utilise.")
+  })
+})
+
+describe('what the core accepts of a sheet', () => {
+  const set = (field: string, to: unknown): Command[] => [{ do: 'set', in: 'sheets', id: 's', field: [field], to }]
+  test('corners that go around it', () => {
+    expect(refusal(start, set('source', { corners: [[0, 0], [10, 0], [10, 10], [0, 10]], evened: true }))).toBeNull()
+    expect(refusal(start, set('source', { corners: [[0, 0], [10, 10], [10, 0], [0, 10]], evened: true }))).toContain('Les quatre coins ne font pas le tour de la feuille')
+    expect(refusal(start, set('source', { corners: [[0, 0], [10, 0], [10, 10]], evened: true }))).toContain('il en faut 4')
+  })
+  test('a size and a scale above zero', () => {
+    expect(refusal(start, set('size', [2000, 0]))).not.toBeNull()
+    expect(refusal(start, set('size', [2000]))).toContain('il en faut 2')
+    expect(refusal(start, set('placed', { at: [0, 0], rotation: 0, metresPerPixel: 0 }))).not.toBeNull()
+  })
+})

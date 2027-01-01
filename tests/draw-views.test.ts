@@ -199,7 +199,7 @@ describe('parts of the villa that cannot be drawn', () => {
     // The porch slab ends at -0.02 m, and the pillar would end at -1.00 m.
     const { facades } = await viewsOf(after(villa, [set('pillar-west', ['top', 'offset'], known(-1))]))
     expect(facades.south!.notes).toEqual([
-      "Non dessiné : le poteau « Poteau ouest de l'auvent » n'a pas de hauteur : son haut n'est pas au-dessus de son bas (de -0,02 m à -1,00 m).",
+      "Non dessiné : le poteau « Poteau ouest de l'auvent » n'a pas de hauteur : son haut n'est pas au-dessus de son bas (de −0,02 m à −1,00 m).",
     ])
     expect(textsOf(facades.south!.marks)).toContain('+9,75')
   })

@@ -1,9 +1,10 @@
 import { flatten } from '../core/path'
+import { cornersOf, flightsOf, type Flights } from '../core/stairs'
 import type { Path, Point, Project, Stair } from '../core/types'
 import { pathLength } from '../plan'
-import type { Kit } from './kit'
+import type { Block, Kit, Surface, Volume } from './kit'
 import { flat, missingValues, readingOf, shapeOf } from './reading'
-import { ribbon } from './ribbon'
+import { ribbon, stationsOf } from './ribbon'
 import type { Shape } from './types'
 
 /** Largest gap between a curved stair and the short straight parts that replace it. */
@@ -14,8 +15,8 @@ const SAME = 1e-4
 const ACROSS = [0, 0.08, 0.25, 0.5, 0.75, 0.92, 1]
 
 /**
- * The steps and the waist as one volume. The goings are equal along the centre line, also in the turns, where the
- * steps turn around the inside corner. The last riser is the edge of the floor where the stair arrives.
+ * The steps, the landings and the waist as one volume. The goings are equal along the centre line, also in the turns, where the
+ * steps turn around the inside corner unless there is a landing. The last riser is the edge of the floor where the stair arrives.
  */
 export function makeStair(project: Project, stair: Stair, kit: Kit): Shape {
   const read = readingOf(project)
@@ -30,9 +31,50 @@ export function makeStair(project: Project, stair: Stair, kit: Kit): Shape {
   if (read.unknown.length > 0) return without(missingValues(read.unknown))
   if (to - from < 1e-6) return without("son arrivée n'est pas plus haute que son départ")
   if (risers < 2) return without('il faut au moins deux contremarches')
-  const across = acrossOf(stair.path, half)
-  if (!across) return without('son tracé tourne trop court pour sa largeur')
-  return shapeOf(stair, [{ role: 'step', finish: null, ...kit.close(...surfaceOf(across, risers, from, (to - from) / risers, thickness)) }])
+  const shared = flightsOf(stair, width, risers)
+  if ('reason' in shared) return without(shared.reason)
+  const sizes = { riser: (to - from) / risers, thickness }
+  const volume = shared.flights.length > 1 ? withLandings(stair.path, half, shared, from, sizes, kit) : inOneFlight(stair.path, half, risers, from, sizes, kit)
+  return volume ? shapeOf(stair, [{ role: 'step', finish: null, ...volume }]) : without('son tracé tourne trop court pour sa largeur')
+}
+
+interface Sizes {
+  riser: number
+  thickness: number
+}
+
+function inOneFlight(path: Path, half: number, risers: number, from: number, sizes: Sizes, kit: Kit): Volume | null {
+  const across = acrossOf(flatten(path, false, ARC_GAP), half)
+  return across && kit.close(surfaceOf(across, { risers, foot: from, sole: from, tail: 0 }, sizes))
+}
+
+/** The waist of a flight goes on under the landing until it meets its underside, as it is built. */
+function withLandings(path: Path, half: number, { flights }: Flights, from: number, sizes: Sizes, kit: Kit): Volume | null {
+  const corners = cornersOf(path)
+  const surfaces: Surface[] = []
+  const landings: Block[] = []
+  let foot = from
+  let sole = from
+  for (const [i, flight] of flights.entries()) {
+    const next = flights[i + 1]
+    const high = foot + flight.risers * sizes.riser
+    const turns = next ? corners.filter(({ at }) => at > flight.to && at < next.from) : []
+    if (flight.risers > 1) {
+      const across = acrossOf(stationsOf(path, flight.from, flight.to).map(({ at }) => at), half)
+      if (!across) return null
+      const [turn] = turns
+      const depth = turn ? turn.at - flight.to + half * Math.min(1, Math.tan(Math.abs(turn.turn) / 2)) : 0
+      surfaces.push(surfaceOf(across, { risers: flight.risers, foot, sole, tail: depth }, sizes))
+    }
+    if (!next) break
+    sole = Math.max(from, high - sizes.thickness)
+    landings.push({
+      polygons: turns.flatMap((_, k) => ribbon(path, turns[k - 1]?.at ?? flight.to, turns[k + 1]?.at ?? next.from, half, -half) ?? []),
+      low: sole, high,
+    })
+    foot = high
+  }
+  return kit.unite(surfaces, landings)
 }
 
 interface Across {
@@ -44,8 +86,7 @@ interface Across {
 }
 
 /** Null when the stair turns so sharply that its inside edge would cross itself. */
-function acrossOf(path: Path, half: number): Across | null {
-  const points = flatten(path, false, ARC_GAP)
+function acrossOf(points: readonly Point[], half: number): Across | null {
   let length = 0
   const parts = points.slice(1).map((to, i) => {
     const from = points[i]!
@@ -82,20 +123,41 @@ function acrossOf(path: Path, half: number): Across | null {
   }
 }
 
+/** The line across the stair, also beyond its last riser. */
+function straightOn(at: Across['at'], length: number, distance: number): [left: Point, right: Point] {
+  const [left, right] = at(Math.min(distance, length))
+  const beyond = Math.max(0, distance - length) / Math.hypot(left[0] - right[0], left[1] - right[1])
+  const [dx, dy] = [(left[1] - right[1]) * beyond, (right[0] - left[0]) * beyond]
+  return [[left[0] + dx, left[1] + dy], [right[0] + dx, right[1] + dy]]
+}
+
 const between = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 
-function surfaceOf({ length, corners, at }: Across, risers: number, from: number, riser: number, thickness: number): [positions: number[], indices: number[]] {
+interface Rise {
+  risers: number
+  /** Heights of the floor in front of the first riser, and under which the waist does not go. */
+  foot: number
+  sole: number
+  /** How far the last tread may go straight on under a landing. */
+  tail: number
+}
+
+function surfaceOf({ length, corners, at }: Across, { risers, foot, sole, tail }: Rise, { riser, thickness }: Sizes): Surface {
   const going = length / (risers - 1)
   /** The thickness is square to the slope: this is its height. */
   const waist = (thickness * Math.hypot(going, riser)) / going
-  const underside = (distance: number) => from + Math.max(0, (distance / going) * riser - waist)
-  const places = [...Array.from({ length: risers }, (_, i) => i * going), ...corners, (waist / riser) * going]
-    .filter((distance) => distance < length + SAME)
+  const underside = (distance: number) => Math.max(sole, foot + (distance / going) * riser - waist)
+  /** Where the underside is at a height. */
+  const reached = (height: number) => ((height - foot + waist) / riser) * going
+  const end = length + Math.min(tail, reached(foot + risers * riser - thickness) - length)
+  const places = [...Array.from({ length: risers }, (_, i) => i * going), ...corners, reached(sole), end]
+    .filter((distance) => distance < end + SAME)
     .sort((a, b) => a - b)
     .filter((distance, i, all) => i === 0 || distance - all[i - 1]! > SAME)
   const lines = places.map((distance, i) => {
     const next = places[i + 1]
-    return { ends: at(distance), under: underside(distance), top: next === undefined ? undefined : from + (Math.floor((distance + next) / 2 / going) + 1) * riser }
+    const climbed = next === undefined ? undefined : Math.min(risers, Math.floor((distance + next) / 2 / going) + 1)
+    return { ends: straightOn(at, length, distance), under: underside(distance), top: climbed === undefined ? undefined : foot + climbed * riser }
   })
 
   const positions: number[] = []

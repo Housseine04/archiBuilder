@@ -1,10 +1,14 @@
 import { useState } from 'react'
 import { useDesk, useWorkshop } from '../context'
 import { Icon } from '../parts/icons'
+import { AddElevation } from './add-elevation'
+import { elevationPage } from './elevation'
+import { usePanel } from './pages'
 
 export function ViewsPanel({ onExport }: { onExport(): void }) {
   const { desk, stage } = useWorkshop()
   const elevations = useDesk((state) => state.project.elevations)
+  const { open } = usePanel()
   const views = useDesk((state) => state.views)
   const [name, setName] = useState<string | null>(null)
 
@@ -20,10 +24,17 @@ export function ViewsPanel({ onExport }: { onExport(): void }) {
         <li><button type="button" onClick={() => stage.goTo('street')}>Rue</button></li>
         <li><button type="button" onClick={() => stage.goTo('corner')}>Angle</button></li>
         <li><button type="button" onClick={() => stage.goTo('top')}>Dessus</button></li>
+      </ul>
+      <h3>Façades</h3>
+      <ul className="rows">
         {Object.values(elevations).map((one) => (
-          <li key={one.id}><button type="button" onClick={() => stage.goTo({ elevation: one.towards })}>{one.name}</button></li>
+          <li key={one.id}>
+            <button type="button" onClick={() => stage.goTo({ elevation: one.towards })}>{one.name}</button>
+            <button type="button" className="icon-button" aria-label={`Modifier ${one.name}`} onClick={() => open(elevationPage(one.id))}><Icon name="edit" /></button>
+          </li>
         ))}
       </ul>
+      <AddElevation onAdded={(id) => open(elevationPage(id))} />
       <h3>Mes vues</h3>
       {views.length > 0 && (
         <ul className="rows">

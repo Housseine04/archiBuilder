@@ -1,7 +1,8 @@
 import { capital, elementName, elementNames, metres, of } from '../core/french'
 import { lengthOf } from '../core/geometry'
+import { flightsOf, placeAfter } from '../core/stairs'
 import type { Height, Id, Project, Room, Roof, Slab, Stair, Wall, Warning } from '../core/types'
-import { byId, clean, find, heightOf } from '../core/values'
+import { byId, clean, find, heightOf, resolve } from '../core/values'
 import { pointAt } from '../core/path'
 import { contains, type Polygon } from './polygon'
 import { polygonOf, survey, type RoomShape } from './rooms'
@@ -92,10 +93,11 @@ function stairWarnings(project: Project, stair: Stair, floors: Floor[]): Warning
     found.push({ id: `no-floor:${stair.id}`, text: `${name} arrive à ${metres(to)}, mais aucun plancher n'est à cet endroit.`, concerns: [stair.id] })
   }
 
+  const placeAt = climbOf(project, stair, length)
   for (const { element, polygon, top, thickness } of floors) {
     if (top === undefined || thickness === undefined) continue
     // The part of the stair that is as high as the floor, between its underside and its top.
-    const [start, end] = [top - thickness, top].map((height) => (length * Math.min(1, Math.max(0, (height - from) / (to - from))))) as [number, number]
+    const [start, end] = [top - thickness, top].map((height) => placeAt(Math.min(1, Math.max(0, (height - from) / (to - from))))) as [number, number]
     const isInFloor = end > start && SAMPLES.some((t) => contains(polygon, pointAt(stair.path, start + (end - start) * t).at, -near))
     if (!isInFloor) continue
     found.push({
@@ -105,4 +107,13 @@ function stairWarnings(project: Project, stair: Stair, floors: Floor[]): Warning
     })
   }
   return found
+}
+
+/** Where a stair has reached a part of its height, along its path. */
+function climbOf(project: Project, stair: Stair, length: number): (part: number) => number {
+  const [width, risers] = [resolve(project, stair.width), resolve(project, stair.risers)]
+  const shared = width === undefined || risers === undefined || risers < 2 ? undefined : flightsOf(stair, width, risers)
+  // While its landings have no place, its slope counts as even.
+  if (!shared || 'reason' in shared || shared.flights.length === 1) return (part) => length * part
+  return (part) => placeAfter(shared, part * (risers! - 1))
 }

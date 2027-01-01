@@ -1,0 +1,266 @@
+import { createStore, type Store } from '../app/store'
+import { apply } from '../core/apply'
+import { COLLECTIONS } from '../core/links'
+import type { Version } from '../core/session'
+import type { Id, Project } from '../core/types'
+import { Refused } from './api'
+import type { Connection, Signals } from './connection'
+import type { Copies, Waiting } from './copies'
+import { createLive, type Socket } from './live'
+import { withNews } from './news'
+import type { Change, News, Opened, Operation, Step, Views } from './types'
+
+export interface LineState {
+  /** As the architect sees it: what the server accepted, with what is on its way. */
+  project: Project
+  views: Views
+  versions: readonly Version[]
+  steps: readonly Step[]
+  canUndo: boolean
+  canRedo: boolean
+  /** How many changes the server has not answered yet. */
+  waiting: number
+  /** What it refused, until the architect decides. */
+  refused: readonly Waiting[]
+  /** Something to know, in French. */
+  notice: string | null
+  /** Why nothing can be changed any more. */
+  end: 'gone' | 'signed-out' | null
+}
+
+/** One project that is online, open on this device. */
+export interface Line {
+  id: Id
+  state: Store<LineState>
+  /** Shown at once, then sent. Gives the reason in French when it is refused, or null. */
+  change(operation: Operation): string | null
+  /** Makes a refused change again on the project as it is now. */
+  again(id: Id): string | null
+  drop(id: Id): void
+  understood(): void
+  /** After a new sign-in. */
+  resume(): void
+  /** Done once every change is at least kept on this device. */
+  settle(): Promise<void>
+  dispose(): void
+}
+
+/** What a line needs of the outside. */
+export interface LineOutside {
+  send(change: Change): Promise<News>
+  read(): Promise<Opened>
+  open(since: number): Socket
+  copies: Pick<Copies, 'keepProject' | 'keepWaiting' | 'forgetWaiting'>
+  connection: Connection
+  signals: Signals
+  onEnd(why: 'gone' | 'signed-out'): void
+}
+
+export const OFFLINE = 'Pas de connexion : le projet peut être regardé, pas changé.'
+const ENDED = {
+  gone: "Ce projet n'est plus en ligne.",
+  'signed-out': 'Connectez-vous pour changer ce projet.',
+}
+const OVERTAKEN = 'Le projet a changé entre-temps. Annulez ou rétablissez à nouveau si besoin.'
+/** Attempts at a change on which the server fails, and the time between them, in milliseconds. */
+const [ATTEMPTS, PAUSE] = [3, 2000]
+
+/** They speak of the last step that one saw. After a change made elsewhere, they would touch another one. */
+const isBlind = ({ change: { operation } }: Waiting) => ['undo', 'redo'].includes(operation.do)
+
+export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { send, read, copies, connection, signals, ...outside }: LineOutside): Line {
+  let confirmed = opened
+  let queue = left.filter((one) => one.reason === null && (!isBlind(one) || one.change.base === opened.version))
+  let order = Math.max(0, ...left.map((one) => one.order))
+  let isSending = false
+  let isOver = false
+  const sent = new Set(left.map((one) => one.id))
+  /** Changes that this device has not finished writing down. */
+  const writing = new Map<Id, Promise<void>>()
+  let keeping: Promise<void> | null = null
+
+  const state = createStore<LineState>({
+    ...lookAt(opened, opened.project), refused: left.filter(({ reason }) => reason !== null), notice: null, end: null,
+  })
+
+  /** Keeps the same project when its content is the same, so that nothing is calculated again. */
+  function lookAt({ project, views, versions, steps, canUndo, canRedo }: Opened, shown: Project): Omit<LineState, 'refused' | 'notice' | 'end'> {
+    for (const { change: { operation } } of queue) {
+      if (operation.do === 'views') views = operation.views
+      if (operation.do !== 'run') continue
+      const result = apply(project, operation.commands, 'architect')
+      if (result.ok) project = result.project
+    }
+    return {
+      project: isSame(project, shown) ? shown : project, views, versions, steps, waiting: queue.length,
+      canUndo: canUndo || queue.some(({ change }) => change.operation.do === 'run'),
+      canRedo: canRedo && queue.length === 0,
+    }
+  }
+
+  const show = (change: Partial<LineState> = {}) => state.set({ ...lookAt(confirmed, state.get().project), ...change })
+
+  function write(one: Waiting) {
+    const job = copies.keepWaiting(one)
+    writing.set(one.id, job)
+    void job.then(() => { if (writing.get(one.id) === job) writing.delete(one.id) }, () => undefined)
+  }
+
+  function forget(one: Id) {
+    writing.delete(one)
+    void copies.forgetWaiting(one).catch(() => undefined)
+  }
+
+  /** The last state is always written, even when the changes come faster than this device keeps them. */
+  function keep() {
+    keeping ??= (async () => {
+      let last: Opened | null = null
+      while (last !== confirmed) {
+        last = confirmed
+        await copies.keepProject(id, last).catch(() => undefined)
+      }
+      keeping = null
+    })()
+  }
+
+  function leave(gone: (one: Waiting) => boolean) {
+    for (const one of queue) if (gone(one)) forget(one.id)
+    queue = queue.filter((one) => !gone(one))
+  }
+
+  function take(news: News) {
+    if (isOver) return
+    const done = new Set([news.by, ...news.steps.map((step) => step.id), ...(news.versions ?? []).map((version) => version.id)])
+    leave((one) => done.has(one.id))
+    let notice = {}
+    if (news.version > confirmed.version) {
+      const isOwn = news.by !== undefined && sent.has(news.by)
+      if (!isOwn && queue.some(isBlind)) {
+        leave(isBlind)
+        notice = { notice: OVERTAKEN }
+      }
+      confirmed = withNews(confirmed, news)
+      keep()
+    }
+    show(notice)
+  }
+
+  async function readAgain() {
+    const { version, ...now } = await read()
+    take({ version, changes: [], ...now, steps: now.steps })
+  }
+
+  function finish(why: 'gone' | 'signed-out') {
+    state.set({ end: why })
+    outside.onEnd(why)
+  }
+
+  function refuse(one: Waiting, reason: string) {
+    const refused = { ...one, reason }
+    queue = queue.filter((other) => other !== one)
+    write(refused)
+    show({ refused: [...state.get().refused, refused] })
+  }
+
+  async function sendAll() {
+    if (isSending) return
+    isSending = true
+    let attempts = 0
+    while (queue[0] && !isOver && !state.get().end && !connection.state.get().isLost) {
+      const [first] = queue
+      const { version } = confirmed
+      try {
+        const news = await send({ ...first.change, base: version })
+        leave((one) => one.id === first.id)
+        take(news)
+        attempts = 0
+      } catch (error) {
+        if (isOver) break
+        if (!(error instanceof Refused)) {
+          connection.failed()
+          break
+        }
+        const { code, text, news, wait = 1 } = error.problem
+        if (code === 'behind') {
+          if (news) take(news)
+          if (confirmed.version === version) await readAgain().catch(() => connection.failed())
+          // Without anything newer, the same change would be refused for ever.
+          if (confirmed.version === version && ++attempts >= ATTEMPTS) refuse(first, text)
+        } else if (code === 'signed-out') finish('signed-out')
+        else if (code === 'missing') finish('gone')
+        else if (code === 'too-many') await pause(wait * 1000)
+        else if (code === 'failed' && ++attempts < ATTEMPTS) await pause(PAUSE)
+        else refuse(first, text)
+      }
+    }
+    isSending = false
+  }
+
+  const live = createLive({ open: outside.open, since: () => confirmed.version, onNews: take, onEnd: finish }, connection, signals)
+  const offBack = connection.onBack(() => void sendAll())
+  for (const one of left) if (one.reason === null && !queue.includes(one)) forget(one.id)
+  show(queue.length + state.get().refused.length < left.length ? { notice: OVERTAKEN } : {})
+  keep()
+  void sendAll()
+
+  function change(operation: Operation): string | null {
+    const { end, project } = state.get()
+    if (end) return ENDED[end]
+    if (connection.state.get().isLost) return OFFLINE
+    if (operation.do === 'run') {
+      const result = apply(project, operation.commands, 'architect')
+      if (!result.ok) return result.reason
+    }
+    const name = crypto.randomUUID()
+    const one: Waiting = { id: name, project: id, order: ++order, reason: null, change: { id: name, base: confirmed.version, operation } }
+    sent.add(name)
+    queue = [...queue, one]
+    write(one)
+    show({ notice: null })
+    void sendAll()
+    return null
+  }
+
+  function drop(one: Id) {
+    forget(one)
+    state.set({ refused: state.get().refused.filter((other) => other.id !== one) })
+  }
+
+  return {
+    id, state, change, drop,
+    again(one) {
+      const refused = state.get().refused.find((other) => other.id === one)
+      if (!refused) return null
+      const reason = change(refused.change.operation)
+      if (reason === null) drop(one)
+      return reason
+    },
+    understood: () => state.set({ notice: null }),
+    resume() {
+      if (state.get().end !== 'signed-out') return
+      state.set({ end: null })
+      live.start()
+      void sendAll()
+    },
+    settle: async () => { await Promise.all(writing.values()) },
+    dispose() {
+      isOver = true
+      offBack()
+      live.dispose()
+    },
+  }
+}
+
+const pause = (time: number) => new Promise((resolve) => setTimeout(resolve, time))
+
+const isEqual = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
+
+/** Compared entry by entry: nearly all of them are the same object. */
+function isSame(a: Project, b: Project): boolean {
+  if (a === b) return true
+  return a.name === b.name && [...COLLECTIONS, 'settings', 'settled'].every((part) => {
+    const [one, other] = [a, b].map((project) => (project as unknown as Record<string, Record<Id, unknown>>)[part]!) as [Record<Id, unknown>, Record<Id, unknown>]
+    const ids = Object.keys(one)
+    return one === other || (ids.length === Object.keys(other).length && ids.every((id) => isEqual(one[id], other[id])))
+  })
+}

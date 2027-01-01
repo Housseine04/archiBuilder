@@ -52,6 +52,7 @@ export interface Stage {
   pictures(views: ReadonlyArray<StandardView | SavedView>, order: ImageOrder, progress: (share: number) => void): Promise<Blob[]>
   glb(): Promise<Blob>
   size(): { width: number; height: number }
+  dispose(): void
 }
 
 const FEW = 8
@@ -67,10 +68,15 @@ export function createStage(desk: Desk): Stage {
   let canvas: HTMLCanvasElement | null = null
   let viewer: Viewer | null = null
   let isCovered = false
+  /** The volumes of the project are made, even when there are none. */
+  let isMade = false
+  /** The camera has not found the building yet: nothing had a volume, or it was drawn while something covered it. */
+  let isLooking = true
   let scene: Scene | null = null
   let sent = ''
   let touched: ((id: Id | null) => void) | null = null
   let losing = 0
+  let isGone = false
 
   /** The viewer writes every label again for a new scene, so it only gets one that differs. */
   function sendScene() {
@@ -89,8 +95,10 @@ export function createStage(desk: Desk): Stage {
       if (box) boxes.set(id, box)
       else boxes.delete(id)
     }
+    isMade = true
     sendScene()
     viewer?.setShapes(made)
+    look()
     // As the 3D view measures it, because a cut is placed from its middle.
     state.set({ extent: joined([...boxes.values()].filter(({ max }) => max[2] > GROUND)) })
     const { selected } = state.get().display
@@ -98,9 +106,16 @@ export function createStage(desk: Desk): Stage {
     announce()
   })
 
+  /** Shows the whole building, as long as it grows out of sight. */
+  function look() {
+    if (!viewer || !isLooking || shapes.size === 0) return
+    viewer.goTo('corner', { instant: true })
+    if (!isCovered) isLooking = false
+  }
+
   /** Says that the building is visible, once its first picture is drawn. */
   function announce() {
-    if (!viewer || shapes.size === 0 || state.get().picture === 'shown') return
+    if (!viewer || !isMade || state.get().picture === 'shown') return
     requestAnimationFrame(() => requestAnimationFrame(() => state.set({ picture: 'shown' })))
   }
 
@@ -114,6 +129,7 @@ export function createStage(desk: Desk): Stage {
     state.set({ picture: 'waiting' })
     try {
       const { createViewer } = await import('../view')
+      if (isGone) return
       viewer = createViewer(canvas!, { texture: (finish, pixels) => desk.ask('texture', { finish: { pattern: finish.pattern, colour: finish.colour }, pixels }) })
     } catch {
       return state.set({ picture: 'failed' })
@@ -130,10 +146,11 @@ export function createStage(desk: Desk): Stage {
     })
     viewer.cover(isCovered)
     viewer.setDisplay(state.get().display)
-    if (shapes.size === 0) return
+    if (!isMade) return
     sent = ''
     sendScene()
     viewer.setShapes(shapes)
+    look()
     announce()
   }
 
@@ -195,6 +212,7 @@ export function createStage(desk: Desk): Stage {
     cover(next) {
       isCovered = next
       viewer?.cover(next)
+      look()
     },
     walk: (forward, sideways) => viewer?.walk(forward, sideways),
     image: (options) => ready().image(options),
@@ -219,5 +237,15 @@ export function createStage(desk: Desk): Stage {
     },
     glb: () => ready().glb(),
     size: () => ({ width: canvas?.clientWidth || 1, height: canvas?.clientHeight || 1 }),
+    dispose() {
+      isGone = true
+      clearTimeout(losing)
+      viewer?.dispose()
+      viewer = null
+      // A device shows few pictures at the same time. This one is given back at once.
+      const old = canvas
+      canvas = null
+      old?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()
+    },
   }
 }

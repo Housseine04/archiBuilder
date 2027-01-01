@@ -5,5 +5,16 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
-  "send_metrics": false
+  "send_metrics": false,
+  // Nothing of what is asked is written down.
+  "observability": { "enabled": false },
+  // The secret INVITATION is the SHA-256 of the first invitation, in hexadecimal. Until it is set, nobody can register.
+  "durable_objects": {
+    "bindings": [
+      { "name": "ACCOUNT", "class_name": "AccountObject" },
+      { "name": "PROJECTS", "class_name": "ProjectObject" },
+      { "name": "FILES", "class_name": "FilesObject" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AccountObject", "ProjectObject", "FilesObject"] }]
 }

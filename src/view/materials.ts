@@ -26,6 +26,7 @@ export function storeyMaterials(shared: Shared) {
   const uCut = { value: new Vector4() }
   const uMuted = { value: 0 }
   const own = { ...shared, uCut, uMuted, uMutedColour: { value: new Color(MUTED_COLOUR) }, uIncomplete: { value: new Color(INCOMPLETE) } }
+  const lines = (nearer: number) => make(shaders.line, { uCut, uWidth, uLine, uPixel: shared.uPixel, uNearer: { value: nearer } }, { ...over, side: DoubleSide })
   const uWidth = { value: LINE.width }
   const uLine = { value: new Vector4(...new Color(INK).convertLinearToSRGB().toArray(), LINE.strength) }
   const counting = (side: typeof FrontSide | typeof BackSide) => make(shaders.shape, { uCut, uTone: { value: new Vector4() } }, {
@@ -38,7 +39,10 @@ export function storeyMaterials(shared: Shared) {
     uCut, uMuted, uLine,
     solid: make(shaders.solid, own, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     glass: make(shaders.glass, own, { ...over, side: DoubleSide }),
-    lines: make(shaders.line, { uCut, uWidth, uLine, uPixel: shared.uPixel }, { ...over, side: DoubleSide }),
+    lines: lines(LINE.nearer),
+    // Nothing moves a lining back but a cut, so that it hides the lines of what it covers. Its own lines stand out more instead.
+    lining: make(shaders.solid, own, { polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+    liningLines: lines(LINE.nearerOnLining),
     caster: make(shaders.shape, { uCut, uTone: { value: new Vector4(1, 0, 0, 1) } }, { side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 }),
     backs: counting(BackSide),
     fronts: counting(FrontSide),
@@ -71,7 +75,7 @@ export function selectionMaterials(shared: Shared) {
   return {
     uCut,
     faces: make(shaders.shape, { uCut, uTone: { value: new Vector4(srgb.r, srgb.g, srgb.b, 1).multiplyScalar(SELECTED_TINT) } }, { ...over, side: DoubleSide }),
-    lines: make(shaders.line, { uCut, uWidth: { value: LINE.selected }, uLine: { value: new Vector4(srgb.r, srgb.g, srgb.b, 1) }, uPixel: shared.uPixel }, { ...over, side: DoubleSide }),
+    lines: make(shaders.line, { uCut, uWidth: { value: LINE.selected }, uLine: { value: new Vector4(srgb.r, srgb.g, srgb.b, 1) }, uPixel: shared.uPixel, uNearer: { value: LINE.nearerOnLining } }, { ...over, side: DoubleSide }),
   }
 }
 

@@ -1,9 +1,12 @@
 import type { ElementType, Id, LayerRole } from '../core/types'
 import type { Polygon } from '../plan'
 
-/** What a piece is, so that the viewer and the drawings know how to treat it. */
+/**
+ * What a piece is, so that the viewer and the drawings know how to treat it. A `lining` is a thin skin that only gives a surface
+ * its look: it is not a part of the building, so it is in no drawing and no quantity.
+ */
 export type PieceRole =
-  | 'layer' | 'body' | 'step' | 'frame' | 'glass' | 'leaf' | 'rail' | 'furniture'
+  | 'layer' | 'body' | 'step' | 'frame' | 'glass' | 'leaf' | 'rail' | 'furniture' | 'lining'
 
 /**
  * One closed volume with a single look, in project axes and metres: x and y in plan, z up.
@@ -17,6 +20,8 @@ export interface Piece {
   colour?: string
   /** For a wall, slab or roof layer. */
   layer?: LayerRole
+  /** For the lining of a floor or of a ceiling: the slab or the roof that carries it, with which it is hidden and moved. */
+  carrier?: { storey: Id; isRoof: boolean }
   positions: Float32Array
   indices: Uint32Array
 }

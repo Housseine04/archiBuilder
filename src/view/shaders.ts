@@ -161,6 +161,9 @@ vec3 shade(vec3 colour, float rough, float metal, vec3 p, vec3 g, vec3 n, vec3 v
 }
 `
 
+/** For what stands around the building, which has programs of its own. */
+export const chunks = { film, sky, light }
+
 const piece = /* glsl */`
 attribute vec4 paint;
 uniform highp sampler2D uLooks;
@@ -329,6 +332,8 @@ attribute vec3 to;
 /** One CSS pixel in the units of the picture, which is 2 wide and 2 high. */
 uniform vec2 uPixel;
 uniform float uWidth;
+/** How much nearer to the eye than the faces that the line borders, as a part of the distance. */
+uniform float uNearer;
 varying vec3 vWorld;
 
 /** The part of the line that is kept, from 0 to 1. */
@@ -343,9 +348,8 @@ void trim(float a, float b) {
 void main() {
   vec4 p = modelMatrix * vec4(from, 1.0);
   vec4 q = modelMatrix * vec4(to, 1.0);
-  // A little nearer to the eye than the faces that the line borders.
-  vec4 a = projectionMatrix * vec4((viewMatrix * p).xyz * 0.9994, 1.0);
-  vec4 b = projectionMatrix * vec4((viewMatrix * q).xyz * 0.9994, 1.0);
+  vec4 a = projectionMatrix * vec4((viewMatrix * p).xyz * (1.0 - uNearer), 1.0);
+  vec4 b = projectionMatrix * vec4((viewMatrix * q).xyz * (1.0 - uNearer), 1.0);
   // Only the part near the picture is kept. A line that begins behind the eye would be so long that its depth is lost.
   part = vec2(0.0, 1.0);
   trim(a.w - 0.02, b.w - 0.02);

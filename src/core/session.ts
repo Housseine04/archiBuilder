@@ -259,3 +259,5 @@ function refsOf({ part, before, after }: Change): string[] {
     return sheet === undefined ? [] : [`sheets/${sheet}`]
   })
 }
+
+export { isLinked, patchBetween, withPatch, type Patch }

@@ -1,0 +1,147 @@
+import { squareMetres } from '../../core/french'
+import type { Id, Point, Project, SectionLine, Storey } from '../../core/types'
+import { find } from '../../core/values'
+import { symbolOf } from '../../draw/furniture'
+import { line } from '../../draw/paper'
+import { openingMarks, openingsOf } from '../../draw/plan-openings'
+import { floorMarks, floorsOf } from '../../draw/plan-floors'
+import { planStorey, type PlanStorey } from '../../draw/plan-storey'
+import { structureMarks, structureOf } from '../../draw/plan-walls'
+import { wayMarks, waysOf } from '../../draw/plan-ways'
+import { neighbour } from '../../draw/project'
+import { region, ringsOf } from '../../draw/region'
+import type { Mark, Spot } from '../../draw/types'
+import type { ToolId } from '../../edit/types'
+import { flatten, type RoomShape } from '../../plan'
+import { boxOf, type Box } from '../../plan/polygon'
+import { waitingOf } from './waiting'
+
+/** The marks are those of a sheet at 1:50, in millimetres of paper for one metre. */
+export const PAPER = 20
+
+/** A text that keeps its size on the screen. */
+export interface Label {
+  at: Point
+  /** The room it names. */
+  id?: Id
+  text: string
+  /** A second line. */
+  figure?: string
+  look: 'room' | 'section' | 'unknown'
+  isIncomplete: boolean
+}
+
+export interface Picture {
+  marks: Mark[]
+  labels: Label[]
+  /** Around what is drawn, in metres. Null when there is nothing yet. */
+  box: Box | null
+}
+
+/** A storey as the architect draws on it: what the sheets show, and also everything that is not complete. */
+export function pictureOf(project: Project, storeyId: Id, rooms: ReadonlyMap<Id, RoomShape>): Picture {
+  const storey = find(project.storeys, storeyId)
+  if (!storey) return { marks: [], labels: [], box: null }
+  const { planCut } = project.settings
+  // As long as the height of the cut is not chosen, everything is drawn as if it were cut.
+  const plan = planStorey(project, storey, planCut ?? Number.NaN, PAPER)
+  const { of, onPaper } = plan
+  const structure = structureOf(plan)
+  const openings = openingsOf(project, structure.walls, plan.cut)
+  const terraces = of('room').filter(({ use }) => use === 'terrace').flatMap(({ id }) => rooms.get(id)?.boundary ?? [])
+  const waiting = waitingOf(plan, structure)
+  const marks = [
+    ...floorMarks(plan, floorsOf(plan), terraces, [...structure.solid, ...structure.low]),
+    ...of('footing').map(({ outline }) => line('hidden', onPaper(outline.points), true)),
+    ...of('item').flatMap((item) => symbolOf(item) ?? []).map(({ points, closed }) => line('furniture', onPaper(points), closed)),
+    ...structureMarks(plan, structure, openings.filter(({ at }) => at === 'open').map(({ polygon }) => polygon)),
+    ...openings.flatMap((opening) => openingMarks(project, opening, onPaper)),
+    ...wayMarks({ ...plan, cut: planCut ?? Infinity }, waysOf(plan)),
+    ...waiting.marks,
+  ]
+  const sections = Object.values(project.sections)
+  const named = of('room').map(({ id, at, name }): Label => {
+    const area = rooms.get(id)?.area ?? null
+    return { id, at, text: name || 'Sans nom', figure: area === null ? 'surface à compléter' : squareMetres(area), look: 'room', isIncomplete: area === null }
+  })
+  const all = [...placesOf(marks), ...named.map(({ at }) => at), ...sections.flatMap(({ from, to }) => [from, to])]
+  return {
+    marks: [...marks, ...sections.flatMap((section) => sectionMarks(section, onPaper))],
+    labels: [...named, ...waiting.labels, ...sections.flatMap(sectionLabels)],
+    box: around(all),
+  }
+}
+
+const placesOf = (marks: readonly Mark[]): Point[] => marks
+  .flatMap((mark) => (mark.kind === 'line' ? mark.points : mark.kind === 'area' ? mark.rings.flat() : []))
+  .map(([x, y]) => [x / PAPER, y / PAPER])
+const around = (points: Point[]): Box | null => (points.length > 0 ? boxOf(points) : null)
+
+/** Around some marks, in metres. */
+export const boxOfMarks = (marks: readonly Mark[]): Box | null => around(placesOf(marks))
+
+/** The walls of the storey below, open where one passes through them. */
+export function belowOf(project: Project, storeyId: Id): Mark[] {
+  const under = storeyUnder(project, storeyId)
+  if (!under) return []
+  const plan = planStorey(project, under, project.settings.planCut ?? Number.NaN, PAPER)
+  const { walls, pillars, thin } = structureOf(plan)
+  const open = openingsOf(project, walls, plan.cut).filter(({ at }) => at === 'open').map(({ polygon }) => polygon)
+  const solid = region([...walls.map(({ shape }) => shape.outline), ...pillars.map(({ polygon }) => polygon)], open)
+  return [
+    ...solid.map((polygon): Mark => ({ kind: 'area', ink: 'finish', rings: ringsOf(plan.shape(polygon)) })),
+    ...thin.map(({ path }) => line('finish', plan.onPaper(path.points))),
+  ]
+}
+
+/** Floors and roofs whole, for the tool that makes them: on the plan, the walls that stand on them cover their edges. */
+export const coveredOf = (project: Project, storeyId: Id, tool: ToolId): Mark[] =>
+  Object.values(project.elements).flatMap((element) => {
+    if ((element.type !== 'slab' && element.type !== 'roof') || element.type !== tool || element.storey !== storeyId) return []
+    return [element.outline, ...element.holes].map((path) => line('frame', flatten(path, true).map(([x, y]): Spot => [x * PAPER, y * PAPER]), true))
+  })
+
+export function storeyUnder(project: Project, storeyId: Id): Storey | undefined {
+  const storey = find(project.storeys, storeyId)
+  return storey && neighbour(project, storey, -1)
+}
+
+/** On paper, in millimetres. */
+const STROKE = 9
+const ARROW = { length: 5, width: 4 }
+const DASHES = [14, 1.5, 2, 1.5]
+
+/** Where a section cuts the building: thin from one end to the other, bold at both ends, with arrows towards what it shows. */
+function sectionMarks({ from, to }: SectionLine, onPaper: PlanStorey['onPaper']): Mark[] {
+  const [a, b] = onPaper([from, to]) as [Spot, Spot]
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1])
+  const [dx, dy] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
+  const at = ([x, y]: Spot, along: number, aside: number): Spot => [x + dx * along - dy * aside, y + dy * along + dx * aside]
+  const dashes: Mark[] = []
+  for (let gone = 0, i = 0; gone < length; i++) {
+    const next = Math.min(length, gone + DASHES[i % DASHES.length]!)
+    if (i % 2 === 0) dashes.push(line('dimension', [at(a, gone, 0), at(a, next, 0)]))
+    gone = next
+  }
+  return [...dashes, ...([[a, 1], [b, -1]] as const).flatMap(([end, way]): Mark[] => [
+    line('mark', [end, at(end, way * STROKE, 0)]),
+    { kind: 'area', ink: 'mark', rings: [[end, at(end, way * ARROW.width, 0), at(end, (way * ARROW.width) / 2, ARROW.length)]] },
+  ])]
+}
+
+/** In metres, from the end of the line to its name. */
+const BESIDE = 0.35
+
+function sectionLabels({ name, from, to }: SectionLine): Label[] {
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1])
+  const [dx, dy] = [((to[0] - from[0]) / length) * BESIDE, ((to[1] - from[1]) / length) * BESIDE]
+  const text = shortName(name)
+  return [[from[0] - dx, from[1] - dy] as const, [to[0] + dx, to[1] + dy] as const].map((at) => ({ at, text, look: 'section', isIncomplete: false }))
+}
+
+/** "Coupe AA" is marked A at both ends. */
+function shortName(name: string): string {
+  const short = name.replace(/^coupe\s+/i, '')
+  const half = short.slice(0, short.length / 2)
+  return half + half === short ? half : short
+}

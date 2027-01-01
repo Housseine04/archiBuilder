@@ -92,7 +92,7 @@ const isAroundRooms = ({ type }: Element) =>
   type === 'wall' || type === 'pillar' || type === 'railing' || type === 'slab' || type === 'room'
 
 /** Railings, and the outer edges of the slabs. Slabs side by side at the same height count as one. */
-function terraceEdges(project: Project, storeyId: Id): Line[] {
+export function terraceEdges(project: Project, storeyId: Id): Line[] {
   const railings = elementsOf(project, storeyId, 'railing').map(
     ({ path }): Line => ({ points: openLine(path), closed: false }),
   )

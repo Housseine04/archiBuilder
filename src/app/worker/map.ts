@@ -9,7 +9,7 @@ const CUT = 1.2
 /** Shows where the visitor is, even before the architect has chosen how the drawings are made. */
 export function storeyMap(project: Project, storey: Id): StoreyMap | null {
   const { settings } = project
-  const drawing = planDrawing({ ...project, settings: { ...settings, planCut: CUT, scales: { ...settings.scales, plan: SCALE } } }, storey)
+  const drawing = planDrawing({ ...project, settings: { ...settings, style: undefined, planCut: CUT, scales: { ...settings.scales, plan: SCALE } } }, storey)
   if ('missing' in drawing) return null
   // Names and dimensions take no place on the map. Their small strokes are the only open lines with the pen of an edge.
   const marks = drawing.marks.filter((mark) => ['cut-fill', 'opening', 'far-edge', 'incomplete'].includes(mark.ink) || (mark.kind === 'line' && mark.ink === 'edge' && mark.closed))

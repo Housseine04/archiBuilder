@@ -13,14 +13,20 @@ interface NumberFieldProps {
   note?: string | undefined
   /** What else can be done with the value. The note then goes beside it. */
   action?: React.ReactNode
+  /** Opens what there is to know about the value: its name becomes a button. */
+  onOpen?: (() => void) | undefined
   /** Without buttons, for an answer that has no value to start from. */
   isPlain?: boolean
+  /** What an empty field stands for: unknown, unless it says otherwise. */
+  empty?: string | undefined
+  /** An emptied field makes the value unknown again. Without it, the value comes back. */
+  onClear?: (() => string | null) | undefined
 }
 
 /** Held down, a button goes on by itself after this time, then at this pace, in milliseconds. */
 const HOLD = { first: 380, next: 70 }
 
-export function NumberField({ label, value, unit, onChange, note, action, isPlain }: NumberFieldProps) {
+export function NumberField({ label, value, unit, onChange, note, action, onOpen, isPlain, empty, onClear }: NumberFieldProps) {
   const [draft, setDraft] = useState<string | null>(null)
   const [refusal, setRefusal] = useState<string | null>(null)
   const held = useRef<{ value: number; timer: number } | null>(null)
@@ -43,8 +49,10 @@ export function NumberField({ label, value, unit, onChange, note, action, isPlai
     if (draft === null || refusal !== null) return
     const typed = read(draft)
     if (typed !== null) give(typed)
-    else if (draft.trim() === '') setDraft(null)
-    else setRefusal('Il faut un nombre, par exemple 2,40.')
+    else if (draft.trim() === '') {
+      setDraft(null)
+      if (value !== null) setRefusal(onClear?.() ?? null)
+    } else setRefusal('Il faut un nombre, par exemple 2,40.')
   }
 
   const moved = (from: number, by: 1 | -1) => {
@@ -91,25 +99,29 @@ export function NumberField({ label, value, unit, onChange, note, action, isPlai
 
   return (
     <div className={`number${refusal ? ' is-refused' : ''}`}>
-      <div className="number-name">{label}{note && !action && <small>{note}</small>}</div>
+      <div className="number-name">{onOpen ? <button type="button" className="number-open" aria-label={`Plus sur : ${label}`} onClick={onOpen}>{label}<Icon name="next" /></button> : label}{note && !action && <small>{note}</small>}</div>
       <div className="number-control">
         {!isPlain && step(-1)}
         <label className="number-entry">
           <input
             type="text" inputMode={value !== null && value < 0 ? 'text' : 'decimal'} enterKeyHint="done" autoComplete="off" aria-label={label} aria-invalid={refusal !== null}
-            value={shown} placeholder={value === null ? '?' : undefined}
+            value={shown} placeholder={value === null ? empty ?? '?' : undefined}
             // Room for the longest figure, so that the unit stays beside it.
             size={Math.max(4, shown.length)}
             onFocus={(event) => event.currentTarget.select()}
             onChange={(event) => { setDraft(event.target.value); setRefusal(null) }}
             onBlur={commit}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') commit()
+              if (event.key === 'Enter') {
+                // The figure is confirmed, not the form around it.
+                event.preventDefault()
+                commit()
+              }
               else if (event.key === 'Escape' && (draft !== null || refusal !== null)) { event.stopPropagation(); setDraft(null); setRefusal(null) }
               else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); give(moved(start(), event.key === 'ArrowUp' ? 1 : -1)) }
             }}
           />
-          {UNIT[unit] && <span aria-hidden="true">{UNIT[unit]}</span>}
+          {UNIT[unit] && (shown !== '' || empty === undefined) && <span aria-hidden="true">{UNIT[unit]}</span>}
         </label>
         {!isPlain && step(1)}
       </div>

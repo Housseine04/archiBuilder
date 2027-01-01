@@ -23,8 +23,8 @@ const page = drawn(pageOf(project, plan))
 
 describe('real sizes', () => {
   // 5.00 m × 1000 / 50 = 100 mm, and 0.20 m × 1000 / 50 = 4 mm.
-  test('a wall of 5 m is 100 mm long at 1:50 in the SVG file', () => {
-    const svg = pageSvg(page)
+  test('a wall of 5 m is 100 mm long at 1:50 in the SVG file', async () => {
+    const svg = await pageSvg(page)
     expect(svg).toMatch(/^<svg [^>]*width="420mm" height="297mm" viewBox="0 0 420 297"/)
     const { left, right, bottom, top } = extent(svgPaths(svg, 'cut').flat())
     expect(right - left).toBeCloseTo(100, 4)
@@ -42,8 +42,8 @@ describe('real sizes', () => {
   })
 
   // The column of an A3 sheet leaves 66 mm: four parts of 0.50 m, so 2 m on 40 mm.
-  test('the scale bar is as long as what it says', () => {
-    const parts = svgPaths(pageSvg(page), 'frame').filter((path) => path.length === 4 && extent(path).top - extent(path).bottom < 3)
+  test('the scale bar is as long as what it says', async () => {
+    const parts = svgPaths(await pageSvg(page), 'frame').filter((path) => path.length === 4 && extent(path).top - extent(path).bottom < 3)
     const { left, right } = extent(parts.flat())
     expect(right - left).toBeCloseTo(40, 4)
     expect(textsOf(page.marks, 'text')).toEqual(expect.arrayContaining(['0', '0,5', '1', '1,5', '2 m']))
@@ -54,7 +54,7 @@ describe('the sheet', () => {
   test('French letters, m² and Ø are kept in both files', async () => {
     const text = "Hôtel d'été à Ypérac : 12,50 m², Ø 80, cœur, façade « nord »"
     const titled = drawn(pageOf(withSettings(project, { titleBlock: { project: text, client: '', author: '' } }), plan))
-    expect(pageSvg(titled).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')).toContain(text)
+    expect((await pageSvg(titled)).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')).toContain(text)
     // The letter œ is number 156 in the fonts of a PDF.
     const [content] = readPdf(await pagesPdf([titled])).pages
     expect(pdfTexts(content!).join(' ').replaceAll('\u009c', 'œ')).toContain(text)
@@ -158,7 +158,7 @@ describe('the sheet', () => {
     const name = 'Dom Łukasza Đorđe, façade ≥ 3 m'
     const page = drawn(pageOf(withSettings(project, { titleBlock: { project: name, client: '東京 & Co', author: '' } }), plan))
     const inPdf = pdfTexts(readPdf(await pagesPdf([page])).pages[0]!).join(' ')
-    const inSvg = pageSvg(page).replace(/<title>.*<\/title>/, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+    const inSvg = (await pageSvg(page)).replace(/<title>.*<\/title>/, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
     for (const file of [inPdf, inSvg]) {
       expect(file).toContain('Dom Lukasza Dorde, façade >= 3 m')
       // A letter without any equivalent is never lost in silence.

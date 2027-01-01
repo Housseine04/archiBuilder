@@ -1,0 +1,219 @@
+import { fields, flag, json, name, UUID, uuid, whole } from './given'
+import { answer, bytesOf, cookie, cookieOf, fileAnswer, jsonAnswer, refusalAnswer, textOf } from './http'
+import { LARGEST_REQUEST, LARGEST_TEXT, PIECE } from './limits'
+import { missing, noLink, Refusal } from './refusal'
+import type { Online } from './online'
+import { printOf } from './secrets'
+
+interface Visit {
+  request: Request
+  url: URL
+  online: Online
+  /** Of the cookie, whether or not it still opens a session. */
+  print: string | null
+  /** Parts of the address that change, in order. */
+  parts: string[]
+}
+
+/** With a session that is open, and a project that can be opened when the address names one. */
+interface SignedVisit extends Visit {
+  print: string
+  session: string
+  /** The first identifier of the address: the project, where there is one. */
+  id: string
+}
+
+type Open = (visit: Visit) => Promise<Response>
+type Signed = (visit: SignedVisit) => Promise<Response>
+
+const ARCHITECT = { author: 'architect' } as const
+
+const small = (request: Request) => textOf(request, LARGEST_REQUEST)
+const askerOf = ({ request, url, print }: Visit) => ({ host: url.hostname, origin: url.origin, print, from: placeOf(request.headers.get('CF-Connecting-IP') ?? '') })
+
+/** A home or an office has one IPv4 address, or one group of 2^64 IPv6 addresses. */
+const placeOf = (address: string) => (address.includes(':') ? address.split(':').slice(0, 4).join(':') : address)
+
+async function closeEverywhere(online: Online, session: string | null) {
+  const projects = await online.account.projects.there()
+  await Promise.all(projects.map((id) => online.room(id).close(session, 'signed-out')))
+}
+
+const OPEN: Record<string, Open> = {
+  'GET me': async (visit) => answer(await visit.online.account.me(askerOf(visit))),
+  'POST sign-in/options': async (visit) => answer(await visit.online.account.signInOptions(askerOf(visit))),
+  'POST sign-in': async (visit) => {
+    const { token, me } = await visit.online.account.signIn(askerOf(visit), await small(visit.request))
+    return answer(me, cookie(token))
+  },
+  'POST sign-in/code': async (visit) => {
+    const { token, me } = await visit.online.account.signInWithCode(askerOf(visit), await small(visit.request))
+    return answer(me, cookie(token))
+  },
+  'POST register/options': async (visit) => answer(await visit.online.account.registrationOptions(askerOf(visit), await small(visit.request))),
+  'POST register': async (visit) => {
+    const { token, registered, isNewOwner } = await visit.online.account.register(askerOf(visit), await small(visit.request))
+    if (isNewOwner) await closeEverywhere(visit.online, null)
+    return answer(registered, cookie(token))
+  },
+  'GET shared': async ({ request, online }) => {
+    const [, token] = /^Bearer ([\w-]{43})$/.exec(request.headers.get('Authorization') ?? '') ?? []
+    if (!token) throw noLink()
+    const { project, title, shows } = await online.account.openLink(token)
+    return jsonAnswer(await online.room(project).shared(title, shows))
+  },
+}
+
+const SIGNED: Record<string, Signed> = {
+  'POST sign-out': async ({ online, print }) => {
+    const ended = await online.account.signOut(print)
+    if (ended) await closeEverywhere(online, ended)
+    return answer(null, cookie(null))
+  },
+  'GET devices': async ({ online, print }) => answer(await online.account.devices(print)),
+  'DELETE devices/:': async ({ online, id }) => {
+    for (const session of await online.account.removeDevice(id)) await closeEverywhere(online, session)
+    return answer(null)
+  },
+  'DELETE sessions/:': async ({ online, id }) => {
+    await online.account.endSession(id)
+    await closeEverywhere(online, id)
+    return answer(null)
+  },
+  'POST devices/invitation': async ({ online, print }) => answer(await online.account.inviteDevice(print)),
+  'POST codes': async ({ online, print }) => answer(await online.account.renewCodes(print)),
+  'POST handover': async ({ online, print }) => answer(await online.account.inviteOwner(print)),
+  'DELETE handover': async ({ online }) => {
+    await online.account.keepOwner()
+    return answer(null)
+  },
+
+  'GET projects': async ({ online }) => answer(await online.account.projects.all()),
+  // The identifier may be new, or the one of a project that was deleted.
+  'PUT projects/:': async ({ request, online, id }) => {
+    const called = await online.room(id).create(id, await textOf(request, LARGEST_TEXT))
+    return answer(await online.account.projects.add(id, called))
+  },
+  'DELETE projects/:': async ({ online, id }) => {
+    const card = await online.account.projects.remove(id)
+    await online.room(id).close(null, 'gone')
+    return answer(card)
+  },
+  'POST projects/:/back': async ({ online, id }) => answer(await online.account.projects.takeBack(id)),
+}
+
+/** For a project that can be opened. */
+const PROJECT: Record<string, Signed> = {
+  'GET projects/:': async ({ online, id }) => jsonAnswer(await online.room(id).open()),
+  'PATCH projects/:': async ({ request, online, id }) => {
+    const change = fields(json(await small(request)), 'name', 'isArchived')
+    const isArchived = change.isArchived === undefined ? null : flag(change.isArchived)
+    if (change.name !== undefined) await online.room(id).rename(name(change.name))
+    if (isArchived !== null) await online.account.projects.setArchived(id, isArchived)
+    return answer(await online.account.projects.card(id))
+  },
+  'POST projects/:/duplicate': async ({ request, online, id }) => {
+    const { id: given, name: called } = fields(json(await small(request)), 'id', 'name')
+    const copy = uuid(given)
+    const before = await online.account.projects.known(copy)
+    if (before) return answer(before)
+    const text = await online.room(id).copied(copy, name(called))
+    await checkRoom(online, (await online.account.projects.card(id)).used)
+    // The project comes last: as long as it is not in the list, asking again goes on with the files.
+    await online.files(copy).copyFrom(id)
+    await online.account.projects.add(copy, await online.room(copy).create(copy, text))
+    await online.account.projects.setUsed(copy, await online.files(copy).used())
+    return answer(await online.account.projects.card(copy))
+  },
+  'POST projects/:/changes': async ({ request, online, id }) => jsonAnswer(await online.room(id).change(ARCHITECT, await textOf(request, LARGEST_TEXT))),
+  'GET projects/:/steps': async ({ url, online, id }) => {
+    const before = url.searchParams.get('before')
+    return answer(await online.room(id).steps(before === null ? null : uuid(before)))
+  },
+  'GET projects/:/versions/:': async ({ online, id, parts }) => jsonAnswer(await online.room(id).version(parts[1]!)),
+  'GET projects/:/copy': async ({ online, id }) => {
+    const { name, bytes } = await online.files(id).copyOf(id)
+    return fileAnswer(bytes, name, 'application/zip')
+  },
+  'GET projects/:/live': async ({ request, url, online, id, session }) => {
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') throw missing()
+    return online.room(id).live(request, session, whole(Number(url.searchParams.get('since') ?? NaN)))
+  },
+
+  'GET projects/:/files': async ({ online, id }) => answer({ files: await online.files(id).list(), storage: await online.account.projects.storage() }),
+  'POST projects/:/files': async ({ request, online, id }) => {
+    const { used, limit } = await online.account.projects.storage()
+    const upload = await online.files(id).start(await small(request), limit - used)
+    await online.account.projects.setUsed(id, await online.files(id).used())
+    return answer(upload)
+  },
+  'PUT projects/:/files/:/pieces/#': async ({ request, online, id, parts: [, file, n] }) => {
+    const bytes = await bytesOf(request, PIECE)
+    try {
+      return answer(await online.files(id).put(file!, Number(n), bytes.buffer))
+    } catch (error) {
+      // A file that is refused is gone.
+      await online.account.projects.setUsed(id, await online.files(id).used())
+      throw error
+    }
+  },
+  'GET projects/:/files/:': async ({ online, id, parts }) => {
+    const { file, bytes } = await online.files(id).read(parts[1]!)
+    return fileAnswer(bytes, file.name, file.type!)
+  },
+  'DELETE projects/:/files/:': async ({ online, id, parts }) => {
+    await online.files(id).remove(parts[1]!)
+    await online.account.projects.setUsed(id, await online.files(id).used())
+    return answer(null)
+  },
+
+  'GET projects/:/links': async ({ online, id }) => answer(await online.account.links.of(id)),
+  'POST projects/:/links': async ({ request, online, id }) => answer(await online.account.links.add(id, await small(request))),
+  'DELETE projects/:/links/:': async ({ online, id, parts }) => {
+    await online.account.links.revoke(id, parts[1]!)
+    return answer(null)
+  },
+}
+
+async function checkRoom(online: Online, size: number) {
+  const { used, limit } = await online.account.projects.storage()
+  if (used + size > limit) throw new Refusal('full', "Il n'y a plus assez de place pour copier les fichiers de ce projet. Supprimez des fichiers ou des projets dont vous n'avez plus besoin.")
+}
+
+type Route = { method: string; address: RegExp } & ({ kind: 'open'; respond: Open } | { kind: 'signed' | 'project'; respond: Signed })
+
+/** `:` stands for an identifier and `#` for a small number. Nothing else that changes can be in an address. */
+function placed(key: string) {
+  const [method, path] = key.split(' ') as [string, string]
+  return { method, address: new RegExp(`^/api/${path.replaceAll(':', `(${UUID})`).replaceAll('#', '(\\d{1,4})')}$`) }
+}
+
+const ROUTES: Route[] = [
+  ...Object.entries(OPEN).map(([key, respond]) => ({ ...placed(key), kind: 'open' as const, respond })),
+  ...Object.entries(SIGNED).map(([key, respond]) => ({ ...placed(key), kind: 'signed' as const, respond })),
+  ...Object.entries(PROJECT).map(([key, respond]) => ({ ...placed(key), kind: 'project' as const, respond })),
+]
+
+/** A browser says which site a change comes from. Another site cannot make one in the name of the architect, nor listen to a project. */
+function checkOrigin(request: Request, url: URL) {
+  const isReading = request.method === 'GET' && !request.headers.has('Upgrade')
+  if (!isReading && request.headers.get('Origin') !== url.origin) throw new Refusal('invalid', "Cette demande ne vient pas de l'application.")
+}
+
+async function respond(request: Request, online: Online): Promise<Response> {
+  const url = new URL(request.url)
+  const [route, parts] = ROUTES.filter(({ method }) => method === request.method)
+    .map((route) => [route, route.address.exec(url.pathname)?.slice(1)] as const)
+    .find(([, parts]) => parts) ?? []
+  if (!route || !parts) throw missing()
+  checkOrigin(request, url)
+  const token = cookieOf(request)
+  const visit: Visit = { request, url, online, print: token === null ? null : await printOf(token), parts }
+  if (route.kind === 'open') return route.respond(visit)
+  const id = parts[0] ?? ''
+  const { session } = await online.account.enter(visit.print, route.kind === 'project' ? id : null)
+  return route.respond({ ...visit, print: visit.print!, session, id })
+}
+
+/** Everything under /api/. The worker itself only leads each request to the object that answers it: it has 10 ms for that. */
+export const routeTo = (request: Request, online: Online): Promise<Response> => respond(request, online).catch(refusalAnswer)

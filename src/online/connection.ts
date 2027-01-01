@@ -1,0 +1,85 @@
+import { createStore, type Store } from '../app/store'
+
+/** Whether the server can be reached. Nothing else decides it, so that every screen says the same. */
+export interface Connection {
+  state: Store<{ isLost: boolean }>
+  /** A request had no answer: it is tried again from time to time until one has. */
+  failed(): void
+  /** Something looks wrong: asks the server at once. */
+  check(): void
+  /** Told each time the server answers again. */
+  onBack(listener: () => void): () => void
+  dispose(): void
+}
+
+/** What the browser says of the network and of the page. */
+export interface Signals {
+  isOnline(): boolean
+  isHidden(): boolean
+  /** The network came or went, or the page came back in front. */
+  onChange(listener: () => void): () => void
+}
+
+/** Time before the next attempt, in milliseconds: it doubles each time. */
+const [FIRST, LONGEST] = [1000, 30_000]
+
+/** `probe` asks the server anything, and fails when there is no answer. */
+export function createConnection(probe: () => Promise<unknown>, signals: Signals): Connection {
+  const state = createStore({ isLost: !signals.isOnline() })
+  const listeners = new Set<() => void>()
+  let pause = FIRST
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let isAsking = false
+
+  function stopWaiting() {
+    if (timer) clearTimeout(timer)
+    timer = null
+  }
+
+  async function ask() {
+    if (isAsking) return
+    stopWaiting()
+    isAsking = true
+    const isAnswered = await probe().then(() => true, () => false)
+    isAsking = false
+    if (isAnswered) back()
+    else failed()
+  }
+
+  function back() {
+    pause = FIRST
+    stopWaiting()
+    if (!state.get().isLost) return
+    state.set({ isLost: false })
+    for (const listener of [...listeners]) listener()
+  }
+
+  function failed() {
+    if (!state.get().isLost) state.set({ isLost: true })
+    // In the background, the system stops the page anyway. It asks again when it comes back.
+    if (timer || isAsking || signals.isHidden()) return
+    timer = setTimeout(() => void ask(), pause)
+    pause = Math.min(pause * 2, LONGEST)
+  }
+
+  const unlisten = signals.onChange(() => {
+    if (!signals.isOnline()) return failed()
+    if (signals.isHidden()) return
+    pause = FIRST
+    if (state.get().isLost) void ask()
+  })
+  if (state.get().isLost) failed()
+
+  return {
+    state, failed,
+    check: () => void ask(),
+    onBack(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    dispose() {
+      stopWaiting()
+      unlisten()
+    },
+  }
+}

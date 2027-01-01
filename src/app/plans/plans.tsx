@@ -8,6 +8,7 @@ import { sheetPng } from '../export/png'
 import { SetDialog } from '../export/set-dialog'
 import { useExport } from '../export/working'
 import { typeset } from '../number'
+import { AddDrawing, EditDrawing } from '../panels/in-plans'
 import { Dialog } from '../parts/dialog'
 import { Icon } from '../parts/icons'
 import type { Sheet } from '../worker/messages'
@@ -58,6 +59,7 @@ export function Plans() {
             </ul>
           </section>
         ))}
+        <AddDrawing onAdded={setChosen} />
         <h3>Vue 3D</h3>
         <ul className="rows">
           <li><button type="button" disabled={!isShown} onClick={() => setAsked('image')}>Image de la vue</button></li>
@@ -72,6 +74,7 @@ export function Plans() {
               <header>
                 <button type="button" className="icon-button reading-back" aria-label="Tous les dessins" onClick={() => setIsReading(false)}><Icon name="back" /></button>
                 {known && <Name known={known} />}
+                <EditDrawing key={open} drawing={open} />
                 {known && 'sheet' in known && <SheetExports sheet={known.sheet} onExport={run} projectName={project.name} ask={desk.ask} />}
               </header>
               {known && ('sheet' in known ? <SheetView {...known} /> : <Missing {...known} onSettings={() => setAsked('settings')} />)}

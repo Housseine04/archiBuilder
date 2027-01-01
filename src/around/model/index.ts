@@ -1,0 +1,91 @@
+import type { Point } from '../../core/types'
+import { known } from '../../core/values'
+import { boxOf } from '../../plan/polygon'
+import { fromProject, toProject } from '../frame'
+import { isHidden, standingOf, treeStanding } from '../heights'
+import { OWNER, type AroundModel, type Extract, type HeightFrom, type ModelOrder } from '../types'
+import { heightsOf, reliefMesh } from './ground'
+import { groundPicture } from './picture'
+import { createVolumes, laid } from './volumes'
+
+/** A tree is a ball on a pin, as in a model of cardboard: this part of its height, and never wider than this. */
+const CROWN = { share: 0.34, widest: 5 }
+/** Radius and sides of the ring that marks a tree without a height. */
+const RING = { radius: 1.2, sides: 10 }
+
+const ESTIMATED: ReadonlySet<HeightFrom> = new Set(['storeys', 'rule'])
+
+/** Turns an extract into what the viewer draws. Null while level 0.00 has no height: nothing could be placed without a guess. */
+export function makeModel({ relief, neighbours, trees, grounds: areas, radius }: Extract, { around, north, footprint, hasBasement }: ModelOrder): AroundModel | null {
+  const zero = known(around.zero)
+  if (zero === undefined) return null
+  const [place, back] = [toProject(around.at, north), fromProject(around.at, north)]
+  const heights = heightsOf(relief)
+  const ground = (at: Point) => heights(back(at)) - zero
+  const volumes = createVolumes()
+  const standing: number[] = []
+  const balls: number[] = []
+  const ballOwners: number[] = []
+  const counts: AroundModel['counts'] = { measured: 0, architect: 0, storeys: 0, rule: 0, unknown: 0 }
+
+  const stand = (at: Point, wide: number, base: number, top: number, from: HeightFrom) =>
+    standing.push(...at, wide, base, top, ESTIMATED.has(from) ? 1 : 0, 0, 0) / OWNER - 1
+
+  for (const one of neighbours) {
+    if (isHidden(around, one.id)) continue
+    const outlines = one.footprint.map((area) => laid(area, place))
+    const { from, top, bottom } = standingOf(one, around)
+    const spots = outlines.flatMap(({ outer }) => outer)
+    // A volume without a level face below has no outline. Its points say where it stands.
+    for (let i = 0; spots.length < 3 && one.volume && i < one.volume.points.length; i += 3) spots.push(place([one.volume.points[i]!, one.volume.points[i + 1]!]))
+    if (spots.length === 0) continue
+    counts[from]++
+    const { minX, minY, maxX, maxY } = boxOf(spots)
+    const middle: Point = [(minX + maxX) / 2, (minY + maxY) / 2]
+    const wide = Math.hypot(maxX - minX, maxY - minY) / 2
+    const grounds = spots.map(ground)
+    const [low, mean] = [Math.min(...grounds), grounds.reduce((sum, v) => sum + v, 0) / spots.length]
+    if (one.volume) {
+      const lowest = one.volume.points.reduce((least, v, i) => (i % 3 === 2 ? Math.min(least, v) : least), Infinity) - zero
+      volumes.solid(one, stand(middle, wide, low, lowest + top, from), place, zero, ground, one.height ? top / one.height : 1)
+    } else if (from === 'unknown') volumes.outline(outlines, stand(middle, wide, low, low, from), ground)
+    else volumes.block(outlines, stand(middle, wide, low, mean + top, from), ground, bottom > 0 ? mean + bottom : null, mean + top)
+  }
+
+  for (const tree of trees) {
+    if (isHidden(around, tree.id)) continue
+    const at = place(tree.at)
+    const base = ground(at)
+    const { from, top } = treeStanding(tree, around)
+    if (from === 'unknown') {
+      const owner = stand(at, RING.radius, base, base, from)
+      const spots = Array.from({ length: RING.sides }, (_, i) => {
+        const turn = (i / RING.sides) * 2 * Math.PI
+        return [at[0] + Math.cos(turn) * RING.radius, at[1] + Math.sin(turn) * RING.radius, base + 0.08]
+      })
+      spots.forEach((to, i) => volumes.edge(spots[(i || spots.length) - 1]!, to, owner))
+      continue
+    }
+    const wide = Math.min(top * CROWN.share, CROWN.widest)
+    const owner = stand(at, wide, base, base + top, 'measured')
+    balls.push(...at, base + top - wide, wide)
+    ballOwners.push(owner)
+    volumes.edge([...at, base], [...at, base + top - wide], owner)
+  }
+
+  const made = volumes.done()
+  const shown = reliefMesh(relief, place, back, ground, { footprint, isClosed: !hasBasement })
+  let [low, high] = [Infinity, -Infinity]
+  for (const positions of [shown.positions, made.volumes.positions]) {
+    for (let i = 2; i < positions.length; i += 3) [low, high] = [Math.min(low, positions[i]!), Math.max(high, positions[i]!)]
+  }
+  return {
+    ...made,
+    standing: new Float32Array(standing),
+    crowns: { balls: new Float32Array(balls), owners: new Uint16Array(ballOwners) },
+    relief: shown,
+    levels: { across: relief.across, heights: Float32Array.from(relief.heights, (height) => height - zero) },
+    ground: groundPicture(areas, relief.reach, back),
+    centre: place([0, 0]), radius, low, high, counts,
+  }
+}

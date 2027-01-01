@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { missingForSheets, space } from '../../draw/page'
+import { missingForSheets } from '../../draw/page'
+import { space } from '../../draw/sheets'
 import { useDesk, useStage, useWorkshop } from '../context'
 import { Dialog } from '../parts/dialog'
 import { Switch } from '../parts/switch'
@@ -25,12 +26,12 @@ export function SetDialog({ onClose }: { onClose(): void }) {
   const { run, view } = useExport(onClose)
   const groups = groupsOf(project)
   const views = [...STANDARD, ...saved.map((one) => ({ title: one.name, view: one }))]
-  const { sheetFormat } = project.settings
+  const { sheetFormat, style } = project.settings
 
   async function make() {
     const drawings = groups.flatMap(({ ids }) => ids)
     await run('Export de tout le projet', async ({ progress, signal }) => {
-      const [across, up] = sheetFormat && missingForSheets(project.settings).length === 0 ? space(sheetFormat) : [0, 0]
+      const [across, up] = sheetFormat && missingForSheets(project.settings).length === 0 ? space(sheetFormat, style?.block?.place) : [0, 0]
       const order = { width: Math.round(across * PICTURE), height: Math.round(up * PICTURE), soft: false, signal }
       const images = across > 0 ? await stage.pictures(views.map((one) => one.view), order, (share) => progress(share * SHARES.pictures)) : []
       const pictures = images.map((image, i) => ({ title: views[i]!.title, image }))

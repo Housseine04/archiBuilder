@@ -1,20 +1,23 @@
 import { highestPoint } from '../core/highest'
-import type { Id, Point, Project } from '../core/types'
+import { memo } from '../core/memo'
+import type { ElevationView, Id, Point, Project } from '../core/types'
 import { find } from '../core/values'
 import type { Shape } from '../shapes/types'
-import { viewTowards } from './faces'
+import { viewTowards, type Look as Surface } from './faces'
 import { groundMarks, heightMarks } from './heights'
+import { lookOf } from './look'
 import { notesFor } from './notes'
 import { ringsByLook } from './outline'
 import { shownOutside } from './outside'
-import { boxOf, drawingOf, line } from './paper'
-import { waitingMarks } from './places'
+import { boxOf, drawingOf } from './paper'
+import { waitingLines } from './places'
 import { isProposed } from './project'
 import { remakable } from './remake'
-import { bodiesOf, groundUnder, inkOf, ownerOf, screenOf, sightOf } from './sight'
+import { seenMarks, seenOf, type Seen } from './seen'
+import { bodiesOf, groundUnder, screenOf, sightOf } from './sight'
 import { courses, toneOf } from './tones'
 import type { Drawing, Mark, NotYet, Spot } from './types'
-import { placesOf, withoutVolume } from './unknown'
+import { placesOf, withoutVolume, type LeftOut } from './unknown'
 
 /** The ground is in front of every building, in metres. */
 const NEAREST = -1000
@@ -30,38 +33,52 @@ export function elevationDrawing(project: Project, elevationId: Id, shapes: Read
 
   const mm = 1000 / scale
   const onPaper = ([u, v]: Point): Spot => [u * mm, v * mm]
-  const view = viewTowards(elevation.towards)
+  const look = lookOf(project.settings.style)
+  const lacking = withoutVolume(project, shapes, shownOutside(project, elevation))
+  const { seen, surfaces } = geometryOf(project, elevation, shapes, lacking)
+  const isWaiting = (id: Id) => {
+    const element = find(project.elements, id)
+    return shapes.get(id)!.incomplete.length > 0 || (element !== undefined && isProposed(project, element))
+  }
+  if (seen.lines.length === 0) return { id, title, missing: ["Aucune partie visible n'a encore de volume.", ...notesFor(project, everything(lacking.map((one) => one.id)))] }
+
+  const tones = look.hides.has('finishes') ? [] : surfaces.flatMap(({ look: own, rings }): Mark[] => {
+    const finish = own.finish === null ? undefined : find(project.finishes, own.finish)
+    const onSheet = rings.map((ring) => ring.map(onPaper))
+    return [{ kind: 'area', ink: 'finish', rings: onSheet, colour: toneOf(own, finish) }, ...(finish?.pattern === 'brick' ? courses(onSheet, mm) : [])]
+  })
+  const building = [...tones, ...seenMarks(seen, isWaiting, mm)]
+  const box = boxOf(building)
+  const marks = [...building, ...groundMarks(box, null, look), ...heightMarks(project, box, highestPoint(project), mm, look)]
+  const notes = notesFor(project, everything([...seen.shown, ...lacking.map((one) => one.id)]), lacking)
+  return remakable(drawingOf({ id, title, scale, notes }, marks), project, 'elevation', (other) => elevationDrawing(other, elevationId, shapes))
+}
+
+interface Geometry {
+  seen: Seen
+  surfaces: { look: Surface; rings: Point[][] }[]
+}
+
+const kept = memo<ElevationView, Geometry>()
+
+/** What is seen of the building, in metres. Neither the style nor the scale changes it. */
+function geometryOf(project: Project, elevation: ElevationView, shapes: ReadonlyMap<Id, Shape>, lacking: readonly LeftOut[]): Geometry {
+  const { elements, globals, levels, storeys, assemblies } = project
+  return kept(elevation, [elements, globals, levels, storeys, assemblies, ...shapes.values()], () => makeGeometry(project, elevation, shapes, lacking))
+}
+
+function makeGeometry(project: Project, { towards }: ElevationView, shapes: ReadonlyMap<Id, Shape>, lacking: readonly LeftOut[]): Geometry {
+  const view = viewTowards(towards)
   const bodies = bodiesOf([...shapes.values()].filter(({ type }) => type !== 'item'), view)
   // The ground hides the foundations.
   const earth = groundUnder(bodies)
   const ground = screenOf(earth.between(earth.from, earth.to), NEAREST)
   const horizon = ground.slice(0, 1).map(({ body }) => ({ body, a: [earth.from, 0, NEAREST] as const, b: [earth.to, 0, NEAREST] as const }))
   const sight = sightOf(bodies, { fronts: ground, edges: horizon })
-  const { strokes, clear, shown } = sight
-
-  const drawn = strokes.flatMap((stroke) => {
-    const owner = ownerOf(stroke)
-    if (!owner) return []
-    const element = find(project.elements, owner.shape)
-    const isUnsure = shapes.get(owner.shape)!.incomplete.length > 0 || (element && isProposed(project, element))
-    const ink = isUnsure ? 'incomplete' : inkOf(stroke, owner)
-    return [line(ink, [onPaper(stroke.from), onPaper(stroke.to)])]
-  })
-  const lacking = withoutVolume(project, shapes, shownOutside(project, elevation))
-  if (drawn.length === 0) return { id, title, missing: ["Aucune partie visible n'a encore de volume.", ...notesFor(project, everything(lacking.map((one) => one.id)))] }
-
-  const surfaces = [...ringsByLook(strokes)].filter(([look]) => look.type !== 'screen').flatMap(([look, rings]): Mark[] => {
-    const finish = look.finish === null ? undefined : find(project.finishes, look.finish)
-    const onSheet = rings.map((ring) => ring.map(onPaper))
-    return [{ kind: 'area', ink: 'finish', rings: onSheet, colour: toneOf(look, finish) }, ...(finish?.pattern === 'brick' ? courses(onSheet, mm) : [])]
-  })
-  const glass = clear.map(({ from, to }) => line('far-edge', [onPaper(from), onPaper(to)]))
-  const waiting = waitingMarks(shapes, lacking, placesOf(project, shapes, lacking), view, sight, mm)
-  const building = [...surfaces, ...drawn, ...glass, ...waiting]
-  const box = boxOf(building)
-  const marks = [...building, ...groundMarks(box, null), ...heightMarks(project, box, highestPoint(project), mm)]
-  const notes = notesFor(project, everything([...shown, ...lacking.map((one) => one.id)]), lacking)
-  return remakable(drawingOf({ id, title, scale, notes }, marks), project, 'elevation', (other) => elevationDrawing(other, elevationId, shapes))
+  return {
+    seen: seenOf(sight, waitingLines(shapes, lacking, placesOf(project, shapes, lacking), view, sight)),
+    surfaces: [...ringsByLook(sight.strokes)].filter(([look]) => look.type !== 'screen').map(([look, rings]) => ({ look, rings })),
+  }
 }
 
 const everything = (elements: Id[]) => ({ elements: new Set(elements), storeys: new Set<Id>(), levels: null })

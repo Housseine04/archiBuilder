@@ -1,8 +1,13 @@
-import type { Element, Id, Opening, OutputId, Project, Wall } from '../core/types'
+import { lazy, once } from '../core/memo'
+import type { Element, Id, Opening, OutputId, Project, Room, Wall } from '../core/types'
 import { groupBy } from '../core/values'
+import type { Polygon } from '../plan'
+import { aroundRoom, siteOf, type Around } from './around'
 import { makeBlock, makeFloor } from './blocks'
+import { wallTops } from './coping'
 import { makeItem } from './items'
 import { createKit, type Kit } from './kit'
+import { makeLining } from './linings'
 import { makeRailing } from './railings'
 import { makeStair } from './stairs'
 import { outdoorSides, placedWalls, type Sides } from './storeys'
@@ -44,13 +49,17 @@ export async function createShaper(): Promise<Shaper> {
       const outdoors = once((storey: Id) => outdoorSides(project, storey))
       const walls = once((storey: Id) => placedWalls(project, storey))
       const sidesOf = (element: Solid) => (element.type === 'wall' && element.external ? outdoors(element.storey).get(element.id) : undefined)
-      const traits = (element: Solid) => traitsOf(element, openings.get(element.id) ?? [], sidesOf(element))
+      const site = siteOf(project)
+      const around = once((room: Room) => aroundRoom(project, room, site))
+      const tops = lazy(() => wallTops(Object.keys(project.storeys).flatMap(site.walls), site.plates()))
+      const nearTo = (element: Solid) => (element.type === 'wall' ? tops().get(element.id)?.onTop : element.type === 'room' ? around(element) : undefined)
+      const traits = once((element: Solid) => traitsOf(element, openings.get(element.id) ?? [], sidesOf(element), nearTo(element)))
 
       const due = new Set(changed?.flatMap((output) => (output.startsWith(SOLID) ? [output.slice(SOLID.length)] : [])) ?? [...made.keys(), ...solids.keys()])
-      for (const [id, one] of made) {
-        const element = solids.get(id)
-        if (!element || one.traits !== traits(element)) due.add(id)
-      }
+      // The core counts every room of a storey where a wall changed. What is around a room says whether its linings do.
+      if (changed) for (const id of due) if (solids.get(id)?.type === 'room') due.delete(id)
+      for (const [id, element] of solids) if (made.get(id)?.traits !== traits(element)) due.add(id)
+      for (const id of made.keys()) if (!solids.has(id)) due.add(id)
 
       const result = new Map<Id, Shape | null>()
       for (const id of due) for (const old of made.get(id)?.ids ?? []) result.set(old, null)
@@ -59,8 +68,8 @@ export async function createShaper(): Promise<Shaper> {
         made.delete(id)
         if (!element) continue
         const fresh = element.type === 'wall'
-          ? makeWall(project, element, openings.get(id) ?? [], walls(element.storey).get(id)!, sidesOf(element), kit)
-          : [makeOther(project, element, kit)]
+          ? makeWall(project, element, openings.get(id) ?? [], walls(element.storey).get(id)!, sidesOf(element), tops().get(id), kit)
+          : [element.type === 'room' ? makeLining(element, around(element), kit) : makeOther(project, element, kit)]
         for (const shape of fresh) result.set(shape.id, shape)
         made.set(id, { ids: fresh.map((shape) => shape.id), traits: traits(element) })
       }
@@ -78,11 +87,13 @@ export async function createShaper(): Promise<Shaper> {
   }
 }
 
-type Solid = Exclude<Element, { type: 'opening' | 'room' }>
+type Solid = Exclude<Element, { type: 'opening' }>
 
-const isSolid = (element: Element): element is Solid => element.type !== 'opening' && element.type !== 'room'
+/** A room has no volume, but the finishes that were chosen for it have one. */
+const isSolid = (element: Element): element is Solid =>
+  element.type !== 'opening' && (element.type !== 'room' || Object.keys(element.finishes ?? {}).length > 0)
 
-function makeOther(project: Project, element: Exclude<Solid, Wall>, kit: Kit): Shape {
+function makeOther(project: Project, element: Exclude<Solid, Wall | Room>, kit: Kit): Shape {
   switch (element.type) {
     case 'slab': case 'roof': return makeFloor(project, element, kit)
     case 'pillar': case 'lift': case 'footing': return makeBlock(project, element, kit)
@@ -94,19 +105,10 @@ function makeOther(project: Project, element: Exclude<Solid, Wall>, kit: Kit): S
 
 /**
  * What a shape shows that the core does not count as a change of its volume: its storey, which finish it has among
- * those that look the same, and the side of a wall that other walls or a terrace leave outdoors.
+ * those that look the same, the side of a wall that other walls or a terrace leave outdoors, and what stands on a wall or
+ * around a room.
  */
-function traitsOf(element: Solid, openings: Opening[], sides: Sides | undefined): string {
-  const own = (one: Solid | Opening) => [one.id, one.storey, 'finish' in one ? one.finish : undefined]
-  return JSON.stringify([own(element), openings.map(own), sides])
-}
-
-/** Works out each answer the first time it is asked for. */
-function once<K, T>(answer: (key: K) => T): (key: K) => T {
-  const known = new Map<K, T>()
-  return (key) => {
-    const value = known.get(key) ?? answer(key)
-    known.set(key, value)
-    return value
-  }
+function traitsOf(element: Solid, openings: Opening[], sides: Sides | undefined, near: Polygon[] | Around | null | undefined): string {
+  const own = (one: Solid | Opening) => [one.id, one.storey, 'finish' in one ? one.finish : undefined, 'finishes' in one ? one.finishes : undefined]
+  return JSON.stringify([own(element), openings.map(own), sides, near])
 }

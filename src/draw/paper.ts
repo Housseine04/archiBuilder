@@ -9,25 +9,27 @@ export interface Box {
 }
 
 type Text = Extract<Mark, { kind: 'text' }>
+export type Line = Extract<Mark, { kind: 'line' }>
 
-export const line = (ink: Ink, points: Spot[], closed = false): Mark => ({ kind: 'line', ink, points, closed })
+export const line = (ink: Ink, points: Spot[], closed = false): Line => ({ kind: 'line', ink, points, closed })
 
-export const words = (ink: Ink, at: Spot, text: string, size: number, more: Partial<Pick<Text, 'align' | 'turned' | 'strong'>> = {}): Text =>
+export const words = (ink: Ink, at: Spot, text: string, size: number, more: Partial<Pick<Text, 'align' | 'turned' | 'strong' | 'font'>> = {}): Text =>
   ({ kind: 'text', ink, at, text, size, align: 'centre', ...more })
 
 /** Parts of the letter size above and below the line on which a text stands. */
 const ABOVE = 0.72
-const BELOW = 0.21
+const BELOW = { sans: 0.21, serif: 0.26, narrow: 0.21, hand: 0.42 }
 /** Degrees between the points that stand for an arc. */
 const ARC_STEP = 7.5
 
 /** The corners of the place that a text takes. */
-function textCorners({ at: [x, y], text, size, align, turned = 0, strong }: Text): Spot[] {
-  const width = textWidth(text, size, strong)
+function textCorners({ at: [x, y], text, size, align, turned = 0, strong, font }: Text): Spot[] {
+  const width = textWidth(text, size, { strong, font })
+  const below = BELOW[font ?? 'sans']
   const left = align === 'left' ? 0 : align === 'right' ? -width : -width / 2
   const [cos, sin] = [Math.cos((turned * Math.PI) / 180), Math.sin((turned * Math.PI) / 180)]
   const corner = (u: number, v: number): Spot => [x + u * cos - v * sin, y + u * sin + v * cos]
-  return [corner(left, -BELOW * size), corner(left + width, -BELOW * size), corner(left + width, ABOVE * size), corner(left, ABOVE * size)]
+  return [corner(left, -below * size), corner(left + width, -below * size), corner(left + width, ABOVE * size), corner(left, ABOVE * size)]
 }
 
 /** The points that stand for a mark, ring by ring. */

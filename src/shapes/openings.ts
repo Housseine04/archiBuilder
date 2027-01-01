@@ -46,6 +46,13 @@ export function makeOpening(project: Project, opening: Opening, { wall, base, of
   return shapeOf(opening, doorPieces(hole, seat, wall.external, opening.leaf, looks, kit))
 }
 
+/** Where the surfaces of a room end in an opening: behind the frame, or in the middle of a wall that has none there. */
+export function endIn({ kind }: Opening, { external }: Wall, offsets: readonly number[], layers: readonly Layer[]): number {
+  const isFramed = kind === 'window' || kind === 'glazed' || (kind === 'door' && external)
+  const { left, right } = isFramed ? seatOf(offsets, layers) : { left: offsets[0]!, right: offsets.at(-1)! }
+  return (left + right) / 2
+}
+
 /** A frame stands where the insulation and the cavity are, which it hides, or in the middle of a wall without them. */
 function seatOf(offsets: readonly number[], layers: readonly Layer[]): Seat {
   const isHidden = ({ role }: Layer) => role === 'insulation' || role === 'cavity'

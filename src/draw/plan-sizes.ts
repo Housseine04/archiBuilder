@@ -4,16 +4,26 @@ import type { Polygon } from '../plan'
 import { contains } from '../plan/polygon'
 import { stationsOf } from '../shapes/ribbon'
 import { outdoorSides } from '../shapes/storeys'
-import { chain, isReadable, ROW, stopsOf } from './chain'
+import { chain, isReadable, rowOf, stopsOf } from './chain'
+import type { Look } from './look'
 import { boxOf, type Box } from './paper'
+import { crossing, type Ground } from './place'
 import { cornersOf, facesOf, type PlanOpening } from './plan-openings'
 import type { PlanWall } from './plan-walls'
 import { region, ringsOf } from './region'
 import type { Mark, Spot } from './types'
 
-/** On paper, in millimetres: from the drawing to the first chain, and from an oblique or hidden wall to its own chain. */
-const FIRST = 9
-const BESIDE_WALL = 6.5
+/**
+ * On paper, in millimetres, without the height of the figures: from the drawing to the first chain, and from an oblique
+ * or hidden wall to its own chain.
+ */
+const FIRST = 6.5
+const BESIDE_WALL = 4
+/** How much further from its wall such a chain may go, to leave the furniture of a terrace clear, and what a millimetre of it costs. */
+const ASIDE = 30
+const PULL = 0.5
+/** A line across a figure, compared with a line across a line. */
+const OVER_FIGURE = 4
 /** Length of the thin lines of a chain towards the building. */
 const REACH = 3
 /** In metres: how far beyond a face a point is looked at, and how close two lines are the same. */
@@ -52,16 +62,29 @@ interface Bay {
   jambs: Point[]
 }
 
-/**
- * The dimensions around the building: openings, breaks of the façade, and the whole length on each side of the sheet.
- * Walls that no side of the sheet faces have their own chain beside them. `box` is what is already drawn, on paper.
- */
-export function outsideChains(project: Project, walls: readonly PlanWall[], openings: readonly PlanOpening[], rooms: readonly Polygon[], box: Box, mm: number): Mark[] {
+/** What is measured around a building: its outside faces, and the openings in them. */
+export interface Outside {
+  edges: Edge[]
+  bays: Bay[]
+}
+
+export function outsideOf(project: Project, walls: readonly PlanWall[], openings: readonly PlanOpening[], rooms: readonly Polygon[]): Outside {
   const external = walls.filter(({ wall }) => wall.external)
   const isOnCurve = curvesOf(external)
-  const edges = region(external.map(({ shape }) => shape.outline)).flatMap(ringsOf).flatMap((ring, i) => edgesOf(ring, i * 1e6, isOnCurve))
+  return {
+    edges: region(external.map(({ shape }) => shape.outline)).flatMap(ringsOf).flatMap((ring, i) => edgesOf(ring, i * 1e6, isOnCurve)),
+    bays: openings.filter(({ wall }) => wall.wall.external).flatMap((opening) => baysOf(project, opening, rooms)),
+  }
+}
+
+/**
+ * The dimensions around the building: openings, breaks of the façade, and the whole length on each side of the sheet.
+ * Walls that no side of the sheet faces have their own chain beside them, where it crosses the least.
+ * `box` is what is already drawn, on paper, and `ground` what lies on the floor.
+ */
+export function outsideChains({ edges, bays }: Outside, box: Box, ground: Ground, mm: number, look: Look): Mark[] {
   if (edges.length === 0) return []
-  const bays = openings.filter(({ wall }) => wall.wall.external).flatMap((opening) => baysOf(project, opening, rooms))
+  const [first, besideWall] = [FIRST, BESIDE_WALL].map((space) => space + look.size.dimension) as [number, number]
   const left = new Set(bays)
 
   const rowsOf = SIDES.map((side) => {
@@ -75,7 +98,7 @@ export function outsideChains(project: Project, walls: readonly PlanWall[], open
     for (const bay of faced) left.delete(bay)
     const all = [breaks[0]!, breaks.at(-1)!]
     const jambs = faced.flatMap((bay) => bay.jambs.map((jamb) => side.flat(jamb)[0]))
-    const rows = [stopsOf([...breaks, ...jambs]), breaks].filter((row, i, list) => (i === 0 || row.length < list[0]!.length) && row.length > 2 && isReadable(row, mm))
+    const rows = [stopsOf([...breaks, ...jambs]), breaks].filter((row, i, list) => (i === 0 || row.length < list[0]!.length) && row.length > 2 && isReadable(row, mm, look))
     return { side, rows: [...rows, all] }
   })
 
@@ -86,16 +109,25 @@ export function outsideChains(project: Project, walls: readonly PlanWall[], open
     const direction: Point = [(edge.to[0] - edge.from[0]) / length, (edge.to[1] - edge.from[1]) / length]
     const along = ([x, y]: Point) => (x - edge.from[0]) * direction[0] + (y - edge.from[1]) * direction[1]
     const { out } = own[0]!
-    const at: Spot = [edge.from[0] * mm + out[0] * BESIDE_WALL, edge.from[1] * mm + out[1] * BESIDE_WALL]
     const isLeft = direction[0] * out[1] - direction[1] * out[0] < 0
     const stops = stopsOf([0, ...own.flatMap(({ jambs }) => jambs.map(along)), length])
-    return chain(isReadable(stops, mm) ? stops : [0, length], mm, { at, direction, reach: (isLeft ? 1 : -1) * (BESIDE_WALL - 2) })
+    const chainAt = (away: number) => {
+      const at: Spot = [edge.from[0] * mm + out[0] * away, edge.from[1] * mm + out[1] * away]
+      return chain(isReadable(stops, mm, look) ? stops : [0, length], mm, { at, direction, reach: (isLeft ? 1 : -1) * (away - 2) }, look)
+    }
+    let best: { marks: Mark[]; weight: number } | undefined
+    for (let further = 0; further <= ASIDE && further * PULL < (best?.weight ?? Infinity); further++) {
+      const marks = chainAt(besideWall + further)
+      const weight = further * PULL + crossing(marks, ground) + OVER_FIGURE * crossing(marks.filter(({ kind }) => kind === 'text'), ground)
+      if (!best || weight < best.weight) best = { marks, weight }
+    }
+    return best!.marks
   })
   // The chains beside oblique walls stand between the building and the chains of the sides.
   const around = boxOf(beside)
   const sides = rowsOf.flatMap(({ side, rows }) => {
-    const [first, passed] = [sidePlace(side, box, 0), sidePlace(side, around, 0)].map(({ at }) => at[0] * side.out[0] + at[1] * side.out[1]) as [number, number]
-    return rows.flatMap((row, i) => chain(row, mm, sidePlace(side, box, Math.max(FIRST, passed - first + REACH + 1) + i * ROW)))
+    const [drawn, passed] = [sidePlace(side, box, 0), sidePlace(side, around, 0)].map(({ at }) => at[0] * side.out[0] + at[1] * side.out[1]) as [number, number]
+    return rows.flatMap((row, i) => chain(row, mm, sidePlace(side, box, Math.max(first, passed - drawn + REACH + 1) + i * rowOf(look)), look))
   })
   return [...beside, ...sides]
 }

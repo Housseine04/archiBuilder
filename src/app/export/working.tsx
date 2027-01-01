@@ -43,7 +43,7 @@ export function useExport(onDone?: () => void) {
     try {
       const { files, left = [] } = await make({ title, signal: controller.signal, progress: (share) => { if (!controller.signal.aborted) setState({ step: 'working', title, share }) } })
       if (controller.signal.aborted) return setState(null)
-      if (!(await deliver(files))) return setState({ step: 'ready', files, left })
+      if (await deliver(files) === 'late') return setState({ step: 'ready', files, left })
       if (left.length > 0) setState({ step: 'left', left })
       else finish()
     } catch {

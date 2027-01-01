@@ -8,7 +8,8 @@ import type { Asks, Sheet } from './messages'
 
 interface Made {
   page: Page | NotYet
-  sheet: Sheet | NotYet
+  /** Its letters may have to be loaded. */
+  sheet: Promise<Sheet | NotYet>
 }
 
 const JPEG_QUALITY = 0.92
@@ -25,12 +26,12 @@ export function createDrawings(shapes: () => ReadonlyMap<Id, Shape>) {
     if ('missing' in drawing) {
       // Everything that is missing is said at once.
       const missing = { ...drawing, missing: [...drawing.missing, ...missingForSheets(project.settings)] }
-      return { page: missing, sheet: missing }
+      return { page: missing, sheet: Promise.resolve(missing) }
     }
     const page = pageOf(project, drawing)
-    if ('missing' in page) return { page, sheet: page }
+    if ('missing' in page) return { page, sheet: Promise.resolve(page) }
     const { title, scale, notes } = drawing
-    return { page, sheet: { id, title, scale, notes, width: page.width, height: page.height, svg: pageSvg(page) } }
+    return { page, sheet: pageSvg(page).then((svg) => ({ id, title, scale, notes, width: page.width, height: page.height, svg })) }
   }
 
   function get(project: Project, id: Drawing['id']): Made {

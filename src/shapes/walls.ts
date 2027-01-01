@@ -2,14 +2,17 @@ import { capital, elementName, elementNames, of } from '../core/french'
 import type { Id, Opening, Project, Wall } from '../core/types'
 import { find } from '../core/values'
 import { flatten } from '../plan'
+import { makeCoping, type WallTop } from './coping'
 import type { Kit } from './kit'
 import { makeOpening, readOpening } from './openings'
 import { flat, missingValues, readingOf, shapeOf } from './reading'
 import type { PlacedWall, Sides } from './storeys'
-import type { Shape } from './types'
+import type { Piece, Shape } from './types'
 
-/** A wall and its openings. `outdoors` is given for an external wall. */
-export function makeWall(project: Project, wall: Wall, openings: Opening[], { shape, offsets }: PlacedWall, outdoors: Sides | undefined, kit: Kit): Shape[] {
+/** A wall and its openings. `outdoors` is given for an external wall, `wallTop` for one that may need a coping. */
+export function makeWall(
+  project: Project, wall: Wall, openings: Opening[], { shape, offsets }: PlacedWall, outdoors: Sides | undefined, wallTop: WallTop | undefined, kit: Kit,
+): Shape[] {
   const read = readingOf(project)
   const base = read.height(wall.base, 'le décalage de son bas')
   const top = read.height(wall.top, 'le décalage de son haut')
@@ -37,10 +40,10 @@ export function makeWall(project: Project, wall: Wall, openings: Opening[], { sh
     filled.map(({ polygon }) => ({ polygons: [polygon], low: base, high: top })),
     shape.openings.map(({ polygon, sill, head }) => ({ polygons: [polygon], low: base + sill, high: base + head })),
   )
-  const made = shapeOf(wall, filled.map(({ layer }, i) => {
+  const made = shapeOf(wall, [...filled.map(({ layer }, i): Piece | null => {
     const volume = volumes[i]!
     return volume && { role: 'layer', finish: finishes[i] ?? null, layer: layer.role, ...volume }
-  }))
+  }), wallTop ? makeCoping(wallTop, kit) : null])
   const waiting = openings.flatMap((opening) => readOpening(project, opening, (name) => `${name} ${of(elementName(project, opening))}`).unknown)
   if (waiting.length > 0) made.incomplete.push(`${capital(elementName(project, wall))} n'est pas encore percé partout : ${missingValues(waiting)}.`)
   const outside = openings.filter((opening) => readOpening(project, opening).unknown.length === 0 && !shape.openings.some(({ id }) => id === opening.id))

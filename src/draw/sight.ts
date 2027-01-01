@@ -21,8 +21,9 @@ export interface Sight {
 /** A step in depth larger than this has a stronger line, in metres. */
 const STEP = 0.3
 
+/** Drawings show the building, without the linings that only give their colour to the rooms in 3D. */
 export const bodiesOf = (shapes: Iterable<Shape>, view: View): Body[] =>
-  [...shapes].flatMap((shape) => shape.pieces.map((piece) => bodyOf(shape, piece, view)))
+  [...shapes].flatMap((shape) => shape.pieces.flatMap((piece) => (piece.role === 'lining' ? [] : [bodyOf(shape, piece, view)])))
 
 /** The ground below level 0,00 between two places, down to under everything there is. */
 export function groundUnder(bodies: readonly Body[]): { from: number; to: number; between(from: number, to: number): Polygon } {

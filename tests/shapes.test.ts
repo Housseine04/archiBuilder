@@ -6,7 +6,7 @@ import { incompleteVilla, sampleVilla } from '../src/samples/villa'
 import { createShaper } from '../src/shapes'
 import type { Piece, Shape } from '../src/shapes/types'
 import { done, given, set, unknown } from './core-sample'
-import { at, box, element, extent, isClosed, opening, path, project, shapesOf, topAt, triangles, volume, wall } from './shapes-building'
+import { at, box, element, extent, isClosed, opening, path, pieces, project, shapesOf, topAt, triangles, volume, wall } from './shapes-building'
 
 const villa = sampleVilla()
 const shaper = await createShaper()
@@ -39,7 +39,7 @@ describe('the whole villa', () => {
     const library = await loadManifold()
     library.setup()
     const { Manifold, Mesh } = library
-    const solids = [...shapes.values()].filter(({ type }) => type !== 'item').flatMap(({ id, pieces }) => pieces.map(({ positions, indices }) => {
+    const solids = [...shapes.values()].filter(({ type }) => type !== 'item').flatMap(({ id, pieces }) => pieces.filter(({ role }) => role !== 'lining').map(({ positions, indices }) => {
       const solid = new Manifold(new Mesh({ numProp: 3, vertProperties: positions, triVerts: indices }))
       return { id, solid, bounds: solid.boundingBox() }
     }))
@@ -143,14 +143,14 @@ describe('after a change', () => {
     expect([...result.keys()].sort()).toEqual(['f1', 'f2', 'south'])
     // On its middle, 0.40 m outside the path, the facing is 6.00 + 2 × 0.40 = 6.80 m long:
     // 6.80 × 3.00 − 2.00 × 1.20 − 1.00 × 1.20 = 16.80 m², 0.10 m thick.
-    expect(volume(result.get('south')!.pieces.at(-1)!)).toBeCloseTo(1.68, 5)
+    expect(volume(pieces(result.get('south')!, 'layer').at(-1)!)).toBeCloseTo(1.68, 5)
   })
 
   test('a deleted window gives null, and its wall is whole again', async () => {
     const result = await updated([{ do: 'remove', from: 'elements', id: 'f1' }])
     expect(result.get('f1')).toBeNull()
     // 6.80 × 3.00 − 1.00 × 1.20 = 19.20 m² of 0.10 m.
-    expect(volume(result.get('south')!.pieces.at(-1)!)).toBeCloseTo(1.92, 5)
+    expect(volume(pieces(result.get('south')!, 'layer').at(-1)!)).toBeCloseTo(1.92, 5)
   })
 
   test('an added pillar is the only new shape', async () => {

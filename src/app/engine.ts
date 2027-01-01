@@ -9,6 +9,7 @@ export interface Engine {
   ask<K extends About>(about: K, what: Asks[K]['ask']): Promise<Asks[K]['answer']>
   /** After it stopped: a new worker makes everything again and answers what was still asked. */
   restart(project: Project): void
+  dispose(): void
 }
 
 interface Listeners {
@@ -93,5 +94,6 @@ export function createEngine({ shapes, stopped }: Listeners): Engine {
       send(project, null)
       for (const { message } of waiting.values()) post(message)
     },
+    dispose: () => worker.terminate(),
   }
 }

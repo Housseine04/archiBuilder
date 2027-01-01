@@ -1,7 +1,8 @@
 import { uncertainHeights } from './contradictions'
 import { capital, elementName, metres, of, quoted } from './french'
 import { lengthOf } from './geometry'
-import type { Element, Height, Id, Opening, Project, Wall, Warning } from './types'
+import { flightsOf } from './stairs'
+import type { Element, Height, Id, Opening, Project, Stair, Wall, Warning } from './types'
 import { byId, clean, groupBy, heightOf, resolve } from './values'
 
 /** What cannot work together in the building. Nothing is corrected, and what is unknown is not judged. */
@@ -12,6 +13,7 @@ export function warnings(project: Project): Warning[] {
     ...storeyOrder(project),
     ...uncertainHeights(project),
     ...elements.flatMap((element) => upsideDown(project, element)),
+    ...elements.flatMap((element) => (element.type === 'stair' ? crampedLandings(project, element) : [])),
     ...elements.flatMap((element) =>
       element.type === 'wall' ? openingsOnWall(project, element, openings.get(element.id) ?? []) : []),
   ]
@@ -50,6 +52,18 @@ function upsideDown(project: Project, element: Element): Warning[] {
     case 'stair': return check(element.from, element.to, "n'arrive pas plus haut que son départ")
     default: return []
   }
+}
+
+/** Landings that leave no room for the steps around them. */
+function crampedLandings(project: Project, stair: Stair): Warning[] {
+  const [width, risers] = [resolve(project, stair.width), resolve(project, stair.risers)]
+  if (stair.corners !== 'landing' || width === undefined || risers === undefined || risers < 2) return []
+  const warn = (kind: string, text: string): Warning => ({ id: `${kind}:${stair.id}`, text: `${capital(elementName(project, stair))} ${text}.`, concerns: [stair.id] })
+  const shared = flightsOf(stair, width, risers)
+  if ('reason' in shared) return [warn('no-landing', `n'a pas la place de ses paliers : ${shared.reason}`)]
+  const [gap] = shared.tight
+  return gap === undefined ? [] : [warn('one-landing',
+    `n'a pas la place d'une marche entre deux angles : il y reste ${metres(gap)}, pour un giron de ${metres(shared.going)}. Un seul palier les réunit`)]
 }
 
 type Span = [from: number, to: number]

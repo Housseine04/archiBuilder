@@ -5,13 +5,17 @@ import { useDesk, useStage, useWorkshop } from '../context'
 import { middleOf, type Box } from '../framing'
 import { levelText, typeset } from '../number'
 import { Choice } from '../parts/choice'
+import { Icon } from '../parts/icons'
 import { Slider } from '../parts/slider'
+import { AddSection } from './add-section'
+import { usePanel } from './pages'
+import { sectionPage } from './section'
+import { whole } from './view-commands'
 
 type Cut = NonNullable<Display['cut']>
 type Vertical = Extract<Cut, { kind: 'vertical' }>
 
 const RAD = Math.PI / 180
-const whole = (degrees: number) => ((Math.round(degrees) % 360) + 360) % 360
 
 /** Half of the building, measured square to the plane. */
 const halfOf = ({ min, max }: Box, angle: number) =>
@@ -29,6 +33,7 @@ export function CutPanel() {
   const sections = useDesk((state) => state.project.sections)
   const { cut } = useStage((state) => state.display)
   const extent = useStage((state) => state.extent)
+  const { open } = usePanel()
   if (!extent) return <p className="note">Rien n'a encore de volume.</p>
   const show = (next: Cut | null) => stage.show({ cut: next })
 
@@ -53,16 +58,22 @@ export function CutPanel() {
           <Slider label="Position depuis le centre" value={cut.offset} min={-half} max={half} step={0.05} text={typeset(metres(cut.offset))} onChange={(offset) => show({ ...cut, offset })} />
           <Slider label="Direction" value={cut.angle} min={0} max={355} step={5} text={`${cut.angle}°`} onChange={(angle) => show({ ...cut, angle })} />
           <button type="button" className="link" onClick={() => show({ ...cut, angle: whole(cut.angle + 180), offset: -cut.offset })}>Garder l'autre côté</button>
-          <ul className="rows">
-            {Object.values(sections).map((section) => {
-              const plane = alongSection(section, extent)
-              return (
-                <li key={section.id}><button type="button" aria-pressed={plane.angle === cut.angle && Math.abs(plane.offset - cut.offset) < 0.01} onClick={() => show(plane)}>{section.name}</button></li>
-              )
-            })}
-          </ul>
         </>
       )}
+      <h3>Coupes du projet</h3>
+      <ul className="rows">
+        {Object.values(sections).map((section) => {
+          const plane = alongSection(section, extent)
+          const isShown = cut?.kind === 'vertical' && plane.angle === cut.angle && Math.abs(plane.offset - cut.offset) < 0.01
+          return (
+            <li key={section.id}>
+              <button type="button" aria-pressed={isShown} onClick={() => show(plane)}>{section.name}</button>
+              <button type="button" className="icon-button" aria-label={`Modifier ${section.name}`} onClick={() => open(sectionPage(section.id))}><Icon name="edit" /></button>
+            </li>
+          )
+        })}
+      </ul>
+      <AddSection onAdded={(id) => open(sectionPage(id))} />
     </>
   )
 }
