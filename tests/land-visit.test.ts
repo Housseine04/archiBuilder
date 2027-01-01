@@ -70,6 +70,16 @@ describe('a visitor', () => {
     expect(at[2]).toBeCloseTo(-0.5, 5)
   }, 20_000)
 
+  test('walks from the ground of the maps on to the plot, where the land of the architect is the ground', () => {
+    const plot = createGround({ uPixel: { value: null } } as unknown as Shared, new World(), new World(), { value: null } as never)
+    plot.setLand(land.land, false)
+    expect(plot.solids.length).toBe(land.solids.length - 1)
+    const around = createFloor(() => building.solids.values(), () => plot.solids, { ground: (x, y) => (plot.isOn(x, y) ? null : -0.5) })
+    expect(around.walk([4, -17, -0.5], 0, 0.5)[2]).toBeCloseTo(-0.5, 5)
+    expect(around.walk([4, -17, -0.5], 0, 3)).toEqual([expect.closeTo(4, 2), expect.closeTo(-14, 2), expect.closeTo(-0.3, 5)])
+    expect(around.floorAt(4, 10, -3)).toBeCloseTo(-3, 5)
+  })
+
   test('does not fall into the yard', () => {
     let at: Spot3 = [4.5, 16, -0.3]
     for (let i = 0; i < 80; i++) at = floor.walk(at, 0, -0.1)
