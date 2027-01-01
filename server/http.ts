@@ -14,6 +14,13 @@ const PRIVATE = {
   'Cache-Control': 'no-store',
 }
 
+/** The same answer with these headers, for what was made elsewhere. */
+export function privately(answer: Response): Response {
+  const own = new Response(answer.body, answer)
+  for (const [name, value] of Object.entries(PRIVATE)) own.headers.set(name, value)
+  return own
+}
+
 export const jsonAnswer = (text: string, headers: Record<string, string> = {}, status = 200) =>
   new Response(text, { status, headers: { ...PRIVATE, 'Content-Type': 'application/json; charset=utf-8', ...headers } })
 

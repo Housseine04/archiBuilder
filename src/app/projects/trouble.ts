@@ -1,6 +1,7 @@
 import { isObject } from '../../core/check'
 import { COLLECTIONS, keyOf } from '../../core/links'
 import { conflicts } from '../../core/put'
+import { areRecordsSound } from '../../core/replaced'
 import { inspectData, inspectSettings } from '../../core/shape'
 import type { Project } from '../../core/types'
 import { VERSION, type Kept } from '../keep'
@@ -31,7 +32,8 @@ export function troubleOfProject(data: unknown): Trouble | null {
   const isSettled = (one: unknown) => isObject(one) && (one.choice === 'keep' || isNumber(one.choice))
   if (!Object.values(data.settled).every(isSettled)) return 'damaged'
   const everything = new Set(entries.flatMap((one) => (one ? [keyOf({ in: one.collection, id: one.id })] : [])))
-  return conflicts(data as unknown as Project, everything).size > 0 ? 'damaged' : null
+  const project = data as unknown as Project
+  return conflicts(project, everything).size > 0 || !areRecordsSound(project) ? 'damaged' : null
 }
 
 const isSpot = (data: unknown) => Array.isArray(data) && data.length === 3 && data.every(isNumber)

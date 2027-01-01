@@ -38,6 +38,8 @@ export interface Online {
   duplicate(id: Id, name: string): Promise<void>
   remove(id: Id): Promise<void>
   takeBack(id: Id): Promise<void>
+  /** Takes back the last step without opening the project: the way out when it can no longer be shown. Fails when it is no longer at this version. */
+  undo(id: Id, version: number): Promise<void>
   /** Changes that would be lost by signing out. */
   countWaiting(): Promise<number>
   /** Nothing of the account stays on this device. */
@@ -201,6 +203,11 @@ export function createOnline({ client: { ask: askServer }, passkeys, copies, sig
     async duplicate(id, name) { put(await ask('POST /api/projects/:id/duplicate', { at: { id }, body: { id: crypto.randomUUID(), name } })) },
     async remove(id) { put(await ask('DELETE /api/projects/:id', { at: { id } })) },
     async takeBack(id) { put(await ask('POST /api/projects/:id/back', { at: { id } })) },
+    async undo(id, version) {
+      await ask('POST /api/projects/:id/changes', { at: { id }, body: { id: crypto.randomUUID(), base: version, operation: { do: 'undo' } } })
+      if (state.get().offline.has(id)) await keepCopy(id).catch(() => undefined)
+      await list()
+    },
     countWaiting: () => copies.countWaiting().catch(() => 0),
     async signOut() {
       await ask('POST /api/sign-out')

@@ -29,6 +29,13 @@ interface SessionRow {
 
 type DeviceRow = Passkey & Device
 
+/** Where something was allowed from. It holds until the architect removes that device or that session, or hands the app over. */
+export interface Source {
+  owner: number
+  session: string
+  device: string
+}
+
 /** What lets a passkey be registered. */
 type Grant = 'first' | 'owner' | 'device' | 'session'
 
@@ -38,6 +45,7 @@ const SEEN_EVERY = 60 * MINUTE
 
 const signedOut = () => new Refusal('signed-out', 'Connectez-vous pour continuer.')
 const notProved = () => new Refusal('confirm', "Confirmez que c'est bien vous : connectez-vous à nouveau avec cet appareil.")
+const notADevice = () => new Refusal('confirm', "Un code de secours ne suffit pas pour relier Claude. Ajoutez d'abord cet appareil, ou connectez-vous avec un appareil déjà ajouté.")
 const unknownDevice = () => new Refusal('refused', "Cet appareil n'a pas été reconnu. Réessayez, ou utilisez un code de secours.")
 const wrongCode = () => new Refusal('refused', "Ce code n'est pas bon, ou il a déjà servi.")
 const wrongInvitation = () => new Refusal('refused', "Cette invitation n'est pas bonne, ou elle n'est plus valable.")
@@ -53,11 +61,13 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
   store.all('CREATE TABLE IF NOT EXISTS sessions (print TEXT PRIMARY KEY, id TEXT, device TEXT, since INTEGER, seen INTEGER, proved INTEGER) WITHOUT ROWID')
   store.all('CREATE TABLE IF NOT EXISTS codes (print TEXT PRIMARY KEY) WITHOUT ROWID')
   store.all('CREATE TABLE IF NOT EXISTS invitations (grants TEXT PRIMARY KEY, print TEXT, ends INTEGER) WITHOUT ROWID')
+  // Devices and sessions that the architect removed.
+  store.all('CREATE TABLE IF NOT EXISTS removed (id TEXT PRIMARY KEY) WITHOUT ROWID')
   const facts = createFacts(store)
   const key = facts.read<string>('key') ?? base64url(randomBytes(32))
   facts.write('key', key)
   const challenges = createChallenges(store, key, now)
-  const attempts = createAttempts(now)
+  const attempts = createAttempts(now, (minutes) => `Trop d'essais. Réessayez dans ${minutes} min, ou utilisez un autre moyen de vous connecter.`)
   const projects = createProjectList(store, now, wakeAt)
   const links = createLinks(store, now)
 
@@ -69,8 +79,9 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
     return row && now() - row.seen < SESSION_IDLE ? row : undefined
   }
   const deviceOf = (id: string | null) => (id === null ? undefined : store.all<DeviceRow>('SELECT * FROM passkeys WHERE id = ?', id)[0])
+  const nameOf = ({ device }: SessionRow) => deviceOf(device)?.name ?? 'Code de secours'
   const meOf = (session: SessionRow | undefined): Me => (session
-    ? { isSignedIn: true, device: deviceOf(session.device)?.name ?? 'Code de secours', codesLeft: store.all('SELECT print FROM codes').length }
+    ? { isSignedIn: true, device: nameOf(session), codesLeft: store.all('SELECT print FROM codes').length }
     : { isSignedIn: false, isNew: owner() === 0 })
 
   /** A new cookie at each sign-in. The session of the browser goes on, and so do the screens that it has open. */
@@ -85,6 +96,12 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
     if (!session) throw signedOut()
     if (now() - session.proved >= PROVED) throw notProved()
     return session
+  }
+
+  /** They may have been in other hands: what they allowed ends too. Nobody can tell which one made an invitation, so that all of them end. */
+  function remove(ids: readonly string[]) {
+    store.all('DELETE FROM invitations')
+    for (const id of ids) store.all('INSERT OR IGNORE INTO removed VALUES (?)', id)
   }
 
   /** What was typed can be the first invitation, exactly as its author wrote it, or a code made here. */
@@ -134,9 +151,6 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
     projects,
     links,
 
-    /** Goes up with each new owner. Whatever was allowed by an earlier one, such as a connection of Claude, is no longer valid. */
-    owner,
-
     me: ({ print }: Asker): Me => meOf(sessionOf(print)),
 
     /** Who is signed in. Refused without a session, and when the project cannot be opened. */
@@ -147,6 +161,17 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
       if (now() - session.seen > SEEN_EVERY) store.all('UPDATE sessions SET seen = ? WHERE print = ?', now(), session.print)
       return { session: session.id }
     },
+
+    /**
+     * From where someone else is let in, which asks for a recent passkey. `name` is the one of the device.
+     * A recovery code is not enough: whoever found it would leave somebody here whom the list of the devices does not show.
+     */
+    source(print: string): Source & { name: string } {
+      const session = proved(print)
+      if (session.device === null) throw notADevice()
+      return { owner: owner(), session: session.id, device: session.device, name: nameOf(session) }
+    },
+    isTrusted: ({ owner: by, session, device }: Source): boolean => by === owner() && store.all('SELECT 1 FROM removed WHERE id IN (?, ?)', session, device).length === 0,
 
     hasSession: (id: string) => store.all('SELECT 1 FROM sessions WHERE id = ?', id).length > 0,
 
@@ -215,7 +240,7 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
           const grant = grantOf(prints, asker.print)
           if (!challenges.spend(challengeIn(response))) throw new Refusal('refused', "Cet appareil n'a pas pu être ajouté. Réessayez.")
           if (isNewOwner(grant)) {
-            for (const table of ['passkeys', 'sessions', 'codes', 'invitations']) store.all(`DELETE FROM ${table}`)
+            for (const table of ['passkeys', 'sessions', 'codes', 'invitations', 'removed']) store.all(`DELETE FROM ${table}`)
             links.forgetAll()
             facts.write('owner', owner() + 1)
             codes.keep()
@@ -248,12 +273,16 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
       if (!deviceOf(id)) throw missing()
       if (store.all('SELECT id FROM passkeys').length === 1) throw new Refusal('refused', "C'est le dernier appareil. Ajoutez-en un autre avant de le retirer.")
       store.all('DELETE FROM passkeys WHERE id = ?', id)
-      return store.all<{ id: string }>('DELETE FROM sessions WHERE device = ? RETURNING id', id).map(({ id }) => id)
+      const sessions = store.all<{ id: string }>('DELETE FROM sessions WHERE device = ? RETURNING id', id).map(({ id }) => id)
+      remove([id, ...sessions])
+      return sessions
     }),
 
-    endSession(id: string) {
+    /** Ended from another device. Signing out is for one screen only, and ends nothing else. */
+    endSession: (id: string) => store.together(() => {
       if (store.all('DELETE FROM sessions WHERE id = ? RETURNING id', id).length === 0) throw missing()
-    },
+      remove([id])
+    }),
 
     inviteDevice: (print: string) => invite('device', print, DEVICE_INVITATION),
     inviteOwner: (print: string) => invite('owner', print, HANDOVER_INVITATION),

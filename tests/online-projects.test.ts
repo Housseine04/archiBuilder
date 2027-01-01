@@ -235,3 +235,26 @@ test('a file goes in pieces, and after a lost connection only the missing ones a
   isReachable = false
   expect((await online.files.read('a', { id })).size).toBe(25)
 })
+
+test('the last step is taken back from the list, without opening the project', async () => {
+  const online = start()
+  await online.account.signIn()
+  const line = await online.open('a')
+  line.dispose()
+  await soon()
+  expect((await online.picture('a'))!.name).toBe('Maison a')
+
+  const sent: unknown[] = []
+  answers['POST /api/projects/a/changes'] = (body: unknown) => {
+    sent.push(body)
+    answers['GET /api/projects/a'] = () => ({ ...opened('a'), version: 3, project: emptyProject('a', 'Maison du Verger') })
+    return { version: 3, changes: [], steps: [], canUndo: false, canRedo: true }
+  }
+  await online.undo('a', 2)
+  expect(sent).toEqual([{ id: expect.any(String), base: 2, operation: { do: 'undo' } }])
+  // What is kept here for the train is the project without that step.
+  expect((await online.picture('a'))!.name).toBe('Maison du Verger')
+
+  answers['POST /api/projects/a/changes'] = () => problem('behind', 'Ce projet a changé entre-temps sur un autre écran.')
+  await expect(online.undo('a', 2)).rejects.toThrow('Ce projet a changé entre-temps sur un autre écran.')
+})

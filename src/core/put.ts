@@ -3,6 +3,7 @@ import type { Draft } from './draft'
 import { capital, collectionNoun, elementName, entryName, fieldName, list, quoted, the } from './french'
 import { COLLECTIONS, keyOf, usersOf } from './links'
 import type { Place } from './links'
+import { noteChange } from './replaced'
 import { contentsOf, inspectData, inspectSettings } from './shape'
 import type { Inspection } from './shape'
 import type { Author, Collection, Element, Field, Id, Project, Room, Settings } from './types'
@@ -35,6 +36,7 @@ export function put(draft: Draft, collection: Collection, id: Id, data: unknown,
   }
   if (collection === 'elements') moveOpenings(draft, entry as Element, before as Element | undefined)
   draft.write(collection, id, entry)
+  noteChange(draft, collection, before, entry, author)
 
   const [problem] = problemsOf(project, collection, entry, inspection)
   if (problem) refuse(problem.reason)
@@ -59,10 +61,10 @@ export function remove(draft: Draft, collection: Collection, id: Id, author: Aut
   const { project } = draft
   if (author !== 'architect' && collection === 'sheets') refuse("Seul l'architecte peut supprimer une feuille.")
   if (author !== 'architect' && collection === 'dimensions') refuse("Seul l'architecte peut supprimer une cote lue sur une feuille.")
-  entryOf(project, collection, id)
+  const entry = entryOf(project, collection, id)
   if (collection === 'elements') {
     // Only openings refer to an element, and they disappear with their wall.
-    for (const opening of draft.openingsOf(id)) draft.delete('elements', opening.id)
+    for (const opening of draft.openingsOf(id)) drop(draft, 'elements', opening, author)
   } else {
     const users = [...new Set(usersOf(project, collection, id).map((user) => entryName(project, user.in, user.id)))]
     if (inspectSettings(project.settings).refs.some((ref) => ref.in === collection && ref.id === id)) users.push('la direction du nord')
@@ -71,7 +73,12 @@ export function remove(draft: Draft, collection: Collection, id: Id, author: Aut
       refuse(`${capital(entryName(project, collection, id))} ne peut pas être ${removed} : ${list(users)} ${users.length > 1 ? "l'utilisent" : "l'utilise"}.`)
     }
   }
-  draft.delete(collection, id)
+  drop(draft, collection, entry, author)
+}
+
+function drop(draft: Draft, collection: Collection, entry: { id: Id }, author: Author): void {
+  draft.delete(collection, entry.id)
+  noteChange(draft, collection, entry, undefined, author)
 }
 
 /** Returns a copy of `target` with one field changed. Null or undefined removes the field, unless `keepNull`. */
@@ -166,10 +173,9 @@ function problemsOf(project: Project, collection: Collection, entry: { id: Id },
   for (const { at, param, rule } of inspection.values) {
     const global = 'global' in param ? find(project.globals, param.global) : undefined
     if (!global) continue
-    const { unit, accepts, needs } = RULES[rule]
-    const isRight = global.value.status === 'unknown' || accepts(global.value.value)
-    if (global.unit === unit && isRight) continue
-    const problem = global.unit === unit ? needs : 'son unité ne convient pas'
+    const { unit, problem: problemOf } = RULES[rule]
+    const problem = global.unit !== unit ? 'son unité ne convient pas' : global.value.status === 'unknown' ? undefined : problemOf(global.value.value)
+    if (!problem) continue
     add({ in: 'globals', id: global.id }, `${quoted(global.name)} ne convient pas pour ${name()} (${fieldName(at)}) : ${problem}.`)
   }
   return problems

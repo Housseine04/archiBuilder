@@ -1,8 +1,10 @@
-import { capital, decimal, elementName, entryName, fieldName, metres, nounOf, quoted } from '../core/french'
+import { capital, decimal, elementName, entryName, fieldName, list, metres, nounOf, of, quoted } from '../core/french'
 import { lengthOf } from '../core/geometry'
+import { COLLECTIONS } from '../core/links'
+import { formerOf, removedOf, replacedAt } from '../core/replaced'
 import { contentsOf } from '../core/shape'
 import type { Collection, Command, Element, Field, Id, Origin, Point, Project, Seen, Value } from '../core/types'
-import { find, resolve } from '../core/values'
+import { find, known, resolve } from '../core/values'
 
 /** One thing that Claude read, still to be accepted, corrected or refused. */
 export interface Finding {
@@ -22,6 +24,10 @@ export interface Finding {
   values: FoundValue[]
   /** Whether the thing itself is proposed, or only some of its values. */
   isNew: boolean
+  /** What Claude did, for a request, to something that was already there, or that can hold no proposal of its own. */
+  change: 'added' | 'changed' | 'removed' | null
+  /** The openings that Claude removed with their wall. */
+  with: readonly Id[]
 }
 
 export interface FoundValue {
@@ -48,7 +54,7 @@ const GROUP_OF: Partial<Record<Element['type'], Group>> = { wall: 'walls', openi
 export function findingsOf(project: Project, sheet: Id | null): Finding[] {
   const findings: Finding[] = []
   const isFrom = (origin: Origin) => (sheet === null ? origin.kind === 'request' : 'sheet' in origin && origin.sheet === sheet)
-  for (const collection of ['levels', 'globals', 'assemblies', 'elements', 'dimensions'] as const) {
+  for (const collection of COLLECTIONS) {
     for (const entry of Object.values(project[collection]) as Array<{ id: Id; seen?: Seen; elevation?: Value; value?: Value | number }>) {
       const isSeen = entry.seen?.status === 'proposed' && isFrom(entry.seen.origin)
       const all: Array<{ at: Field; param: unknown }> = collection === 'levels' ? [{ at: ['elevation'], param: entry.elevation }]
@@ -57,21 +63,66 @@ export function findingsOf(project: Project, sheet: Id | null): Finding[] {
         const value = param as Value
         return value.status === 'proposed' && isFrom(value.origin) ? [{ at, value }] : []
       })
-      if (!isSeen && proposed.length === 0) continue
+      const record = sheet === null ? replacedAt(project, collection, entry.id) : undefined
+      if (!isSeen && proposed.length === 0 && record === undefined) continue
       const values = proposed.map(({ at, value }): FoundValue => ({
         field: at, label: capital(at[0] === 'offset' ? 'décalage' : labelOf(collection, at)), value: value.value, certainty: value.certainty, unit: at[0] === 'risers' ? 'count' : 'm',
         text: value.origin.kind === 'written' ? value.origin.text ?? null : null, isAsked: value.origin.kind === 'request',
       }))
-      const origin = isSeen ? entry.seen!.origin : proposed[0]!.value.origin
+      const origin = isSeen ? entry.seen!.origin : proposed[0]?.value.origin
       findings.push({
-        id: `${collection}:${entry.id}`, in: collection, entry: entry.id, values, isNew: isSeen,
-        group: collection === 'elements' ? GROUP_OF[project.elements[entry.id]!.type] ?? 'others' : collection === 'dimensions' ? 'dimensions' : 'levels',
-        ...saidOf(project, collection, entry.id, sheet !== null, values[0]), at: 'at' in origin ? origin.at ?? null : null,
+        id: `${collection}:${entry.id}`, in: collection, entry: entry.id, values, isNew: isSeen, change: record === undefined ? null : record === null ? 'added' : 'changed', with: [],
+        group: collection === 'elements' ? groupOf(project.elements[entry.id]!) : collection === 'dimensions' ? 'dimensions' : 'levels',
+        ...saidOf(project, collection, entry.id, sheet !== null, values[0]), ...(record !== undefined && { text: changeOf(project, collection, entry.id) }),
+        at: origin && 'at' in origin ? origin.at ?? null : null,
         certainty: Math.min(...values.map(({ certainty }) => certainty), isSeen && entry.seen!.status === 'proposed' ? entry.seen!.certainty : 1),
       })
     }
   }
-  return findings.sort((a, b) => a.certainty - b.certainty || GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group))
+  return [...findings, ...(sheet === null ? removals(project) : [])].sort((a, b) => a.certainty - b.certainty || GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group))
+}
+
+const groupOf = ({ type }: Element) => GROUP_OF[type] ?? 'others'
+
+/** What Claude took away. An opening is counted with its wall. */
+function removals(project: Project): Finding[] {
+  const removed = removedOf(project)
+  const withOf = (wall: Id) => removed.flatMap((one) => (one.type === 'opening' && one.wall === wall ? [one.id] : []))
+  const isWithWall = (element: Element) => element.type === 'opening' && removed.some(({ id }) => id === element.wall)
+  const others = (['finishes', 'sections'] as const).flatMap((collection) =>
+    Object.keys(project.replaced ?? {}).flatMap((key) => {
+      const id = key.slice(collection.length + 1)
+      return key.startsWith(`${collection}/`) && !find<{ id: Id }>(project[collection], id) ? [{ collection, id }] : []
+    }))
+  const removal = (collection: Collection, id: Id, more: Partial<Finding>): Finding => ({
+    id: `${collection}:${id}`, in: collection, entry: id, group: 'others', text: changeOf(project, collection, id), size: '', at: null, certainty: 1, values: [],
+    isNew: false, change: 'removed', with: [], ...more,
+  })
+  return [
+    ...removed.filter((element) => !isWithWall(element)).map((element) => removal('elements', element.id, { group: groupOf(element), size: sizeOf(project, element), with: withOf(element.id) })),
+    ...others.map(({ collection, id }) => removal(collection, id, {})),
+  ]
+}
+
+/** « Changement de la porte « Entrée » : largeur (0,90 m avant) et emplacement ». */
+function changeOf(project: Project, collection: Collection, id: Id): string {
+  const record = replacedAt(project, collection, id)
+  if (!record) return `Ajout ${of(entryName(project, collection, id))}`
+  if (!find<{ id: Id }>(project[collection], id)) {
+    return `Suppression ${of(entryName({ ...project, [collection]: { ...project[collection], [id]: formerOf(project, collection, id) } }, collection, id))}`
+  }
+  const unit = collection === 'globals' ? project.globals[id]!.unit : null
+  const fields = Object.entries(record).filter(([field]) => field !== 'seen').map(([field, before]) => {
+    const was = typeof before === 'string' && field === 'name' ? quoted(before) : wasOf(before, field === 'risers' ? 'count' : unit)
+    return `${fieldName([field])}${was && ` (${was} avant)`}`
+  })
+  return `Changement ${of(entryName(project, collection, id))} : ${list(fields)}`
+}
+
+function wasOf(before: unknown, unit: FoundValue['unit'] | null): string {
+  if (typeof before === 'number') return decimal(before)
+  const value = (before as Partial<Value> | null)?.status && known(before as Value)
+  return typeof value !== 'number' ? '' : unit === 'count' ? String(value) : unit === 'deg' ? `${String(value).replace('.', ',')}°` : metres(value)
 }
 
 const labelOf = (collection: Collection, at: Field) => (collection === 'globals' ? 'valeur' : fieldName(at))
@@ -97,14 +148,26 @@ function sizeOf(project: Project, element: Element): string {
 }
 
 /** One step to undo for all of them. */
-export const accepted = (findings: readonly Finding[]): Command[] => [{
-  do: 'accept',
-  values: findings.flatMap(({ in: collection, entry, values, isNew }) => [...(isNew ? [['seen']] : []), ...values.map(({ field }) => field)].map((field) => ({ in: collection, id: entry, field }))),
-}]
+export function accepted(findings: readonly Finding[]): Command[] {
+  const values = findings.flatMap(({ in: collection, entry, values, isNew }) =>
+    [...(isNew ? [['seen']] : []), ...values.map(({ field }) => field)].map((field) => ({ in: collection, id: entry, field })))
+  return [...(values.length > 0 ? [{ do: 'accept' as const, values }] : []), ...findings.flatMap((finding) => reviewed(finding, true))]
+}
 
-/** Takes away what Claude proposed. Something that was there before keeps its place, and the value is unknown again. */
-export function rejected(project: Project, findings: readonly Finding[]): Command[] {
-  const gone = new Set(findings.flatMap(({ in: collection, entry, isNew }) => (isNew ? [`${collection}:${entry}`] : [])))
+/** Ends a change with all that went with it: a wall comes back before its openings. */
+const reviewed = ({ in: collection, entry, change, with: openings }: Finding, keep: boolean): Command[] =>
+  (change === null ? [] : [entry, ...openings].map((id) => ({ do: 'review', in: collection, id, keep })))
+
+/** What comes back first is what the others need. */
+const NEEDED: readonly Collection[] = ['finishes', 'levels', 'globals', 'assemblies', 'storeys', 'elements', 'sections', 'elevations']
+const byNeed = (a: Finding, b: Finding) => NEEDED.indexOf(a.in) - NEEDED.indexOf(b.in) || Number(b.group === 'walls') - Number(a.group === 'walls')
+
+/** Takes away what Claude proposed. What it changed or removed is as before again. Something that had a value that nobody knew keeps its place, and the value is unknown again. */
+export function rejected(now: Project, findings: readonly Finding[]): Command[] {
+  const back = findings.filter(({ change }) => change === 'changed' || change === 'removed').sort(byNeed)
+  const isNewOnly = ({ isNew, change }: Finding) => isNew && change === null
+  const project = back.reduce((state, { in: collection, entry }) => ({ ...state, [collection]: { ...state[collection], [entry]: formerOf(now, collection, entry) } }), now)
+  const gone = new Set(findings.flatMap((finding) => (isNewOnly(finding) ? [finding.id] : [])))
   // An opening goes with its wall, and a total with its parts.
   const isHeld = (element: Element) => element.type === 'opening' && gone.has(`elements:${element.wall}`)
   const openings = Object.values(project.elements).filter((element) => isHeld(element) || (element.type === 'opening' && gone.has(`elements:${element.id}`)))
@@ -116,12 +179,16 @@ export function rejected(project: Project, findings: readonly Finding[]): Comman
   }
   const totals = Object.values(project.dimensions).filter(({ id }) => gone.has(`dimensions:${id}`)).sort((a, b) => depthOf(project, b.id) - depthOf(project, a.id))
   return [
+    ...back.flatMap((finding) => reviewed(finding, false)),
     ...openings.map(({ id }): Command => ({ do: 'remove', from: 'elements', id })),
     ...totals.map(({ id }): Command => ({ do: 'remove', from: 'dimensions', id })),
-    ...findings.flatMap(({ id, in: collection, entry, isNew, values }): Command[] => {
-      if (isNew) return collection === 'dimensions' || held.has(id) ? [] : [{ do: 'remove', from: collection, id: entry }]
-      return held.has(id) ? [] : values.map(({ field }) => ({ do: 'set', in: collection, id: entry, field, to: { status: 'unknown' } }))
+    ...findings.flatMap((finding): Command[] => {
+      const { id, in: collection, entry, values } = finding
+      if (isNewOnly(finding)) return collection === 'dimensions' || held.has(id) ? [] : [{ do: 'remove', from: collection, id: entry }]
+      const cameBack = replacedAt(now, collection, entry) ?? {}
+      return held.has(id) ? [] : values.filter(({ field }) => !Object.hasOwn(cameBack, String(field[0]))).map(({ field }) => ({ do: 'set', in: collection, id: entry, field, to: { status: 'unknown' } }))
     }),
+    ...findings.filter(({ change }) => change === 'added').sort(byNeed).reverse().flatMap((finding) => reviewed(finding, false)),
   ]
 }
 
@@ -132,10 +199,8 @@ const depthOf = (project: Project, id: Id): number => {
 
 /** The architect's own figure in the place of the one that was read, and the rest accepted. */
 export function corrected(finding: Finding, field: Field, value: number): Command[] {
-  const others = finding.values.filter((one) => one.field.join() !== field.join())
-  const rest = accepted([{ ...finding, values: others }])[0]!
   return [
     { do: 'set', in: finding.in, id: finding.entry, field, to: { status: 'confirmed', value, origin: { kind: 'architect' } } },
-    ...(rest.do === 'accept' && rest.values.length > 0 ? [rest] : []),
+    ...accepted([{ ...finding, values: finding.values.filter((one) => one.field.join() !== field.join()) }]),
   ]
 }

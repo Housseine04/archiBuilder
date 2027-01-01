@@ -1,6 +1,8 @@
 import { DurableObject } from 'cloudflare:workers'
 import { LIVE } from '../src/online/types'
 import { createAccount } from './account/account'
+import { createAccess, type AccessEnv } from './connector/access'
+import { createConnector, type Connector } from './connector/connector'
 import { createFiles } from './files/files'
 import { createPieces } from './files/pieces'
 import type { Far, Online } from './online'
@@ -10,10 +12,11 @@ import type { Cell, Store } from './store'
 
 /** The objects of Cloudflare around the account, each project and its files. What they do is written elsewhere, without Cloudflare. */
 
-export interface Env {
+export interface Env extends AccessEnv {
   ACCOUNT: DurableObjectNamespace<AccountObject>
   PROJECTS: DurableObjectNamespace<ProjectObject>
   FILES: DurableObjectNamespace<FilesObject>
+  CLAUDE: DurableObjectNamespace<ClaudeObject>
   /** SHA-256 of the first invitation, in hexadecimal. Without it nobody can register. */
   INVITATION?: string
 }
@@ -68,6 +71,7 @@ export class AccountObject extends Holder<ReturnType<typeof createAccount>> {
     for (const id of projects.over()) {
       await online.files(id).erase()
       await online.room(id).erase()
+      await online.claude.forget(id)
       forget(id)
     }
     const next = projects.nextEnd()
@@ -136,6 +140,12 @@ export class FilesObject extends Holder<ReturnType<typeof createFiles>> {
   }
 }
 
+export class ClaudeObject extends Holder<Connector> {
+  protected make(store: Store) {
+    return createConnector({ store, now: Date.now, online: onlineOf(this.env) })
+  }
+}
+
 /** A screen that is just leaving refuses what it is sent. */
 function send(screen: WebSocket, text: string) {
   try {
@@ -159,8 +169,19 @@ const stubOf = <T extends Rpc.DurableObjectBranded>(objects: DurableObjectNamesp
   return { stub, functions: far((path, given) => (stub as unknown as { call: Call }).call(path, given)) }
 }
 
+const claudeOf = (env: Env) => stubOf(env.CLAUDE, 'claude').functions as Far<Connector>
+
+export const claudeAccess = createAccess(claudeOf)
+
 export function onlineOf(env: Env): Online {
   return {
+    claude: claudeOf(env),
+    access: {
+      entrance: (origin, query) => claudeAccess.entrance(origin, query, env),
+      letIn: (origin, query, source) => claudeAccess.letIn(origin, query, source, env),
+      disconnect: (origin, connection) => claudeAccess.disconnect(origin, connection, env),
+      disconnectAll: (origin) => claudeAccess.disconnectAll(origin, env),
+    },
     account: stubOf(env.ACCOUNT, 'account').functions as Far<ReturnType<typeof createAccount>>,
     room(id) {
       const { stub, functions } = stubOf(env.PROJECTS, id)

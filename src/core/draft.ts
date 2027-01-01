@@ -1,4 +1,4 @@
-import type { Collection, Element, Id, Opening, Project } from './types'
+import type { Collection, Element, Id, Opening, Project, Replaced } from './types'
 
 /** A private copy of a project that one group of commands changes in place. Each collection is copied once, when it changes. */
 export class Draft {
@@ -19,6 +19,14 @@ export class Draft {
   delete(collection: Collection, id: Id): void {
     if (collection === 'elements') this.#follow(id, undefined)
     delete this.#own(collection)[id]
+  }
+
+  /** Undefined takes the record away. */
+  record(key: string, replaced: Replaced | undefined): void {
+    const { [key]: _, ...others } = this.project.replaced ?? {}
+    const next = replaced === undefined ? others : { ...others, [key]: replaced }
+    if (Object.keys(next).length > 0) this.project.replaced = next
+    else delete this.project.replaced
   }
 
   openingsOf(wall: Id): Opening[] {

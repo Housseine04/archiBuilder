@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
@@ -20,5 +21,10 @@ export default defineConfig({
   plugins: [react(), contentPolicy()],
   build: { target: 'es2023', sourcemap: false },
   worker: { format: 'es' },
-  test: { include: ['tests/**/*.test.ts'] },
+  test: {
+    include: ['tests/**/*.test.ts'],
+    // The library that lets Claude in asks for the runtime of Cloudflare.
+    alias: { 'cloudflare:workers': join(import.meta.dirname, 'tests/cloudflare.ts') },
+    server: { deps: { inline: ['@cloudflare/workers-oauth-provider'] } },
+  },
 })

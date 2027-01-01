@@ -1,11 +1,14 @@
-import { AuthorizationError, CimdFetchError, getOAuthApi, OAuthProvider, type OAuthHelpers, type OAuthProviderOptions } from '@cloudflare/workers-oauth-provider'
+import { AuthorizationError, CimdFetchError, getOAuthApi, OAuthError, OAuthProvider, type OAuthHelpers, type OAuthProviderOptions } from '@cloudflare/workers-oauth-provider'
+import type { ExecutionContext, KVNamespace } from '@cloudflare/workers-types'
 import type { Id } from '../../src/core/types'
 import type { Entrance } from '../../src/reading/exchange'
-import { DAY } from '../limits'
+import type { Source } from '../account/account'
+import { bytesOf, privately, refusalAnswer } from '../http'
+import { DAY, LARGEST_FORM } from '../limits'
 import type { Far } from '../online'
 import { Refusal } from '../refusal'
-import type { Connector } from './connector'
-import { claudeAnswer } from './door'
+import type { Connector, Entry } from './connector'
+import { addressOf, claudeAnswer, MCP } from './door'
 
 /**
  * How the architect's own Claude comes in: OAuth 2.1, with the tokens made and checked by the library of Cloudflare.
@@ -14,10 +17,6 @@ import { claudeAnswer } from './door'
 
 export interface AccessEnv { OAUTH_KV: KVNamespace }
 
-/** What a token stands for. */
-interface Props { connection: Id; owner: number }
-
-const MCP = '/mcp'
 const AUTHORIZE = '/claude/authorize'
 const TOKEN = '/claude/token'
 const SCOPE = 'projects'
@@ -29,9 +28,7 @@ const DAY_SECONDS = DAY / 1000
 
 const notFromClaude = () => new Refusal('refused', "Cette demande ne vient pas de Claude, ou elle est trop ancienne. Recommencez l'ajout depuis Claude.")
 
-export const addressOf = (origin: string) => `${origin}${MCP}`
-
-export function createAccess<Env extends AccessEnv>(connectorOf: (env: Env) => Far<Connector>, site: { fetch(request: Request, env: Env): Response | Promise<Response> }) {
+export function createAccess<Env extends AccessEnv>(connectorOf: (env: Env) => Far<Connector>) {
   const made = new Map<string, { options: OAuthProviderOptions<Env>; provider: OAuthProvider<Env> }>()
 
   function at(origin: string) {
@@ -40,17 +37,23 @@ export function createAccess<Env extends AccessEnv>(connectorOf: (env: Env) => F
     const options: OAuthProviderOptions<Env> = {
       apiRoute: MCP,
       apiHandler: {
-        fetch: (request, env, context) => claudeAnswer(request, (text) => connectorOf(env).answer((context as unknown as { props: Props }).props, text)),
+        fetch: (request: Request, env: Env, context: object) => claudeAnswer(request, (text) => connectorOf(env).answer((context as { props: Entry }).props, text)),
       },
-      defaultHandler: { fetch: (request, env) => site.fetch(request, env) },
+      defaultHandler: { fetch: () => new Response(null, { status: 404 }) },
       authorizeEndpoint: AUTHORIZE,
       tokenEndpoint: TOKEN,
       scopesSupported: [SCOPE, 'offline_access'],
       requiredScopes: [SCOPE],
       resourceMetadata: { resource: addressOf(origin), authorization_servers: [origin], resource_name: 'archiBuilder' },
       clientIdMetadataDocumentEnabled: true,
+      // No copy of what a client says of itself: anybody could have some written, and the free plan allows 1,000 writes a day.
+      clientIdMetadataDocumentFallback: false,
       refreshTokenTTL: 90 * DAY_SECONDS,
       refreshTokenIdleTTL: 90 * DAY_SECONDS,
+      // Claude then asks the architect to be let in again.
+      tokenExchangeCallback: async ({ props, env }) => {
+        if (!await connectorOf(env).isLetIn(props as Entry)) throw new OAuthError('invalid_grant', { description: 'This connection was ended' })
+      },
       onError: () => undefined,
     }
     const one = { options, provider: new OAuthProvider<Env>(options) }
@@ -73,14 +76,36 @@ export function createAccess<Env extends AccessEnv>(connectorOf: (env: Env) => F
     }
   }
 
+  /** The tokens of connections that ended. Any that stays is refused at its next use, so a failure changes nothing. */
+  async function clear(origin: string, env: Env, isEnded: (connection: Id) => boolean) {
+    const helpers = getOAuthApi(at(origin).options, env)
+    try {
+      const { items } = await helpers.listUserGrants(USER)
+      for (const { id, metadata } of items) if (isEnded((metadata as Pick<Entry, 'connection'>).connection)) await helpers.revokeGrant(id, USER)
+    } catch {
+      // They end by themselves after 90 days.
+    }
+  }
+
+  /** The library answers, with what every answer of the server carries. */
+  async function answered(request: Request, env: Env, context: ExecutionContext): Promise<Response> {
+    const { origin, pathname } = new URL(request.url)
+    try {
+      // The library reads a form of any length, before it knows who sends it.
+      const short = pathname === TOKEN && request.body ? new Request(request, { body: await bytesOf(request, LARGEST_FORM) }) : request
+      return privately(await at(origin).provider.fetch(short, env, context))
+    } catch (error) {
+      return refusalAnswer(error)
+    }
+  }
+
   return {
     /** Null for an address that has nothing to do with Claude. */
     fetch(request: Request, env: Env, context: ExecutionContext): Promise<Response> | Response | null {
-      const { origin, pathname, search } = new URL(request.url)
+      const { pathname, search } = new URL(request.url)
       // The question is asked by the app itself, which knows who is signed in. What follows # stays in the browser.
-      if (pathname === AUTHORIZE) return new Response(null, { status: 302, headers: { Location: `/#claude=${encodeURIComponent(search.slice(1))}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } })
-      if (pathname !== MCP && pathname !== TOKEN && !pathname.startsWith('/.well-known/oauth-')) return null
-      return at(origin).provider.fetch(request, env, context)
+      if (pathname === AUTHORIZE) return privately(new Response(null, { status: 302, headers: { Location: `/#claude=${encodeURIComponent(search.slice(1))}` } }))
+      return pathname === MCP || pathname === TOKEN || pathname.startsWith('/.well-known/oauth-') ? answered(request, env, context) : null
     },
 
     /** Who asks to come in, for the architect to decide. */
@@ -89,10 +114,10 @@ export function createAccess<Env extends AccessEnv>(connectorOf: (env: Env) => F
       return { name: consent.clientName, host: consent.redirectHost, isLocal: consent.redirectIsLoopback }
     },
 
-    /** Where the browser goes then. Only for an architect who is signed in and said yes. */
-    async letIn(origin: string, query: string, env: Env): Promise<{ to: string }> {
+    /** Where the browser goes then. Only for an architect who said yes, from there. */
+    async letIn(origin: string, query: string, source: Source & { name: string }, env: Env): Promise<{ to: string }> {
       const { helpers, request, consent } = await asked(origin, query, env)
-      const props: Props = await connectorOf(env).connect(consent.clientName)
+      const props = await connectorOf(env).connect(consent.clientName, source)
       const { redirectTo } = await helpers.completeAuthorization({ request, userId: USER, metadata: { connection: props.connection }, scope: request.scope, props })
       return { to: redirectTo }
     },
@@ -100,9 +125,13 @@ export function createAccess<Env extends AccessEnv>(connectorOf: (env: Env) => F
     /** The connection ends at once in the object, and its tokens after it. */
     async disconnect(origin: string, connection: Id, env: Env): Promise<void> {
       await connectorOf(env).disconnect(connection)
-      const helpers = getOAuthApi(at(origin).options, env)
-      const { items } = await helpers.listUserGrants(USER)
-      for (const { id, metadata } of items) if ((metadata as Partial<Props> | null)?.connection === connection) await helpers.revokeGrant(id, USER)
+      await clear(origin, env, (one) => one === connection)
+    },
+
+    /** Another architect took over. */
+    async disconnectAll(origin: string, env: Env): Promise<void> {
+      await connectorOf(env).disconnectAll()
+      await clear(origin, env, () => true)
     },
   }
 }

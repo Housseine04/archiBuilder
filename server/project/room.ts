@@ -31,6 +31,7 @@ const PAGE = 100
 /** A screen that missed more changes than that receives the whole project. */
 const LOGGED = 500
 const MOST_VERSIONS = 200
+const LONGEST_LABEL = 200
 
 const damaged = () => new Refusal('refused', "Ce projet est endommagé ou vient d'une autre version de l'application. Rien n'a été enregistré.")
 
@@ -150,7 +151,8 @@ export function createRoom({ store, now, tell, touched }: {
     switch (kind) {
       case 'run': {
         const { label, commands } = fields(given, 'do', 'label', 'commands')
-        const text = nameOf(label)
+        // It is made of names from the project: a long one is cut, and keeps no change out.
+        const text = nameOf(typeof label === 'string' ? label.slice(0, LONGEST_LABEL) : label)
         const result = apply(project(), commands as Command[], by.author as Author)
         if (!result.ok) throw new Refusal('refused', result.reason, { index: result.index })
         return step(change, by, text, patchBetween(project(), result.project))
@@ -254,7 +256,7 @@ export function createRoom({ store, now, tell, touched }: {
     copied: (own: string, name: string): string => content({ ...project(), id: own, name }),
 
     shared: (title: string, shows: Shows): Json<Shared> =>
-      JSON.stringify({ title, project: reduced(project(), title, shows), views: shows.views ? views() : [] } satisfies Shared),
+      JSON.stringify({ title, ...reduced(project(), views(), title, shows) } satisfies Shared),
 
     /** The texts of a complete copy: the first one is the project as it is. */
     papers: (): { name: string; version: string | null }[] => [

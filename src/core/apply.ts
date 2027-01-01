@@ -2,11 +2,13 @@ import { isObject } from './check'
 import { copyStorey } from './copy'
 import { Draft } from './draft'
 import { capital, elementName, fieldName, quoted } from './french'
+import { keyOf } from './links'
 import { accepted } from './outputs'
 import { entryOf, fieldOf, put, putSettings, refuse, Refused, remove, withField } from './put'
 import { answerTo } from './questions'
+import { formerOf, replacedAt } from './replaced'
 import { commandProblem } from './shape'
-import type { Accepted, Author, Command, Element, Id, Opening, Path, Point, Project, Refusal, Value } from './types'
+import type { Accepted, Author, Collection, Command, Element, Id, Opening, Path, Point, Project, Refusal, Value } from './types'
 import { clean, find } from './values'
 
 /** Applies a group of commands, or none of them. The given project is never modified. */
@@ -62,7 +64,25 @@ function applyOne(draft: Draft, command: Command, author: Author): void {
         const confirmed = { status: 'confirmed', ...(value.value !== undefined && { value: value.value }), origin: value.origin }
         put(draft, collection, id, withField(entry, field, confirmed), author)
       }
+      return
+    case 'review':
+      if (author !== 'architect') refuse("Seul l'architecte peut accepter ou refuser un changement.")
+      return review(draft, command.in, command.id, command.keep)
   }
+}
+
+function review(draft: Draft, collection: Collection, id: Id, isKept: boolean): void {
+  const { project } = draft
+  const record = replacedAt(project, collection, id)
+  if (record === undefined) {
+    // The architect may have given each of its values already.
+    if (isKept) return
+    refuse("Ce changement de Claude a déjà été accepté ou refusé.")
+  }
+  const former = formerOf(project, collection, id)
+  if (!isKept && former) put(draft, collection, id, former, 'architect')
+  else if (!isKept) remove(draft, collection, id, 'architect')
+  draft.record(keyOf({ in: collection, id }), undefined)
 }
 
 function answer(draft: Draft, question: Id, choice: number | 'keep', author: Author): void {

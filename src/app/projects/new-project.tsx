@@ -131,7 +131,10 @@ interface StepProps {
   onChange(change: Partial<StartDraft>): void
 }
 
-const sizeProblem = (value: number) => (RULES.size.accepts(value) ? null : `${capital(RULES.size.needs)}.`)
+const sizeProblem = (value: number) => {
+  const problem = RULES.size.problem(value)
+  return problem ? `${capital(problem)}.` : null
+}
 
 function StoreysStep({ draft, onChange }: StepProps) {
   const { above, below, heights, height, own } = draft

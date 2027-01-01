@@ -459,7 +459,15 @@ export interface Project {
   elevations: Record<Id, ElevationView>
   /** Answers already given to a contradiction, so that it is never asked twice. */
   settled: Record<Id, { choice: number | 'keep'; note?: string }>
+  /** What Claude put something else in the place of, until the architect reviews it. By place, such as « elements/wall1 ». */
+  replaced?: Record<string, Replaced>
 }
+
+/**
+ * The fields as they were, with null for one that was absent, or all of them when Claude removed the entry.
+ * Null itself when Claude added an entry that has no other way to say that it is proposed.
+ */
+export type Replaced = Readonly<Record<string, unknown>> | null
 
 // ---------------------------------------------------------------- commands
 
@@ -482,6 +490,8 @@ export type Command =
   | { do: 'answer'; question: Id; value: number | 'keep' }
   /** Turns proposed values into confirmed ones. Architect only. */
   | { do: 'accept'; values: Array<{ in: Collection; id: Id; field: Field }> }
+  /** Ends what `replaced` says of an entry: it stays as Claude left it, or is as before again. Architect only. */
+  | { do: 'review'; in: Collection; id: Id; keep: boolean }
 
 export type Author = 'architect' | 'claude'
 

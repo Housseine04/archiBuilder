@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Id, Project } from '../../core/types'
 import { addressOf } from '../../online/api'
 import type { Online } from '../../online/online'
-import type { ProjectCard } from '../../online/types'
+import type { Opened, ProjectCard } from '../../online/types'
 import { typeset } from '../number'
 import { Dialog } from '../parts/dialog'
 import { Menu } from '../parts/menu'
@@ -10,6 +10,7 @@ import { NameDialog } from '../parts/name-dialog'
 import { PlanPicture } from '../parts/plan-picture'
 import { useStore } from '../store'
 import { LinksDialog } from './links'
+import { UndoDialog } from './undo-dialog'
 import { useTask } from './use-task'
 import { onDay } from './when'
 
@@ -20,7 +21,7 @@ interface OnlineProjectsProps {
   onAccount(): void
 }
 
-type Asked = { what: 'rename' | 'remove'; card: ProjectCard } | { what: 'links'; card: ProjectCard; project: Project }
+type Asked = { what: 'rename' | 'remove'; card: ProjectCard } | { what: 'links'; card: ProjectCard; project: Project } | { what: 'undo'; card: ProjectCard; opened: Opened }
 
 /** The part of the list that is online: the same on every device of the architect. */
 export function OnlineProjects({ online, onOpen, onSignIn, onAccount }: OnlineProjectsProps) {
@@ -53,11 +54,15 @@ export function OnlineProjects({ online, onOpen, onSignIn, onAccount }: OnlinePr
       setAsked({ what: 'links', card, project })
     })
   }
+  const showLastStep = (card: ProjectCard) => run(async () => {
+    setAsked({ what: 'undo', card, opened: await online.client.ask('GET /api/projects/:id', { at: { id: card.id } }) })
+  })
 
   const actionsOf = (card: ProjectCard) => (isLost ? [] : [
     { name: 'Liens pour vos clients', onChoose: () => void showLinks(card) },
     { name: 'Renommer', onChoose: () => setAsked({ what: 'rename', card }) },
     { name: 'Dupliquer', onChoose: () => void run(() => online.duplicate(card.id, `${card.name} (copie)`)) },
+    { name: 'Annuler la dernière étape', onChoose: () => void showLastStep(card) },
     { name: 'Télécharger une copie complète', onChoose: () => download(card.id) },
     { name: card.isArchived ? 'Sortir des archives' : 'Archiver', onChoose: () => void run(() => online.change(card.id, { isArchived: !card.isArchived })) },
     { name: 'Supprimer', onChoose: () => setAsked({ what: 'remove', card }) },
@@ -99,6 +104,12 @@ export function OnlineProjects({ online, onOpen, onSignIn, onAccount }: OnlinePr
       )}
 
       {asked?.what === 'links' && <LinksDialog online={online} id={asked.card.id} project={asked.project} onClose={() => setAsked(null)} />}
+      {asked?.what === 'undo' && (
+        <UndoDialog
+          name={asked.card.name} opened={asked.opened} onClose={() => setAsked(null)}
+          onUndo={() => { setAsked(null); void run(() => online.undo(asked.card.id, asked.opened.version)) }}
+        />
+      )}
       {asked?.what === 'rename' && (
         <NameDialog
           title="Renommer le projet" label="Nom du projet" name={asked.card.name} onClose={() => setAsked(null)}

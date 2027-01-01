@@ -1,13 +1,14 @@
+import { COLLECTIONS } from '../../src/core/links'
 import { contentsOf } from '../../src/core/shape'
 import type { Collection, Element, Id, Project } from '../../src/core/types'
-import { find } from '../../src/core/values'
-import type { Shows } from '../../src/online/types'
+import { byId, find } from '../../src/core/values'
+import type { Shared, Shows, Views } from '../../src/online/types'
 
 /**
  * The copy of a project that a visitor receives. It starts empty and takes only what is shown and what that needs:
  * what nobody thought of is then left out, rather than sent. A global value is written in its place and its name stays here.
  */
-export function reduced(project: Project, title: string, shows: Shows): Project {
+export function reduced(project: Project, views: Views, title: string, shows: Shows): Pick<Shared, 'project' | 'views'> {
   const storeys = Object.keys(project.storeys).filter((id) => shows.storeys === null || shows.storeys.includes(id))
   const isShown = (element: Element) => storeys.includes(element.storey) && (shows.furniture || element.type !== 'item')
   const copy: Project = {
@@ -42,7 +43,31 @@ export function reduced(project: Project, title: string, shows: Shows): Project 
   }
   if (shows.sections) for (const id of Object.keys(project.sections)) take('sections', id)
   if (shows.elevations) for (const id of Object.keys(project.elevations)) take('elevations', id)
-  return copy
+  return numbered(copy, shows.views ? views : [])
+}
+
+/** The fields that hold an identifier, in every entry. */
+const NAMING = new Set(['id', 'storey', 'level', 'wall', 'assembly', 'finish', 'material', 'floor', 'walls', 'ceiling'])
+
+/** Identifiers are words that somebody chose, such as « chambre-de-jeanne ». Their order decides what is drawn first, so that it stays. */
+function numbered(copy: Project, views: Views): Pick<Shared, 'project' | 'views'> {
+  const roofs = Object.values(copy.elements).flatMap((element) => (element.type === 'roof' ? element.openings ?? [] : []))
+  const ids = new Set([...COLLECTIONS.flatMap((collection) => Object.keys(copy[collection])), ...roofs.map(({ id }) => id)])
+  const sorted = [...ids].map((id) => ({ id })).sort(byId)
+  const numbers = new Map(sorted.map(({ id }, n) => [id, `n${String(n).padStart(6, '0')}`]))
+  const renamed = (data: unknown, key = ''): unknown => {
+    if (typeof data === 'string') return NAMING.has(key) ? numbers.get(data) ?? '' : data
+    if (Array.isArray(data)) return data.map((item) => renamed(item))
+    return typeof data !== 'object' || data === null ? data : Object.fromEntries(Object.entries(data).map(([inside, item]) => [inside, renamed(item, inside)]))
+  }
+  const entries = COLLECTIONS.map((collection) => [collection, Object.fromEntries(Object.entries(copy[collection]).map(([id, entry]) => [numbers.get(id), renamed(entry)]))])
+  return {
+    project: { ...copy, ...Object.fromEntries(entries) as Pick<Project, Collection> },
+    views: views.map((view) => {
+      const { display } = view as { display?: { storey?: Id | null } }
+      return display?.storey ? { ...view as object, display: { ...display, storey: numbers.get(display.storey) ?? null } } : view
+    }),
+  }
 }
 
 /** Nothing of the title block: its lines and its logo say for whom the building is. */
@@ -58,11 +83,20 @@ function nameless(collection: Collection, entry: object, shows: Shows): object {
     const { layers, ...assembly } = entry as Project['assemblies'][Id]
     return { ...assembly, name: UNNAMED, layers: layers.map((layer) => ({ ...layer, name: UNNAMED })) }
   }
+  if (collection === 'finishes' || (collection === 'levels' && !shows.sections && !shows.elevations)) return { ...entry, name: UNNAMED }
   if (collection !== 'elements') return entry
-  const { name, ...element } = entry as Element
+  const { name } = entry as Element
+  const element = unnamed(entry as Element)
   if (element.type !== 'room') return element
   const { printedArea: _, ...room } = element
   return shows.rooms && name !== undefined ? { ...room, name } : room
+}
+
+/** Without its name, nor those of what it holds, such as the windows of a roof. */
+function unnamed<T>(data: T): T {
+  if (Array.isArray(data)) return data.map((item) => unnamed(item) as unknown) as T
+  if (typeof data !== 'object' || data === null) return data
+  return Object.fromEntries(Object.entries(data).filter(([key]) => key !== 'name').map(([key, item]) => [key, unnamed(item) as unknown])) as T
 }
 
 /** Every figure without where it comes from, and a global value replaced by its figure. What is unknown or to be confirmed still says so. */

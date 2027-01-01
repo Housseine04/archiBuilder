@@ -4,13 +4,17 @@ import type { Ask, Connection, SheetState, Taken, Work } from '../../src/reading
 import { changeLine, requestLine } from '../../src/reading/guide'
 import { MOST_BYTES, MOST_PARTS } from '../../src/reading/tokens'
 import type { Part } from '../../src/reading/types'
+import type { Source } from '../account/account'
 import { fields, json, name as nameOf } from '../given'
 import type { Online } from '../online'
 import { invalid, missing, Refusal } from '../refusal'
 import type { Store } from '../store'
-import { createKeeping } from './keeping'
+import { createKeeping, type Kept } from './keeping'
 import { answerTo, type Answer } from './protocol'
 import { createTools } from './tools'
+
+/** What a token stands for. */
+export interface Entry { connection: Id }
 
 const PNG = [137, 80, 78, 71, 13, 10, 26, 10]
 
@@ -20,19 +24,38 @@ const PNG = [137, 80, 78, 71, 13, 10, 26, 10]
  */
 export function createConnector({ store, now, online }: { store: Store; now: () => number; online: Pick<Online, 'account' | 'room'> }) {
   const keeping = createKeeping(store, now)
-  const tools = createTools(keeping, online)
+  const tools = createTools(keeping, online, now)
   const sheetOf = (project: Id, sheet: Id): SheetState => {
     const found = keeping.sheets.find(project, sheet)
     if (!found) throw missing()
     return found
   }
 
+  /** Those that may still come in. One whose device or session was removed, or that an earlier owner of the app let in, is forgotten. */
+  async function trusted(all: readonly Kept[]): Promise<Kept[]> {
+    const still: Kept[] = []
+    for (const one of all) {
+      const { id, owner, session, device } = one
+      if (await online.account.isTrusted({ owner, session, device })) still.push(one)
+      else keeping.connections.end(id)
+    }
+    return still
+  }
+
+  /** Asked at each request, so that whatever happens in between counts at once. */
+  async function isLetIn({ connection }: Entry): Promise<boolean> {
+    const [found] = await trusted(keeping.connections.all().filter(({ id }) => id === connection))
+    if (found) keeping.connections.use(found)
+    return found !== undefined
+  }
+
   return {
     // ------------------------------------------------------------ for the app, signed in
 
-    connections: async (): Promise<Connection[]> => keeping.connections.all(await online.account.owner()),
+    connections: async (): Promise<Connection[]> => (await trusted(keeping.connections.all())).map(({ id, name, from, since, used }) => ({ id, name, from, since, used })),
     /** Ends one at once, whatever its tokens say. */
     disconnect(id: string) { if (!keeping.connections.end(id)) throw missing() },
+    disconnectAll: () => keeping.connections.endAll(),
 
     /** Every prepared sheet of a project, with what Claude read on it. */
     readings: (project: Id): SheetState[] => keeping.sheets.all(project),
@@ -83,16 +106,14 @@ export function createConnector({ store, now, online }: { store: Store; now: () 
     // ------------------------------------------------------------ for Claude
 
     /** The architect said yes. What is given back goes into the tokens. */
-    async connect(client: string): Promise<{ connection: Id; owner: number }> {
-      const [connection, owner] = [crypto.randomUUID(), await online.account.owner()]
-      keeping.connections.add(connection, owner, nameOf(client, 60))
-      return { connection, owner }
+    connect(client: string, { name, ...source }: Source & { name: string }): Entry {
+      const connection = crypto.randomUUID()
+      keeping.connections.add({ id: connection, name: nameOf(client, 60), from: name, ...source })
+      return { connection }
     },
-    /** One message of Claude. Null when the architect ended this connection. */
-    async answer({ connection, owner }: { connection: Id; owner: number }, text: string): Promise<Answer | null> {
-      if (owner !== await online.account.owner() || !keeping.connections.use(connection, owner)) return null
-      return answerTo(text, tools.call)
-    },
+    isLetIn,
+    /** One message of Claude. Null when it is not let in any more. */
+    answer: async (entry: Entry, text: string): Promise<Answer | null> => (await isLetIn(entry) ? answerTo(text, (name, given) => tools.call(entry.connection, name, given)) : null),
   }
 }
 

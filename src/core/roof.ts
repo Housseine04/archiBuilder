@@ -1,4 +1,4 @@
-import { anything, bySide, choice, identifier, isObject, list, number, object, param, ref, text, variant } from './check'
+import { anything, bySide, choice, identifier, isObject, LIMITS, list, number, object, param, ref, text, variant } from './check'
 import type { Check } from './check'
 import { quoted } from './french'
 import type { Field, Id, Param, Roof, RoofOpening } from './types'
@@ -19,7 +19,7 @@ export function roofParts(sides: number): Record<string, Check> {
     openings: list(variant('kind', {
       window: object({ ...place, length: param('size') }, looks),
       dormer: object({ ...place, height: param('size'), walls: param('size'), slopes: object({}, { front: param('slope'), sides: param('slope') }) }, { ...looks, overhang: param('size') }),
-    })),
+    }), 0, '', LIMITS.holes),
   }
 }
 

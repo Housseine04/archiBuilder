@@ -103,7 +103,7 @@ describe('what is refused', () => {
     ['a slab in one line', set('slab0', ['outline'], { points: [[0, 0], [5, 0], [10, 0]] }), "il n'entoure aucune surface"],
     ['a slab of two points whose sides are declared straight', set('slab0', ['outline'], { points: [[0, 0], [1, 0]], bulges: { 0: 0 } }), 'au moins 3 points'],
     ['a move without end', { do: 'move', ids: ['south0'], by: [Number.MAX_VALUE * 2, 0] }, 'coordonnées'],
-    ['a move so far that the points of a wall merge', { do: 'move', ids: ['south0'], by: [1e300, 0] }, 'confondus'],
+    ['a move so far that the points of a wall merge', { do: 'move', ids: ['south0'], by: [1e300, 0] }, 'entre −1 000 et 1 000 m'],
     ['a scale of zero', { do: 'settings', field: ['scales', 'plan'], to: 0 }, 'supérieure à zéro'],
   ])('%s', (_name, command, reason) => {
     const base = after(project, [add('globals', { id: 'angle', name: 'Pente', unit: 'deg', value: given(35) })])

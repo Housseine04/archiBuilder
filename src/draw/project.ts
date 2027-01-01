@@ -1,3 +1,4 @@
+import { replacedAt } from '../core/replaced'
 import { contentsOf } from '../core/shape'
 import type { Element, Height, Id, Param, Project, Value } from '../core/types'
 import { find, heightOf, resolve } from '../core/values'
@@ -9,8 +10,9 @@ export function heightAbove(project: Project, height: Height, level: Id): number
   return high === undefined || low === undefined ? undefined : high - low
 }
 
-/** Whether a value that shapes an element is only proposed, and still waits for the architect. */
-export const isProposed = (project: Project, element: Element): boolean => hasValue(project, element, 'proposed')
+/** Whether an element, or a value that shapes it, still waits for the architect: proposed by Claude, or changed by it. */
+export const isProposed = (project: Project, element: Element): boolean =>
+  element.seen?.status === 'proposed' || replacedAt(project, 'elements', element.id) !== undefined || hasValue(project, element, 'proposed')
 
 /** Whether an element cannot be drawn because a value is missing: its own, that of the wall of an opening, or the level of its floor. */
 export function isMissing(project: Project, element: Element): boolean {
