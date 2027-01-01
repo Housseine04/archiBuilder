@@ -118,6 +118,8 @@ export interface Opening extends Base {
   kind: 'window' | 'door' | 'glazed' | 'void'
   /** Distance along the wall path from its start to the nearest jamb. */
   position: Param
+  /** What stands at `position` as long as the width is not known, when it is not the nearest jamb. It goes away with the question. */
+  anchor?: 'middle' | 'end'
   width: Param
   /** Above the base of the wall. */
   sill: Param

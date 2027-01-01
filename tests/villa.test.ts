@@ -4,6 +4,7 @@ import { analyse, apply, area, heightOf, outputs, storeyPlan, tables } from '../
 import type { Element, ElementType, Id, Param, Project } from '../src/project'
 import { incompleteVilla, sampleVilla } from '../src/samples/villa'
 import { after, done, given, set } from './core-sample'
+import { cpuTime } from './cpu-time'
 
 /**
  * The invented villa, checked by hand from the figures of src/samples/villa.ts.
@@ -47,6 +48,8 @@ describe('the building', () => {
 })
 
 describe('rooms', () => {
+  /** From y = 8.67 m to the wall at y = 11 m, over the whole width: there is no floor where the stairs arrive. */
+  const STAIR_HOLE = 2.5 * 2.33
   // Width × depth between finished faces, less the slanted corners: south-east 3 × 4 / 2 = 6 m², north-east 1.5 × 2 / 2 = 1.5 m².
   const ROOMS: Record<Id, Array<[room: string, area: number]>> = {
     ground: [
@@ -69,7 +72,7 @@ describe('rooms', () => {
       ['bedroom-4', 4.9 * 4.4],
       ['suite-room', 4.3 * 4.4 - 1.5],
       ['bathroom', 2.95 * 1.55],
-      ['stairwell', 2.5 * 4.4],
+      ['stairwell', 2.5 * 4.4 - STAIR_HOLE],
       // Up to the railing. The opening is 0.20 m narrower than the loggia.
       ['loggia', 3.1 * 1.75 + 2.9 * 0.35],
     ],
@@ -77,7 +80,7 @@ describe('rooms', () => {
       ['lounge', 4.9 * 3.35],
       ['studio-room', 4.9 * 2.95],
       ['landing', 4.4 * 1.8 + 1.7 * 2.3],
-      ['stairwell', 2.5 * 4.4],
+      ['stairwell', 2.5 * 4.4 - STAIR_HOLE],
       ['bedroom', 4.3 * 3.35],
       ['bathroom', 4.3 * 2.95 - 1.5],
       ['terrace', 14 * 4.15 - 6],
@@ -97,10 +100,10 @@ describe('rooms', () => {
   test.each<[string, number, number]>([
     ['ground', OUTLINE, 0.2 * (7.8 + 4.4 + 4.4 + 4.6 + 1.7 + 4.3) + 0.1 * (6.4 + 4.85 + 4.1 + 1.55 + 2.95) + 0.15 * 2.35],
     // The loggia takes 4 × 2.2 m. The three partitions that meet at (9.6, 4.8) are 1.2 m, 4 m and 1.55 m long.
-    ['first', OUTLINE - 4 * 2.2, 0.2 * (7.8 + 4.4 + 4.4 + 4.6 + 1.7 + 4.3) + 0.1 * (4.6 + 2.55 + 2.55 + 1.55 + 1.2 + 4 + 1.55)],
+    ['first', OUTLINE - 4 * 2.2 - STAIR_HOLE, 0.2 * (7.8 + 4.4 + 4.4 + 4.6 + 1.7 + 4.3) + 0.1 * (4.6 + 2.55 + 2.55 + 1.55 + 1.2 + 4 + 1.55)],
     // The façade stands back to 4.60 m.
-    ['second', OUTLINE - (14 * 4.6 - 6), 0.2 * (6.4 + 2.7 + 4.4 + 6.4 + 1.7) + 0.1 * (4.9 + 4.3)],
-  ])('%s: the rooms and the lift fill the outline, less the walls', (storey, outline, walls) => {
+    ['second', OUTLINE - (14 * 4.6 - 6) - STAIR_HOLE, 0.2 * (6.4 + 2.7 + 4.4 + 6.4 + 1.7) + 0.1 * (4.9 + 4.3)],
+  ])('%s: the rooms and the lift fill the outline, less the walls and the hole for the stairs', (storey, outline, walls) => {
     const inside = elements(villa, 'room', storey).filter((room) => room.type === 'room' && room.use === 'interior')
     const total = inside.reduce((sum, { id }) => sum + areaOf(villa, id)!, 0)
     expect(total + LIFT).toBeCloseTo(outline - walls, 2)
@@ -274,9 +277,9 @@ test('a change is applied and analysed in a few milliseconds', () => {
   const times = { apply: [] as number[], analyse: [] as number[] }
   let project = villa
   const timed = <T>(list: number[], run: () => T): T => {
-    const start = performance.now()
+    const start = cpuTime()
     const result = run()
-    list.push(performance.now() - start)
+    list.push(cpuTime() - start)
     return result
   }
   for (let i = 0; i < 60; i++) {

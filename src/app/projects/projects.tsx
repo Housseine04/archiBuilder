@@ -97,7 +97,7 @@ export function Projects({ shelf, desk, trouble, onTrouble, onOpen }: ProjectsPr
 
         {removed.length > 0 && (
           <details className="fold removed">
-            <summary><span>Supprimés récemment</span><span className="figure">{removed.length}</span></summary>
+            <summary><span>Supprimés récemment</span><span className="figure">{removed.length}</span><Icon name="down" /></summary>
             <ul className="rows">
               {removed.map((kept) => (
                 <li key={kept.id}>

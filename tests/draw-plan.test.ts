@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { squareMetres } from '../src/core/french'
 import { planDrawing } from '../src/draw'
 import { projectRooms } from '../src/plan'
 import { analyse } from '../src/project'
@@ -72,7 +73,7 @@ describe('what is written', () => {
       expect(rooms.length).toBeGreaterThan(3)
       for (const room of rooms) {
         expect(texts.join(' ')).toContain(room.name!)
-        expect(texts).toContain(`${shapes.get(room.id)!.area!.toFixed(2).replace('.', ',')} m²`)
+        expect(texts).toContain(squareMetres(shapes.get(room.id)!.area!))
       }
     }
   })

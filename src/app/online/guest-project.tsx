@@ -33,7 +33,7 @@ export function GuestProject() {
           <h1>{project.name}</h1>
           <nav className="tabs" aria-label="Écrans">
             {tabs.map(({ id, name }) => (
-              <button key={id} type="button" aria-current={id === tab ? 'page' : undefined} disabled={id === 'visit' && picture !== 'shown'} onClick={() => goTo(id)}>{name}</button>
+              <button key={id} id={`tab-${id}`} type="button" aria-current={id === tab ? 'page' : undefined} disabled={id === 'visit' && picture !== 'shown'} onClick={() => goTo(id)}>{name}</button>
             ))}
           </nav>
         </header>

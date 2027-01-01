@@ -1,8 +1,8 @@
-import type { Item, Point } from '../../core/types'
+import type { Item, Point, Wall } from '../../core/types'
 import { clean } from '../../core/values'
-import { ANGLE, BACKED, FAR, FINEST } from '../limits'
-import { angleOf, cleaned, cross, dot, from as going, gap, minus, nearest, nearestOn, ofAngle, plus, rounded, times, towards, wholeTurn } from '../plane'
-import { footprint, isNear, type Edge, type Scene } from '../scene'
+import { ANGLE, BACKED, FACING, FAR, FINEST } from '../limits'
+import { angleOf, cleaned, cross, dot, from as going, gap, leftOf, middleOf, minus, nearest, nearestOn, ofAngle, plus, rounded, times, towards, wholeTurn } from '../plane'
+import { footprint, isNear, placeOf, sidesOfWall, type Edge, type Scene } from '../scene'
 import { onGrid, stepOf } from '../snap'
 import type { Touch } from '../types'
 
@@ -73,9 +73,9 @@ export function standing(scene: Scene, item: Item, touch: Touch, leaning: number
   return { item: { ...turned, at: cleaned(plus(going(edge.from, along, stop), times(away, half))) }, edge }
 }
 
-/** From one side of an item straight to a wall. */
+/** From one side of an item, or of a wall, straight to a wall. */
 interface Clearance {
-  /** From the item towards the wall. */
+  /** Towards the wall. */
   direction: Point
   from: Point
   to: Point
@@ -93,6 +93,19 @@ export function clearancesOf(scene: Scene, item: Item): Clearance[] {
       return far <= FAR ? [{ direction, from, to: going(from, direction, far), value: clean(far) }] : []
     })
     return nearest(found, FAR, ({ value }) => value) ?? []
+  })
+}
+
+/** From the middle of a straight wall to the one that it faces, on each side. */
+export function spacesBeside(scene: Scene, wall: Wall): Clearance[] {
+  const [side, ...others] = sidesOfWall(wall)
+  const { left, right } = placeOf(scene.project, wall)
+  if (!side || others.length > 0 || wall.path.bulges) return []
+  const faces = wallFaces(scene).filter(({ owner }) => owner !== wall.id)
+  return ([[leftOf(side.direction), left], [times(leftOf(side.direction), -1), -right]] as const).flatMap(([direction, half]): Clearance[] => {
+    const from = going(middleOf(side.from, side.to), direction, half)
+    const far = Math.min(...faces.map((edge) => distanceAlong(from, direction, edge)))
+    return far <= FACING ? [{ direction, from, to: going(from, direction, far), value: clean(far) }] : []
   })
 }
 

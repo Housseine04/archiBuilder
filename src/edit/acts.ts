@@ -2,6 +2,7 @@ import { capital } from '../core/french'
 import type { Command, Element, Id, Opening, Point, SectionLine } from '../core/types'
 import { find, resolve } from '../core/values'
 import { commandsFor, given, sectionCommands } from './change'
+import { pierced } from './holes'
 import { COPY } from './limits'
 import { centreOf } from './moving/shift'
 import { shifter } from './moving/grab'
@@ -9,6 +10,7 @@ import { rotated, shifted, shiftedLine } from './moving/rings'
 import { openingProblem, reversed, reversedPath, spansOn } from './openings'
 import { turned } from './plane'
 import type { Scene } from './scene'
+import { cornersSeen } from './seen'
 import { nextName } from './tools/section'
 import { namesOf, theElement } from './words'
 
@@ -32,6 +34,13 @@ export function removal(scene: Scene, selected: readonly Id[]): Act {
     ...sections.map(({ id }): Command => ({ do: 'remove', from: 'sections', id })),
   ]
   return { label: `Supprimer ${namesOf(scene.project, selected)}`, commands, select: [] }
+}
+
+/** Takes away one hole of a floor or a roof. */
+export function closing(scene: Scene, selected: readonly Id[], index: number): Act {
+  const element = pierced(scene, selected)
+  if (!element) return NOTHING
+  return { label: 'Supprimer la trémie', commands: commandsFor(scene.project, [{ ...element, holes: element.holes.filter((_, i) => i !== index) }]), select: selected }
 }
 
 export function copy(scene: Scene, selected: readonly Id[], idOf: (kind: string) => Id): Act {
@@ -75,8 +84,9 @@ function besideOpening(scene: Scene, opening: Opening, made: readonly Element[])
     ...spansOn(scene, opening.wall),
     ...made.flatMap((other) => (other.type === 'opening' && other.wall === opening.wall ? [{ from: resolve(scene.project, other.position)!, to: resolve(scene.project, other.position)! + width }] : [])),
   ]
-  const starts = [...taken.map(({ to }) => to).sort((a, b) => (a < from ? 1 : 0) - (b < from ? 1 : 0) || a - b), 0]
-  const isFree = (start: number) => start + width <= place.length + 1e-4 && taken.every((one) => start >= one.to - 1e-4 || start + width <= one.from + 1e-4)
+  const corners = cornersSeen(scene, place)
+  const starts = [...taken.map(({ to }) => to).sort((a, b) => (a < from ? 1 : 0) - (b < from ? 1 : 0) || a - b), corners.from]
+  const isFree = (start: number) => start + width <= corners.to + 1e-4 && taken.every((one) => start >= one.to - 1e-4 || start + width <= one.from + 1e-4)
   const start = starts.find(isFree)
   if (start === undefined) return null
   const next = { ...opening, position: given(start) }

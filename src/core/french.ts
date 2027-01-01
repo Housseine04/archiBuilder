@@ -1,5 +1,5 @@
 import type { Collection, Element, Field, Id, Opening, Project } from './types'
-import { find, groupBy } from './values'
+import { find, groupBy, inHundredths } from './values'
 
 export interface Noun {
   one: string
@@ -120,7 +120,10 @@ export function decimal(value: number): string {
 
 export const metres = (value: number) => `${decimal(value)} m`
 
-export const squareMetres = (value: number) => `${value.toFixed(2).replace('.', ',')} m²`
+/** For what is too small to be read in metres: "4 cm", "0,5 cm". */
+export const centimetres = (value: number) => `${grouped(Math.round(value * 1000) / 10)} cm`
+
+export const squareMetres = (value: number) => `${inHundredths(value).toFixed(2).replace('.', ',')} m²`
 
 const FIELDS: Record<string, string> = {
   name: 'nom',

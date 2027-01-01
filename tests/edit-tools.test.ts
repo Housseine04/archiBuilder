@@ -2,9 +2,10 @@ import { describe, expect, test } from 'vitest'
 import { modelOf } from '../src/library'
 import { analyse, type Command, type Item, type Opening, type Point, type Railing, type Slab, type Stair } from '../src/project'
 import type { Choices } from '../src/edit/types'
-import { BOX, given, openingAt, roomAt, site, slabAt, unknown, wallAt } from './edit-hand'
+import { BOX, FACADE, given, openingAt, roomAt, site, slabAt, unknown, wallAt, type Site } from './edit-hand'
 
 const WINDOW: Choices['opening'] = { kind: 'window', width: given(1.2), height: given(1.2), sill: given(0.9) }
+const OPEN: Choices['opening'] = { kind: 'window', width: unknown, height: unknown, sill: unknown }
 const DOOR: Choices['opening'] = { kind: 'door', width: given(0.9), height: given(2.1), sill: given(0) }
 const positionOf = ({ position }: Opening) => ('value' in position ? Math.round(position.value * 1e4) / 1e4 : undefined)
 /** The corners in a fixed order, whatever the way they were drawn. */
@@ -79,6 +80,76 @@ describe('openings', () => {
     expect(hand.hint()).toEqual({ text: "Touchez pour poser la fenêtre. Sa largeur n'est pas donnée : elle restera à préciser.", isRefusal: false })
     hand.tap([2, -0.1])
     expect(hand.all('opening')[0]).toMatchObject({ width: unknown, position: given(2) })
+  })
+
+  test('what is given right after one was placed answers its questions, around the place that was touched', () => {
+    const hand = start(OPEN)
+    hand.tap([2, -0.1])
+    hand.board.choose({ opening: { ...OPEN, width: given(1.2) } })
+    // Half of 1.20 m on each side of the touched place, at 2 m: from 1.40 to 2.60 m.
+    const [window] = hand.all('opening')
+    expect(window).toMatchObject({ width: given(1.2), height: unknown })
+    expect(window).not.toHaveProperty('anchor')
+    expect(positionOf(window!)).toBe(1.4)
+    hand.board.choose({ opening: { ...OPEN, width: given(1.2), height: given(1.1) } })
+    expect(hand.all('opening')[0]).toMatchObject({ height: given(1.1), sill: unknown })
+    expect(hand.steps()).toEqual(['Placer la fenêtre', 'Compléter la fenêtre', 'Compléter la fenêtre'])
+    // What is given is offered for the next one, and what it replaces in the bar does not change the one that has it.
+    hand.board.choose({ opening: { ...OPEN, width: given(0.8), height: given(1.1) } })
+    expect(hand.all('opening')[0]).toMatchObject({ width: given(1.2) })
+    hand.undo()
+    hand.undo()
+    expect(hand.all('opening')[0]).toMatchObject({ width: unknown, position: given(2), anchor: 'middle' })
+  })
+
+  test('whose width is answered later opens around the place that was touched, or from the jamb that was typed', () => {
+    const answered = (place: (hand: Site) => void) => {
+      const hand = start(OPEN)
+      place(hand)
+      hand.board.select([])
+      const { id } = hand.all('opening')[0]!
+      const question = analyse(hand.session.project).questions.find(({ concerns }) => concerns.some((one) => one.id === id && one.field?.[0] === 'width'))!
+      hand.session.run([{ do: 'answer', question: question.id, value: 1.2 }], { author: 'architect', label: 'Réponse' })
+      return positionOf(hand.element<Opening>(id))
+    }
+    expect(answered((hand) => hand.tap([2, -0.1]))).toBe(1.4)
+    // 1.50 m from the corner at the start, then 1.50 m from the one at the end: 6 − 1.5 − 1.2 = 3.3 m.
+    expect(answered((hand) => {
+      hand.hover([2, -0.1])
+      hand.board.type('before', 1.5)
+    })).toBe(1.5)
+    expect(answered((hand) => {
+      hand.hover([4, -0.1])
+      hand.board.type('after', 1.5)
+    })).toBe(3.3)
+  })
+
+  test('are measured from the corner that one sees, and not from the end of the line of their wall', () => {
+    // The wall to the south starts on the far side of a wall of 0.30 m that it shares: its inside corner is at x = 0.30.
+    const hand = site([
+      wallAt('shared', [[0, 0], [0, -4]], { ...FACADE!, external: false, line: 'right' }),
+      wallAt('wall', [[0, -2], [6, -2]], FACADE),
+      openingAt('window', 'wall', 0.97, 1.2),
+    ])
+    hand.board.select(['window'])
+    // 0.97 − 0.30 = 0.67 m.
+    expect(hand.figure('before')).toBeCloseTo(0.67, 9)
+    hand.board.type('before', 0.5)
+    expect(positionOf(hand.element<Opening>('window'))).toBe(0.8)
+    expect(analyse(hand.session.project).warnings).toEqual([])
+    // The hand that goes too far is held at the corner.
+    hand.drag([1.4, -2.1], [0.87, -2.1])
+    expect(positionOf(hand.element<Opening>('window'))).toBe(0.3)
+  })
+
+  test('that stand in the thickness of another wall are pointed out', () => {
+    const hand = site([
+      wallAt('shared', [[0, 0], [0, -4]], { ...FACADE!, external: false, line: 'right' }),
+      wallAt('wall', [[0, -2], [6, -2]], FACADE),
+      openingAt('window', 'wall', 0.1, 1.2),
+    ])
+    // From 0.10 m, where the shared wall goes as far as 0.30 m.
+    expect(analyse(hand.session.project).warnings.map(({ text }) => text)).toEqual(["Une fenêtre de l'étage « RDC » entre de 0,20 m dans l'épaisseur d'un autre mur."])
   })
 })
 
@@ -174,6 +245,48 @@ describe('floors and roofs', () => {
     expect(hand.steps()).toEqual(['Percer une trémie'])
   })
 
+  test('an outline inside a floor that is already there is a hole too, without selecting this floor', () => {
+    const hand = site([slabAt('floor', [[0, 0], [6, 0], [6, 4], [0, 4]])])
+    hand.board.setTool('slab')
+    hand.board.choose({ slab })
+    hand.press([1, 1])
+    hand.move([3, 2])
+    expect(hand.hint()).toEqual({ text: 'Relâchez pour percer une trémie.', isRefusal: false })
+    hand.release([3, 2])
+    expect(hand.all('slab')).toHaveLength(1)
+    expect(hand.element<Slab>('floor').holes.map(({ points }) => sorted(points))).toEqual([[[1, 1], [1, 2], [3, 1], [3, 2]]])
+    // The hole can be filled again, and a floor at another height is another floor.
+    hand.board.select([])
+    hand.drag([1, 1], [3, 2])
+    hand.board.select([])
+    hand.board.choose({ slab: { assembly: 'floor', level: 'L1' } })
+    hand.drag([4, 1], [5, 2])
+    expect(hand.steps()).toEqual(['Percer une trémie', 'Tracer la dalle', 'Tracer la dalle'])
+  })
+
+  test('a hole can be chosen, and taken away', () => {
+    const hole = (x: number) => ({ points: [[x, 1], [x + 1, 1], [x + 1, 2], [x, 2]] })
+    const hand = site([slabAt('floor', [[0, 0], [6, 0], [6, 4], [0, 4]]), { do: 'set', in: 'elements', id: 'floor', field: ['holes'], to: [hole(1), hole(4)] }])
+    const holes = () => hand.element<Slab>('floor').holes
+    for (const choose of [hand.tap, (at: Point) => hand.board.tap({ at, reach: 0.05, isFree: false, isStraight: false })]) {
+      hand.tap([3, 3])
+      expect(hand.board.state()).toMatchObject({ selected: ['floor'], hole: null })
+      choose([4.5, 1.5])
+      expect(hand.board.state()).toMatchObject({ selected: ['floor'], hole: 1 })
+      expect(hand.hint().text).toBe("La trémie est choisie : « Supprimer » ne retire qu'elle.")
+      expect(hand.board.remove()).toBeNull()
+      expect(holes()).toEqual([hole(1)])
+      expect(hand.steps()).toEqual(['Supprimer la trémie'])
+      hand.undo()
+      expect(holes()).toHaveLength(2)
+      hand.board.select([])
+    }
+    // With nothing chosen in it, « Supprimer » is for the whole floor.
+    hand.tap([3, 3])
+    hand.board.remove()
+    expect(hand.all('slab')).toEqual([])
+  })
+
   test('a roof has no slope that nobody gave', () => {
     const hand = site(BOX)
     hand.board.setTool('roof')
@@ -225,6 +338,24 @@ describe('stairs', () => {
     expect(hand.steps()).toEqual(["Tracer l'escalier"])
   })
 
+  test('stand with their side against the face of a wall', () => {
+    const hand = site(BOX)
+    hand.board.setTool('stair')
+    hand.board.choose({ stair })
+    // The stair is 1 m wide: its middle is 0.50 m from the inside face of the south wall, at y = 0.
+    hand.tap([1, 0.53], [5, 0.47], [5, 0.47])
+    const [drawn] = hand.all('stair')
+    expect(drawn!.path.points).toEqual([[1, 0.5], [5, 0.5]])
+    // Along the outer face of the east wall, at x = 6 + 0.30 m.
+    hand.drag([6.84, 1], [6.77, 3])
+    expect(hand.all('stair')[1]!.path.points).toEqual([[6.8, 1], [6.8, 3]])
+    // Moved as a whole to the north wall, whose inside face is at y = 4: its middle stops at 4 − 0.50 = 3.50 m.
+    hand.board.setTool('select')
+    hand.board.select([drawn!.id])
+    hand.drag([3, 0.5], [3.1, 3.47])
+    expect(hand.element<Stair>(drawn!.id).path.points.map(([, y]) => y)).toEqual([3.5, 3.5])
+  })
+
   test('without a number of risers are drawn, and the number stays open', () => {
     const hand = site()
     hand.board.setTool('stair')
@@ -271,7 +402,7 @@ describe('rooms', () => {
     expect(hand.hint()).toEqual({ text: "Donnez d'abord un nom à la pièce.", isRefusal: true })
     hand.board.choose({ room: { name: 'Séjour', use: 'interior' } })
     hand.tap([11, 2])
-    expect(hand.hint()).toEqual({ text: "Cet endroit n'est pas fermé par des murs.", isRefusal: true })
+    expect(hand.hint()).toEqual({ text: "Cet endroit n'est pas fermé par des murs. Les murs qui ne touchent rien sont entourés.", isRefusal: true })
     hand.tap([3, -0.1])
     expect(hand.hint()).toEqual({ text: 'Touchez un endroit libre, hors des murs.', isRefusal: true })
     hand.tap([3, 2])

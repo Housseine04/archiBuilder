@@ -1,6 +1,7 @@
 import { decimal } from '../core/french'
 import { PLAIN, type Look } from './look'
-import { belowOf, line, words } from './paper'
+import { belowOf, line, ringsOf, words } from './paper'
+import type { Ground } from './place'
 import { textWidth } from './text'
 import type { Mark, Spot } from './types'
 
@@ -22,6 +23,8 @@ const airOf = ({ texts }: Look) => AIR * Math.max(1, texts)
 const FAR = 1.5
 /** Lengths under this are not dimensioned: they come from rounding. In metres. */
 const SMALLEST = 0.002
+/** In millimetres: what a calculation adds to a length that was drawn to the millimetre. */
+const NOISE = 0.001
 /** Between two chains, one outside the other, without the height of the figures on both sides of a line. */
 const ROW = 3
 
@@ -34,11 +37,24 @@ export interface ChainPlace {
   reach: number
 }
 
+interface ChainMore {
+  /** Stops that depend on a value that nobody has given yet: the lengths that begin or end there are not known. */
+  open?: readonly number[]
+  /** What the figures have to stay clear of. */
+  ground?: Ground
+}
+
+/** What is written for a length that is not known yet. */
+const UNKNOWN = '?'
+/** On paper: the steps in which a figure looks for a free place along its chain, and how far it may go from it. */
+const TRY = 1
+const FARTHEST = 16
+
 /** From one chain to the next one outside it. */
 export const rowOf = ({ size }: Look) => ROW + 2 * size.dimension
 
-/** A line of dimensions between stops given in metres. Figures that would touch its strokes are moved beside it. */
-export function chain(stops: readonly number[], mm: number, { at: [x, y], direction: [dx, dy], reach }: ChainPlace, look: Look = PLAIN): Mark[] {
+/** A line of dimensions between stops given in metres. Figures that would touch its strokes, or what is drawn there, are moved beside it. */
+export function chain(stops: readonly number[], mm: number, { at: [x, y], direction: [dx, dy], reach }: ChainPlace, look: Look = PLAIN, { open = [], ground }: ChainMore = {}): Mark[] {
   const places = stopsOf(stops)
   if (places.length < 2) return []
   const { font, size: { dimension: size }, dimensions: { ends, unit } } = look
@@ -58,20 +74,67 @@ export function chain(stops: readonly number[], mm: number, { at: [x, y], direct
   const beside = side === up ? GAP + FIGURE * size + Math.max(PAST / 2, belowOf(size, font) - TOUCH) : PAST + PAST / 2
   let last = -Infinity
   places.slice(1).forEach((end, i) => {
-    const [from, text] = [places[i]!, figureOf(end - places[i]!, unit)]
+    const from = places[i]!
+    const isKnown = !isOneOf(open, from) && !isOneOf(open, end)
+    const [ink, text] = isKnown ? ['dimension', figureOf(end - from, unit)] as const : ['incomplete', UNKNOWN] as const
     const width = textWidth(text, size, { font })
     const middle = ((from + end) / 2) * mm
-    if (hasRoom(end - from, mm, look)) {
-      marks.push(words('dimension', spot(middle, GAP * up), text, size, { turned, font }))
-      return
-    }
-    const along = Math.max(middle, last + airOf(look) + width / 2)
-    last = along + width / 2
-    if (along - middle > FAR) marks.push(line('dimension', [spot(middle, 0), spot(along - width / 2, side * beside)]))
-    marks.push(words('dimension', spot(along, side * beside + (side === up ? 0 : FIGURE * size * side)), text, size, { turned, font }))
+    const write = (along: number, aside: number): Text => words(ink, spot(along, aside), text, size, { turned, font })
+    const onLine = (along: number): Way => ({ along, isBeside: false, figure: write(along, GAP * up) })
+    const besideIt = (along: number): Way => ({ along, isBeside: true, figure: write(along, side * beside + (side === up ? 0 : FIGURE * size * side)) })
+    const spare = (end - from) * mm - width - 2 * airOf(look)
+    const first = Math.max(middle, last + airOf(look) + width / 2)
+    const wanted = spare >= 0 ? onLine(middle) : besideIt(first)
+    // Along its line, then beside it, as near as possible to the middle of what it measures.
+    const others = (): Way[] => [
+      ...(spare >= 0 ? around(middle, spare / 2).map(onLine) : []),
+      ...[first, ...around(middle, FARTHEST).filter((along) => along - width / 2 >= last + airOf(look))].map(besideIt),
+    ]
+    const { along, isBeside, figure, isClear } = ground ? clearest(wanted, others, ground) : { ...wanted, isClear: true }
+    if (isBeside) last = along + width / 2
+    if (isBeside && Math.abs(along - middle) > FAR) marks.push(line('dimension', [spot(middle, 0), spot(along - (Math.sign(along - middle) * width) / 2, side * beside)]))
+    // Where nothing is free, the lines of the drawing stop around the figure.
+    if (!isClear) marks.push({ kind: 'area', ink: 'dimension', rings: [ringsOf(figure)[0]!.points], colour: PAPER })
+    marks.push(figure)
   })
   return marks
 }
+
+type Text = Extract<Mark, { kind: 'text' }>
+
+/** One way to write a figure: where its middle is along the chain, on the line or beside it. */
+interface Way {
+  along: number
+  isBeside: boolean
+  figure: Text
+}
+
+const PAPER = '#ffffff'
+
+const isOneOf = (stops: readonly number[], at: number) => stops.some((stop) => Math.abs(stop - at) <= SMALLEST)
+
+/** Places on both sides of one, the nearest first. */
+const around = (middle: number, most: number): number[] =>
+  Array.from({ length: Math.floor(most / TRY) }, (_, i) => [middle + (i + 1) * TRY, middle - (i + 1) * TRY]).flat()
+
+/** The first way in which a figure covers nothing, or else the one in which it covers the least. */
+function clearest(wanted: Way, others: () => Way[], ground: Ground): Way & { isClear: boolean } {
+  let [best, weight] = [wanted, underText(wanted.figure, ground)]
+  for (const way of weight > 0 ? others() : []) {
+    const own = underText(way.figure, ground)
+    if (own < weight) [best, weight] = [way, own]
+    if (weight === 0) break
+  }
+  return { ...best, isClear: weight === 0 }
+}
+
+/** The weight of what lies under a text, whatever its direction. */
+function underText(text: Text, ground: Ground): number {
+  const [a, b, c, d] = ringsOf(text)[0]!.points as [Spot, Spot, Spot, Spot]
+  return [0, 0.5, 1].reduce((total, by) => total + ground.along(between(a, d, by), between(b, c, by)), 0)
+}
+
+const between = (a: Spot, b: Spot, by: number): Spot => [a[0] + (b[0] - a[0]) * by, a[1] + (b[1] - a[1]) * by]
 
 /** The strokes, arrows or dots where the lengths of a chain begin and end. */
 function endMarks(stops: readonly number[], ends: Look['dimensions']['ends'], by: number, spot: (along: number, aside: number) => Spot): Mark[] {
@@ -93,9 +156,12 @@ function endMarks(stops: readonly number[], ends: Look['dimensions']['ends'], by
   })
 }
 
-/** "3,05" in metres, "305" or "14,5" in centimetres. */
-export const figureOf = (length: number, unit: Look['dimensions']['unit']) =>
-  (unit === 'm' ? decimal(length) : String(Math.round(length * 1000) / 10).replace('.', ','))
+/** "3,05" in metres, "305" or "14,5" in centimetres. Only what was drawn to the millimetre is given to the millimetre: between oblique walls, a length is good to the centimetre. */
+function figureOf(length: number, unit: Look['dimensions']['unit']): string {
+  const millimetres = Math.round(length * 1000)
+  const given = Math.abs(length * 1000 - millimetres) < NOISE ? millimetres / 1000 : Math.round(length * 100) / 100
+  return unit === 'm' ? decimal(given) : String(Math.round(given * 1000) / 10).replace('.', ',')
+}
 
 /** Whether a figure fits between the two strokes of what it measures. */
 const hasRoom = (length: number, mm: number, look: Look) =>

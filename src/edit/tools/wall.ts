@@ -1,4 +1,6 @@
+import { centimetres } from '../../core/french'
 import type { Command, Element, Id, Point } from '../../core/types'
+import { missesOf } from '../../plan/misses'
 import { commandsFor } from '../change'
 import { ghostsOf, axis, measure } from '../ghost'
 import { NEW_STROKE, SHORTEST_WALL } from '../limits'
@@ -35,6 +37,8 @@ export const wallTool: MakeTool = (bench) => {
   let press: Touch | null = null
   /** An angle that was typed holds until the point is given. */
   let angle: number | null = null
+  /** Where the line that was just finished leaves something open. */
+  let missed: Overlay[] = []
 
   const parts = () => chain?.parts.slice(0, chain.count) ?? []
   const last = (): Point | null => chain && (parts().at(-1)?.to ?? chain.start)
@@ -43,13 +47,23 @@ export const wallTool: MakeTool = (bench) => {
     chain = hand = press = angle = null
   }
 
+  /** The line ends here. A corner that it does not quite reach is said at once, and shown. */
+  function end() {
+    const own = new Set(parts().flatMap(({ ids }) => ids))
+    const misses = missesOf(bench.scene().joined()).filter(({ walls }) => walls.some((id) => own.has(id)))
+    forget()
+    if (misses.length === 0) return
+    missed = misses.map(({ at }) => ({ kind: 'fault', at }))
+    bench.refuse(`Le tracé ne se ferme pas exactement : ${misses.map(({ isOpen, by }) => `${isOpen ? 'il reste' : "l'écart est de"} ${by.map(centimetres).join(' et ')}`).join(', ')}.`)
+  }
+
   /** The place where a wall begins that is drawn in one stroke, once the hand has gone far enough. */
   function strokeFrom(): Point | null {
     if (!press || !hand) return null
     const [far, from] = [gap(press.at, hand.at), last()]
-    if (!from) return far > press.reach ? snap(bench.scene(), press).at : null
+    if (!from) return far > press.reach ? snap(bench.scene(), press, { isWall: true }).at : null
     const isBeside = chain!.isStroked && chain!.count > 0 && gap(press.at, from) > press.reach
-    return isBeside && far > press.reach * NEW_STROKE ? snap(bench.scene(), press).at : null
+    return isBeside && far > press.reach * NEW_STROKE ? snap(bench.scene(), press, { isWall: true }).at : null
   }
 
   /** The next wall, from the last point to the hand. */
@@ -59,7 +73,7 @@ export const wallTool: MakeTool = (bench) => {
     const from = stroke ?? last()
     if (!from) return null
     const first = !stroke && parts().length > 1 ? chain!.start : undefined
-    return { from, isNew: stroke !== null, snap: snap(bench.scene(), hand, { from, first, own: [from], direction: angle === null ? undefined : ofAngle(angle) }) }
+    return { from, isNew: stroke !== null, snap: snap(bench.scene(), hand, { isWall: true, from, first, own: [from], direction: angle === null ? undefined : ofAngle(angle) }) }
   }
 
   function make(from: Point, to: Point, isNew: boolean, isClosed: boolean, idOf: (i: number) => Id): { elements: Element[]; part: Part } | { problem: string } {
@@ -124,8 +138,8 @@ export const wallTool: MakeTool = (bench) => {
       return { isDrawing: true, overlay, entries: lineEntries(from, at, 'Longueur du mur'), hint, refusal: isRefused && gap(from, at) >= SHORTEST_WALL ? made.problem : undefined }
     }
     if (!chain) {
-      const start = hand && snap(bench.scene(), hand)
-      return { isDrawing, overlay: start ? snapMarks(start) : [], entries: [], hint: "Touchez le départ du mur, ou tracez-le d'un trait." }
+      const start = hand && snap(bench.scene(), hand, { isWall: true })
+      return { isDrawing, overlay: [...missed, ...(start ? snapMarks(start) : [])], entries: [], hint: "Touchez le départ du mur, ou tracez-le d'un trait." }
     }
     const part = parts().at(-1)
     const wall = part && bench.scene().walls.get(part.ids.at(-1)!)
@@ -146,6 +160,7 @@ export const wallTool: MakeTool = (bench) => {
       if (touch || !chain || chain.count > 0) hand = touch
     },
     down(touch) {
+      missed = []
       if (!bench.choices().wall) return bench.refuse(NO_CHOICE)
       hand = press = touch
     },
@@ -159,9 +174,9 @@ export const wallTool: MakeTool = (bench) => {
       const isFinished = from !== null && !drawn?.isNew && gap(touch.at, from) <= touch.reach
       const start = press
       hand = press = angle = null
-      if (isFinished) return forget()
+      if (isFinished) return end()
       if (!drawn || (!from && gap(drawn.from, drawn.snap.at) < SHORTEST_WALL)) {
-        chain = { start: snap(bench.scene(), start).at, parts: [], count: 0, isStroked: false }
+        chain = { start: snap(bench.scene(), start, { isWall: true }).at, parts: [], count: 0, isStroked: false }
         return
       }
       const problem = add(drawn.from, drawn.snap.at, drawn.isNew, drawn.snap.to === 'close')
@@ -184,7 +199,7 @@ export const wallTool: MakeTool = (bench) => {
       if (!problem) hand = angle = null
       return problem
     },
-    finish: forget,
+    finish: end,
     back() {
       if (!chain) return false
       hand = press = angle = null
@@ -204,6 +219,7 @@ export const wallTool: MakeTool = (bench) => {
       return true
     },
     changed() {
+      missed = []
       if (!chain) return
       const { walls } = bench.scene()
       const alive = chain.parts.findIndex(({ ids }) => !ids.every((id) => walls.has(id)))

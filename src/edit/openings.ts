@@ -1,11 +1,12 @@
 import { elementName, metres, nounOf } from '../core/french'
-import { segmentsOf } from '../core/path'
+import { lengthOf, segmentsOf } from '../core/geometry'
 import type { Element, Id, Opening, Path, Point, Project, Wall } from '../core/types'
 import { clean, resolve } from '../core/values'
 import { given } from './change'
 import { FINEST, HOLD, JOINED } from './limits'
 import { dot, gap, minus, nearest, rounded, towards } from './plane'
 import { isNear, placeAlong, placeOf, type Scene, type WallPlace } from './scene'
+import { cornersSeen } from './seen'
 import { stepOf } from './snap'
 import type { Touch } from './types'
 
@@ -26,13 +27,14 @@ export function spansOn({ project, openings }: Scene, wall: Id, without?: Id): S
   }).sort((a, b) => a.from - b.from)
 }
 
-/** The free part of a wall around a place: up to its ends or to the openings beside it. */
-export function freeAround(scene: Scene, { wall, length }: WallPlace, from: number, to: number, without?: Id): { from: number; to: number; before: Id | null; after: Id | null } {
+/** The free part of a wall around a place: up to its corners or to the openings beside it. */
+export function freeAround(scene: Scene, place: WallPlace, from: number, to: number, without?: Id): { from: number; to: number; before: Id | null; after: Id | null } {
   const middle = (from + to) / 2
-  const spans = spansOn(scene, wall.id, without)
+  const spans = spansOn(scene, place.wall.id, without)
   const before = spans.findLast((span) => (span.from + span.to) / 2 <= middle)
   const after = spans.find((span) => (span.from + span.to) / 2 > middle)
-  return { from: before?.to ?? 0, to: after?.from ?? length, before: before?.id ?? null, after: after?.id ?? null }
+  const corners = cornersSeen(scene, place)
+  return { from: before?.to ?? corners.from, to: after?.from ?? corners.to, before: before?.id ?? null, after: after?.id ?? null }
 }
 
 /** Why an opening cannot stand at a place, or null. One may stand above another one. */
@@ -87,10 +89,11 @@ export function keptOpenings(scene: Scene, wall: Wall): Opening[] {
   })
 }
 
-/** The sides of a wall, with their distance along its path. */
+/** Every side of a wall, with its distance along the path. A side that the hand brings down to nothing is still one of them. */
 function stretchesOf({ path }: Wall) {
   let start = 0
-  return segmentsOf(path, false).map(({ from, to, length }) => {
+  return segmentsOf(path, false).map(({ from, to, bulge }) => {
+    const length = lengthOf({ points: [from, to], bulges: { 0: bulge } })
     const stretch = { from, to, length, start }
     start += length
     return stretch
@@ -123,11 +126,13 @@ export function wallUnder(scene: Scene, { at, reach }: Touch): WallPlace | undef
   })
 }
 
-/** The same wall travelled the other way. Its openings stay in place, and its left becomes its right. */
+/** The face that a line follows, once the line is travelled the other way. */
+export const OTHER_WAY = { left: 'right', centre: 'centre', right: 'left' } as const
+
+/** The same wall travelled the other way: only the order of its layers turns. It stays where it is, and so do its openings. */
 export function reversed(project: Project, wall: Wall, openings: readonly Opening[]): [Wall, ...Opening[]] {
-  const path = reversedPath(wall.path)
   const { length } = placeOf(project, wall)
-  return [{ ...wall, path }, ...openings.map((opening): Opening => {
+  return [{ ...wall, path: reversedPath(wall.path), line: OTHER_WAY[wall.line] }, ...openings.map((opening): Opening => {
     const [from, width] = [resolve(project, opening.position), resolve(project, opening.width)]
     const { leaf } = opening
     return {

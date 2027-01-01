@@ -37,6 +37,8 @@ interface FiguresProps {
   /** Gives the reason in French when the value is refused, or null. */
   onGive(value: number): string | null
   onClose(): void
+  /** What is typed so far, or null when it is not a number. */
+  onType?(value: number | null): void
   /** What stands above the figures already names the value. */
   isNamed?: boolean
   children?: React.ReactNode
@@ -46,11 +48,13 @@ const KEYS = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '±', '0', ',']
 const NAMES: Record<string, string> = { '±': 'Changer de signe', ',': 'Virgule' }
 
 /** Figures large enough for the Pencil and the finger. The keyboard of the tablet stays closed, and a real one works too. */
-function Figures({ label, unit, value, typed = '', isSigned, onGive, onClose, isNamed = false, children }: FiguresProps) {
+function Figures({ label, unit, value, typed = '', isSigned, onGive, onClose, onType, isNamed = false, children }: FiguresProps) {
   const [text, setText] = useState(typed)
   const [refusal, setRefusal] = useState<string | null>(null)
   const pad = useRef<HTMLDivElement>(null)
   useEffect(() => pad.current?.focus({ preventScroll: true }), [])
+  const typedValue = read(text.replace(/,$/, ''))
+  useEffect(() => onType?.(typedValue !== null && tooLarge(typedValue, unit) === null ? typedValue : null), [onType, typedValue, unit])
 
   function press(key: string) {
     setRefusal(null)
@@ -62,9 +66,8 @@ function Figures({ label, unit, value, typed = '', isSigned, onGive, onClose, is
   }
 
   function validate() {
-    const next = read(text.replace(/,$/, ''))
     if (text === '') return onClose()
-    const reason = next === null ? 'Il faut un nombre, par exemple 2,40.' : (tooLarge(next, unit) ?? onGive(next))
+    const reason = typedValue === null ? 'Il faut un nombre, par exemple 2,40.' : (tooLarge(typedValue, unit) ?? onGive(typedValue))
     if (reason === null) onClose()
     else setRefusal(reason)
   }
@@ -102,26 +105,41 @@ function Figures({ label, unit, value, typed = '', isSigned, onGive, onClose, is
 }
 
 /** The figures, away from the hand or under the field that asks for them. */
-export function Pad({ asked, isLeft, onClose }: { asked: Asked; isLeft: boolean; onClose(): void }) {
+export function Pad({ asked, isLeft, onGiven, onClose }: { asked: Asked; isLeft: boolean; onGiven(field: string): void; onClose(): void }) {
   return asked.kind === 'entry'
-    ? <EntryPad key={asked.field} asked={asked} isLeft={isLeft} onClose={onClose} />
+    ? <EntryPad key={asked.field} asked={asked} isLeft={isLeft} onGiven={onGiven} onClose={onClose} />
     : <ValuePad asked={asked} onClose={onClose} />
 }
 
-function EntryPad({ asked: { field, typed }, isLeft, onClose }: { asked: Extract<Asked, { kind: 'entry' }>; isLeft: boolean; onClose(): void }) {
+function EntryPad({ asked: { field, typed }, isLeft, onGiven, onClose }: { asked: Extract<Asked, { kind: 'entry' }>; isLeft: boolean; onGiven(field: string): void; onClose(): void }) {
   const { board, ask } = useBench()
   const entries = useBoard((state) => state.entries)
   const entry = entries.find((one) => one.field === field)
+  const [given, setGiven] = useState<number | null>(null)
+  const [stays, setStays] = useState<'start' | 'end'>('start')
   // What was being drawn is finished or forgotten.
   useEffect(() => { if (!entry) onClose() }, [entry, onClose])
+  useEffect(() => board.preview(given === null ? null : { field, value: given, stays }), [board, field, given, stays])
+  useEffect(() => () => board.preview(null), [board])
   if (!entry) return null
-  const { label, unit, value } = entry
+  const { label, unit, value, ends } = entry
+  function give(next: number) {
+    const reason = board.type(field, next, stays)
+    if (reason === null) onGiven(field)
+    return reason
+  }
   return (
     <div className={`draft-pad ${isLeft ? 'is-left' : 'is-right'}`}>
-      <Figures label={label} unit={unit} value={value} typed={typed} isSigned onGive={(next) => board.type(field, next)} onClose={onClose} isNamed={entries.length > 1}>
+      <Figures label={label} unit={unit} value={value} typed={typed} isSigned onGive={give} onClose={onClose} onType={setGiven} isNamed={entries.length > 1}>
         {entries.length > 1 && (
           <div className="draft-pad-tabs">
             {entries.map((one) => <button key={one.field} type="button" aria-pressed={one.field === field} onClick={() => ask({ kind: 'entry', field: one.field })}>{one.label}</button>)}
+          </div>
+        )}
+        {ends && (
+          <div className="draft-pad-ends" role="group" aria-label="Bout du mur qui ne bouge pas">
+            <small>Reste en place</small>
+            {(['start', 'end'] as const).map((end, i) => <button key={end} type="button" aria-pressed={stays === end} onClick={() => setStays(end)}>{ends[i]}</button>)}
           </div>
         )}
       </Figures>

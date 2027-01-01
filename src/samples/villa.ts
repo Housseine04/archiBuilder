@@ -374,6 +374,8 @@ export function sampleVilla(): Project {
 export function incompleteVilla(): Project {
   const unknown: Value = { status: 'unknown' }
   return accepted(sampleVilla(), [
+    { do: 'rename', name: 'Villa à compléter' },
+    { do: 'settings', field: ['titleBlock', 'project'], to: 'Villa à compléter' },
     { do: 'set', in: 'levels', id: 'roof', field: ['elevation'], to: unknown },
     { do: 'set', in: 'assemblies', id: 'service', field: ['layers', 0, 'thickness'], to: unknown },
     { do: 'set', in: 'dimensions', id: 'south-ground', field: ['value'], to: 3.35 },

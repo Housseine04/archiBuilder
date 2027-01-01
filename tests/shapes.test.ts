@@ -7,6 +7,7 @@ import { createShaper } from '../src/shapes'
 import type { Piece, Shape } from '../src/shapes/types'
 import { done, given, set, unknown } from './core-sample'
 import { at, box, element, extent, isClosed, opening, path, pieces, project, shapesOf, topAt, triangles, volume, wall } from './shapes-building'
+import { cpuTime } from './cpu-time'
 
 const villa = sampleVilla()
 const shaper = await createShaper()
@@ -178,9 +179,9 @@ describe('after a change', () => {
 describe('speed and memory', () => {
   const median = (times: number[]) => times.sort((a, b) => a - b)[Math.floor(times.length / 2)]!
   const timed = (work: () => void) => {
-    const from = performance.now()
+    const from = cpuTime()
     work()
-    return performance.now() - from
+    return cpuTime() - from
   }
 
   // Measured on the development machine: 100 ms and 4 ms. The limits leave room for a busy one.

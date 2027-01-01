@@ -57,8 +57,8 @@ describe('walls', () => {
     hand.board.select(['north'])
     hand.press([3, 4.1])
     hand.move([3.2, 4.6])
-    // Before the hand lets go: the wall, and the lengths of everything that moves. 4 + 0.5 = 4.5 m.
-    expect(hand.measures().filter((value) => value === 4.5)).toHaveLength(2)
+    // Before the hand lets go: the wall, the lengths of the two walls that follow, and the distance to the wall across. 4 + 0.5 = 4.5 m.
+    expect(hand.measures().filter((value) => value === 4.5)).toHaveLength(3)
     expect(hand.walls()[2]).toEqual([[6, 4], [0, 4]])
     hand.release([3.2, 4.6])
     expect(hand.walls()).toEqual([[[0, 0], [6, 0]], [[6, 0], [6, 4.5]], [[6, 4.5], [0, 4.5]], [[0, 4.5], [0, 0]]])
@@ -127,6 +127,72 @@ describe('walls', () => {
     expect(hand.hint().isRefusal).toBe(true)
     expect(hand.walls()[2]).toEqual([[6, 4], [0, 4]])
     expect(hand.steps()).toEqual([])
+  })
+
+  // An L in one wall, 4 m then 3 m, with a window on each side.
+  const ANGLE = [wallAt('angle', [[0, 0], [4, 0], [4, 3]]), openingAt('low', 'angle', 1, 1), openingAt('high', 'angle', 5, 1)]
+
+  test.each([
+    ['the corner onto its other end', [4, 0], [4, 3]],
+    ['the corner onto its start', [4, 0], [0, 0]],
+    ['the start onto the corner', [0, 0], [4, 0]],
+    ['a side onto the start of the other one', [4, 1.5], [0, 1.5]],
+  ] as Array<[string, Point, Point]>)('a side with openings is refused once nothing is left of it: %s', (_, from, to) => {
+    const hand = site(ANGLE)
+    const before = JSON.stringify(hand.session.project)
+    pull(hand, 'angle', from, to)
+    expect(hand.hint()).toEqual({ text: 'Un mur fait au moins 10 cm.', isRefusal: true })
+    expect(JSON.stringify(hand.session.project)).toBe(before)
+  })
+
+  // A partition 0.10 m thick in a house of 6 m by 4 m: 5.20 m on its west, and 6 − 5.20 − 0.10 = 0.70 m on its east.
+  const SPLIT = [...BOX, wallAt('split', [[5.25, 0], [5.25, 4]]), roomAt('living', 'Séjour', [2, 2])]
+
+  test('the distance to the wall on each side is shown, and can be typed', () => {
+    const hand = site(SPLIT)
+    hand.board.select(['split'])
+    expect(hand.board.state().entries.map(({ label, value }) => [label, value])).toEqual([
+      ['Longueur du mur', 4], ["Jusqu'au mur à gauche", 5.2], ["Jusqu'au mur à droite", 0.7],
+    ])
+    expect(hand.measures()).toEqual([4, 5.2, 0.7])
+    const east = hand.board.state().entries[2]!.field
+    expect(hand.board.type(east, 0.9)).toBeNull()
+    expect(hand.wall('split').path.points).toEqual([[5.05, 0], [5.05, 4]])
+    expect(hand.areas()).toEqual({ Séjour: 20 })
+    // While the hand pulls the wall, the figure follows, and the one that is typed wins.
+    hand.press([5.05, 1])
+    hand.move([4.5, 1])
+    expect(hand.figure('aside-0')).toBe(4.45)
+    expect(hand.measures()).toContain(4.45)
+    expect(hand.board.type('aside-0', 4.8)).toBeNull()
+    hand.release([4.5, 1])
+    expect(hand.wall('split').path.points).toEqual([[4.85, 0], [4.85, 4]])
+    expect(hand.steps()).toEqual(['Modifier le mur', 'Déplacer le mur'])
+    // Outside there is nothing to measure.
+    hand.board.select(['south'])
+    expect(hand.board.state().entries.map(({ label, value }) => [label, value])).toEqual([['Longueur du mur', 6], ["Jusqu'au mur en haut", 4]])
+  })
+
+  test('what a typed length moves is shown before it is kept, and the architect chooses the end that stays', () => {
+    const hand = site([...SPLIT, roomAt('bedroom', 'Chambre', [5.6, 2])])
+    hand.board.select(['south'])
+    expect(hand.board.state().entries[0]!.ends).toEqual(['à gauche', 'à droite'])
+    const ghosts = () => hand.board.state().overlay.flatMap((one) => (one.kind === 'ghost' ? one.rings.flat() : [])).map(([x]) => Math.round(x * 100) / 100)
+    hand.board.preview({ field: 'length', value: 6.5 })
+    // The east wall would go from 6 to 6.50 m, and its outside face to 6.80 m.
+    expect(Math.max(...ghosts())).toBe(6.8)
+    hand.board.preview({ field: 'length', value: 6.5, stays: 'end' })
+    expect([Math.min(...ghosts()), Math.max(...ghosts())]).toEqual([-0.8, 6.3])
+    hand.board.preview({ field: 'length', value: 0.05 })
+    expect(hand.hint()).toEqual({ text: 'Un mur fait au moins 10 cm.', isRefusal: true })
+    hand.board.preview(null)
+    expect(ghosts()).toEqual([])
+    expect(hand.steps()).toEqual([])
+
+    expect(hand.board.type('length', 6.5, 'end')).toBeNull()
+    expect(hand.walls().slice(0, 4)).toEqual([[[-0.5, 0], [6, 0]], [[6, 0], [6, 4]], [[6, 4], [-0.5, 4]], [[-0.5, 4], [-0.5, 0]]])
+    // The bedroom did not change: 0.70 × 4 = 2.80 m². The living room is 0.50 m wider: 5.70 × 4 = 22.80 m².
+    expect(hand.areas()).toEqual({ Séjour: 22.8, Chambre: 2.8 })
   })
 
   test('a typed distance replaces the hand, in the direction where it goes', () => {

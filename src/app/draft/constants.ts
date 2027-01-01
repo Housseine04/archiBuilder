@@ -19,6 +19,9 @@ export const PALM = {
 /** Two fingers that rest on the glass do not move the plan by trembling, in pixels. */
 export const STEADY = 3
 
+/** A hand that stays this long within this distance points at something, in milliseconds and pixels. */
+export const RESTED = { time: 200, within: 6 }
+
 /** Pixels for one metre. */
 export const SCALE = { far: 2, close: 4000 }
 export const ZOOM_STEP = 1.5

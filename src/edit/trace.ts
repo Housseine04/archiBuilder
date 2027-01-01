@@ -39,9 +39,11 @@ interface How {
   stroke: 'line' | 'box'
   /** Whether the points hold on the faces of the walls, and not only on their lines. */
   hasFaces?: boolean
+  /** Half the width of what is drawn by its middle, when it is known. */
+  beside?(): number | undefined
 }
 
-export function createTrace(bench: Bench, { least, stroke: drawn, hasFaces = true }: How): Trace {
+export function createTrace(bench: Bench, { least, stroke: drawn, hasFaces = true, beside }: How): Trace {
   let points: Point[] = []
   let hand: Touch | null = null
   let press: Touch | null = null
@@ -49,7 +51,7 @@ export function createTrace(bench: Bench, { least, stroke: drawn, hasFaces = tru
 
   const canClose = () => least !== null && points.length >= least
   const hold = (touch: Touch, from: Point | undefined): Snap => snap(bench.scene(), touch, {
-    hasFaces, own: points, from, first: canClose() ? points[0] : undefined,
+    hasFaces, beside: beside?.(), own: points, from, first: canClose() ? points[0] : undefined,
     direction: angle === null || from === undefined ? undefined : ofAngle(angle),
   })
   const stroke = () => {

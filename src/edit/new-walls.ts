@@ -3,22 +3,24 @@ import { signedArea } from '../plan/polygon'
 import { areApart } from './heights'
 import { JOINED, SHORTEST_WALL } from './limits'
 import { cleaned, cross, dot, from as going, gap, minus, towards } from './plane'
-import { endAt, reversed } from './openings'
-import type { Scene } from './scene'
+import { endAt, OTHER_WAY, reversed } from './openings'
+import { isAgainst, type Scene, type WallPlace } from './scene'
 import type { Choices } from './types'
 
 type Piece = [from: Point, to: Point]
 
 /**
  * What a new wall leaves once the walls that are there are taken into account: it stops against each wall that it crosses
- * and goes on after it, and is not drawn a second time where one runs along it.
+ * and goes on after it, and is not drawn a second time where one runs along it or has it in its thickness.
  */
 export function piecesOf({ project, walls }: Scene, choice: NonNullable<Choices['wall']>, from: Point, to: Point): Piece[] {
   const length = gap(from, to)
   const direction = towards(from, to)
   const cuts = [0, length]
   const covered: Array<[number, number]> = []
-  for (const { wall, edges, points } of walls.values()) {
+  const crossed: WallPlace[] = []
+  for (const place of walls.values()) {
+    const { wall, edges, points } = place
     if (areApart(project, wall, choice)) continue
     for (const edge of edges) {
       const [a, b] = [edge.from, edge.to].map((at) => ({ along: dot(minus(at, from), direction), aside: cross(direction, minus(at, from)) })) as [Place, Place]
@@ -32,16 +34,21 @@ export function piecesOf({ project, walls }: Scene, choice: NonNullable<Choices[
       const at = going(from, direction, along)
       // A wall that only ends here stops against the new one.
       const isEnd = gap(at, points[0]!) <= JOINED || gap(at, points.at(-1)!) <= JOINED
-      if (!isEnd && along > 0 && along < length) cuts.push(along)
+      if (isEnd) continue
+      crossed.push(place)
+      // A wall that ends in the thickness of the one that it reaches keeps its length.
+      const isReached = length - along < SHORTEST_WALL && isAgainst(place, edge, to)
+      if (along > 0 && along < length && !isReached) cuts.push(along)
     }
   }
   for (const [start, end] of covered) cuts.push(start, end)
   cuts.sort((a, b) => a - b)
-  const place = (along: number): Point => (along <= 0 ? from : along >= length ? to : cleaned(going(from, direction, along)))
+  const placeAt = (along: number): Point => (along <= 0 ? from : along >= length ? to : cleaned(going(from, direction, along)))
   return cuts.slice(1).flatMap((end, i): Piece[] => {
     const start = cuts[i]!
-    const isThere = covered.some(([a, b]) => start >= a - JOINED && end <= b + JOINED)
-    return end - start < SHORTEST_WALL || isThere ? [] : [[place(start), place(end)]]
+    const isWithin = (one: WallPlace) => [start, (start + end) / 2, end].every((along) => one.edges.some((edge) => isAgainst(one, edge, placeAt(along))))
+    const isThere = covered.some(([a, b]) => start >= a - JOINED && end <= b + JOINED) || crossed.some(isWithin)
+    return end - start < SHORTEST_WALL || isThere ? [] : [[placeAt(start), placeAt(end)]]
   })
 }
 
@@ -75,7 +82,8 @@ export function turnedRound({ project, walls, openings }: Scene, drawn: Readonly
   }))
 }
 
+/** A façade runs with the inside on its left. Its line keeps the side of the wall on which it was drawn. */
 export function wallFrom(choice: NonNullable<Choices['wall']>, id: Id, storey: Id, [from, to]: Piece, insideLeft: boolean): Wall {
-  const isTurned = choice.external && !insideLeft
-  return { id, type: 'wall', storey, ...choice, path: { points: isTurned ? [to, from] : [from, to] } }
+  const wall: Wall = { id, type: 'wall', storey, ...choice, path: { points: [from, to] } }
+  return choice.external && !insideLeft ? { ...wall, path: { points: [to, from] }, line: OTHER_WAY[wall.line] } : wall
 }

@@ -39,6 +39,7 @@ const ELEMENTS: Record<ElementType, Check> = {
       height: param('size'),
     },
     {
+      anchor: choice('middle', 'end'),
       leaf: object({ hinge: choice('start', 'end'), side: choice('left', 'right') }, { double: flag }),
       panels: figure('count'),
       finish: ref('finishes'),

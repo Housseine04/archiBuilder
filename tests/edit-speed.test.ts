@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import type { Command, Point } from '../src/project'
 import type { ToolId } from '../src/edit/types'
 import { given, itemAt, openingAt, PARTITION, roomAt, site, wallAt } from './edit-hand'
+import { cpuTime } from './cpu-time'
 
 /** One storey of 17 by 12 rooms of 4 m by 3 m: far more than one storey of a house. */
 const [ACROSS, DEEP] = [17, 12]
@@ -47,9 +48,9 @@ test('the hand is followed in less than 4 ms in a project of 1200 elements', { t
     const times: number[] = []
     const before = process.cpuUsage()
     for (let i = 1; i <= MOVES; i++) {
-      const start = performance.now()
+      const start = cpuTime()
       go(i)
-      times.push(performance.now() - start)
+      times.push(cpuTime() - start)
     }
     const { user, system } = process.cpuUsage(before)
     figures[name] = (user + system) / 1000 / MOVES

@@ -1,5 +1,5 @@
 import type { SavedCamera } from './types'
-import { FILL } from './constants'
+import { FILL, GROUND } from './constants'
 
 export type Spot3 = readonly [x: number, y: number, z: number]
 
@@ -32,6 +32,12 @@ export function fromCamera({ position, target, field }: SavedCamera): View {
   const [x, y, z] = [target[0] - position[0], target[1] - position[1], target[2] - position[2]]
   const flat = Math.hypot(x, y)
   return { target, field, distance: Math.hypot(flat, z), yaw: flat > 1e-9 ? Math.atan2(y, x) : Math.PI / 2, pitch: Math.atan2(z, flat) }
+}
+
+/** How far before the eye the ground comes into the picture, along the sight. Nothing nearer may be left out. */
+export function groundDepth(view: View): number {
+  const down = Math.cos(view.pitch) * Math.tan((view.field / 2) * RAD) - Math.sin(view.pitch)
+  return down > 0 ? (eyeOf(view)[2] - GROUND) / down : Infinity
 }
 
 /** Straight down would lose which side is up on the screen. */
@@ -122,3 +128,24 @@ export function between(a: View, b: View, t: number): View {
 }
 
 const lens = ({ field }: Pick<View, 'field'>) => Math.tan((field / 2) * RAD)
+
+/** What counts as whole once the picture has another shape: with a little air, when a hand had moved the building. */
+const AIR = 0.94
+
+/**
+ * A view made for a picture `from` times as wide as high, for one that is `to` times: the same side of the building, as large in the picture as before.
+ * What was whole stays whole.
+ */
+export function reshaped(view: View, points: readonly Spot3[], from: number, to: number): View {
+  const [before, after] = [from, to].map((aspect) => fit(points, view.yaw, view.pitch, view.field, aspect)) as [View, View]
+  const same = { ...view, distance: view.distance * (after.distance / before.distance) }
+  if (!shows(view, points, from, 1) || shows(same, points, to, AIR)) return same
+  // No further towards the middle than needed.
+  let [cut, whole] = [0, 1]
+  for (let i = 0; i < 12; i++) {
+    const t = (cut + whole) / 2
+    if (shows(between(same, after, t), points, to, AIR)) whole = t
+    else cut = t
+  }
+  return between(same, after, whole)
+}

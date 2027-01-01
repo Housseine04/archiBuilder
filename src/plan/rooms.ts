@@ -7,7 +7,7 @@ import { outlineOf } from './body'
 import { crossingsOf } from './crossings'
 import { shapesOf } from './joints'
 import { withoutRepeats, type Missing } from './missing'
-import { area, contains, signedArea, type Polygon } from './polygon'
+import { area, boxesMeet, boxOf, contains, signedArea, type Polygon } from './polygon'
 import { elementsOf, joinedWalls, structureOf, type JoinedWalls } from './walls'
 
 export interface RoomShape {
@@ -17,7 +17,7 @@ export interface RoomShape {
    * Null when the room is open, when its point lies in a wall or a pillar, or when `missing` is not empty.
    */
   boundary: Polygon | null
-  /** Null as well while `settings.areaRule` is not chosen. */
+  /** Of its floor: the holes around stairs and voids do not count. Null as well while `settings.areaRule` is not chosen. */
   area: number | null
   /** The unknown thicknesses that the room depends on. */
   missing: Missing[]
@@ -42,6 +42,7 @@ export function roomShapes(project: Project, storeyId: Id, storey: JoinedWalls):
     ...storey.incomplete.map(({ wall }, owner): Line => ({ points: openLine(wall.path), closed: false, owner })),
   ]
 
+  const openAt = openingsIn(project, storeyId)
   const plans: { interior?: Arrangement; terrace?: Arrangement } = {}
   return rooms.map((room) => {
     const { id, at, use } = room
@@ -58,8 +59,22 @@ export function roomShapes(project: Project, storeyId: Id, storey: JoinedWalls):
       ),
     )
     if (missing.length > 0) return { ...none, missing }
-    return { id, boundary, area: rule === null ? null : area(boundary), missing }
+    return { id, boundary, area: rule === null ? null : area(boundary) - (use === 'terrace' ? 0 : openAt(boundary)), missing }
   })
+}
+
+/** How much of a place has no floor under it, because a slab is pierced there and no other one fills the hole. Terraces already end at the edges of the slabs. */
+function openingsIn(project: Project, storeyId: Id): (place: Polygon) => number {
+  const slabs = elementsOf(project, storeyId, 'slab')
+  const floors = slabs.flatMap(({ outline, holes }) => polygonOf(outline, holes) ?? [])
+  const holes = slabs.flatMap((slab) => slab.holes.flatMap((hole) => polygonOf(hole) ?? []))
+  return (place) => {
+    const box = boxOf(place.outer)
+    const near = holes.filter((hole) => boxesMeet(boxOf(hole.outer), box))
+    if (near.length === 0) return 0
+    const isOpen = (at: Point) => contains(place, at) && near.some((hole) => contains(hole, at)) && !floors.some((floor) => contains(floor, at))
+    return arrange([place, ...near, ...floors].flatMap(edgesOf)).faces().reduce((sum, { polygon, inside }) => sum + (isOpen(inside) ? area(polygon) : 0), 0)
+  }
 }
 
 interface Surveyed {

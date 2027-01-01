@@ -37,7 +37,7 @@
 .fold > summary .swatch { flex: none; width: 32px; height: 32px; }
 .fold > .choice { margin-top: 4px; }
 
-.panel .field > span { min-width: 0; }
+.panel .field > span:not(.select) { min-width: 0; }
 .panel .text-field .field input, .dialog .text-field .field input { width: 232px; flex: 0 1 auto; min-width: 0; }
 
 /* No colour is not white. */
@@ -90,6 +90,11 @@
 .layers-foot { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0 0; font-size: 13px; color: var(--quiet); }
 .layers-foot strong { padding-left: 8px; font-size: 17px; font-weight: 500; color: var(--ink); }
 
+/* Over the picture, while something is cut away */
+
+.cut-sign { position: absolute; top: 12px; left: calc(12px + var(--left)); display: flex; align-items: center; gap: 6px; min-height: var(--touch); padding: 0 8px 0 14px; border: 1px solid var(--accent); background: var(--paper); font-size: 14px; color: var(--accent); }
+.cut-sign .icon { width: 20px; height: 20px; }
+
 /* Sections and façades */
 
 .plan-picture.section-map { height: 280px; margin: 12px 0 4px; border: 1px solid var(--rule); background: var(--sheet); overflow: hidden; touch-action: none; }
@@ -113,5 +118,4 @@
 @media (max-width: 640px) {
   .panel { height: 54dvh; }
   .plan-picture.section-map { height: 240px; }
-  .rail { overflow-x: auto; }
 }

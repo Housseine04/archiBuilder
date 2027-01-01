@@ -1,6 +1,6 @@
 import { segmentsOf } from '../core/path'
-import type { Point, Project } from '../core/types'
-import type { Polygon } from '../plan'
+import type { Point, Project, Wall } from '../core/types'
+import { flatten, pathLength, type Polygon } from '../plan'
 import { contains } from '../plan/polygon'
 import { stationsOf } from '../shapes/ribbon'
 import { outdoorSides } from '../shapes/storeys'
@@ -9,7 +9,7 @@ import type { Look } from './look'
 import { boxOf, type Box } from './paper'
 import { crossing, type Ground } from './place'
 import { cornersOf, facesOf, type PlanOpening } from './plan-openings'
-import type { PlanWall } from './plan-walls'
+import type { PlanStructure, PlanWall } from './plan-walls'
 import { region, ringsOf } from './region'
 import type { Mark, Spot } from './types'
 
@@ -22,8 +22,8 @@ const BESIDE_WALL = 4
 /** How much further from its wall such a chain may go with letters of the usual size, to leave the furniture of a terrace clear, and what a millimetre of it costs. */
 const ASIDE = 30
 const PULL = 0.5
-/** A line across a figure, compared with a line across a line. */
-const OVER_FIGURE = 4
+/** A line across the chain or one of its figures, compared with a line across the thin lines towards the building. */
+const IN_THE_WAY = 4
 /** Length of the thin lines of a chain towards the building. */
 const REACH = 3
 /** In metres: how far beyond a face a point is looked at, and how close two lines are the same. */
@@ -66,26 +66,49 @@ interface Bay {
 export interface Outside {
   edges: Edge[]
   bays: Bay[]
+  /** Corners that move once the thickness of a wall that ends there is known. */
+  open: Point[]
+  /** The line of each outside wall whose thickness is not known. */
+  thin: Point[][]
 }
 
-export function outsideOf(project: Project, walls: readonly PlanWall[], openings: readonly PlanOpening[], rooms: readonly Polygon[]): Outside {
+export function outsideOf(project: Project, { walls, thin }: Pick<PlanStructure, 'walls' | 'thin'>, openings: readonly PlanOpening[], rooms: readonly Polygon[]): Outside {
   const external = walls.filter(({ wall }) => wall.external)
   const isOnCurve = curvesOf(external)
   return {
     edges: region(external.map(({ shape }) => shape.outline)).flatMap(ringsOf).flatMap((ring, i) => edgesOf(ring, i * 1e6, isOnCurve)),
     bays: openings.filter(({ wall }) => wall.wall.external).flatMap((opening) => baysOf(project, opening, rooms)),
+    open: external.flatMap((one) => openCorners(one, thin)),
+    thin: thin.filter((wall) => wall.external).map(({ path }) => flatten(path, false)),
   }
 }
+
+/** The corners at the ends of a wall that stop at a wall without thickness. */
+function openCorners(one: PlanWall, thin: readonly Wall[]): Point[] {
+  const { path } = one.wall
+  const { left, right } = facesOf(one)
+  const stations = stationsOf(path, 0, pathLength(path))
+  return [stations[0]!, stations.at(-1)!].filter(({ at }) => thin.some((wall) => isOnLine(at, flatten(wall.path, false))))
+    .flatMap(({ at: [x, y], left: [nx, ny] }) => [left, right].map((offset): Point => [x + nx * offset, y + ny * offset]))
+}
+
+const isOnLine = (point: Point, line: readonly Point[]) => line.slice(1).some((to, i) => {
+  const from = line[i]!
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]]
+  const t = Math.min(1, Math.max(0, ((point[0] - from[0]) * dx + (point[1] - from[1]) * dy) / (dx * dx + dy * dy || 1)))
+  return Math.hypot(point[0] - from[0] - t * dx, point[1] - from[1] - t * dy) < BEYOND
+})
 
 /**
  * The dimensions around the building: openings, breaks of the façade, and the whole length on each side of the sheet.
  * Walls that no side of the sheet faces have their own chain beside them, where it crosses the least.
- * `box` is what is already drawn, on paper, and `ground` what lies on the floor.
+ * `box` is what is already drawn, on paper. The lines leave the furniture clear, and the figures everything that is drawn.
  */
-export function outsideChains({ edges, bays }: Outside, box: Box, ground: Ground, mm: number, look: Look): Mark[] {
+export function outsideChains({ edges, bays, open, thin }: Outside, box: Box, { lines, figures }: { lines: Ground; figures: Ground }, mm: number, look: Look): Mark[] {
   if (edges.length === 0) return []
   const [first, besideWall] = [FIRST, BESIDE_WALL].map((space) => space + look.size.dimension) as [number, number]
   const left = new Set(bays)
+  const isOpen = (point: Point) => open.some(([x, y]) => Math.hypot(point[0] - x, point[1] - y) < NEAR)
 
   const rowsOf = SIDES.map((side) => {
     const flat = edges.map(({ from, to, face }) => ({ from: side.flat(from), to: side.flat(to), face }))
@@ -96,10 +119,16 @@ export function outsideChains({ edges, bays }: Outside, box: Box, ground: Ground
       return isFacing && (nearestAt(flat, (a + b) / 2)?.depth ?? Infinity) > depth - NEAR
     })
     for (const bay of faced) left.delete(bay)
-    const all = [breaks[0]!, breaks.at(-1)!]
+    // A stop is known as soon as one corner that stays where it is gives it.
+    const placesOf = (wanted: boolean) => edges.filter(({ from }) => isOpen(from) === wanted).map(({ from }) => side.flat(from)[0])
+    const sure = placesOf(false)
+    const unsure = placesOf(true).filter((place) => !sure.some((one) => Math.abs(one - place) < NEAR))
+    const hidden = thin.flat().map((point) => side.flat(point)[0])
+    const all = [Math.min(breaks[0]!, ...hidden), Math.max(breaks.at(-1)!, ...hidden)]
+    const opens = [...unsure, ...hidden.filter((place) => place < breaks[0]! - NEAR || place > breaks.at(-1)! + NEAR)]
     const jambs = faced.flatMap((bay) => bay.jambs.map((jamb) => side.flat(jamb)[0]))
-    const rows = [stopsOf([...breaks, ...jambs]), breaks].filter((row, i, list) => (i === 0 || row.length < list[0]!.length) && row.length > 2 && isReadable(row, mm, look))
-    return { side, rows: [...rows, all] }
+    const rows = [stopsOf([...breaks, ...jambs]), breaks].filter((row, i, list) => (i === 0 || row.length < list[0]!.length) && row.length > 2 && isReadable(row, mm, look) && hasLength(row, opens))
+    return { side, rows: [...rows, all], opens }
   })
 
   const alone = [...left].map((bay) => ({ bay, edge: edges.find((edge) => liesOn(edge, bay)) })).filter(({ edge }) => edge !== undefined)
@@ -111,26 +140,31 @@ export function outsideChains({ edges, bays }: Outside, box: Box, ground: Ground
     const { out } = own[0]!
     const isLeft = direction[0] * out[1] - direction[1] * out[0] < 0
     const stops = stopsOf([0, ...own.flatMap(({ jambs }) => jambs.map(along)), length])
+    const opens = [...(isOpen(edge.from) ? [0] : []), ...(isOpen(edge.to) ? [length] : [])]
     const chainAt = (away: number) => {
       const at: Spot = [edge.from[0] * mm + out[0] * away, edge.from[1] * mm + out[1] * away]
-      return chain(isReadable(stops, mm, look) ? stops : [0, length], mm, { at, direction, reach: (isLeft ? 1 : -1) * (away - 2) }, look)
+      return chain(isReadable(stops, mm, look) ? stops : [0, length], mm, { at, direction, reach: (isLeft ? 1 : -1) * (away - 2) }, look, { open: opens, ground: figures })
     }
     let best: { marks: Mark[]; weight: number } | undefined
     for (let further = 0; further <= ASIDE * Math.max(1, look.texts) && further * PULL < (best?.weight ?? Infinity); further++) {
       const marks = chainAt(besideWall + further)
-      const weight = further * PULL + crossing(marks, ground) + OVER_FIGURE * crossing(marks.filter(({ kind }) => kind === 'text'), ground)
+      const weight = further * PULL + crossing(marks, lines) + IN_THE_WAY * crossing(marks.filter(({ kind }, i) => i === 0 || kind === 'text'), lines)
       if (!best || weight < best.weight) best = { marks, weight }
     }
     return best!.marks
   })
   // The chains beside oblique walls stand between the building and the chains of the sides.
   const around = boxOf(beside)
-  const sides = rowsOf.flatMap(({ side, rows }) => {
+  const sides = rowsOf.flatMap(({ side, rows, opens }) => {
     const [drawn, passed] = [sidePlace(side, box, 0), sidePlace(side, around, 0)].map(({ at }) => at[0] * side.out[0] + at[1] * side.out[1]) as [number, number]
-    return rows.flatMap((row, i) => chain(row, mm, sidePlace(side, box, Math.max(first, passed - drawn + REACH + 1) + i * rowOf(look)), look))
+    return rows.flatMap((row, i) => chain(row, mm, sidePlace(side, box, Math.max(first, passed - drawn + REACH + 1) + i * rowOf(look)), look, { open: opens }))
   })
   return [...beside, ...sides]
 }
+
+/** Whether one length at least of a row is known. */
+const hasLength = (row: readonly number[], opens: readonly number[]) =>
+  row.slice(1).some((to, i) => [row[i]!, to].every((stop) => !opens.some((open) => Math.abs(open - stop) < NEAR)))
 
 /** Whether a point of an outline lies inside a curve, and not at one of its ends. */
 function curvesOf(walls: readonly PlanWall[]): (point: Point) => boolean {

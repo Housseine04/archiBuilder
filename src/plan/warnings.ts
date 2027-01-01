@@ -1,12 +1,14 @@
-import { capital, elementName, elementNames, metres, of } from '../core/french'
+import { capital, centimetres, elementName, elementNames, metres, of } from '../core/french'
 import { lengthOf } from '../core/geometry'
 import { flightsOf, placeAfter } from '../core/stairs'
-import type { Height, Id, Project, Room, Roof, Slab, Stair, Wall, Warning } from '../core/types'
+import type { Height, Id, Opening, Project, Room, Roof, Slab, Stair, Wall, Warning } from '../core/types'
 import { byId, clean, find, heightOf, resolve } from '../core/values'
 import { pointAt } from '../core/path'
+import { clearOf, facesOf } from './faces'
+import { missesOf, type Miss } from './misses'
 import { contains, type Polygon } from './polygon'
 import { polygonOf, survey, type RoomShape } from './rooms'
-import { assemblyThickness } from './walls'
+import { assemblyThickness, elementsOf, joinedWalls, type JoinedWalls } from './walls'
 
 /** What only the geometry can tell: rooms that have no area of their own, walls that cross, and stairs that do not fit the floors. */
 export function planWarnings(project: Project, rooms: Map<Id, RoomShape>): Warning[] {
@@ -20,6 +22,10 @@ export function planWarnings(project: Project, rooms: Map<Id, RoomShape>): Warni
     ...openRooms(project, rooms),
     ...sharedSpaces(project, rooms),
     ...survey(project).flatMap(({ crossings }) => crossings.flatMap((pair) => crossingWalls(project, pair))),
+    ...Object.keys(project.storeys).sort().flatMap((storey) => {
+      const joined = joinedWalls(project, storey)
+      return [...missesOf(joined).flatMap((miss) => missedCorner(project, miss)), ...buriedOpenings(project, joined, elementsOf(project, storey, 'opening'))]
+    }),
     ...elements.flatMap((element) => (element.type === 'stair' ? stairWarnings(project, element, floors) : [])),
   ]
 }
@@ -53,15 +59,29 @@ function sharedSpaces(project: Project, rooms: Map<Id, RoomShape>): Warning[] {
   return found
 }
 
-/** Nothing is said when one of the walls starts above the other. */
-function crossingWalls(project: Project, pair: [Id, Id]): Warning[] {
-  const walls = pair.map((id) => find(project.elements, id) as Wall)
-  const [a, b] = walls as [Wall, Wall]
+/** Two walls that can meet, or null when one of them starts above the other. */
+function beside(project: Project, pair: [Id, Id]): [Wall, Wall] | null {
+  const [a, b] = pair.map((id) => find(project.elements, id) as Wall) as [Wall, Wall]
   const isAbove = (base: Height, top: Height) => {
     const [bottom, end] = [heightOf(project, base), heightOf(project, top)]
     return bottom !== undefined && end !== undefined && bottom >= end
   }
-  if (isAbove(a.base, b.top) || isAbove(b.base, a.top)) return []
+  return isAbove(a.base, b.top) || isAbove(b.base, a.top) ? null : [a, b]
+}
+
+function missedCorner(project: Project, { walls: pair, isOpen, by }: Miss): Warning[] {
+  const walls = beside(project, pair)
+  if (!walls) return []
+  return [{
+    id: `missed:${pair.join(':')}`,
+    text: `${capital(elementNames(project, walls))} ${isOpen ? `ne se touchent pas : il reste ${by.map(centimetres).join(' et ')} entre eux.` : `ne se rejoignent pas exactement à leur angle : l'écart est de ${by.map(centimetres).join(' et ')}.`}`,
+    concerns: pair,
+  }]
+}
+
+function crossingWalls(project: Project, pair: [Id, Id]): Warning[] {
+  const walls = beside(project, pair)
+  if (!walls) return []
   return [{
     id: `crossing:${pair.join(':')}`,
     text: `${capital(elementNames(project, walls))} se traversent : arrêtez l'un des deux contre l'autre, sinon leur partie commune est comptée deux fois.`,
@@ -76,7 +96,28 @@ interface Floor {
   thickness: number | undefined
 }
 
+/** Less than this is only rounding. */
+const EXACT = 0.001
 const SAMPLES = [0, 0.25, 0.5, 0.75, 1]
+
+/** The openings that stand in part where their wall is in the thickness of another one. */
+function buriedOpenings(project: Project, { walls, bodies, pieces }: JoinedWalls, openings: readonly Opening[]): Warning[] {
+  return openings.flatMap((opening): Warning[] => {
+    const i = walls.findIndex(({ id }) => id === opening.wall)
+    const [from, width] = [resolve(project, opening.position), resolve(project, opening.width) ?? 0]
+    if (i < 0 || from === undefined) return []
+    const clear = clearOf(facesOf(bodies[i]!, pieces[i]!))
+    // Past the end of its own wall, something else is said.
+    const [start, end] = [Math.max(0, from), Math.min(lengthOf(walls[i]!.path), from + width)]
+    const inside = Math.max(clear.from - start, end - clear.to)
+    if (inside <= EXACT || end < start) return []
+    return [{
+      id: `buried:${opening.id}`,
+      text: `${capital(elementName(project, opening))} entre de ${metres(inside)} dans l'épaisseur d'un autre mur.`,
+      concerns: [opening.id, opening.wall],
+    }]
+  })
+}
 
 /** Nothing is said about a floor whose height is unknown. */
 function stairWarnings(project: Project, stair: Stair, floors: Floor[]): Warning[] {

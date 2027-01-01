@@ -48,7 +48,7 @@ export function TopBar({ tab, onTab }: { tab: Screen; onTab(tab: Tab): void }) {
       <ProjectMenu />
       <nav className="tabs" aria-label="Écrans">
         {TABS.map(({ id, name }) => (
-          <button key={id} type="button" aria-current={id === tab ? 'page' : undefined} disabled={id === 'visit' && !canVisit} onClick={() => onTab(id)}>{name}</button>
+          <button key={id} id={`tab-${id}`} type="button" aria-current={id === tab ? 'page' : undefined} disabled={id === 'visit' && !canVisit} onClick={() => onTab(id)}>{name}</button>
         ))}
       </nav>
       <div className="history">

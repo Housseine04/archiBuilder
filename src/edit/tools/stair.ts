@@ -3,6 +3,7 @@ import { capital, metres } from '../../core/french'
 import { flightsOf } from '../../core/stairs'
 import type { Id, Point, Stair } from '../../core/types'
 import { ghostsOf } from '../ghost'
+import { halfWidth } from '../scene'
 import type { MakeTool, View } from '../tool'
 import { createTrace } from '../trace'
 
@@ -10,7 +11,7 @@ const NO_CHOICE = "Choisissez d'abord le départ et l'arrivée de l'escalier."
 
 /** A stair by its centre line, from the first riser to the arrival. */
 export const stairTool: MakeTool = (bench) => {
-  const trace = createTrace(bench, { least: null, stroke: 'line' })
+  const trace = createTrace(bench, { least: null, stroke: 'line', beside: () => halfWidth(bench.scene().project, bench.choices().stair) })
 
   function make(points: readonly Point[], id: Id): Stair | null {
     const choice = bench.choices().stair

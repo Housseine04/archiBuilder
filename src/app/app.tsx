@@ -5,6 +5,7 @@ import { useDesk, useStage, useWorkshop } from './context'
 import { ImageDialog } from './export/image-dialog'
 import type { FirstStep } from './first-step'
 import { loadFurnish } from './furnishing'
+import { CutSign } from './panels/cut-sign'
 import { isUseful, Rail, SidePanel, type PanelId } from './panels/side'
 import { Plans } from './plans/plans'
 import { TopBar, type Screen, type Tab } from './top-bar'
@@ -91,9 +92,9 @@ export function App() {
     <div className="app">
       {!isVisit && <TopBar tab={screen} onTab={goTo} />}
       <main>
-        {/* Behind the plan and the drawings, the picture keeps its size and its place. */}
+        {/* Behind the plan and the drawings, the picture keeps its place. */}
         <div
-          className={`bench${isDraft ? ' is-draft' : ''}${isBoth ? ' is-both' : ''}`} inert={screen === 'plans' && !isVisit}
+          className={`bench${isDraft ? ' is-draft' : ''}${isBoth ? ' is-both' : ''}${screen === 'plans' ? ' is-behind' : ''}`} inert={screen === 'plans' && !isVisit}
           onKeyDown={(event) => { if (event.key === 'Escape' && panel && !(event.target as Element).closest('.draft')) close() }}
         >
           <Picture isCovered={!hasPicture} onBegin={begin} />
@@ -131,6 +132,7 @@ function Picture({ isCovered, onBegin }: { isCovered: boolean; onBegin(step: Fir
         </div>
       )}
       {picture === 'shown' && isEmpty && <Begin onBegin={onBegin} />}
+      {!isCovered && <CutSign />}
       {mode === 'visit' && <Visit />}
     </div>
   )

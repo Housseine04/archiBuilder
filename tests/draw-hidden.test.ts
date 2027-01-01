@@ -3,6 +3,7 @@ import { elevationDrawing, planDrawing, sectionDrawing, type Drawing } from '../
 import { sampleVilla } from '../src/samples/villa'
 import { createShaper } from '../src/shapes'
 import { depthBuffer, drawn, facetsOf, segmentsOf, type Dot, type Facet, type Pixels } from './draw-reading'
+import { cpuTime } from './cpu-time'
 
 /** Every view of the villa, compared with a picture of it made of pixels of 3 cm that knows nothing of the drawing code. */
 
@@ -143,9 +144,9 @@ test('each drawing of the villa takes less than 300 ms', () => {
   for (const make of makers) {
     // The best of three: other programs share the computer.
     const times = [1, 2, 3].map(() => {
-      const start = performance.now()
+      const start = cpuTime()
       make()
-      return performance.now() - start
+      return cpuTime() - start
     })
     expect(Math.min(...times)).toBeLessThan(300)
   }

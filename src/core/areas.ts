@@ -21,21 +21,21 @@ export function areaQuestions(project: Project, areas: Map<Id, number | null>): 
         const calculated = Math.round(area * 1000) / 1000
         if (!isFar(project, printedArea.value, calculated)) return []
         const key = `${room.id}=${printedArea.value}/${calculated}`
-        return Object.hasOwn(project.settled, PREFIX + key) ? [] : [{ room, printedArea, calculated, key }]
+        return Object.hasOwn(project.settled, PREFIX + key) ? [] : [{ room, area, printedArea, calculated, key }]
       })
     if (rooms.length === 0) return []
     const id = `${PREFIX}${storey.id}#${rooms.map(({ key }) => key).join('#')}`
-    const details = rooms.map(({ room, printedArea, calculated }) =>
-      `${elementName(project, room)} fait ${squareMetres(printedArea.value)} sur la feuille et ${squareMetres(calculated)} au calcul`)
+    const details = rooms.map(({ room, area, printedArea }) =>
+      `${elementName(project, room)} fait ${squareMetres(printedArea.value)} sur la feuille et ${squareMetres(area)} au calcul`)
     return [{
       question: {
         id,
         kind: 'area',
         importance: 3,
         text: `À l'étage ${quoted(storey.name)}, des surfaces écrites ne correspondent pas aux surfaces calculées : ${details.join(' ; ')}. Garder les surfaces calculées ?`,
-        candidates: rooms.flatMap(({ room, printedArea, calculated }) => [
+        candidates: rooms.flatMap(({ room, area, printedArea, calculated }) => [
           { value: printedArea.value, origin: printedArea.origin, label: `${room.name ?? 'Pièce'} : ${squareMetres(printedArea.value)} sur la feuille` },
-          { value: calculated, origin: { kind: 'calculated' }, label: `${room.name ?? 'Pièce'} : ${squareMetres(calculated)} calculés` },
+          { value: calculated, origin: { kind: 'calculated' }, label: `${room.name ?? 'Pièce'} : ${squareMetres(area)} calculés` },
         ]),
         difference: clean(Math.max(...rooms.map(({ printedArea, calculated }) => Math.abs(printedArea.value - calculated)))),
         concerns: rooms.map(({ room }) => ({ in: 'elements', id: room.id })),

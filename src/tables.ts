@@ -1,6 +1,6 @@
 import { capital, nounOf } from './core/french'
 import type { Element, Id, Opening, Param, Project, Room } from './core/types'
-import { clean, find, resolve } from './core/values'
+import { clean, find, inHundredths, resolve } from './core/values'
 import { projectRooms } from './plan'
 
 /** Null is a value that is not known yet. An empty text means that there is nothing to say. */
@@ -27,7 +27,7 @@ export function tables(project: Project): { rooms: Table; openings: Table } {
         id: room.id,
         cells: [
           storeyOf(room), room.name ?? '', room.use === 'terrace' ? 'Terrasse' : 'Intérieur',
-          rounded(shapes.get(room.id)?.area), room.printedArea?.value ?? '',
+          areaOf(shapes.get(room.id)?.area), room.printedArea?.value ?? '',
         ],
       })),
     },
@@ -44,6 +44,7 @@ export function tables(project: Project): { rooms: Table; openings: Table } {
   }
 }
 
+const areaOf = (value: number | null | undefined) => (value === null || value === undefined ? null : inHundredths(value))
 const rounded = (value: number | null | undefined) => (value === null || value === undefined ? null : clean(value))
 
 /** By storey, then by name: F0.2 comes before F0.10. */

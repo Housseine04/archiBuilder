@@ -22,8 +22,12 @@ const FROM_WALL = 5
 const SHORTEST = 14
 /** What a dimension of a room may cross: a few light lines, but neither a text nor a wall. Furniture is never crossed. */
 const TOO_HEAVY = 24
+/** What the stroke at the end of a dimension takes on each side, for letters of the usual size. */
+const END = 0.8
 /** Where the figure of a dimension stands when the middle is taken, as a part of the length away from it. */
 const ASIDE = [-0.12, 0.12, -0.24, 0.24, -0.36, 0.36]
+/** A wall of an old house may lean by 4 degrees and still be measured as if it were square to the dimension. */
+const SQUARE = Math.tan((4 * Math.PI) / 180)
 /** What a crossed line costs, compared with a millimetre of length. */
 const CROSSED = 2
 /** The sign of a floor level is made smaller where there is little room. */
@@ -61,44 +65,56 @@ const isOnThisSide = (at: Spot, box: Box, walls: Ground) => {
   return walls.under(box) === 0 && ([[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]] as const).every((corner) => walls.along(at, corner) === 0)
 }
 
-/** The two main sizes of a room, each on the line where it crosses the least, and no furniture. Left out when there is no room for them. */
-export function roomSizes({ boundary }: PlanRoom, ground: Ground, furniture: Ground, mm: number, look: Look): Mark[] {
-  if (!boundary) return []
-  const main = longestSide(boundary.outer)
-  return [main, [-main[1], main[0]] as const].map(forwards).flatMap((direction) => {
-    const middle = widestAcross(boundary, direction, [0], ground, furniture, mm, look)
-    const marks = middle.length > 0 ? middle : widestAcross(boundary, direction, ASIDE, ground, furniture, mm, look)
-    ground.add(marks, WEIGHT.text)
-    return marks
-  })
+/** Where the lines of a plan are, and apart from them its furniture and its texts. */
+export interface PlanGround {
+  all: Ground
+  furniture: Ground
+  texts: Ground
 }
 
-function longestSide(ring: readonly Point[]): Spot {
-  let best: Spot = [1, 0]
-  let longest = 0
-  ring.forEach(([x, y], i) => {
+/** The two main sizes of a room, each on the line where it crosses the least, and no furniture. Left out when there is no room for them. */
+export function roomSizes({ boundary }: PlanRoom, ground: PlanGround, mm: number, look: Look): Mark[] {
+  if (!boundary) return []
+  for (const main of sidesOf(boundary.outer)) {
+    const sizes = [main, [-main[1], main[0]] as const].map(forwards).flatMap((direction) => {
+      const middle = widestAcross(boundary, direction, [0], ground, mm, look)
+      const marks = middle.length > 0 ? middle : widestAcross(boundary, direction, ASIDE, ground, mm, look)
+      // The other size of the room crosses this one, but not its figure.
+      ground.all.add(marks, WEIGHT.furniture)
+      const figures = marks.filter(({ kind }) => kind === 'text')
+      for (const one of [ground.all, ground.texts]) one.add(figures, WEIGHT.text)
+      return marks
+    })
+    if (sizes.length > 0) return sizes
+  }
+  return []
+}
+
+/** The directions of the sides of a room, the longest first. */
+function sidesOf(ring: readonly Point[]): Spot[] {
+  const sides = ring.map(([x, y], i): { at: Spot; length: number } => {
     const [nx, ny] = ring[(i + 1) % ring.length]!
     const length = Math.hypot(nx - x, ny - y)
-    if (length <= longest) return
-    longest = length
-    best = [(nx - x) / length, (ny - y) / length]
-  })
-  return best
+    return { at: [(nx - x) / length, (ny - y) / length], length }
+  }).sort((a, b) => b.length - a.length)
+  const isSame = ([ax, ay]: Spot, [bx, by]: Spot) => Math.min(Math.abs(ax * by - ay * bx), Math.abs(ax * bx + ay * by)) < SQUARE
+  return sides.filter(({ at, length }, i) => length > SHORTEST && !sides.slice(0, i).some((longer) => isSame(longer.at, at))).map(({ at }) => at)
 }
 
 /** From left to right, or upwards, as the figures are read. */
 const forwards = ([x, y]: Spot): Spot => (x < -1e-6 || (Math.abs(x) <= 1e-6 && y < 0) ? [-x, -y] : [x, y])
 
 /** The dimension between two walls square to a direction, with its figure at one of some places along it. */
-function widestAcross(boundary: Polygon, [dx, dy]: Spot, places: readonly number[], ground: Ground, furniture: Ground, mm: number, look: Look): Mark[] {
+function widestAcross(boundary: Polygon, [dx, dy]: Spot, places: readonly number[], { all: ground, furniture, texts }: PlanGround, mm: number, look: Look): Mark[] {
   const turn = ([x, y]: Point): Point => [x * dx + y * dy, y * dx - x * dy]
   const flat: Polygon = { outer: boundary.outer.map(turn), holes: boundary.holes.map((hole) => hole.map(turn)) }
   const box = boxOf(flat.outer)
   const walls = ringsOf(flat).flatMap((ring) => ring.flatMap(([x, y], i) => {
     const [nx, ny] = ring[(i + 1) % ring.length]!
-    return Math.abs(nx - x) < 0.01 ? [{ x, low: Math.min(y, ny), high: Math.max(y, ny) }] : []
+    const lean = (nx - x) / (ny - y)
+    return Math.abs(lean) < SQUARE ? [{ x, y, lean, low: Math.min(y, ny), high: Math.max(y, ny) }] : []
   }))
-  const isWall = (x: number, y: number) => walls.some((wall) => Math.abs(wall.x - x) < 0.01 && y > wall.low && y < wall.high)
+  const isWall = (x: number, y: number) => walls.some((wall) => Math.abs(wall.x + (y - wall.y) * wall.lean - x) < 0.01 && y > wall.low && y < wall.high)
   let best: { marks: Mark[]; weight: number } | undefined
   for (let y = box.minY + FROM_WALL; y <= box.maxY - FROM_WALL + 1e-6; y += 1) {
     for (const part of partsOf([[box.minX - 1, y], [box.maxX + 1, y]], [flat], 'inside')) {
@@ -107,6 +123,7 @@ function widestAcross(boundary: Polygon, [dx, dy]: Spot, places: readonly number
       const back = (u: number, v: number): Spot => [u * dx - v * dy, u * dy + v * dx]
       const at = back(from, y)
       if ([-1, 0, 1].some((aside) => furniture.along(back(from, y + aside), back(to, y + aside)) > 0)) continue
+      if ([at, back(to, y)].some(([u, v]) => texts.under(grown({ minX: u, minY: v, maxX: u, maxY: v }, END * look.texts)) > 0)) continue
       // What the line crosses, and what it would run along.
       const crossed = [-1, 0, 1].reduce((total, aside) => total + ground.along(back(from + 1.5, y + aside), back(to - 1.5, y + aside)), 0)
       // The longest is the most useful, then the one nearest to a wall.

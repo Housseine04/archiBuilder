@@ -1,12 +1,13 @@
 import { crossesItself } from '../../core/geometry'
 import type { Element, Id, Path, Point, Roof, Slab } from '../../core/types'
-import { find, known } from '../../core/values'
+import { heightOf, known } from '../../core/values'
 import { area, type Polygon } from '../../plan'
 import { union } from '../../plan/arrangement'
 import { contains } from '../../plan/polygon'
 import { polygonOf } from '../../plan/rooms'
 import { ghost, ghostsOf, measure } from '../ghost'
 import { ceilingOf, floorOf, lastOf, unknownFrom } from '../heights'
+import { pierced } from '../holes'
 import { JOINED } from '../limits'
 import { dot, from as going, gap, minus } from '../plane'
 import { followed, isCovered } from '../shell'
@@ -81,9 +82,8 @@ export const outlineTool = (kind: Kind): MakeTool => (bench) => {
     const polygon = polygonOf(outline)
     if (points.length > 3 && crossesItself(outline)) return { problem: CROSSED }
     if (!polygon || sidesOf(points).some((side) => side <= JOINED)) return { problem: TOO_FLAT }
-    const host = plate()
-    const ground = host && polygonOf(host.outline)
-    if (host && ground && points.every((at) => contains(ground, at, 1e-6))) {
+    const host = hostOf(bench, kind, plate(), outline)
+    if (host) {
       const isApart = host.holes.every((hole) => areApart(outline, hole))
       return isApart ? { elements: [{ ...host, holes: [...host.holes, outline] }], label: 'Percer une trémie', isHole: true } : { problem: HOLES_MEET }
     }
@@ -123,7 +123,7 @@ export const outlineTool = (kind: Kind): MakeTool => (bench) => {
           hint: made && 'isHole' in made && made.isHole ? 'Relâchez pour percer une trémie.' : `Relâchez pour poser ${words.it}.`,
         }
       }
-      if (isDrawing) return { isDrawing, overlay: [...ghosts, ...overlay], entries, refusal: problem === TOO_FLAT || problem === words.lacks ? undefined : problem, hint: hintWhile(trace.points().length) }
+      if (isDrawing) return { isDrawing, overlay: [...ghosts, ...overlay], entries, refusal: problem === TOO_FLAT || problem === words.lacks ? undefined : problem, hint: hintWhile(trace.points().length, made !== null && 'isHole' in made && made.isHole) }
       const ring = around()
       const walls: Overlay[] = ring ? [ghost([ring])] : []
       return { isDrawing, overlay: [...ghosts, ...walls, ...overlay], entries, refusal: problem, hint: hintBefore(bench, kind, ring !== null, plate() !== null, wanted !== null) }
@@ -169,7 +169,7 @@ export const outlineTool = (kind: Kind): MakeTool => (bench) => {
   }
 }
 
-const hintWhile = (count: number) => (count < 3 ? "Touchez l'angle suivant." : "Touchez l'angle suivant, ou le premier pour fermer le contour.")
+const hintWhile = (count: number, isHole: boolean) => (count < 3 ? "Touchez l'angle suivant." : `Touchez l'angle suivant, ou le premier pour ${isHole ? 'percer la trémie' : 'fermer le contour'}.`)
 
 function hintBefore(bench: Bench, kind: Kind, followsWalls: boolean, hasPlate: boolean, isPlaced: boolean): string {
   if (isPlaced) return 'Touchez pour poser le poteau.'
@@ -182,9 +182,27 @@ const lacks = (bench: Bench, kind: Kind): boolean => (kind === 'slab' || kind ==
 
 /** The floor or the roof that is selected: an outline drawn inside it is a hole. */
 function plateOf(bench: Bench, kind: Kind): Slab | Roof | null {
-  const [id, ...others] = bench.selected()
-  const element = id === undefined || others.length > 0 ? undefined : find(bench.scene().project.elements, id)
-  return element?.type === kind && (element.type === 'slab' || element.type === 'roof') ? element : null
+  const plate = pierced(bench.scene(), bench.selected())
+  return plate?.type === kind ? plate : null
+}
+
+/** What an outline makes a hole in: the floor or the roof that is selected, or the one that is already at this height around it. */
+function hostOf(bench: Bench, kind: Kind, chosen: Slab | Roof | null, outline: Path): Slab | Roof | null {
+  if (chosen && isAround(chosen.outline, outline)) return chosen
+  const { project, storey } = bench.scene()
+  const choice = kind === 'slab' || kind === 'roof' ? bench.choices()[kind] : null
+  if (!choice) return null
+  const height = heightOf(project, { level: choice.level })
+  const isLevel = ({ top }: Slab | Roof) => (height === undefined ? top.level === choice.level && !top.offset : Math.abs((heightOf(project, top) ?? Infinity) - height) <= JOINED)
+  return Object.values(project.elements).find((one): one is Slab | Roof =>
+    (one.type === 'slab' || one.type === 'roof') && one.type === kind && one.storey === storey && isLevel(one)
+    // A hole can be filled again by something else.
+    && isAround(one.outline, outline) && !one.holes.some((hole) => isAround(hole, outline))) ?? null
+}
+
+function isAround(path: Path, { points }: Path): boolean {
+  const ground = polygonOf(path)
+  return ground !== null && points.every((at) => contains(ground, at, 1e-6))
 }
 
 const sidesOf = (points: readonly Point[]) => points.map((at, i) => gap(at, points[(i + 1) % points.length]!))

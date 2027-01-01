@@ -22,8 +22,8 @@ export function read(text: string): number | null {
   return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(plain) ? Number(plain) : null
 }
 
-/** A sentence of the core, with real minus signs, and never cut before « ? », « : » or a closing guillemet. */
-export const typeset = (text: string) => text.replace(/(«) | (?=[»?!:;])/g, '$1\u00a0').replace(/(?<![\p{L}\d])-(?=\d)/gu, '−')
+/** A sentence of the core, with real minus signs, and never cut before « ? », « : » or a closing guillemet, nor between a number and its unit. */
+export const typeset = (text: string) => text.replace(/(«) | (?=[»?!:;])/g, '$1\u00a0').replace(/(?<=\d) (?=(?:m²?|cm|mm)(?![\p{L}\d]))|(?<= à) (?=\d)/gu, '\u00a0').replace(/(?<![\p{L}\d])-(?=\d)/gu, '−')
 
 /** Far above any building: it only stops slips of the finger, before something without end is calculated. */
 const LARGEST = 1000

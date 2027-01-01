@@ -13,6 +13,8 @@ const LABEL = { high: 24, padding: 7, size: 13 }
 const AWAY = 20
 const TICK = 5
 const HANDLE = 8
+/** The ring around a corner that is not closed. */
+const FAULT = 14
 /** Up and to the left of the tip: the hand comes from below. */
 const TAG = { x: -18, y: -30 }
 /** Between two figures. */
@@ -49,6 +51,7 @@ export function paintOverlay(pen: Canvas, { overlay, entries }: Pick<BoardState,
   const figures = shown.map((one) => paintMeasure(pen, one, entries, view, taken)).flatMap((write) => write())
   for (const one of overlay) if (one.kind === 'handle') paintHandle(pen, one, view)
   for (const one of overlay) if (one.kind === 'snap') paintSnap(pen, one, view)
+  for (const one of overlay) if (one.kind === 'fault') paintFault(pen, one, view)
   // While something follows the hand, the figures that no line on the plan already carries are beside the tip.
   const isMade = overlay.some((one) => one.kind === 'ghost' || (one.kind === 'line' && one.look === 'axis'))
   const rest = entries.filter(({ field, value }) => value !== null && !shown.some((one) => one.field === field))
@@ -101,6 +104,15 @@ function paintLine(pen: Canvas, { points, closed, look }: Of<'line'>, view: View
   pen.stroke()
   pen.setLineDash([])
   pen.globalAlpha = 1
+}
+
+function paintFault(pen: Canvas, { at }: Of<'fault'>, view: View) {
+  const [x, y] = toScreen(view, at)
+  pen.beginPath()
+  pen.arc(x, y, FAULT, 0, 2 * Math.PI)
+  pen.lineWidth = 2
+  pen.strokeStyle = COLOUR.refused
+  pen.stroke()
 }
 
 /** Each reason has its own sign, as in other drawing programs. */

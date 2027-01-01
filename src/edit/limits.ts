@@ -53,3 +53,6 @@ export const MARK = { name: 0.15, handle: 0.35, arrow: 0.4 }
 
 /** The furthest wall whose distance to an item is written. */
 export const FAR = 8
+
+/** Beyond this, the wall on the other side of a place says nothing of where a wall stands. */
+export const FACING = 30

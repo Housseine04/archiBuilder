@@ -59,6 +59,27 @@ describe('the Pencil draws', () => {
     expect(lengths()).toEqual([3])
   })
 
+  test('on the way to the button of the length, the direction stays as it was where the hand stood still', () => {
+    for (const isResting of [true, false]) {
+      const { board, pen, walls, wait, easel } = start()
+      const one = pen()
+      one.tap([100, 700])
+      one.hover([300, 700])
+      if (isResting) wait(400)
+      // Down to the bar under the plan, in less than a tenth of a second.
+      for (const y of [720, 750, 790]) {
+        wait(20)
+        one.hover([305, y])
+      }
+      one.leave()
+      expect(board.type('length', 10)).toBeNull()
+      const [, [x, y]] = walls()[0]!.path.points as [Point, Point]
+      if (isResting) near([x, y], [10, 0])
+      else expect(y).toBeLessThan(-3)
+      easel.dispose()
+    }
+  })
+
   test('above the glass it shows what would be taken, and changes nothing', () => {
     const { board, pen, session } = start({ wall: [[0, 0], [4, 0]] })
     board.setTool('select')

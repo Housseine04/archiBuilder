@@ -57,8 +57,10 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   // Texts go where the drawing leaves room for them.
   const box = boxOf(building)
   const onFloor = groundOf(box)
-  onFloor.add([...furniture, ...floorShown], WEIGHT.furniture)
-  const dimensions = look.dimensions.show === 'none' ? [] : outsideChains(outside, box, onFloor, mm, look)
+  const allLines = groundOf(box)
+  for (const one of [onFloor, allLines]) one.add([...furniture, ...floorShown], WEIGHT.furniture)
+  allLines.add(building, WEIGHT.opening)
+  const dimensions = look.dimensions.show === 'none' ? [] : outsideChains(outside, box, { lines: onFloor, figures: allLines }, mm, look)
   const around = boxOf([...building, ...dimensions])
   const sheet = grown(around, NAMES * Math.max(1, look.texts))
   const ground = groundOf(sheet)
@@ -67,8 +69,9 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   ground.add(furniture, WEIGHT.furniture)
   ground.add(openingLines, WEIGHT.opening)
   ground.add(circulation, WEIGHT.stair)
+  const texts = groundOf(sheet)
   const placed = (marks: Mark[]): Mark[] => {
-    ground.add(marks, WEIGHT.text)
+    for (const one of [ground, texts]) one.add(marks, WEIGHT.text)
     return marks
   }
 
@@ -85,14 +88,14 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
     const { boundary = null, area = null } = rooms.get(room.id) ?? {}
     return { room, boundary: boundary && shape(boundary), area, at: onPaper([room.at])[0]! }
   })
-  const names = nameMarks(planRooms, ground, structureLines(plan, structure, box), { building: box, drawn: around, near: sheet, largest: largestOf(project, look) }, look)
+  const names = placed(nameMarks(planRooms, ground, structureLines(plan, structure, box), { building: box, drawn: around, near: sheet, largest: largestOf(project, look) }, look))
   const levels = look.hides.has('levels') ? [] : floors.flatMap(({ height, polygons }) => {
     const largest = height === undefined ? undefined : levelPlace(planRooms, polygons.map(shape))
     return largest ? placed(floorLevel(height!, largest.boundary, largest.at, ground, look)) : []
   })
   const symbols = groundOf(box)
   symbols.add(furniture, WEIGHT.furniture)
-  const sizes = look.dimensions.show === 'all' ? planRooms.flatMap((room) => roomSizes(room, ground, symbols, mm, look)) : []
+  const sizes = look.dimensions.show === 'all' ? planRooms.flatMap((room) => roomSizes(room, { all: ground, furniture: symbols, texts }, mm, look)) : []
 
   const drawn = [...building, ...furniture, ...labels, ...names, ...levels, ...sizes, ...dimensions]
   const sections = look.hides.has('section-marks') ? [] : sectionMarks(project, mm, box, boxOf(drawn), look)
@@ -127,7 +130,7 @@ function makeGeometry(plan: PlanStorey, rooms: ReadonlyMap<Id, RoomShape>) {
     uncut: uncutMarks(plan, structure),
     floorLines: floorMarks(plan, floors, boundariesOf('terrace'), [...structure.solid, ...structure.low]),
     circulation: wayMarks(plan, ways),
-    outside: outsideOf(project, structure.walls, openings, boundariesOf('interior')),
+    outside: outsideOf(project, structure, openings, boundariesOf('interior')),
   }
 }
 

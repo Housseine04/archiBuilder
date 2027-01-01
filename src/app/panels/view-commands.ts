@@ -1,5 +1,7 @@
 import type { Command, ElevationView, Id, Point, Project, SectionLine } from '../../core/types'
 import { clean, known } from '../../core/values'
+import type { Display } from '../../view/types'
+import { levelText } from '../number'
 import type { PlanLines } from '../parts/plan-picture'
 
 const RAD = Math.PI / 180
@@ -77,3 +79,8 @@ export function newElevation(project: Project, id: Id): Command {
 }
 
 export const turnElevation = ({ id }: ElevationView, towards: number): Command[] => [{ do: 'set', in: 'elevations', id, field: ['towards'], to: whole(towards) }]
+
+export const cutText = (cut: NonNullable<Display['cut']>) => (cut.kind === 'horizontal' ? `Coupe à ${levelText(cut.height)}` : 'Coupe verticale')
+
+/** Whether a cut leaves nothing of a storey whose floor is at this height. */
+export const isCutAway = (cut: Display['cut'], floor: number | undefined) => cut?.kind === 'horizontal' && floor !== undefined && cut.height <= floor

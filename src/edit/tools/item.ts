@@ -63,7 +63,7 @@ export const itemTool: MakeTool = (bench) => {
     type(field, value) {
       const item = next()
       if (!item) return null
-      const typed = typedOn(bench.scene(), item, field, value)
+      const typed = typedOn(bench.scene(), item, { field, value })
       if (typeof typed === 'string') return typed
       keep(typed[0] as Item)
       this.abandon()

@@ -264,7 +264,9 @@ function contentOf(project: Project, e: Upright | Item): unknown[] {
 /** What can bound a room, among the elements of its storey. Openings are left out because they do not change an area. */
 function boundsOf(project: Project, near: Element[], outlines: Map<Id, string>): { interior: string; terrace: string } {
   const inside = near.flatMap((e): unknown[] => (e.type === 'wall' ? [outlines.get(e.id)] : e.type === 'pillar' ? [[e.type, e.outline]] : []))
+  const floors = near.flatMap((e): unknown[] => (e.type === 'slab' ? [[e.type, e.outline, e.holes]] : []))
+  const isPierced = near.some((e) => e.type === 'slab' && e.holes.length > 0)
   const outside = near.flatMap((e): unknown[] =>
     e.type === 'railing' ? [[e.type, e.path]] : e.type === 'slab' ? [[e.type, e.outline, e.holes, heightOf(project, e.top) ?? e.top]] : [])
-  return { interior: sign(inside), terrace: sign([inside, outside]) }
+  return { interior: sign([inside, isPierced ? floors : []]), terrace: sign([inside, outside]) }
 }

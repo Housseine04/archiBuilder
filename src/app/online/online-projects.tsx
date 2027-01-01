@@ -5,6 +5,7 @@ import type { Online } from '../../online/online'
 import type { Opened, ProjectCard } from '../../online/types'
 import { typeset } from '../number'
 import { Dialog } from '../parts/dialog'
+import { Icon } from '../parts/icons'
 import { Menu } from '../parts/menu'
 import { NameDialog } from '../parts/name-dialog'
 import { PlanPicture } from '../parts/plan-picture'
@@ -85,13 +86,13 @@ export function OnlineProjects({ online, onOpen, onSignIn, onAccount }: OnlinePr
       {list(active, 'Projets en ligne')}
       {archived.length > 0 && (
         <details className="fold removed">
-          <summary><span>Archives</span><span className="figure">{archived.length}</span></summary>
+          <summary><span>Archives</span><span className="figure">{archived.length}</span><Icon name="down" /></summary>
           {list(archived, 'Projets archivés')}
         </details>
       )}
       {removed.length > 0 && (
         <details className="fold removed">
-          <summary><span>Supprimés récemment</span><span className="figure">{removed.length}</span></summary>
+          <summary><span>Supprimés récemment</span><span className="figure">{removed.length}</span><Icon name="down" /></summary>
           <ul className="rows">
             {removed.map((card) => (
               <li key={card.id}>

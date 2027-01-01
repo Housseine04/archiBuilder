@@ -42,6 +42,9 @@ export function clean(value: number): number {
   return Math.round(value * 1e6) / 1e6
 }
 
+/** An area as it is written everywhere. Half a hundredth goes up, whatever noise the calculation left: 41.315 and 41.31499999999999 are both 41.32. */
+export const inHundredths = (area: number) => Math.round(clean(area * 100)) / 100
+
 /** Whether two lengths differ by more than a limit. A difference equal to the limit is accepted. */
 export function differ(a: number, b: number, limit: number): boolean {
   return Math.abs(a - b) > limit + 1e-6

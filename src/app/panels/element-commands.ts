@@ -36,9 +36,7 @@ export function toKind(openings: readonly Opening[], kind: Opening['kind']): Com
 /** The same wall, at the same place, with its layers the other way round: what was inside looks outside. */
 export function turnRound(project: Project, wall: Wall): Command[] {
   const openings = Object.values(project.elements).filter((element): element is Opening => element.type === 'opening' && element.wall === wall.id)
-  const [turned, ...moved] = reversed(project, wall, openings)
-  const line = { left: 'right', centre: 'centre', right: 'left' } as const
-  return commandsFor(project, [{ ...turned, line: line[wall.line] }, ...moved])
+  return commandsFor(project, reversed(project, wall, openings))
 }
 
 /** Takes elements to another storey: what stood on the floor stands on the new one, what reached the next storey reaches the one above. */

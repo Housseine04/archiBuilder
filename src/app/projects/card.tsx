@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { contentOf } from '../desk'
 import type { Kept } from '../keep'
+import { typeset } from '../number'
 import { Menu } from '../parts/menu'
 import { nameOf, needsCopy, uncopiedText } from './actions'
 import { PlanPicture } from '../parts/plan-picture'
@@ -32,7 +33,7 @@ export function Card({ kept, onOpen, actions }: CardProps) {
       <div className="card-foot">
         <button type="button" className="card-open" onClick={onOpen}>
           <span className="card-name">{name}</span>
-          <small>{about}</small>
+          <small>{typeset(about)}</small>
           {needsCopy(kept) && <small className="card-due">{uncopiedText(uncopied)}</small>}
         </button>
         {actions.length > 0 && <Menu label={`Actions sur ${name}`} actions={actions} />}

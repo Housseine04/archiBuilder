@@ -9,7 +9,7 @@ import { answerTo } from './questions'
 import { formerOf, replacedAt } from './replaced'
 import { commandProblem } from './shape'
 import type { Accepted, Author, Collection, Command, Element, Id, Opening, Path, Point, Project, Refusal, Value } from './types'
-import { clean, find } from './values'
+import { clean, find, resolve } from './values'
 
 /** Applies a group of commands, or none of them. The given project is never modified. */
 export function apply(project: Project, commands: Command[], author: Author): Accepted | Refusal {
@@ -25,7 +25,22 @@ export function apply(project: Project, commands: Command[], author: Author): Ac
       throw error
     }
   }
+  widen(draft)
   return accepted(project, draft.project)
+}
+
+/** An opening that was placed by its middle, or by its far jamb, opens from there once its width is known. */
+function widen(draft: Draft): void {
+  const { project } = draft
+  for (const element of Object.values(project.elements)) {
+    if (element.type !== 'opening' || element.anchor === undefined) continue
+    const width = resolve(project, element.width)
+    if (width === undefined) continue
+    const { anchor, ...opening } = element
+    const { position } = opening
+    const placed: Opening = 'value' in position ? { ...opening, position: { ...position, value: clean(position.value - (anchor === 'middle' ? width / 2 : width)) } } : opening
+    draft.write('elements', element.id, placed)
+  }
 }
 
 function applyOne(draft: Draft, command: Command, author: Author): void {

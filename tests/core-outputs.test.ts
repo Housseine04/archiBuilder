@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { outputs } from '../src/core'
 import type { Command, Element, Path, Project } from '../src/core'
 import { add, after, building, done, given, set, storey, unknown, written } from './core-sample'
+import { cpuTime } from './cpu-time'
 
 const changed = (project: Project, ...commands: Command[]) => done(project, commands).changed.sort()
 
@@ -29,9 +30,9 @@ describe('changing one window of the south wall', () => {
     const tall = building(20)
     expect(changed(tall, set('window1', ['width'], given(1.6)))).toEqual(expected)
     const times = Array.from({ length: 15 }, (_, i) => {
-      const start = performance.now()
+      const start = cpuTime()
       done(tall, [set('window1', ['width'], given(1.6 + i / 100))])
-      return performance.now() - start
+      return cpuTime() - start
     })
     expect(times.sort((a, b) => a - b)[7]).toBeLessThan(50)
   })
@@ -52,11 +53,11 @@ describe('changing one window of the south wall', () => {
     const houses = Array.from({ length: 40 }, (_, i) => Object.values(one.elements).map((element) => house(element, i))).flat()
     let site: Project = { ...one, elements: Object.fromEntries(houses.map((element) => [element.id, element])) }
     const times = Array.from({ length: 15 }, (_, i) => {
-      const start = performance.now()
+      const start = cpuTime()
       const result = done(site, [set('window1-0', ['width'], given(1.6 + i / 100))])
       expect(result.changed.sort()).toEqual(['elevation:south', 'plan:S1', 'section:B', 'solid:south1-0', 'tables'])
       site = result.project
-      return performance.now() - start
+      return cpuTime() - start
     })
     // About 4 ms on the machine where it was written, for 1200 elements.
     expect(times.sort((a, b) => a - b)[7]).toBeLessThan(50)
@@ -172,6 +173,12 @@ describe('changing something else', () => {
     const { id: _, ...room } = project.elements.living0!
     const result = changed(project, { do: 'remove', from: 'elements', id: 'living0' }, add('elements', { id: 'lounge', ...room }))
     expect(result).toEqual(['room:living0', 'room:lounge', 'tables'])
+  })
+
+  test('a hole in a floor changes the rooms of its storey', () => {
+    const hole = { points: [[1, 1], [2, 1], [2, 2], [1, 2]] }
+    expect(changed(building(2), set('slab1', ['holes'], [hole]))).toEqual(expect.arrayContaining(['room:living1', 'room:bedroom1', 'tables']))
+    expect(changed(building(2), set('slab1', ['holes'], [hole])).filter((id) => id.endsWith('0') && id.startsWith('room:'))).toEqual([])
   })
 
   test('a name or an accepted value changes nothing that is calculated', () => {
@@ -291,8 +298,8 @@ describe('the façades that show an element', () => {
 })
 
 test.each([100, 1000])('a level typed at %i m is answered at once, and every façade is made again', (height) => {
-  const start = performance.now()
+  const start = cpuTime()
   const result = changed(building(2), set('L2', ['elevation'], given(height), 'levels'))
-  expect(performance.now() - start).toBeLessThan(1000)
+  expect(cpuTime() - start).toBeLessThan(1000)
   expect(result).toEqual(expect.arrayContaining(['elevation:east', 'elevation:north', 'elevation:south', 'elevation:west']))
 })

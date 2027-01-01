@@ -3,7 +3,7 @@ import type { Id } from '../core/types'
 import { createBuilding } from './building'
 import { ENTER_TIME, EYE_HEIGHT, FIELD, GROUND, VIEW_TIME } from './constants'
 import { createCorners } from './corners'
-import { along, axesOf, eyeOf, fit, fitFromGround, fromCamera, RAD, STEEPEST, toCamera, type View } from './frame'
+import { along, axesOf, eyeOf, fit, fitFromGround, fromCamera, groundDepth, RAD, reshaped, STEEPEST, toCamera, type View } from './frame'
 import { listen } from './gestures'
 import { makeGlb } from './glb'
 import { makeImage, type Tile } from './image'
@@ -149,7 +149,7 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
     camera.aspect = shape
     const reach = building.reach()
     const away = new Vector3(...eye).distanceTo(new Vector3(...building.centre()))
-    camera.near = mode === 'visit' ? 0.04 : Math.max(0.08, (away - reach * 1.6 - display.apart * scene.storeys.length) * 0.8)
+    camera.near = mode === 'visit' ? 0.04 : Math.max(0.08, Math.min(away - reach * 1.6 - display.apart * scene.storeys.length, groundDepth(view)) * 0.8)
     camera.far = away + reach * 16
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
@@ -387,7 +387,23 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
 
   // ---------------------------------------------------------------- surroundings of the canvas
 
-  const watcher = new ResizeObserver(() => fitAgain(true))
+  /** The proportions of the picture of the maquette, and the last view that was not made by changing them. */
+  let proportions = aspect()
+  let chosen = { view: orbit.view, proportions }
+  let adapted: View | null = null
+  const watcher = new ResizeObserver(() => {
+    const next = aspect()
+    // A visit has the whole window for itself, and gives it back.
+    if (mode === 'visit' || canvas.clientWidth === 0 || next === proportions) return wake()
+    const points = building.corners()
+    if (!standing && points.length > 0) {
+      if (orbit.goal !== adapted) chosen = { view: orbit.goal, proportions }
+      adapted = reshaped(chosen.view, points, chosen.proportions, next)
+      orbit.go(adapted, !orbit.flying)
+    }
+    proportions = next
+    fitAgain(true)
+  })
   watcher.observe(canvas)
   canvas.addEventListener('webglcontextlost', () => {
     lost = true

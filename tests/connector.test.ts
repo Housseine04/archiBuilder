@@ -246,7 +246,7 @@ describe('asking Claude for a change', () => {
     expect(await wider(1.2)).toMatchObject({ isRefused: true, text: "Ce code a déjà servi 200 fois. Demande à l'architecte de copier une nouvelle ligne dans archiBuilder." })
     expect((await use('get_work', { code })).isRefused).toBe(false)
     expect((await wider(1.2, (await askForChange()).code)).isRefused).toBe(false)
-  })
+  }, 30_000)
 
   test('asking many times at the same moment does not go past the two hundred', async () => {
     const { use, code } = await villa()

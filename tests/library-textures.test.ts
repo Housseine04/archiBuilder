@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { finishLibrary, textureOf, type Texture } from '../src/library'
 import { sampleVilla } from '../src/samples/villa'
+import { cpuTime } from './cpu-time'
 
 const PIXELS = 512
 const look = (id: string, pixels = PIXELS): Texture => textureOf(finishLibrary.find((finish) => finish.id === id)!, pixels)
@@ -166,9 +167,9 @@ describe('light on the material', () => {
 
 test.each(['brick-red', 'concrete-light', 'render-white', 'oak', 'stone', 'zinc'])('%s takes less than 60 ms', (id) => {
   const times = Array.from({ length: 6 }, () => {
-    const start = performance.now()
+    const start = cpuTime()
     look(id)
-    return performance.now() - start
+    return cpuTime() - start
   })
   expect(Math.min(...times)).toBeLessThan(60)
 })
