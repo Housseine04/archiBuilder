@@ -92,7 +92,8 @@ test.skipIf(!SERVER)('a real server: account, project, live change, files, link,
 
   // A link, then the same link revoked.
   const { token, link } = await iPad.ask<NewLink>(`POST /api/projects/${id}/links`, {
-    title: 'Visite', ends: null, shows: { storeys: ['ground'], furniture: false, rooms: true, sections: false, elevations: false, views: false },
+    id: crypto.randomUUID(), title: 'Visite', ends: null,
+    shows: { storeys: ['ground'], furniture: false, people: false, finishes: false, surroundings: false, rooms: true, sections: false, elevations: false, views: false },
   })
   const visit = () => browser().send('GET /api/shared', undefined, { Authorization: `Bearer ${token}` })
   expect(Object.values(((await (await visit()).json()) as Shared).project.elements).every(({ type }) => type !== 'item')).toBe(true)

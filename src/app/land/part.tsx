@@ -74,7 +74,7 @@ function MarkFields({ mark, questions, run, onChange }: FieldsProps<LandMark> & 
     const give = (next: number | null) => onChange({ ...mark, [name]: { ...height, value: valueOf(next) } } as LandMark)
     return (
       <>
-        <NumberField label={label} value={value} unit="m" isPlain={value === null} onChange={give} onClear={() => give(null)} />
+        <NumberField label={label} value={value} unit="m" isPlain={value === null} isSigned onChange={give} onClear={() => give(null)} />
         <Asked id={`ground:${mark.id}:${name}`} questions={questions} run={run} />
       </>
     )

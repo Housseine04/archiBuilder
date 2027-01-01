@@ -86,7 +86,7 @@ export function facadesSketch(subject: Subject): Sketch {
     if (walls > 0) facts.push({ id: `glass.${id}`, text: `Verre : ${Math.round((100 * glass) / walls)} % de la façade`, on: {}, spot: null, under: [start, base - 15.2] })
     targets.push(...targetsOf(subject, view, onPaper).map((target) => ({ ...target, at: target.on.at! })))
 
-    if (!choices.hides?.includes('people')) {
+    if (choices.people) {
       const door = entrancesOf(subject).find((bay) => facing(bay.out, towards) > 0.9)
       // Beside the door, or else beside the building.
       const u = door ? eye.see(door.at)![0] + door.width * 0.5 + 0.9 : to + 0.45

@@ -31,9 +31,8 @@ export interface Copies {
   keepProject(id: Id, opened: Opened): Promise<void>
   /** Its copy and its files. What waits stays, unless everything goes. */
   forgetProject(id: Id): Promise<void>
-  waiting(project: Id): Promise<Waiting[]>
-  /** Of every project. */
-  countWaiting(): Promise<number>
+  /** In their order. Those of every project when none is named. */
+  waiting(project?: Id): Promise<Waiting[]>
   keepWaiting(waiting: Waiting): Promise<void>
   forgetWaiting(id: Id): Promise<void>
   file(project: Id, id: Id): Promise<KeptFile | undefined>

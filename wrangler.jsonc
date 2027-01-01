@@ -11,6 +11,7 @@
   // Nothing of what is asked is written down.
   "observability": { "enabled": false },
   // The secret INVITATION is the SHA-256 of the first invitation, in hexadecimal. Until it is set, nobody can register.
+  // The test address alone is deployed with `--var EXAMPLES:yes`: it then opens with the invented examples, without asking to sign in first.
   "durable_objects": {
     "bindings": [
       { "name": "ACCOUNT", "class_name": "AccountObject" },

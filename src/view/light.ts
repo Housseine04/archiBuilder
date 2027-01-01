@@ -71,10 +71,10 @@ export interface Light {
   /** What throws shadows has changed. */
   stale(): void
   /**
-   * `corners` surround what throws shadows. The sky is redrawn a few directions at a time, all at once only for a
+   * `corners` surround what throws shadows, and `aside` what else the sun reaches with the same finesse. The sky is redrawn a few directions at a time, all at once only for a
    * `whole` picture. Returns true when more remains for the next one.
    */
-  update(casters: Scene, corners: readonly Spot3[], pace: 'moving' | 'still' | 'whole'): boolean
+  update(casters: Scene, corners: readonly Spot3[], pace: 'moving' | 'still' | 'whole', aside?: readonly Spot3[]): boolean
   /** One of many slightly different lights that together make a soft one. Null returns to the usual light. */
   sample(number: number | null): void
   dispose(): void
@@ -212,10 +212,10 @@ export function createLight(renderer: WebGLRenderer): Light {
       sunStale = true
       skyStale = SKY
     },
-    update(casters, corners, pace) {
+    update(casters, corners, pace, aside = []) {
       uniforms.uFine.value = pace !== 'moving' && !isSample
       if (corners.length === 0 || (!sunStale && skyStale === 0)) return false
-      if (sunStale && mood.to[2] > 0) drawSun(casters, corners)
+      if (sunStale && mood.to[2] > 0) drawSun(casters, [...corners, ...aside])
       sunStale = false
       for (let n = Math.min(skyStale, pace === 'whole' || !lit ? SKY : SKY_AT_ONCE); n > 0; n--, skyStale--) {
         drawSky(casters, corners, skyNext)

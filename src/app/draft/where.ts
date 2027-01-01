@@ -63,8 +63,15 @@ export const isLowPlan = ({ height }: Size) => height < LOW
 export const overlap = (a: Around, b: Around, gap = 0): boolean =>
   a.left < b.right + gap && a.right > b.left - gap && a.top < b.bottom + gap && a.bottom > b.top - gap
 
-/** Under the middle of the plan. `foot` is taken by something else along the lower edge. */
-export const atFoot = (own: Size, size: Size, foot = 0): Spot => [Math.max(EDGE, (size.width - own.width) / 2), size.height - foot - own.height - EDGE]
+/**
+ * At the foot of the plan or at its top: never over what is drawn, where the next touch may go. Null when it covers both. `foot` is taken by
+ * something else along the lower edge.
+ */
+export function besideAll(drawn: Around, own: Size, size: Size, foot = 0): Spot | null {
+  const x = Math.max(EDGE, (size.width - own.width) / 2)
+  const isFree = (y: number) => !overlap({ left: x, top: y, right: x + own.width, bottom: y + own.height }, drawn)
+  return [size.height - foot - own.height - EDGE, EDGE].filter(isFree).map((y): Spot => [x, y])[0] ?? null
+}
 
 /**
  * Above what it belongs to, because the hand comes from below. Under it, or at the top of the plan, when there is no room. Beside the choice

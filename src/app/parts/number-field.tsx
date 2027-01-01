@@ -18,6 +18,8 @@ interface NumberFieldProps {
   onOpen?: (() => void) | undefined
   /** Without buttons, for an answer that has no value to start from. */
   isPlain?: boolean
+  /** It can be below zero: the keys for figures alone have no minus sign. */
+  isSigned?: boolean
   /** What an empty field stands for: unknown, unless it says otherwise. */
   empty?: string | undefined
   /** An emptied field makes the value unknown again. Without it, the value comes back. */
@@ -29,7 +31,7 @@ interface NumberFieldProps {
 /** Held down, a button goes on by itself after this time, then at this pace, in milliseconds. */
 const HOLD = { first: 380, next: 70 }
 
-export function NumberField({ label, value, unit, onChange, note, action, onOpen, isPlain, empty, onClear, doubtful }: NumberFieldProps) {
+export function NumberField({ label, value, unit, onChange, note, action, onOpen, isPlain, isSigned, empty, onClear, doubtful }: NumberFieldProps) {
   const [draft, setDraft] = useState<string | null>(null)
   const [refusal, setRefusal] = useState<string | null>(null)
   /** What was typed, until the architect says in which unit. */
@@ -114,7 +116,7 @@ export function NumberField({ label, value, unit, onChange, note, action, onOpen
         {!isPlain && step(-1)}
         <label className={`number-entry${empty === undefined ? '' : ' has-word'}`}>
           <input
-            type="text" inputMode={value !== null && value < 0 ? 'text' : 'decimal'} enterKeyHint="done" autoComplete="off" aria-label={label} aria-invalid={refusal !== null || doubt !== null}
+            type="text" inputMode={isSigned || (value !== null && value < 0) ? 'text' : 'decimal'} enterKeyHint="done" autoComplete="off" aria-label={label} aria-invalid={refusal !== null || doubt !== null}
             value={shown} placeholder={value === null ? empty ?? '?' : undefined}
             // Room for the longest figure, so that the unit stays beside it.
             size={Math.max(4, shown.length)}

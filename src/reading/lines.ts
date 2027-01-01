@@ -44,6 +44,7 @@ export function readLines({ lines, parts }: Pick<KeptReading, 'lines' | 'parts'>
       problems.push({ line: index, text: error.message })
     }
   }
+  if (lines.split('\n').length > MOST_LINES) problems.push({ line: MOST_LINES + 1, text: 'il y a trop de lignes : la suite est laissée de côté' })
   return { reading, problems }
 }
 
@@ -56,18 +57,28 @@ export function codesProblem({ lines, parts }: Pick<KeptReading, 'lines' | 'part
     if (said) seen.set(Number(said[1]), said[2]!.toUpperCase())
     else for (const [, picture] of line.replace(QUOTED, '').matchAll(/(?<!\S)(\d+):/g)) used.add(Number(picture))
   }
-  for (const [picture, code] of seen) if (parts[picture - 1]?.code !== code) return `Le code de l'image ${picture} n'est pas le bon.`
+  for (const [picture, code] of seen) if (parts[picture - 1]?.code !== code) return `Le code de l'image ${picture} n'est pas le bon. Cette lecture est peut-être celle d'une autre feuille.`
   const missing = [...used].sort((a, b) => a - b).find((picture) => parts[picture - 1] && !seen.has(picture))
   return missing === undefined ? null : `Il manque le code de l'image ${missing}.`
 }
 
 /** The lines that hold something, with their numbers. Lists and blocks of code are dressings that Claude likes to add. */
 function written(lines: string): Array<readonly [number, string]> {
-  return lines.split(/\r?\n/).slice(0, MOST_LINES).flatMap((line, i) => {
+  const all = lines.split(/\r?\n/).slice(0, MOST_LINES)
+  const isFence = (line: string) => line.trimStart().startsWith('```')
+  /** Around a block, Claude talks to the architect. */
+  let isTalk = all.some(isFence)
+  return all.flatMap((line, i) => {
+    if (isFence(line)) {
+      isTalk = !isTalk
+      return []
+    }
     const text = line.replace(/[“”«»]/g, '"').replace(/^\s*[-*•]\s+/, '').trim()
-    return text === '' || text.startsWith('```') ? [] : [[i + 1, text] as const]
+    return text === '' || (isTalk && !isWord(text.split(/\s/, 1)[0]!)) ? [] : [[i + 1, text] as const]
   })
 }
+
+const isWord = (word: string) => word === 'vu' || word === 'feuille' || Object.hasOwn(THINGS, word)
 
 const QUOTED = /"[^"]*"/g
 /** The fewest points that go around something. */

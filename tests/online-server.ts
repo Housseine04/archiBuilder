@@ -14,6 +14,10 @@ export class FakeServer {
   /** What happens to the next requests, in order: lost on the way there, or only the answer lost. */
   cuts: Array<'there' | 'back'> = []
   isReachable = true
+  /** Every address answers that the server failed. */
+  isFailing = false
+  /** The network lets requests through, and no line that stays open. */
+  isBlocking = false
   /** The next change is refused with this problem. */
   refuses: Refused[] = []
   received: Change[] = []
@@ -60,6 +64,7 @@ export class FakeServer {
   private pass() {
     const cut = this.cuts.shift()
     if (!this.isReachable || cut === 'there') throw new Lost()
+    if (this.isFailing) throw new Refused({ code: 'failed', text: 'Le serveur a échoué.' })
     return cut
   }
 
@@ -98,7 +103,7 @@ export class FakeServer {
 
   open = (since: number): Socket => {
     const socket = new FakeSocket(this)
-    if (this.isReachable) {
+    if (this.isReachable && !this.isBlocking) {
       this.sockets.add(socket)
       void travel().then(() => {
         socket.dispatchEvent(new Event('open'))
@@ -132,13 +137,14 @@ class FakeSocket extends EventTarget {
 }
 
 /** Stands in for the storage of a device, which outlives the app. */
-export function memory(): Copies & { all: Map<string, Waiting> } {
+export function memory(): Copies & { all: Map<string, Waiting>; isFull: boolean } {
   let [me, cards]: [Me | null, ProjectCard[]] = [null, []]
   const projects = new Map<string, Opened>()
   const all = new Map<string, Waiting>()
   const files = new Map<string, KeptFile>()
   return {
     all,
+    isFull: false,
     me: async () => me,
     keepMe: async (next) => { me = next },
     cards: async () => cards,
@@ -150,9 +156,11 @@ export function memory(): Copies & { all: Map<string, Waiting> } {
       projects.delete(id)
       for (const key of files.keys()) if (key.startsWith(`${id}/`)) files.delete(key)
     },
-    waiting: async (project) => [...all.values()].filter((one) => one.project === project).sort((a, b) => a.order - b.order),
-    countWaiting: async () => all.size,
-    keepWaiting: async (one) => { all.set(one.id, structuredClone(one)) },
+    waiting: async (project) => [...all.values()].filter((one) => project === undefined || one.project === project).sort((a, b) => a.order - b.order),
+    async keepWaiting(one) {
+      if (this.isFull) throw new DOMException('', 'QuotaExceededError')
+      all.set(one.id, structuredClone(one))
+    },
     forgetWaiting: async (id) => { all.delete(id) },
     file: async (project, id) => files.get(`${project}/${id}`),
     keepFile: async (project, id, file) => { files.set(`${project}/${id}`, file) },

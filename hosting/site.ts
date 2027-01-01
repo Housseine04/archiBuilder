@@ -22,7 +22,8 @@ export function siteOf(files: ReadonlyMap<string, SiteFile>) {
       if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405, headers: { ...HEADERS, Allow: 'GET, HEAD' } })
       const path = url.pathname
       const file = files.get(path === '/' ? '/index.html' : path)
-      if (!file) return new Response('Page introuvable', { status: 404, headers: { ...HEADERS, 'Content-Type': 'text/plain; charset=utf-8' } })
+      // It may be there a moment later: for some seconds after an upload, the old version still answers too.
+      if (!file) return new Response('Page introuvable', { status: 404, headers: { ...HEADERS, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } })
       const headers = {
         ...HEADERS,
         'Content-Type': file.type,

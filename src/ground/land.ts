@@ -21,7 +21,7 @@ interface Found {
 /**
  * Gives the ground of a project, or undefined when it is the same as the last time. Null: nothing says how high it is and no floor lies
  * under it, so that a flat ground is enough. `changed` lists the outputs that a change listed, and spares the work when the ground is not
- * among them. `relief` is that of the surroundings.
+ * among them. `relief` is that of the surroundings: it counts where the architect drew the land without any height. Her drawings know only what she gave.
  */
 export type Landscaper = (project: Project, changed?: readonly OutputId[], relief?: Relief) => Land | null | undefined
 
@@ -54,13 +54,14 @@ export async function createLandscaper(): Promise<Landscaper> {
 function findLand(project: Project, relief: Relief | undefined): Found | null {
   const { ground, groundLevel } = project.settings
   const level = known(groundLevel)
-  const sea = { zero: zeroOf(project.settings), ...(relief && { relief }) }
+  const sea = { zero: zeroOf(project.settings) }
   const shownAt = `Sol montré au niveau ${decimal(level ?? 0)}`
   const problems: string[] = []
   if (ground) {
-    const isSilent = ground.marks.length === 0 && !relief
-    const given = readGround(project, isSilent && level !== undefined ? flat(ground, level) : ground, sea)
-    if (given.terrain) return { terrain: given.terrain, beyond: level ?? 'land', notes: notesOf(given) }
+    const isSilent = ground.marks.length === 0
+    const isMapped = isSilent && level === undefined && relief !== undefined
+    const given = readGround(project, isSilent && level !== undefined ? flat(ground, level) : ground, isMapped ? { ...sea, relief } : sea)
+    if (given.terrain) return { terrain: given.terrain, beyond: level ?? 'land', notes: [...(isMapped ? ["Sol montré d'après la carte : ses hauteurs ne sont pas données."] : []), ...notesOf(given)] }
     problems.push(...given.problems)
     // What is dug is shown even so.
     const level0 = readGround(project, flat(ground, level ?? SHOWN), sea)

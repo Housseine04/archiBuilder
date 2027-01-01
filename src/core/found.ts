@@ -46,6 +46,17 @@ function limitOf(project: Project, a: Found, b: Found, unit: GlobalValue['unit']
 const disagree = (project: Project, found: readonly Found[], unit: GlobalValue['unit']) =>
   found.some((a, i) => found.slice(i + 1).some((b) => differ(a.value, b.value, limitOf(project, a, b, unit))))
 
+/**
+ * A plan is right about what it says. When every written figure agrees and only the picture measures something else, the figure was perhaps
+ * read wrongly: the plan does not contradict itself.
+ */
+function misreadIn(project: Project, found: readonly Found[], unit: GlobalValue['unit']): { written: number; measured: number[] } | null {
+  const of = (kind: Origin['kind']) => found.filter(({ origin }) => origin.kind === kind)
+  const [written, measured] = [of('written'), of('measured')]
+  if (!written[0] || measured.length === 0 || written.length + measured.length < found.length || disagree(project, written, unit)) return null
+  return { written: written[0].value, measured: [...new Set(measured.map(({ value }) => value))].sort((a, b) => a - b) }
+}
+
 /** Whether the architect has something to say about a value. A proposed one that nothing contradicts is only to be accepted. */
 export const isOpen = (project: Project, value: Value, unit: GlobalValue['unit']): boolean =>
   value.status === 'unknown' || disagree(project, foundFor(value), unit)
@@ -68,12 +79,18 @@ export function valueQuestion(project: Project, { id, importance, value, unit, w
   const spread = figures.length > 0 ? clean(figures.at(-1)! - figures[0]!) : 0
   const isDisputed = disagree(project, foundFor(value), unit) || (calculated.length > 0 && !isEitherSide && differ(spread, 0, WRITTEN_GAP))
 
+  const misread = isDisputed && calculated.length === 0 ? misreadIn(project, foundFor(value), unit) : null
+  const meanwhile = shown === undefined ? '' : ` En attendant, la maquette montre ${measure(shown, unit)}.`
+
   const open = asked({
     id: id + figuresOf(value), kind: shown === undefined ? 'missing' : 'contradiction', importance, ...(unit !== 'm' && { unit }),
-    text: isDisputed
-      ? `On trouve ${figures.length === 2 ? 'deux' : 'plusieurs'} valeurs pour ${words.name} : ${list(figures.map((figure) => measure(figure, unit)))} (écart de ${measure(spread, unit)}).${
-        shown === undefined ? '' : ` En attendant, la maquette montre ${measure(shown, unit)}.`} Laquelle retenir ?`
-      : words.question,
+    text: misread
+      ? `Pour ${words.name}, le chiffre lu est ${measure(misread.written, unit)}, mais le dessin mesure ${list(misread.measured.map((figure) => measure(figure, unit)))} (écart de ${
+        measure(spread, unit)}).${meanwhile} Le plan fait foi : le chiffre a-t-il été bien lu ?`
+      : isDisputed
+        ? `On trouve ${figures.length === 2 ? 'deux' : 'plusieurs'} valeurs pour ${words.name} : ${list(figures.map((figure) => measure(figure, unit)))} (écart de ${
+          measure(spread, unit)}).${meanwhile} Laquelle retenir ?`
+        : words.question,
     ...(isDisputed && { difference: spread }),
     ...settingOf(places),
     concerns: [...places.flatMap((place) => ('in' in place ? [place] : [])), ...users],

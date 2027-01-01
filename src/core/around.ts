@@ -12,5 +12,5 @@ export const around: Check = object({
   zero: value('altitude'),
   heights: object({ storey: value('size'), building: value('size'), tree: value('size') }),
   corrections: byName(correction),
-  credits: list(object({ text: filled, link: filled })),
+  credits: list(object({ text: filled, link: filled }), 0, '', LIMITS.layers),
 })

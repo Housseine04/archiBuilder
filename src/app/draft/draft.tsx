@@ -2,9 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { find } from '../../core/values'
 import { boxOf } from '../../plan/polygon'
 import { Begin } from '../begin'
+import { OFFLINE } from '../../online/line'
 import { useDesk, useWorkshop } from '../context'
 import { signsOn } from '../land/on-plan'
 import { Icon } from '../parts/icons'
+import { useSheetsSide } from '../sheets/own'
+import { UnderPlan, useBoxUnder } from '../sheets/under-plan'
+import { joined } from '../sheets/underlay'
 import { BenchContext, tableOf, useBench, useBoard, type Bench } from './bench'
 import { ChoiceBar } from './choices'
 import { firstStorey } from './choosing'
@@ -12,7 +16,7 @@ import { ZOOM_STEP } from './constants'
 import { Dock } from './dock'
 import './draft.css'
 import { createEasel, type Easel } from './easel'
-import { follow } from './follow'
+import { follow, forgetOffline } from './follow'
 import { Foot, type Refusal, type Switches } from './foot'
 import { listenKeys } from './keys'
 import { Pad, type Asked } from './pad'
@@ -33,7 +37,8 @@ interface DraftProps {
 
 /** The plan on which one draws. */
 export function Draft({ onMissing, onValues, onStoreys }: DraftProps) {
-  const { desk, selection } = useWorkshop()
+  const { desk, online, selection } = useWorkshop()
+  const { underlay } = useSheetsSide()
   const projectId = useDesk((state) => state.project.id)
   const hasStorey = useDesk(({ project }) => Object.keys(project.storeys).length > 0)
   const table = useMemo(() => tableOf(desk), [desk, projectId])
@@ -64,7 +69,7 @@ export function Draft({ onMissing, onValues, onStoreys }: DraftProps) {
   }, [board, desk])
 
   useEffect(() => {
-    const made = createEasel({ frame: frame.current!, plan: plan.current!, over: over.current! }, board, table.place, (field) => ask({ kind: 'entry', field }))
+    const made = createEasel({ frame: frame.current!, plan: plan.current!, over: over.current! }, board, table.place, (field) => ask({ kind: 'entry', field }), underlay.paint)
     const unfollow = follow(board, desk, selection, (ids) => {
       const box = boxAround(desk.state.get().project, ids)
       if (box) made.reveal(box)
@@ -78,6 +83,9 @@ export function Draft({ onMissing, onValues, onStoreys }: DraftProps) {
       table.place = made.dispose()
     }
   }, [table])
+
+  useEffect(() => forgetOffline(board, online.connection), [board, online])
+  useEffect(() => online.connection.onBack(() => setRefusal((last) => (last?.text === OFFLINE ? null : last))), [online])
 
   const { hasMagnet, fingerDraws, showsBelow } = switches
   useEffect(() => easel?.aid({ hasMagnet, fingerDraws }), [easel, hasMagnet, fingerDraws])
@@ -103,6 +111,7 @@ export function Draft({ onMissing, onValues, onStoreys }: DraftProps) {
           </div>
           {easel && <Sheet easel={easel} showsBelow={showsBelow} />}
           <Storeys onStoreys={onStoreys} />
+          {easel && <UnderPlan easel={easel} />}
           {!hasStorey && <Begin onBegin={onStoreys} />}
           {easel && hasStorey && (
             <>
@@ -131,12 +140,13 @@ function Sheet({ easel, showsBelow }: { easel: Easel; showsBelow: boolean }) {
   const tool = useBoard((state) => state.tool)
   const picture = useMemo(() => pictureOf(project, storey ?? '', rooms), [project, storey, rooms])
   const below = useMemo(() => (showsBelow ? belowOf(project, storey ?? '') : []), [project, storey, showsBelow])
+  const under = useBoxUnder(project, storey)
   const whole = useMemo(() => ({
     ...picture,
     marks: [...picture.marks, ...coveredOf(project, storey ?? '', tool)],
     // A new storey is drawn over the one that carries it.
-    box: picture.box ?? boxOfMarks(below),
-  }), [picture, below, project, storey, tool])
+    box: joined(picture.box ?? boxOfMarks(below), under),
+  }), [picture, below, under, project, storey, tool])
   const land = useMemo(() => signsOn(project, storey ?? ''), [project, storey])
   useEffect(() => easel.show(whole, below, land), [easel, whole, below, land])
   return null

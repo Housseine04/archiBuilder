@@ -1,14 +1,16 @@
 /// <reference lib="webworker" />
+import { reliefFor } from '../../around/relief'
 import { differences } from '../../core/outputs'
-import type { Id, Project } from '../../core/types'
+import type { Id, OutputId, Project } from '../../core/types'
 import { loadForFiles } from '../../draw'
 import { createLandscaper } from '../../ground/land'
 import type { Land } from '../../ground/types'
 import { textureOf } from '../../library'
 import { createShaper, type Shape } from '../../shapes'
+import { createCroquis } from './croquis'
 import { createDrawings } from './drawings'
 import { storeyMap } from './map'
-import type { About, Asks, FromWorker, ToWorker } from './messages'
+import type { About, Asks, FromWorker, MapHeights, ToWorker } from './messages'
 import { keepSame } from './same'
 
 /** Volumes, drawings and textures are calculated here, away from the page that shows them. */
@@ -16,11 +18,21 @@ const page = self as unknown as DedicatedWorkerGlobalScope
 const starting = createShaper()
 const landscaping = createLandscaper()
 let project: Project | null = null
+let heights: MapHeights | null = null
 
 const reply = (message: FromWorker, transfer: Transferable[] = []) => page.postMessage(message, transfer)
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
+async function layLand(project: Project, changed?: readonly OutputId[]): Promise<void> {
+  const land = (await landscaping)(project, changed, heights ? reliefFor(heights, project) : undefined)
+  if (land !== undefined) reply({ kind: 'land', land }, land ? buffersIn(land) : [])
+}
+
 async function handle(message: ToWorker): Promise<void> {
+  if (message.kind === 'heights') {
+    heights = message.heights
+    return project ? layLand(project, []) : undefined
+  }
   if (message.kind === 'project') {
     const shaper = await starting
     const before = project
@@ -29,8 +41,7 @@ async function handle(message: ToWorker): Promise<void> {
     drawings.forget(changed)
     const shapes = copied(shaper.update(project, changed ?? undefined))
     reply({ kind: 'shapes', shapes }, buffersOf(shapes))
-    const land = (await landscaping)(project, changed ?? undefined)
-    if (land !== undefined) reply({ kind: 'land', land }, land ? buffersIn(land) : [])
+    await layLand(project, changed ?? undefined)
     // What an export needs is there before the connection can be lost.
     void loadForFiles(project.settings.style).catch(() => undefined)
     return
@@ -47,6 +58,7 @@ async function handle(message: ToWorker): Promise<void> {
 let shown: ReadonlyMap<Id, Shape> = new Map()
 void starting.then((shaper) => { shown = shaper.all() }, () => undefined)
 const drawings = createDrawings(() => shown)
+const croquis = createCroquis(() => current(), () => shown)
 
 const current = (): Project => {
   if (!project) throw new Error('No project yet')
@@ -57,7 +69,8 @@ const ANSWERS: { [K in About]: (what: Asks[K]['ask']) => Asks[K]['answer'] | Pro
   texture: ({ finish, pixels }) => textureOf(finish, pixels),
   sheet: ({ id }) => drawings.sheet(current(), id),
   map: ({ storey }) => storeyMap(current(), storey),
-  pdf: (what) => drawings.pdf(current(), what),
+  pdf: async (what) => drawings.pdf(current(), what, what.croquis ? await croquis.pages(what.croquis) : []),
+  croquis: croquis.sheet,
 }
 
 /** The volumes stay here for the sections and façades, so the page gets copies. */
@@ -77,6 +90,9 @@ const texels = ({ colour, normal }: Asks['texture']['answer']) => [colour.buffer
 
 // One message after the other: a drawing is never made from a building that is being changed.
 let last: Promise<void> = Promise.resolve()
+const files = Promise.all([starting, landscaping])
+// A browser that refuses WebAssembly will not take the file better the next time.
+files.catch((error: unknown) => reply('WebAssembly' in self ? { kind: 'missing' } : { kind: 'failed', number: null, reason: reasonOf(error) }))
 page.addEventListener('message', ({ data }: MessageEvent<ToWorker>) => {
-  last = last.then(() => handle(data)).catch((error: unknown) => reply({ kind: 'failed', number: null, reason: reasonOf(error) }))
+  last = last.then(() => handle(data)).catch((error: unknown) => files.then(() => reply({ kind: 'failed', number: null, reason: reasonOf(error) }), () => undefined))
 })

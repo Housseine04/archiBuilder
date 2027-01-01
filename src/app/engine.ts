@@ -1,12 +1,15 @@
 import type { Id, Project } from '../core/types'
 import type { Land } from '../ground/types'
 import type { Shape } from '../shapes'
-import type { About, AskMessage, Asks, FromWorker, ToWorker } from './worker/messages'
+import { PAUSE, tellMissing, TRIES } from './missing'
+import type { About, AskMessage, Asks, FromWorker, MapHeights, ToWorker } from './worker/messages'
 
 /** The page's side of the worker. */
 export interface Engine {
   /** Makes the volumes that differ from those of the project before. */
   update(project: Project): void
+  /** What the maps say of the ground, for the land to which the architect gave no height. */
+  setHeights(heights: MapHeights | null): void
   ask<K extends About>(about: K, what: Asks[K]['ask']): Promise<Asks[K]['answer']>
   /** After it stopped: a new worker makes everything again and answers what was still asked. */
   restart(project: Project): void
@@ -17,7 +20,7 @@ interface Listeners {
   shapes(shapes: Map<Id, Shape | null>): void
   /** The ground is another one. Null: a flat one is enough. */
   land(land: Land | null): void
-  /** The worker stopped, or could not start. */
+  /** The worker stopped, or could not start, however often its files were asked. */
   stopped(): void
 }
 
@@ -37,20 +40,29 @@ export function createEngine({ shapes, land, stopped }: Listeners): Engine {
   /** While the worker makes volumes, the changes that follow are gathered into one. */
   let isMaking = false
   let next: Project | null = null
+  let heights: MapHeights | null = null
   /** Asked about a project that still has to be sent. */
   let later: AskMessage[] = []
   let timer: ReturnType<typeof setInterval> | undefined
   /** Its first word comes after its files, which a slow connection can take long to bring. */
   let isLoaded = false
+  let sent: Project | null = null
+  let tries = 0
+  let pausing: ReturnType<typeof setTimeout> | undefined
 
   function start(): Worker {
     const made = new Worker(new URL('./worker/worker.ts', import.meta.url), { type: 'module' })
     made.addEventListener('message', ({ data }: MessageEvent<FromWorker>) => receive(data))
-    made.addEventListener('error', () => { if (made === worker) stop() })
+    made.addEventListener('error', () => {
+      if (made !== worker) return
+      if (isLoaded) stop()
+      else miss()
+    })
     return made
   }
 
   function end() {
+    clearTimeout(pausing)
     isLoaded = false
     attend()
     worker.terminate()
@@ -59,6 +71,19 @@ export function createEngine({ shapes, land, stopped }: Listeners): Engine {
   function stop() {
     end()
     stopped()
+  }
+
+  /** One of its files was refused, as for some seconds after a new version was put online. */
+  function miss() {
+    end()
+    tellMissing()
+    if (tries === TRIES) return stopped()
+    tries++
+    pausing = setTimeout(() => {
+      const project = next ?? sent
+      if (project) restart(project)
+      else worker = start()
+    }, PAUSE)
   }
 
   /** Counts from now, as long as something is expected. A page that sleeps does not count. */
@@ -87,8 +112,10 @@ export function createEngine({ shapes, land, stopped }: Listeners): Engine {
   }
 
   function take(message: FromWorker) {
+    if (message.kind === 'missing') return miss()
     if (message.kind === 'shapes') {
       isMaking = false
+      tries = 0
       shapes(message.shapes)
       if (next) {
         send(next)
@@ -113,14 +140,29 @@ export function createEngine({ shapes, land, stopped }: Listeners): Engine {
   }
 
   function send(project: Project) {
+    sent = project
     isMaking = true
     post({ kind: 'project', project })
+  }
+
+  function restart(project: Project) {
+    end()
+    worker = start()
+    next = null
+    later = []
+    if (heights) post({ kind: 'heights', heights })
+    send(project)
+    for (const { message } of waiting.values()) post(message)
   }
 
   return {
     update(project) {
       if (isMaking) next = project
       else send(project)
+    },
+    setHeights(given) {
+      heights = given
+      post({ kind: 'heights', heights })
     },
     ask: (about, what) => new Promise((resolve, reject) => {
       const message = { kind: 'ask', number: ++count, about, what } as AskMessage
@@ -129,12 +171,10 @@ export function createEngine({ shapes, land, stopped }: Listeners): Engine {
       else post(message)
     }),
     restart(project) {
-      end()
-      worker = start()
-      next = null
-      later = []
-      send(project)
-      for (const { message } of waiting.values()) post(message)
+      // Its files never came: this page may be the one of a version that is gone.
+      if (tries === TRIES && navigator.onLine) return location.reload()
+      tries = 0
+      restart(project)
     },
     dispose: end,
   }

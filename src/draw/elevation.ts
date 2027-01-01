@@ -3,7 +3,7 @@ import type { ElevationView, Id, Point, Project } from '../core/types'
 import { find } from '../core/values'
 import type { Shape } from '../shapes/types'
 import { entrancesOf } from './entrances'
-import { viewTowards, type Body, type Look as Surface, type View } from './faces'
+import { viewTowards, type Body, type Front, type Look as Surface, type View } from './faces'
 import { groundMarks, heightMarks, topsOf } from './heights'
 import { edgesAt, landInFacade, landOf, type Land, type LandView } from './land'
 import { landMarks } from './land-marks'
@@ -13,6 +13,7 @@ import { notesFor } from './notes'
 import { ringsByLook } from './outline'
 import { shownOutside } from './outside'
 import { boxOf, drawingOf } from './paper'
+import { peopleMarks } from './people'
 import { waitingLines } from './places'
 import { isPresented, signsOf } from './presentation'
 import { remakable } from './remake'
@@ -41,7 +42,7 @@ export function elevationDrawing(project: Project, elevationId: Id, shapes: Read
   const look = lookOf(project.settings.style)
   const lacking = withoutVolume(project, shapes, shownOutside(project, elevation))
   const { land, notes: aboutLand } = landOf(project)
-  const { view, seen, names, surfaces, land: around } = geometryOf(project, elevation, shapes, lacking, land)
+  const { view, seen, names, surfaces, land: around, screens } = geometryOf(project, elevation, shapes, lacking, land)
   if (seen.lines.length === 0) return { id, title, missing: ["Aucune partie visible n'a encore de volume.", ...notesFor(project, everything(lacking.map((one) => one.id))).notes] }
 
   const tones = look.hides.has('finishes') ? [] : surfaces.flatMap(({ look: own, rings }): Mark[] => {
@@ -49,7 +50,8 @@ export function elevationDrawing(project: Project, elevationId: Id, shapes: Read
     const onSheet = rings.map((ring) => ring.map(onPaper))
     return [{ kind: 'area', ink: 'finish', rings: onSheet, colour: toneOf(own, finish) }, ...(finish?.pattern === 'brick' ? courses(onSheet, mm) : [])]
   })
-  const building = [...tones, ...seenMarks(isPresented(project) ? { ...seen, waiting: [] } : seen, signsOf(project, shapes), mm)]
+  const lines = seenMarks(isPresented(project) ? { ...seen, waiting: [] } : seen, signsOf(project, shapes), mm)
+  const building = [...tones, ...lines]
   const box = boxOf(building)
   const tooLarge = tooLargeFor(project, 'cette façade', scale, box)
   if (tooLarge) return { id, title, missing: [tooLarge] }
@@ -64,7 +66,8 @@ export function elevationDrawing(project: Project, elevationId: Id, shapes: Read
   const ground = land && around
     ? landMarks(project, land, around, building, tops, entrancesOf(project, land.terrain, doors, viewTowards(elevation.towards)).filter(({ isFaced }) => isFaced), mm, look)
     : { under: [], over: [...groundMarks(box, null, look), ...heightMarks(project, box, tops, mm, look)] }
-  const marks = [...building, ...waiting, ...ground.under, ...ground.over]
+  const people = look.hides.has('people') ? [] : peopleMarks(project, shapes, elevation, { view, screens, from: NEAREST }, mm)
+  const marks = [...tones, ...people, ...lines, ...waiting, ...ground.under, ...ground.over]
   const notes = notesFor(project, everything([...seen.shown, ...lacking.map((one) => one.id)]), lacking, aboutLand)
   return remakable(drawingOf({ id, title, scale, ...notes }, marks), project, 'elevation', (other) => elevationDrawing(other, elevationId, shapes))
 }
@@ -75,6 +78,8 @@ interface Geometry {
   seen: Seen
   surfaces: { look: Surface; rings: Point[][] }[]
   land: LandView | null
+  /** The ground, which hides the foundations. */
+  screens: readonly Front[]
 }
 
 const kept = memo<ElevationView, Geometry>()
@@ -88,17 +93,16 @@ function geometryOf(project: Project, elevation: ElevationView, shapes: Readonly
 function makeGeometry(project: Project, { towards }: ElevationView, shapes: ReadonlyMap<Id, Shape>, lacking: readonly LeftOut[], land: Land | null): Geometry {
   const view = viewTowards(towards)
   const bodies = bodiesOf([...shapes.values()].filter(({ type }) => type !== 'item'), view)
-  // The ground hides the foundations.
   const around = land && landInFacade(land, towards, nearestOf(bodies))
   const level = groundUnder(bodies)
-  const earth = around?.earth ?? [level.between(level.from, level.to)]
+  const screens = (around?.earth ?? [level.between(level.from, level.to)]).flatMap((polygon) => screenOf(polygon, NEAREST))
   const sight = sightOf(bodies, {
-    fronts: earth.flatMap((polygon) => screenOf(polygon, NEAREST)),
+    fronts: screens,
     edges: around ? around.top.flatMap(({ points }) => edgesAt(points, NEAREST)) : edgesAt([[level.from, 0], [level.to, 0]], NEAREST),
   })
   const places = placesOf(project, shapes, lacking)
   return {
-    view, land: around,
+    view, screens, land: around,
     names: waitingNames(project, lacking, places, view, sight),
     seen: seenOf(sight, waitingLines(shapes, lacking, places, view, sight)),
     surfaces: [...ringsByLook(sight.strokes)].filter(([look]) => look.type !== 'screen').map(([look, rings]) => ({ look, rings })),

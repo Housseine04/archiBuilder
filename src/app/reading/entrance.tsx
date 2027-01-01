@@ -3,7 +3,7 @@ import type { Entrance as Asked } from '../../reading/exchange'
 import { typeset } from '../number'
 import { useTask } from '../online/use-task'
 import { Dialog } from '../parts/dialog'
-import type { Ask } from './home'
+import type { Ask } from './gate'
 
 const MARK = '#claude='
 

@@ -36,13 +36,14 @@
 .land-later { padding: 6px 0; }
 .land-more { padding-top: 12px; }
 .land-more .button, .land-draw { display: block; width: 100%; margin-top: 4px; }
-.land-draw { margin-bottom: 12px; }
+.land-draw { margin: 20px 0 12px; }
 .land-from { padding-top: 12px; }
 .land-height .field { border-bottom: 1px solid var(--rule); }
 .land-height .number { border-bottom: 0; }
 .land-height .field select { width: 190px; }
 
-.land-parts { border-top: 1px solid var(--rule); }
+.land-parts { margin-top: 20px; border-top: 1px solid var(--rule); }
+.land-draw + .land-parts { margin-top: 0; }
 .land-parts li { border-bottom: 1px solid var(--rule); }
 .land-parts li > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 0; }
 .land-parts li > button > :nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }

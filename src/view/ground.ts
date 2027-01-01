@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial,
 import { heightOfLand } from '../ground/at'
 import { FAR } from '../ground/constants'
 import type { Land } from '../ground/types'
+import { contains } from '../plan/polygon'
 import type { Volume } from '../shapes/types'
 import { linesGeometry } from './batch'
 import { BEYOND_COLOUR, GROUND, NEUTRAL } from './constants'
@@ -37,7 +38,7 @@ export function createGround(shared: Shared, world: World, casters: World, uGrou
   casters.add(casting)
   const { uCut, solid, lines, caster, backs, fronts } = storeyMaterials(shared)
   const earth = groundMaterial(shared, uGroundEnd, { uCut })
-  const beyond = groundMaterial(shared, uGroundEnd, { uCut, colour: BEYOND_COLOUR })
+  const paler = groundMaterial(shared, uGroundEnd, { uCut, colour: BEYOND_COLOUR })
   const sheet = new PlaneGeometry(1, 1)
   const cap = (material: Material) => new Mesh(sheet, material)
   const caps = { soil: cap(soilMaterial(shared, uGroundEnd)), dugAway: cap(groundMaterial(shared, uGroundEnd, { isCap: true })), walls: cap(capMaterial(false)) }
@@ -73,9 +74,10 @@ export function createGround(shared: Shared, world: World, casters: World, uGrou
     solids = []
   }
 
-  function build({ earth: own, beyond: outside, walls }: Land) {
-    const isEndless = outside === null
-    for (const [volume, material] of [[own, earth], [outside, beyond]] as const) {
+  function build({ earth: own, beyond, walls }: Land, isAlone: boolean) {
+    const isEndless = beyond === null
+    const outside = isAlone ? beyond : null
+    for (const [volume, material] of [[own, earth], [outside, paler]] as const) {
       if (!volume) continue
       const { skin, faces } = lay(volume, material, ORDER.ground, ORDER.soil)
       add(casting, faces, caster).layers.set(MEASURED)
@@ -101,10 +103,11 @@ export function createGround(shared: Shared, world: World, casters: World, uGrou
     get solids(): readonly Solid[] { return solids },
     get land() { return land },
 
-    setLand(next: Land | null) {
+    /** Something else is the ground outside what the architect drew when the land is not alone. */
+    setLand(next: Land | null, isAlone = true) {
       clear()
       land = next
-      if (land) build(land)
+      if (land) build(land, isAlone)
     },
 
     /** Applies what is displayed. `middle` is the centre of the building. */
@@ -113,7 +116,7 @@ export function createGround(shared: Shared, world: World, casters: World, uGrou
       const { plane, isDugAway } = cutOfLand(display, storeys, land.foot, middle)
       isCut = plane !== null
       if (plane) uCut.value.set(...plane)
-      setCut([earth, beyond, solid, lines, caster, backs, fronts], isCut)
+      setCut([earth, paler, solid, lines, caster, backs, fronts], isCut)
       for (const child of shown.children) if (child.userData.isCounting) child.visible = isCut
       for (const [name, mesh] of Object.entries(caps)) {
         mesh.visible = isCut && (name === 'walls' || (name === 'dugAway') === isDugAway)
@@ -124,6 +127,9 @@ export function createGround(shared: Shared, world: World, casters: World, uGrou
     },
 
     sight: (origin: Vector3, direction: Vector3): Sight | null => sightPast(isCut ? uCut.value : null, 0, origin, direction),
+
+    /** Whether the volumes of the land are the ground at a place. */
+    isOn: (x: number, y: number) => land !== null && contains(land.outline, [x, y]),
 
     /** The height of the land, as it was before anything was dug. Level 0,00 while nothing is known of it. */
     heightAt: (x: number, y: number) => (land ? heightOfLand(land, [x, y]) : 0),
@@ -138,7 +144,7 @@ export function createGround(shared: Shared, world: World, casters: World, uGrou
     dispose() {
       clear()
       sheet.dispose()
-      for (const material of [earth, beyond, solid, lines, caster, backs, fronts, measured.material, ...Object.values(caps).map(({ material }) => material)]) material.dispose()
+      for (const material of [earth, paler, solid, lines, caster, backs, fronts, measured.material, ...Object.values(caps).map(({ material }) => material)]) material.dispose()
     },
   }
 }

@@ -116,6 +116,8 @@ export interface AroundModel {
   /** The land that counts in their place, inside its outline. */
   land: LandShape | null
   ground: GroundPicture
+  /** What the building covers, where the ground is cut out. */
+  footprint: Polygon[]
   /** Middle in plan and radius of what is shown: it melts into the horizon near the edge. */
   centre: Point
   radius: number
@@ -124,6 +126,15 @@ export interface AroundModel {
   high: number
   /** How many neighbours are shown by each kind of height, for the legend. */
   counts: Record<HeightFrom, number>
+  /** Those near the building, for the croquis. */
+  beside: Beside[]
+}
+
+/** A neighbour as a drawing needs it, in project axes. */
+export interface Beside {
+  footprint: Polygon[]
+  /** Of its top, from level 0.00. Null when only its outline is known. */
+  height: number | null
 }
 
 /** The land that the architect drew, as `heightOfLand` of src/ground reads it. */

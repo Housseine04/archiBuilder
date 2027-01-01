@@ -21,7 +21,7 @@ const side = variant('hold', {
 })
 
 const well: Check = (data, at, found) => {
-  const problem = part({ outline, bottom: height, sides: list(side) })(data, at, found)
+  const problem = part({ outline, bottom: height, sides: list(side, 0, '', LIMITS.points) })(data, at, found)
   if (problem) return problem
   const { outline: { points }, sides } = data as Extract<Dig, { kind: 'well' }>
   return sides.length === points.length ? undefined : `${fieldName([...at, 'sides'])} : il en faut ${points.length}, un pour chaque côté du contour`

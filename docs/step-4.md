@@ -101,7 +101,7 @@ Sections, façades and the roof plan print only the questions that touch them. 3
 
 ### Worker, stage and lists
 
-- `'roof-plan'` is an output with one drawing, `roofPlan(project)`. The list of plans has it while a roof slopes. The sheets do not offer it yet: do so only while `outputs(project)` has it.
+- `'roof-plan'` is an output with one drawing, `roofPlan(project)`. The list of plans has it while a roof slopes. The sheets offer « Plan de toiture » under the same condition. Claude does not read a roof plan into the project yet: it says to draw the roof in « Dessin ».
 - The worker makes the land after the shapes and posts it only when it changed. `desk.state.land` keeps the last one, and src/app/stage.ts gives it to the viewer. `null` is a flat ground.
 - The frame of the maquette starts at `land?.foot.low`, and a visit outside at the height of `heightOfLand(land, point)`.
 - `drawing.notes` is for the screen, `drawing.printed` for the sheet.
@@ -110,13 +110,14 @@ Sections, façades and the roof plan print only the questions that touch them. 3
 
 ### Server
 
-`reduced`, in server/project/reduce.ts, copies the settings one by one and leaves out `headroom`, `roomStep`, `stairsInRooms`, `groundLevel` and `ground`. **A shared link then shows other areas than the app**: in the whole house 48,00 m² in place of 41,12, and none in the attic. The first four say nothing about the client and can be copied. `ground` shows the shape of the plot, as the surroundings do: without it, the cellar has no yard. It is a choice for the owner.
+`reduced`, in server/project/reduce.ts, gives a shared link the settings that its areas need: `headroom`, `roomStep`, `stairsInRooms` and `groundLevel`. It gives `ground`, which shows the shape of the plot, only where the link shows sections, façades or the surroundings; without the surroundings, its heights are counted from level 0,00 and not from the sea.
 
 The server accepts the new fields: it checks a project with the core.
 
 ### Around the building
 
-`orderOf(project, land)` of src/around takes the land as its second argument: pass what the landscaper of the worker gave. Inside the limits of the plot, the land of the project then replaces the relief.
+- `orderOf(project, land)` of src/around takes the land that the worker gave. Inside the limits of the plot, the land of the project replaces the relief of the map. The surroundings are made again when it changes.
+- The relief of the map only shapes a plot without any height and without `groundLevel`, and the picture says so. A height that the architect gave is never mixed with it, because sections, façades and croquis do not know the map.
 
 ## How a dig is shaped
 

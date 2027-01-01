@@ -1,7 +1,9 @@
+import { zeroOf } from '../../src/core/ground'
 import { COLLECTIONS } from '../../src/core/links'
-import { contentsOf } from '../../src/core/shape'
-import type { Collection, Element, Id, Project } from '../../src/core/types'
-import { byId, find } from '../../src/core/values'
+import { contentsOf, refsOfSetting } from '../../src/core/shape'
+import type { Collection, Element, Ground, Id, LandHeight, Project, Value } from '../../src/core/types'
+import { byId, find, known } from '../../src/core/values'
+import { isPerson } from '../../src/library/people'
 import type { Shared, Shows, Views } from '../../src/online/types'
 
 /**
@@ -10,7 +12,10 @@ import type { Shared, Shows, Views } from '../../src/online/types'
  */
 export function reduced(project: Project, views: Views, title: string, shows: Shows): Pick<Shared, 'project' | 'views'> {
   const storeys = Object.keys(project.storeys).filter((id) => shows.storeys === null || shows.storeys.includes(id))
-  const isShown = (element: Element) => storeys.includes(element.storey) && (shows.furniture || element.type !== 'item')
+  const isShown = (element: Element) => storeys.includes(element.storey) && (element.type !== 'item' || (isPerson(element.model) ? shows.people : shows.furniture))
+  const { headroom, roomStep, stairsInRooms, groundLevel, ground } = project.settings
+  // Only sections and façades draw the land, and the surroundings leave its place open.
+  const land = ground && (shows.sections || shows.elevations || shows.surroundings) ? landOf(project, ground, shows.surroundings) : undefined
   const copy: Project = {
     format: 1,
     id: 'visit',
@@ -19,11 +24,17 @@ export function reduced(project: Project, views: Views, title: string, shows: Sh
       north: plain(project, project.settings.north),
       location: null,
       areaRule: project.settings.areaRule,
+      ...(headroom && { headroom: plain(project, headroom) }),
+      ...(roomStep && { roomStep: plain(project, roomStep) }),
+      ...(stairsInRooms !== undefined && { stairsInRooms }),
       sheetFormat: project.settings.sheetFormat,
       scales: project.settings.scales,
       planCut: project.settings.planCut,
       titleBlock: null,
       ...(project.settings.style && { style: withoutBlock(project.settings.style) }),
+      ...(shows.surroundings && project.settings.around && { around: plain(project, project.settings.around) }),
+      ...(groundLevel && { groundLevel: plain(project, groundLevel) }),
+      ...(land && { ground: land }),
       tolerance: project.settings.tolerance,
     },
     globals: {}, levels: {}, storeys: {}, assemblies: {}, finishes: {}, elements: {}, sheets: {}, dimensions: {}, sections: {}, elevations: {}, settled: {},
@@ -31,28 +42,46 @@ export function reduced(project: Project, views: Views, title: string, shows: Sh
 
   const take = (collection: Collection, id: Id) => {
     const entries: Record<Id, object> = copy[collection]
-    const entry = find<object>(project[collection], id)
-    if (!entry || Object.hasOwn(entries, id)) return
+    const whole = find<object>(project[collection], id)
+    if (!whole || Object.hasOwn(entries, id)) return
+    const entry = shows.finishes ? whole : bare(whole)
     entries[id] = plain(project, nameless(collection, entry, shows))
     for (const ref of contentsOf(collection, entry).refs) if (ref.in === 'levels' || ref.in === 'assemblies' || ref.in === 'finishes') take(ref.in, ref.id)
   }
   for (const id of storeys) take('storeys', id)
   for (const element of Object.values(project.elements)) {
-    const wall = element.type === 'opening' ? find(project.elements, element.wall) : undefined
-    if (isShown(element) && (!wall || isShown(wall))) take('elements', element.id)
+    // An opening goes with its wall, and a railing with the stair that it follows.
+    const holders = contentsOf('elements', element).refs.flatMap((ref) => (ref.in === 'elements' ? find(project.elements, ref.id) ?? [] : []))
+    if ([element, ...holders].every(isShown)) take('elements', element.id)
   }
+  if (land) for (const ref of refsOfSetting('ground', land)) if (ref.in === 'levels') take('levels', ref.id)
   if (shows.sections) for (const id of Object.keys(project.sections)) take('sections', id)
   if (shows.elevations) for (const id of Object.keys(project.elevations)) take('elevations', id)
   return numbered(copy, shows.views ? views : [])
 }
 
-/** The fields that hold an identifier, in every entry. */
-const NAMING = new Set(['id', 'storey', 'level', 'wall', 'assembly', 'finish', 'material', 'floor', 'walls', 'ceiling'])
+/** What the architect says of the land, without its names. Its height above the sea tells where the building is: without the surroundings, everything is counted from level 0,00. */
+function landOf(project: Project, ground: Ground, isPlaceShown: boolean): Ground {
+  const land = unnamed(plain(project, ground))
+  if (isPlaceShown) return land
+  const zero = known(zeroOf(project.settings))
+  const fromZero = ({ above, value }: LandHeight): LandHeight => ({ above: 'zero', value: above === 'zero' ? value : lower(value, zero) })
+  return {
+    outline: land.outline, digs: land.digs,
+    marks: land.marks.map((mark) => ({ ...mark, height: fromZero(mark.height), ...(mark.kind === 'line' && mark.end && { end: fromZero(mark.end) }) })),
+  }
+}
+
+const lower = (value: Value, by: number | undefined): Value => (value.status === 'unknown' || by === undefined ? { status: 'unknown' } : { ...value, value: value.value - by })
+
+/** The fields that hold an identifier, in every entry and in the land. */
+const NAMING = new Set(['id', 'storey', 'level', 'wall', 'stair', 'assembly', 'finish', 'material', 'edge', 'floor', 'walls', 'ceiling'])
 
 /** Identifiers are words that somebody chose, such as « chambre-de-jeanne ». Their order decides what is drawn first, so that it stays. */
 function numbered(copy: Project, views: Views): Pick<Shared, 'project' | 'views'> {
   const roofs = Object.values(copy.elements).flatMap((element) => (element.type === 'roof' ? element.openings ?? [] : []))
-  const ids = new Set([...COLLECTIONS.flatMap((collection) => Object.keys(copy[collection])), ...roofs.map(({ id }) => id)])
+  const { ground } = copy.settings
+  const ids = new Set([...COLLECTIONS.flatMap((collection) => Object.keys(copy[collection])), ...[...roofs, ...ground?.marks ?? [], ...ground?.digs ?? []].map(({ id }) => id)])
   const sorted = [...ids].map((id) => ({ id })).sort(byId)
   const numbers = new Map(sorted.map(({ id }, n) => [id, `n${String(n).padStart(6, '0')}`]))
   const renamed = (data: unknown, key = ''): unknown => {
@@ -62,7 +91,7 @@ function numbered(copy: Project, views: Views): Pick<Shared, 'project' | 'views'
   }
   const entries = COLLECTIONS.map((collection) => [collection, Object.fromEntries(Object.entries(copy[collection]).map(([id, entry]) => [numbers.get(id), renamed(entry)]))])
   return {
-    project: { ...copy, ...Object.fromEntries(entries) as Pick<Project, Collection> },
+    project: { ...copy, settings: { ...copy.settings, ...(ground && { ground: renamed(ground) as Ground }) }, ...Object.fromEntries(entries) as Pick<Project, Collection> },
     views: views.map((view) => {
       const { display } = view as { display?: { storey?: Id | null } }
       return display?.storey ? { ...view as object, display: { ...display, storey: numbers.get(display.storey) ?? null } } : view
@@ -75,6 +104,11 @@ function withoutBlock({ block: _, ...style }: NonNullable<Project['settings']['s
   return style
 }
 
+/** The fields that say which finish something has. */
+const FINISHED = new Set(['finish', 'finishes', 'material', 'edge'])
+
+const bare = <T>(data: T): T => without(data, (key) => FINISHED.has(key))
+
 /** A name that the visitor would not see is a note of the architect. */
 const UNNAMED = '–'
 
@@ -83,7 +117,7 @@ function nameless(collection: Collection, entry: object, shows: Shows): object {
     const { layers, ...assembly } = entry as Project['assemblies'][Id]
     return { ...assembly, name: UNNAMED, layers: layers.map((layer) => ({ ...layer, name: UNNAMED })) }
   }
-  if (collection === 'finishes' || (collection === 'levels' && !shows.sections && !shows.elevations)) return { ...entry, name: UNNAMED }
+  if (collection === 'levels' && !shows.sections && !shows.elevations) return { ...entry, name: UNNAMED }
   if (collection !== 'elements') return entry
   const { name } = entry as Element
   const element = unnamed(entry as Element)
@@ -93,10 +127,13 @@ function nameless(collection: Collection, entry: object, shows: Shows): object {
 }
 
 /** Without its name, nor those of what it holds, such as the windows of a roof. */
-function unnamed<T>(data: T): T {
-  if (Array.isArray(data)) return data.map((item) => unnamed(item) as unknown) as T
+const unnamed = <T>(data: T): T => without(data, (key) => key === 'name')
+
+/** Without some fields, at any depth. */
+function without<T>(data: T, isLeft: (key: string) => boolean): T {
+  if (Array.isArray(data)) return data.map((item) => without(item, isLeft) as unknown) as T
   if (typeof data !== 'object' || data === null) return data
-  return Object.fromEntries(Object.entries(data).filter(([key]) => key !== 'name').map(([key, item]) => [key, unnamed(item) as unknown])) as T
+  return Object.fromEntries(Object.entries(data).filter(([key]) => !isLeft(key)).map(([key, item]) => [key, without(item, isLeft) as unknown])) as T
 }
 
 /** Every figure without where it comes from, and a global value replaced by its figure. What is unknown or to be confirmed still says so. */

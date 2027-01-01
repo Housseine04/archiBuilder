@@ -254,18 +254,142 @@ test('undo and redo go through the server', async () => {
   expect([startOf(server.project), line.state.get().canRedo]).toEqual([1, false])
 })
 
-test('a server in trouble is asked three times, then the change is given back', async () => {
+const trouble = () => new Refused({ code: 'failed', text: 'Le serveur a échoué.' })
+
+test('a server that stumbles on one change is asked five times, then the change is given back', async () => {
   const line = await device().open()
   await soon()
-  const trouble = () => new Refused({ code: 'failed', text: 'Le serveur a échoué.' })
-  server.refuses = [trouble(), trouble()]
+  server.refuses = [trouble(), trouble(), trouble(), trouble()]
   run(line, 'Déplacement', move(1))
-  await later(10)
+  // 2 + 4 + 8 + 16 = 30 s between the five attempts.
+  await later(31)
   expect([startOf(server.project), line.state.get().refused]).toEqual([1, []])
-  server.refuses = [trouble(), trouble(), trouble()]
+  server.refuses = [trouble(), trouble(), trouble(), trouble(), trouble()]
   run(line, 'Déplacement', move(1))
-  await later(10)
+  await later(31)
   expect([startOf(server.project), line.state.get().refused.map(({ reason }) => reason)]).toEqual([1, ['Le serveur a échoué.']])
+})
+
+test('after a change was given back, the next one is asked for as many times', async () => {
+  const line = await device().open()
+  await soon()
+  server.refuses = [...Array.from({ length: 5 }, trouble), trouble(), trouble()]
+  run(line, 'Déplacement', move(1))
+  run(line, 'Épaisseur', [set('thickness', ['value'], given(0.3), 'globals')])
+  // 30 s for the first one, then 2 + 4 = 6 s for the second one.
+  await later(37)
+  expect([startOf(server.project), thicknessOf(server.project), line.state.get().refused.map(({ change: { operation } }) => operation.do === 'run' && operation.label)]).toEqual([0, 0.3, ['Déplacement']])
+})
+
+test('while the whole server fails, what was drawn stays on the plan, and it leaves once the server is well again', async () => {
+  const { open, copies, connection } = device()
+  const line = await open()
+  await soon()
+  server.isFailing = true
+  for (const metres of [1, 2]) run(line, `${metres} m`, move(metres))
+  await later(60)
+  // 1 + 2 = 3 m.
+  expect([startOf(line.state.get().project), line.state.get().waiting, line.state.get().refused, connection.state.get().isLost, copies.all.size]).toEqual([3, 2, [], true, 2])
+  server.isFailing = false
+  await later(31)
+  expect([startOf(server.project), server.labels, line.state.get().waiting]).toEqual([3, ['1 m', '2 m'], 0])
+})
+
+test('a change that this device cannot write down is counted, and no longer once it has left', async () => {
+  const { open, copies } = device()
+  const line = await open()
+  await soon()
+  copies.isFull = true
+  server.cut()
+  run(line, 'Déplacement', move(1))
+  await soon()
+  expect([line.state.get().waiting, line.state.get().unkept]).toEqual([1, 1])
+  server.isReachable = true
+  await later(5)
+  expect([startOf(server.project), line.state.get().unkept]).toEqual([1, 0])
+})
+
+test('on a slow connection an undo shows at once, and pressed again before the answer it takes back the step before', async () => {
+  const line = await device().open()
+  for (const metres of [1, 2, 4]) run(line, `${metres} m`, move(metres))
+  await soon()
+  // 1 + 2 + 4 = 7 m. Nothing has travelled yet when this is read.
+  line.change({ do: 'undo' })
+  expect([startOf(line.state.get().project), line.state.get().canUndo]).toEqual([3, true])
+  line.change({ do: 'undo' })
+  expect(startOf(line.state.get().project)).toBe(1)
+  await soon()
+  expect([startOf(server.project), startOf(line.state.get().project), server.labels, line.state.get().canRedo]).toEqual([1, 1, ['1 m'], true])
+})
+
+test('when only the server knows what an undo gives, it cannot be pressed twice before the answer', async () => {
+  const { open } = device()
+  const first = await open()
+  for (const metres of [1, 2]) run(first, `${metres} m`, move(metres))
+  await soon()
+  first.dispose()
+  // Opened again, the app no longer knows what the project was before these steps.
+  const line = await open()
+  await soon()
+  for (let i = 0; i < 2; i++) line.change({ do: 'undo' })
+  expect([startOf(line.state.get().project), line.state.get().canUndo, line.state.get().canRedo]).toEqual([3, false, false])
+  await soon()
+  expect([startOf(line.state.get().project), server.labels, line.state.get().canUndo]).toEqual([1, ['1 m'], true])
+})
+
+test('where no line stays open, the changes of the other devices appear all the same', async () => {
+  server.isBlocking = true
+  const line = await device().open()
+  await later(10)
+  const other = await device().open()
+  run(other, 'Déplacement', move(1))
+  await soon()
+  expect(startOf(server.project)).toBe(1)
+  // The attempts get rarer, up to one every 30 s.
+  await later(31)
+  expect(startOf(line.state.get().project)).toBe(1)
+  other.change({ do: 'undo' })
+  await later(31)
+  expect(startOf(line.state.get().project)).toBe(0)
+})
+
+test('a change to a wall that was deleted elsewhere says so in words, and is offered again only when the wall is back', async () => {
+  const [one, two] = [await device().open(), await device().open()]
+  await soon()
+  run(two, 'Suppression', [{ do: 'remove', from: 'elements', id: 'W' }])
+  run(one, 'Déplacement', move(1))
+  await soon()
+  const [refused] = one.state.get().refused
+  expect([refused?.reason, one.canAgain(refused!.id)]).toEqual(['Ce mur a été supprimé entre-temps.', false])
+  two.change({ do: 'undo' })
+  await soon()
+  expect(one.canAgain(refused!.id)).toBe(true)
+})
+
+test('a step that others need is offered to be cancelled again only once the project has changed', async () => {
+  const line = await device().open()
+  run(line, 'Déplacement', move(1))
+  await soon()
+  const needed = new Refused({ code: 'refused', text: "D'autres changements en dépendent : « Zinc ». Annulez-les d'abord." })
+  server.refuses = [needed]
+  line.change({ do: 'cancel', step: 'first' })
+  await soon()
+  const [refused] = line.state.get().refused
+  expect([refused?.reason, line.canAgain(refused!.id)]).toEqual([needed.problem.text, false])
+  run(line, 'Déplacement', move(1))
+  await soon()
+  expect(line.canAgain(refused!.id)).toBe(true)
+})
+
+test('a session that the server no longer knows is said before anything is changed, and nothing is asked any more', async () => {
+  const { open, ends } = device()
+  const line = await open()
+  await soon()
+  line.expire()
+  expect([line.state.get().end, ends, line.state.get().canUndo, server.sockets.size]).toEqual(['signed-out', ['signed-out'], false, 0])
+  line.resume()
+  await soon()
+  expect([line.state.get().end, server.sockets.size]).toEqual([null, 1])
 })
 
 test('after a new sign-in, what was waiting leaves', async () => {

@@ -22,6 +22,8 @@ const PRESS = 17
 const NARROW = 0.9
 /** What is left of a surface between two others is not a surface when it is thinner than this, in millimetres. */
 const SLIVER = 0.25
+/** Places this close to the edge of a surface are on it, in millimetres. */
+const TOUCHING = 0.001
 /** A pencil covers a surface with strokes close to each other, over a lighter tone. Small marks are only filled. */
 const FULL = { from: 8, under: 0.72, angle: 52, step: 0.55, opacity: 0.42 }
 /** A long line is drawn again, beside itself. */
@@ -267,12 +269,15 @@ function nested(rings: readonly Spot[][]): Polygon[] {
   const sorted = [...rings].filter((ring) => ring.length > 2).sort((a, b) => Math.abs(signedArea(b)) - Math.abs(signedArea(a)))
   const polygons: Polygon[] = []
   for (const ring of sorted) {
-    const around = polygons.find(({ outer, holes }) => contains({ outer, holes: [] }, ring[0]!) && !holes.some((hole) => contains({ outer: hole, holes: [] }, ring[0]!)))
+    const around = polygons.find(({ outer, holes }) => isAround(outer, ring) && !holes.some((hole) => isAround(hole, ring)))
     if (around) around.holes.push(ring)
     else polygons.push({ outer: ring, holes: [] })
   }
   return polygons
 }
+
+/** Rings may touch, never cross: one point well inside is enough. */
+const isAround = (outer: Spot[], ring: readonly Spot[]) => ring.some((spot) => contains({ outer, holes: [] }, spot, -TOUCHING))
 
 function boxOf(rings: readonly Spot[][]) {
   const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }

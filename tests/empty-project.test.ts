@@ -102,7 +102,7 @@ describe.each(PROJECTS)('with %s', (_, project) => {
     const building = createBuilding({ uPixel: { value: null } } as unknown as Shared, looks)
     building.setScene(sceneOf(project, analyse(project).rooms))
     building.setShapes(shaper.update(project))
-    const away = { storey: null, apart: 0, cut: null, furniture: true }
+    const away = { storey: null, apart: 0, cut: null, furniture: true, people: true }
     for (const display of [
       away, { ...away, storey: 'ground' }, { ...away, apart: 3 }, { ...away, cut: { kind: 'vertical', angle: 0, offset: 0 } as const }, { ...away, cut: { kind: 'horizontal', height: 1 } as const },
     ]) {

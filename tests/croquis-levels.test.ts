@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import type { CroquisId, Project } from '../src/core/types'
+import type { CroquisId, Dig, Project } from '../src/core/types'
 import { CROQUIS } from '../src/croquis'
 import { footprintsOf, wallsHere } from '../src/croquis/envelope'
 import { cutEarth } from '../src/croquis/earth'
@@ -52,6 +52,16 @@ describe('a house under a hipped roof, with a cellar in a slope', () => {
     expect([isEarth([-0.5, -1]), isEarth([11.9, -1]), isEarth([5, -3])]).toEqual([true, true, true])
     expect([isEarth([5, -1]), isEarth([-0.5, 0.1])]).toEqual([false, false])
   })
+
+  test('a ramp that goes further than the paper stops at its edge', () => {
+    const open = { hold: 'nothing' } as const
+    const ramp: Dig = { id: 'ramp', kind: 'ramp', path: { points: [[-6, -30], [-6, 2]] }, width: given(3), from: { level: 'zero', offset: given(-0.6) }, to: { level: 'zero', offset: given(-2) }, left: open, right: open }
+    const ground = house.settings.ground!
+    const withRamp = { ...house, settings: { ...house.settings, ground: { ...ground, digs: [...ground.digs, ramp] } } }
+    const { drawing, width, height } = croquisOf(withRamp, 'volume')
+    const spots = drawing.flatMap((trace) => (trace.kind === 'line' ? trace.points : trace.rings.flat()))
+    expect(spots.filter(([x, y]) => x < 0 || x > width || y < 0 || y > height)).toEqual([])
+  }, SLOW)
 
   test('the plan of a cellar is a sheet like the others', () => {
     // 11.40 × 7.40 m inside, less a partition of 0.10 × 7.40: 84.36 − 0.74 = 83.6 m² on each of the three storeys.

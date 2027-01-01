@@ -195,6 +195,7 @@
 .draft-foot p.is-refused { padding: 4px 0 4px 12px; box-shadow: inset 2px 0 var(--refused); color: var(--refused); }
 .draft-switches { display: flex; flex: none; gap: 8px; }
 .draft-switches button { display: flex; align-items: center; gap: 6px; min-height: var(--touch); padding: 0 6px; font-size: 13px; color: var(--quiet); }
+.draft-switches button small { display: none; font-size: 11px; line-height: 1.2; }
 .draft-switches .icon { width: 21px; height: 21px; }
 .draft-switches button[aria-checked='true'] { color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
 .draft-scale { display: grid; justify-items: end; flex: none; width: 132px; font-size: 12px; line-height: 1.2; color: var(--quiet); }
@@ -204,7 +205,8 @@
 
 @container draft (max-width: 1040px) {
   .draft-switches button span { display: none; }
-  .draft-switches button { min-width: var(--touch); justify-content: center; }
+  .draft-switches button small { display: block; }
+  .draft-switches button { flex-direction: column; gap: 0; min-width: 52px; padding: 0; justify-content: center; }
 }
 
 /* A low window: the names of the tools are only read aloud */

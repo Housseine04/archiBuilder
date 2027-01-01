@@ -1,12 +1,12 @@
 import type { Command, Id, Item, Point, Project, Room, Wall } from '../../core/types'
-import { find } from '../../core/values'
+import { find, heightOf } from '../../core/values'
 import { callingOf, type Purpose } from '../../edit/furnish/names'
 import { isInside, isOn, overlap, rectangle, type Shape } from '../../edit/furnish/shapes'
 import { spaceOf, type Space } from '../../edit/furnish/space'
-import { angleOf, cleaned, from, gap, minus, nearest, nearestOn, wholeTurn } from '../../edit/plane'
-import { footprint, placeOf } from '../../edit/scene'
+import { angleOf, cleaned, from, gap, leftOf, minus, nearest, nearestOn, wholeTurn } from '../../edit/plane'
+import { footprint, placeOf, sceneOf } from '../../edit/scene'
 import { isPerson, personOf, seatsAround, type Person } from '../../library'
-import { boxOf } from '../../plan/polygon'
+import { boxOf, contains } from '../../plan/polygon'
 
 /** How a scene is composed, in metres. */
 const LAYOUT = {
@@ -16,6 +16,10 @@ const LAYOUT = {
   apart: 1.05,
   /** From a door to someone who comes in, or who looks out from a terrace. */
   ahead: { entrance: 1.5, outside: 2.2 },
+  /** Of someone who arrives: from the door to where he is looked for first, then how far back and aside. */
+  arriving: { first: 2.4, last: 5, aside: [0, 0.8, -0.8, 1.6, -1.6] },
+  /** The ground outside a door is that of level 0,00. Beyond this difference with the floor behind the door, someone would float or sink. */
+  threshold: 0.2,
   /** From someone who stands to the sofa that he talks to. */
   toSofa: 1.7,
   /** How much of a foot may go under a low table. */
@@ -97,13 +101,15 @@ function added(project: Project, { id: room, storey }: Room, people: readonly Pl
 
 // ---------------------------------------------------------------- scenes
 
+type Door = Space['ways'][number]
+
 const SCENES: Partial<Record<Purpose, (stage: Stage) => Placed[]>> = {
   entrance: (stage) => {
     const { project, room, space } = stage
     const walls = Object.values(project.elements).filter((element): element is Wall => element.type === 'wall' && element.storey === room.storey)
-    const isFront = ({ at, isDoor }: Space['ways'][number]) => isDoor && nearest(walls, Infinity, (wall) => Math.min(...placeOf(project, wall).edges.map((edge) => nearestOn(at, edge.from, edge.to).gap)))?.external
+    const isFront = ({ at, isDoor }: Door) => isDoor && nearest(walls, Infinity, (wall) => Math.min(...placeOf(project, wall).edges.map((edge) => nearestOn(at, edge.from, edge.to).gap)))?.external
     const door = space.ways.find(isFront)
-    return door ? alone(stage, 'person-bag', from(door.at, door.into, LAYOUT.ahead.entrance), facing(door.into)) : []
+    return door ? [...alone(stage, 'person-bag', from(door.at, door.into, LAYOUT.ahead.entrance), facing(door.into)), ...arriving(stage, door)] : []
   },
   living: (stage) => {
     const [seated] = sitting(stage, 'person-sofa', 1)
@@ -127,6 +133,27 @@ const facing = (direction: Point): number => Math.round(wholeTurn(angleOf(direct
 const lookOf = (rotation: number): Point => [Math.sin((rotation * Math.PI) / 180), -Math.cos((rotation * Math.PI) / 180)]
 
 const alone = (stage: Stage, model: Id, near: Point, rotation: number): Placed[] => standing(stage, model, (at) => gap(at, near), () => rotation)
+
+/** One person outside, who walks to the front door. Nobody when someone is there already, or when there is no free place. */
+function arriving({ project, room, cast }: Stage, { at: door, into }: Door): Placed[] {
+  if (Math.abs(heightOf(project, { level: find(project.storeys, room.storey)!.level }) ?? 0) > LAYOUT.threshold) return []
+  const { outlines, placed, shell } = sceneOf(project, room.storey)
+  const person = personOf('person-walking')!
+  const [width, depth] = person.sizeOf()
+  const rotation = facing(into)
+  const solid = [...outlines().values(), ...placed.flatMap(({ type, body }) => (body && ['item', 'lift', 'pillar', 'stair'].includes(type) ? [body] : []))]
+  const { first, last, aside } = LAYOUT.arriving
+  for (let back = first; back <= last; back += LAYOUT.step) {
+    for (const beside of aside) {
+      const at = from(from(door, into, -back), leftOf(into), beside)
+      const shape = rectangle(at, width + 2 * LAYOUT.air, depth + 2 * LAYOUT.air, rotation)
+      if (shell().some(({ outer }) => contains({ outer, holes: [] }, at)) || solid.some((one) => isOn(one, shape))) continue
+      const isMet = Object.values(project.elements).some((one) => one.type === 'item' && one.storey === room.storey && isPerson(one.model) && gap(one.at, at) < LAYOUT.arriving.first)
+      return isMet ? [] : [{ model: person.id, ...cast(person), at, rotation }]
+    }
+  }
+  return []
+}
 
 /** One person on the free floor, where `far` is the least. */
 function standing(stage: Stage, model: Id, far: (at: Point) => number, turn: (at: Point) => number): Placed[] {

@@ -84,8 +84,11 @@
 .answers-card:has(:focus-visible), .answers-ways label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* How far apart the two are, on the line between them. */
 .answers-gap { position: absolute; top: -11px; left: 50%; padding: 2px 7px; transform: translateX(-50%); border: 1px solid var(--rule); background: var(--paper); font-size: 12px; white-space: nowrap; pointer-events: none; }
-.answers-links { display: flex; flex-wrap: wrap; column-gap: 20px; }
 .answers-wide { width: 100%; }
+/* What is on each sheet is already on the cards. */
+.answers-sheets { display: flex; flex-wrap: wrap; column-gap: 20px; }
+.answers-sheets button { display: flex; align-items: center; gap: 8px; min-height: var(--touch); font-size: 14px; line-height: 1.3; text-align: left; color: var(--accent); }
+.answers-sheets .icon { flex: none; width: 20px; height: 20px; }
 .answers-again { width: 100%; min-height: var(--touch); margin-bottom: 8px; padding: 8px 14px; border: 1px solid var(--rule); font-size: 14px; color: var(--quiet); }
 .answers-again strong { font-weight: 500; color: var(--ink); }
 

@@ -40,7 +40,7 @@ const WIDTH = { figure: '7,60', onPaper: 152 }
 const PRECISION = 0.2
 /** 3,80 + 4,00 × tan 40° = 7,156. */
 const RIDGE = '+7,16'
-const PAGES = ['Plan R-1', 'Plan RDC', 'Plan R+1', 'Plan de toiture', 'Coupe AA', 'Façade vue du bas du plan', 'Façade vue de la droite du plan', 'Façade vue du haut du plan', 'Façade vue de la gauche du plan', 'Vue de la rue', "Vue d'angle", 'Vue de dessus']
+const PAGES = ['Plan R-1', 'Plan RDC', 'Plan R+1', 'Plan de toiture', 'Coupe AA', 'Façade vue du bas du plan', 'Façade vue de la droite du plan', 'Façade vue du haut du plan', 'Façade vue de la gauche du plan', 'Vue de la rue', "Vue d'angle", 'Vue de dessus', "L'angle", 'Le site', 'Le volume', 'La coupe', 'Les plans', 'Les façades']
 /** Three 3D views at the size of a sheet take a while without a graphics card. */
 const SET_PATIENCE = 120_000
 
@@ -219,7 +219,7 @@ async function visitIt(visitor: Visitor) {
   await pressButton(visitor, 'Quitter la visite')
 }
 
-/** One file with every drawing, each on its own sheet and at its scale. */
+/** One file with every drawing, view and croquis, each on its own sheet. */
 async function exportAll(visitor: Visitor, plan: Plan) {
   await goTo(visitor, 'Dessin')
   await drawnOn(visitor, 'RDC')
@@ -227,7 +227,7 @@ async function exportAll(visitor: Visitor, plan: Plan) {
   await plan.drag([-2, 4], [13, 4])
   await goTo(visitor, 'Plans')
   await pressButton(visitor, 'Tout exporter')
-  await see(dialog(visitor).getByText('Un PDF en A2 : 4 plans, 1 coupe, 4 façades, 3 vues 3D.'), 'What the set contains')
+  await see(dialog(visitor).getByText('Un PDF en A2 : 4 plans, 1 coupe, 4 façades, 3 vues 3D, 6 croquis.'), 'What the set contains')
   const { content } = await fileFrom(visitor, () => press(visitor, dialog(visitor).getByRole('button', { name: 'Exporter' }), 'The button « Exporter »'), SET_PATIENCE)
   const pages = readPdf(content)
   // A long title takes two lines of the title block.

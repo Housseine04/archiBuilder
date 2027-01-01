@@ -1,11 +1,13 @@
 import { jsPDF } from 'jspdf'
 import { describe, expect, test } from 'vitest'
-import type { Settings } from '../src/core/types'
+import { planLines } from '../src/app/parts/plan-picture'
+import { newSection } from '../src/app/panels/view-commands'
+import type { SectionLine, Settings } from '../src/core/types'
 import { elevationDrawing, pageOf, pagesPdf, pageSvg, planDrawing, sectionDrawing, space, type Drawing, type Page } from '../src/draw'
 import { sampleVilla } from '../src/samples/villa'
 import { createShaper } from '../src/shapes'
 import { drawn, extent, missingOf, pdfPaths, pdfTexts, readPdf, svgPaths, textsOf, withSettings } from './draw-reading'
-import { assembly, known, storey, straight, wall } from './plan-building'
+import { assembly, known, loop, storey, straight, wall } from './plan-building'
 
 /** The whole villa is drawn many times: longer than usual on a busy machine. */
 const SLOW = { timeout: 60_000 }
@@ -119,6 +121,28 @@ describe('the sheet', () => {
     expect([left > 8, right < 297 - 8 - 78, bottom > 8, top < 420 - 8]).toEqual([true, true, true, true])
     const { sizes: [size] } = readPdf(await pagesPdf([page]))
     expect(size!.map(Math.round)).toEqual([297, 420])
+  })
+
+  test('a new section never takes the plans off their sheet: its marks come closer when there is no room further out', () => {
+    // 14 m at 1:50 are 280 mm. An A2 sheet leaves 420 - 2 x 10 - 2 x 5 = 390 mm: 55 mm on each side, for the dimensions and the marks.
+    const walls = loop([[0, 0], [8, 0], [8, 14], [0, 14]], 'plain').map((one) => ({ ...one, top: { level: 'level', offset: known(2.5) } }))
+    const tall = withSettings(storey([assembly('plain', 0.2)], walls), { sheetFormat: 'A2' })
+    const lines = planLines(tall, 'ground')!
+    const cut = (longer: number): Drawing => {
+      const { entry } = newSection(tall, 'new', lines, true) as unknown as { entry: SectionLine }
+      const section = { ...entry, name: 'Coupe AA', from: [entry.from[0], entry.from[1] - longer], to: [entry.to[0], entry.to[1] + longer] } as const
+      return drawn(planDrawing({ ...tall, sections: { new: section } }, 'ground'))
+    }
+    // As it is added, and with both ends pulled 5 m further, which alone would be (14 + 2 x 2.4 + 2 x 5) x 20 = 576 mm.
+    for (const plan of [cut(0), cut(5)]) {
+      expect(plan.height).toBeLessThanOrEqual(390.001)
+      expect(missingOf(pageOf(tall, plan))).toEqual([])
+      const names = plan.marks.flatMap((mark) => (mark.kind === 'text' && mark.ink === 'mark' ? [(mark.at[1] - plan.origin[1]) / 20] : []))
+      expect(names).toHaveLength(2)
+      // The letters stand outside of the building, one at each end.
+      expect(Math.min(...names)).toBeLessThan(-0.1)
+      expect(Math.max(...names)).toBeGreaterThan(14.1)
+    }
   })
 
   describe('the advice for a drawing of the villa that is too large', SLOW, () => {

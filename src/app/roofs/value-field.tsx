@@ -3,6 +3,7 @@ import type { Field, Param, Roof } from '../../core/types'
 import { find } from '../../core/values'
 import { given } from '../../edit/change'
 import { written } from '../number'
+import { isOffset } from '../panels/offsets'
 import { NumberField } from '../parts/number-field'
 import { counted, followers, isShared } from '../sharing'
 import { changesOf, sharedBy, UNKNOWN, withAt } from './changes'
@@ -58,7 +59,7 @@ export function ValueField({ label, fields, rule, name = label, none, check }: V
   return (
     <div onFocus={() => ask(name)} onBlur={() => ask(null)}>
       <NumberField
-        label={label} value={value} unit={isPercent ? 'count' : rule === 'slope' ? 'deg' : 'm'} isPlain={value === null} note={note || undefined} action={other || undefined}
+        label={label} value={value} unit={isPercent ? 'count' : rule === 'slope' ? 'deg' : 'm'} isPlain={value === null} isSigned={fields.some(isOffset)} note={note || undefined} action={other || undefined}
         {...(shared.is === 'mixed' ? { empty: 'divers' } : shared.is === 'absent' && { empty: none?.name })}
         onChange={type} onClear={() => give(UNKNOWN, 'inconnu')}
       />

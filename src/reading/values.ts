@@ -1,7 +1,7 @@
 import { RULES } from '../core/check'
 import type { Candidate, Id, Origin, Point, Seen, Value } from '../core/types'
 import { differ } from '../core/values'
-import { figureOf, metres } from './figures'
+import { figureOf, metres, unitOfThickness } from './figures'
 import type { Measure, Scale } from './scale'
 import type { Figured, Place, Thing, Unit } from './types'
 
@@ -34,9 +34,11 @@ export interface Source {
 export interface Said {
   text: string | undefined
   other?: string | undefined
+  isThickness?: boolean
 }
 
-export const said = <K extends Figured>(thing: Pick<Thing, 'others'> & { readonly [field in K]?: string }, field: K): Said => ({ text: thing[field], other: thing.others?.[field] })
+export const said = <K extends Figured>(thing: Pick<Thing, 'others'> & { readonly [field in K]?: string }, field: K): Said =>
+  ({ text: thing[field], other: thing.others?.[field], isThickness: field === 'thickness' })
 
 const isFar = (place: Place, value: number, drawn: number) => Math.abs(drawn - value) > Math.max(TOLERATED.eye * place.precision, TOLERATED.share * value)
 
@@ -44,10 +46,11 @@ const isFar = (place: Place, value: number, drawn: number) => Math.abs(drawn - v
  * A figure that is written beside what it measures. `drawn` is the same length on the picture, when it can be measured: of two readings, the one
  * that fits it alone is right. What can still be meant is kept beside the value, for the architect to choose.
  */
-export function written({ sheet, unit, place }: Source, { text, other }: Said, at: Point, certainty: number, drawn?: number): Value {
+export function written({ sheet, unit, place }: Source, { text, other, isThickness }: Said, at: Point, certainty: number, drawn?: number): Value {
   const read = [text, other].flatMap((one) => {
     const figure = one === undefined ? null : figureOf(one)
-    return figure && (figure.unit ?? unit) ? [{ value: metres(figure, figure.unit ?? unit!), text: one! }] : []
+    const given = figure?.unit ?? (isThickness ? unitOfThickness(one, unit) : unit)
+    return figure && given ? [{ value: metres(figure, given), text: one! }] : []
   })
   const isWrong = ({ value }: { value: number }) => drawn !== undefined && isFar(place, value, drawn)
   const fitting = read.filter((one) => !isWrong(one))
@@ -68,6 +71,11 @@ export function withFound(before: Value, found: Value, { place }: Pick<Source, '
   if (before.status === 'confirmed' || found.status !== 'proposed') return null
   const known = [...foundIn(before), ...(before.status === 'unknown' ? before.candidates ?? [] : [])]
   if (known.length === 0) return found
+  // What a sheet writes counts before what another picture measures.
+  if (before.status === 'proposed' && before.origin.kind === 'measured' && found.origin.kind === 'written') {
+    const far = known.filter((one) => isFar(place, found.value, one.value))
+    return far.length === 0 ? found : { ...found, candidates: [...(found.candidates ?? []), ...far] }
+  }
   const isSaid = ({ value, origin }: Candidate) => known.some((one) =>
     (origin.kind === 'measured' || one.origin.kind === 'measured' ? !isFar(place, one.value, value) : !differ(one.value, value, SAME)))
   const others = foundIn(found).filter((one) => !isSaid(one))

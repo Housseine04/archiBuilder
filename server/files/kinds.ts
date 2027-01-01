@@ -11,6 +11,8 @@ export function kindOf(start: Uint8Array): FileType | null {
   const hex = [...start.subarray(0, 8)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
   if (hex.startsWith('ffd8ff')) return 'image/jpeg'
   if (hex === '89504e470d0a1a0a') return 'image/png'
+  // Nothing else that the app keeps is a GZIP.
+  if (hex.startsWith('1f8b08')) return 'application/vnd.archibuilder.surroundings'
   if (ascii(start, 0, 4) === 'RIFF' && ascii(start, 8, 12) === 'WEBP') return 'image/webp'
   if (ascii(start, 4, 8) === 'ftyp' && HEIC.has(ascii(start, 8, 12))) return 'image/heic'
   return ascii(start, 0, PDF_WITHIN).includes('%PDF-') ? 'application/pdf' : null

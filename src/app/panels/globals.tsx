@@ -8,6 +8,7 @@ import { AddDialog } from '../parts/add-dialog'
 import { Choice } from '../parts/choice'
 import { NumberField } from '../parts/number-field'
 import { TextField } from '../parts/text-field'
+import { Sources } from '../sheets/sources'
 import { GlobalField } from './param-field'
 import { RemoveLink } from './removal'
 import { useRun } from './run'
@@ -26,6 +27,7 @@ export function GlobalPage({ id }: { id: Id }) {
       <TextField label="Nom" value={global.name} onChange={(text) => run(`Valeur partagée ${text}`, [{ do: 'set', in: 'globals', id, field: ['name'], to: text }])} />
       <GlobalField id={id} label="Valeur" isQuiet />
       <p className="note is-quiet">{used ? `La suivent : ${typeset(used)}.` : "Rien ne la suit encore. Touchez le nom d'une valeur dans un élément ou une composition pour qu'elle la suive."}</p>
+      <Sources places={[{ in: 'globals', id }]} />
       <RemoveLink from="globals" id={id} name={global.name} />
     </>
   )
@@ -39,7 +41,7 @@ export function AddGlobal({ onClose }: { onClose(): void }) {
     <AddDialog title="Ajouter une valeur partagée" label="Nom" onClose={onClose} onAdd={(name) => run(`Valeur partagée ${quoted(name)}`, [addGlobal(newId(), name, unit, valueOf(value))])}>
       <Choice<GlobalValue['unit']> label="Nature" options={UNITS} value={unit} onChange={setUnit} />
       <NumberField
-        label="Valeur" note={value === null ? 'Vide : demandée plus tard' : undefined} value={value} unit={unit} isPlain
+        label="Valeur" note={value === null ? 'Vide : demandée plus tard' : undefined} value={value} unit={unit} isPlain isSigned={unit === 'm'}
         onClear={() => (setValue(null), null)} onChange={(next) => (setValue(next), null)}
       />
     </AddDialog>

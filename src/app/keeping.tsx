@@ -1,3 +1,4 @@
+import type { Rescue } from './failure'
 import type { Kept } from './keep'
 import { typeset } from './number'
 import { saveCopy } from './projects/actions'
@@ -20,6 +21,13 @@ export function keepingText({ keeping, unkept }: Pick<ShelfState, 'keeping' | 'u
 /** What of it can go in a file. */
 export const unkeptOf = ({ all, unkept }: ShelfState): Kept[] =>
   unkept.flatMap((id) => all.get(id) ?? []).filter((kept) => kept.removed === null && troubleOf(kept) === null)
+
+export function rescueOf(shelf: Shelf): Rescue {
+  const unkept = unkeptOf(shelf.state.get())
+  return unkept.length > 0
+    ? { text: 'Une erreur est survenue, et vos derniers changements ne sont pas gardés sur cet appareil. Enregistrez une copie avant de réessayer.', save: () => void saveCopy(shelf, ...unkept) }
+    : { text: `Une erreur est survenue.${shelf.isRead ? ' Vos projets sont gardés.' : ''}`, save: null }
+}
 
 const isLosing = ({ keeping, unkept }: ShelfState) => keeping === 'refused' || unkept.length > 0
 

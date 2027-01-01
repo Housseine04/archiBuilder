@@ -30,7 +30,7 @@ export function topsOf(project: Project, storey: Storey): Tops {
   }
   const walls = Object.values(project.elements).filter((element): element is Wall => element.type === 'wall' && !element.external)
   const there = walls.find(({ top }) => top.level === above.level && top.offset)?.top.offset
-  const offset = there ?? (above.isStorey ? shared('under-floor', 'Dessous des planchers') : shared('under-roof', 'Dessous de la toiture'))
+  const offset = there ?? (above.isStorey ? shared(UNDER.floor, 'Dessous des planchers') : shared(UNDER.roof, 'Dessous de la toiture'))
   return { facade: { level: above.level }, inside: { level: above.level, offset }, commands }
 }
 
@@ -54,6 +54,12 @@ export function storeysOver({ storeys, levels }: Project, { id, order, level }: 
 
 /** Whether a stair between two floors climbs half a storey only. */
 export const isHalf = (rise: number | undefined) => rise !== undefined && rise < HALF
+const UNDER = { floor: 'under-floor', roof: 'under-roof' }
+
+/** The shared value that says how far under a level the walls stop. */
+export const undersideOf = (kind: keyof typeof UNDER): Id => sharedId(UNDER[kind])
+
+export const isUnderside = (global: Id) => global === undersideOf('floor') || global === undersideOf('roof')
 
 /** The floor of the next storey, or the level where the building ends. */
 export function levelAbove(project: Project, storey: Storey): { level: Id; isStorey: boolean } | null {

@@ -59,10 +59,16 @@ export function createConnector({ store, now, online }: { store: Store; now: () 
 
     /** Every prepared sheet of a project, with what Claude read on it. */
     readings: (project: Id): SheetState[] => keeping.sheets.all(project),
-    /** `text` holds the parts of the sheet. Their pictures follow, one by one. A sheet that was already read will be read again. */
+    /** `text` holds the parts of the sheet. Their pictures follow, one by one. A sheet that was already read will be read again, unless its reading comes too. */
     prepare(project: Id, sheet: Id, text: string): SheetState {
-      const { parts } = fields(json(text), 'parts')
+      const { parts, read } = fields(json(text), 'parts', 'read')
       keeping.sheets.prepare(project, sheet, partsIn(parts))
+      if (read !== undefined) {
+        const { lines, used } = fields(read, 'lines', 'used')
+        if (typeof lines !== 'string' || !Array.isArray(used) || !used.every((thing) => typeof thing === 'string')) throw invalid()
+        keeping.sheets.read(project, sheet, lines)
+        keeping.sheets.use(project, { [sheet]: used })
+      }
       return sheetOf(project, sheet)
     },
     putPicture(project: Id, sheet: Id, n: number, bytes: ArrayBuffer): SheetState {
@@ -100,6 +106,8 @@ export function createConnector({ store, now, online }: { store: Store; now: () 
       return { code, line: requestLine(name, code), ends }
     },
 
+    /** A duplicated project was read as much as the first one. */
+    copy: (from: Id, to: Id) => keeping.sheets.copy(from, to),
     /** The project is gone for good. */
     forget: (project: Id) => keeping.forget(project),
 

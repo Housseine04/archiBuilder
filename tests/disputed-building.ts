@@ -122,7 +122,7 @@ export const disputes: Record<string, Dispute> = {
   },
   doorPlace: {
     commands: [set('door1', ['position'], roughly(2, 2.3))],
-    asks: 'On trouve deux valeurs pour la distance entre le début du mur et la porte « P1 » : 2,00 m et 2,30 m (écart de 0,30 m). En attendant, la maquette montre 2,00 m. Laquelle retenir ?',
+    asks: 'Pour la distance entre le début du mur et la porte « P1 », le chiffre lu est 2,30 m, mais le dessin mesure 2,00 m (écart de 0,30 m). En attendant, la maquette montre 2,00 m. Le plan fait foi : le chiffre a-t-il été bien lu ?',
   },
   ground: {
     commands: [{ do: 'settings', field: ['groundLevel'], to: between(-0.15, -0.3) }],

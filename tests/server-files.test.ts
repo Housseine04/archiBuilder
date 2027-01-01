@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
+import { VERSION } from '../src/app/version'
 import type { Storage, StoredFile, Upload } from '../src/online/types'
 import { emptyProject } from '../src/project'
 import { DAY, put, signedIn, type Browser } from './server-kit'
@@ -146,7 +147,7 @@ test('the complete copy opens with an ordinary unzip and holds everything', asyn
       'fichiers/plan.pdf', 'fichiers/PLAN (2).pdf', 'fichiers/-..-etc-passwd', 'fichiers/-x y',
     ])
     expect(readFileSync(join(folder, 'fichiers/plan.pdf')).equals(Buffer.from(bytes))).toBe(true)
-    expect(JSON.parse(readFileSync(join(folder, names[0]!), 'utf8'))).toMatchObject({ format: 'archibuilder', version: 1, project: { name: '../Maison : « été »' }, views: [] })
+    expect(JSON.parse(readFileSync(join(folder, names[0]!), 'utf8'))).toMatchObject({ format: 'archibuilder', version: VERSION, project: { name: '../Maison : « été »' }, views: [] })
     expect(JSON.parse(readFileSync(join(folder, names[1]!), 'utf8'))).toMatchObject({ project: { name: 'Maison inventée' } })
     expect(JSON.parse(readFileSync(join(folder, 'historique.json'), 'utf8'))).toMatchObject([{ label: 'Nom', author: 'architect' }])
   } finally {

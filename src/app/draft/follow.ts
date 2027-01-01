@@ -1,6 +1,8 @@
 import type { Id, Project } from '../../core/types'
 import { find } from '../../core/values'
 import type { Board } from '../../edit/types'
+import type { Connection } from '../../online/connection'
+import { OFFLINE } from '../../online/line'
 import type { Desk } from '../desk'
 import { sameIds, type Selection } from '../selection'
 import { onStorey } from './choosing'
@@ -55,3 +57,7 @@ export function follow(board: Board, desk: Pick<Desk, 'state'>, selection: Selec
   else selection.seek(seen.ids)
   return () => stops.forEach((stop) => stop())
 }
+
+/** What was refused for lack of a connection can be drawn again once it is back: the words about it go. */
+export const forgetOffline = (board: Board, connection: Pick<Connection, 'onBack'>): (() => void) =>
+  connection.onBack(() => { if (board.state().hint?.text === OFFLINE) board.select(board.state().selected) })

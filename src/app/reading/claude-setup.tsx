@@ -5,7 +5,7 @@ import { useTask } from '../online/use-task'
 import { onDay } from '../online/when'
 import { Dialog } from '../parts/dialog'
 import { useStore } from '../store'
-import type { Readings } from './home'
+import type { Gate } from './gate'
 import { addAddress, TOOLS_ADDRESS } from './links'
 import { AddScene, AllowScene, ToolsScene } from './scenes'
 import './reading.css'
@@ -14,16 +14,16 @@ import './reading.css'
 const LOOK_EVERY = 3_000
 
 interface SetupProps {
-  readings: Readings
+  gate: Gate
   onClose(): void
 }
 
 /** Links the architect's own Claude account in three pictures, shows what is linked, and ends it. */
-export function ClaudeSetup({ readings, onClose }: SetupProps) {
-  const account = useStore(readings.state, (one) => one.account)
+export function ClaudeSetup({ gate, onClose }: SetupProps) {
+  const account = useStore(gate.state, (one) => one.account)
   const { run, refusal } = useTask()
-  useEffect(() => { void run(readings.refresh) }, [])
-  if (account) return <Linked account={account} readings={readings} onClose={onClose} />
+  useEffect(() => { void run(gate.refresh) }, [])
+  if (account) return <Linked {...account} gate={gate} onClose={onClose} />
   return (
     <Dialog title="Votre compte Claude" onClose={onClose}>
       {refusal ?? <p role="status">Chargement</p>}
@@ -32,7 +32,7 @@ export function ClaudeSetup({ readings, onClose }: SetupProps) {
   )
 }
 
-function Linked({ account: { address, connections }, readings, onClose }: SetupProps & { account: ClaudeAccount }) {
+function Linked({ address, connections, gate, onClose }: SetupProps & ClaudeAccount) {
   const [leaving, setLeaving] = useState<Connection | null>(null)
   const { run, refusal, isBusy } = useTask()
   // The steps stay after Claude came in: its tools are still to be allowed.
@@ -42,13 +42,12 @@ function Linked({ account: { address, connections }, readings, onClose }: SetupP
 
   useEffect(() => {
     if (!isSteps) return
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') void readings.refresh().catch(() => undefined) }, LOOK_EVERY)
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void gate.refresh().catch(() => undefined) }, LOOK_EVERY)
     return () => clearInterval(timer)
   }, [isSteps])
 
   async function leave(connection: Connection) {
-    await readings.home.claude!.disconnect(connection.id)
-    await readings.refresh()
+    await gate.disconnect(connection.id)
     setLeaving(null)
     if (connections.length === 1) addOne(0)
   }
@@ -76,7 +75,7 @@ function Linked({ account: { address, connections }, readings, onClose }: SetupP
         <ul className="rows claude-connections">
           {connections.map((one) => (
             <li key={one.id}>
-              <span>{one.name}<small>{typeset(`Relié ${onDay(one.since)}${one.used === null ? ', pas encore utilisé' : `, utilisé ${onDay(one.used)}`}`)}</small></span>
+              <span>{one.name}<small>{typeset(`Relié ${onDay(one.since)} depuis « ${one.from} »${one.used === null ? ', pas encore utilisé' : `, utilisé ${onDay(one.used)}`}`)}</small></span>
               <button type="button" className="link" onClick={() => setLeaving(one)}>Retirer</button>
             </li>
           ))}

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Sheet } from '../../core/types'
+import type { Project, Sheet } from '../../core/types'
 import { pastedRequest } from '../../reading'
 import type { Taken } from '../../reading/exchange'
 import { deliver } from '../export/deliver'
@@ -12,6 +12,7 @@ import type { Readings } from './home'
 import { prepareSheet } from './prepare'
 
 interface PasteDialogProps {
+  project: Project
   sheet: Sheet
   drawer: Drawer
   readings: Readings
@@ -20,7 +21,7 @@ interface PasteDialogProps {
 }
 
 /** Without the connector, for one sheet: its pictures and a request to give to Claude, then its answer to paste here. */
-export function PasteDialog({ sheet, drawer, readings, onDone, onClose }: PasteDialogProps) {
+export function PasteDialog({ project, sheet, drawer, readings, onDone, onClose }: PasteDialogProps) {
   const [files, setFiles] = useState<File[] | null>(null)
   const [answer, setAnswer] = useState('')
   const [taken, setTaken] = useState<Taken | null>(null)
@@ -38,7 +39,7 @@ export function PasteDialog({ sheet, drawer, readings, onDone, onClose }: PasteD
   if (taken) {
     return (
       <Dialog title="Lecture reprise" onClose={onDone}>
-        <p role="status">{taken.things === 1 ? '1 chose lue.' : `${taken.things} choses lues.`}</p>
+        <p role="status">La réponse est reprise. Il reste à vérifier ce que Claude a lu.</p>
         {taken.problems.length > 0 && (
           <>
             <p>{typeset('Ces lignes n\'ont pas été comprises :')}</p>
@@ -61,7 +62,7 @@ export function PasteDialog({ sheet, drawer, readings, onDone, onClose }: PasteD
         </li>
         <li aria-disabled={!files}>
           <p>Collez cette demande sous les images, puis envoyez.</p>
-          {files && <CopyLine text={pastedRequest(sheet.name, files.length)} action="Copier la demande" isLong />}
+          {files && <CopyLine text={pastedRequest(project, sheet, files.length)} action="Copier la demande" isLong />}
         </li>
         <li aria-disabled={!files}>
           <p>Copiez toute la réponse de Claude et collez-la ici.</p>

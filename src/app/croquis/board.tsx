@@ -11,7 +11,7 @@ import { Exports, Lacks } from './exports'
 import { TOOLS } from './look-choices'
 import type { Loaded } from './use-croquis'
 
-interface BoardProps extends Omit<CroquisProps, 'run'> {
+interface BoardProps extends Omit<CroquisProps, 'run' | 'neighbours'> {
   all: ReadonlyMap<CroquisId, Loaded>
   choices: CroquisChoices
   change: Change

@@ -19,6 +19,7 @@ import { remakable } from './remake'
 import { heightsOf, middleOf, roofSizes, slopeArrow } from './roof-figures'
 import { sectionMarks } from './section-marks'
 import { slopedRoofs, type PlanRoof, type RoofEdge } from './seen-roofs'
+import { placesOn } from './sheets'
 import { tooLargeFor } from './too-large'
 import type { Drawing, Ink, Mark, NotYet, Spot } from './types'
 
@@ -55,7 +56,7 @@ export function roofPlan(project: Project): Drawing | NotYet {
   if (tooLarge) return { id, title, missing: [tooLarge] }
   const dimensions = look.dimensions.show === 'none' ? [] : roofSizes(built, flat.flatMap((roof) => [roof.polygon, ...parapetsOf(roof, uprights)]), mm, box, look)
   const walls = [...built, ...waiting].map(({ roof }) => line('edge', onPaper(roof.outline.points), true))
-  const sections = look.hides.has('section-marks') ? [] : sectionMarks(project, mm, walls, boxOf([...building, ...dimensions]), look)
+  const sections = look.hides.has('section-marks') ? [] : sectionMarks(project, mm, walls, boxOf([...building, ...dimensions]), placesOn(project), look)
   const ground = groundOf(boxOf([...building, ...dimensions]))
   ground.add([...building, ...dimensions, ...sections], WEIGHT.opening)
   const placed = (marks: Mark[]): Mark[] => {

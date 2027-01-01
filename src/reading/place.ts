@@ -2,7 +2,7 @@ import type { Point, Sheet } from '../core/types'
 import { clean } from '../core/values'
 import { turned } from '../edit/plane'
 import { axisOf, type Axis, type Span } from './axis'
-import { figureOf, metres } from './figures'
+import { figureOf, metres, unitOfThickness } from './figures'
 import { scaleOf, type Measure, type Scale } from './scale'
 import type { Part, Place, Reading } from './types'
 
@@ -41,7 +41,7 @@ function wallSpans({ things, unit }: Reading, spans: readonly Span[], axis: 'acr
   return things.flatMap((thing) => {
     const figure = thing.kind === 'wall' && thing.thickness ? figureOf(thing.thickness) : null
     if (thing.kind !== 'wall' || !figure || !(figure.unit ?? unit)) return []
-    const length = metres(figure, figure.unit ?? unit!)
+    const length = metres(figure, figure.unit ?? unitOfThickness(thing.thickness, unit)!)
     const wide = length / metresPerPixel
     return thing.points.slice(1).flatMap((b, n): Span[] => {
       const a = thing.points[n]!
@@ -53,6 +53,9 @@ function wallSpans({ things, unit }: Reading, spans: readonly Span[], axis: 'acr
     })
   })
 }
+
+/** Whether the architect laid the sheet down in the building. At 0, 0 and straight, only its scale was given. */
+export const isLaid = ({ placed }: Sheet): boolean => placed !== undefined && (placed.rotation !== 0 || placed.at[0] !== 0 || placed.at[1] !== 0)
 
 /** Lays a sheet out with its own figures. Null when nothing gives its scale. */
 export function placingOf(reading: Reading, parts: readonly Part[], sheet: Sheet): Placing | null {

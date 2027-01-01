@@ -8,7 +8,7 @@ import { ModelPicture, ModelSymbol } from './model-picture'
 const GROUPS = [...new Set(models.map(({ group }) => group))]
 
 /** The furniture, group by group: how each piece looks, its symbol on a plan and its size. */
-export function Library({ chosen, onChoose, onClose }: { chosen: Id | null; onChoose(model: Model): void; onClose(): void }) {
+export function Library({ chosen, onChoose, onPeople, onClose }: { chosen: Id | null; onChoose(model: Model): void; onPeople(): void; onClose(): void }) {
   const [group, setGroup] = useState(models.find(({ id }) => id === chosen)?.group ?? GROUPS[0]!)
   return (
     <aside className="draft-library" aria-label="Meubles">
@@ -18,6 +18,7 @@ export function Library({ chosen, onChoose, onClose }: { chosen: Id | null; onCh
       </header>
       <div className="draft-groups" role="group" aria-label="Pièces">
         {GROUPS.map((name) => <button key={name} type="button" aria-pressed={name === group} onClick={() => setGroup(name)}>{name}</button>)}
+        <button type="button" onClick={onPeople}>Personnes</button>
       </div>
       <ul key={group}>
         {models.filter((model) => model.group === group).map((model) => (

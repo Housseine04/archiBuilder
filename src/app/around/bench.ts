@@ -1,25 +1,20 @@
-import { middleOf, footprintOf } from '../../around/building'
+import { footprintOf, middleOf, orderOf } from '../../around/building'
 import { placeAt } from '../../around/commands'
 import type { Globe } from '../../around/frame'
 import { createSurvey, type Survey } from '../../around/survey'
-import type { AroundModel, Extract } from '../../around/types'
-import type { Command, Id, Project } from '../../core/types'
+import type { AroundModel, Extract, LandShape } from '../../around/types'
+import type { Command, Project } from '../../core/types'
 import { known } from '../../core/values'
 import type { Polygon } from '../../plan/polygon'
 import { createStore, type Store } from '../store'
-
-/** Where the files of the surroundings of one project are kept. */
-export interface Extracts {
-  read(id: Id): Promise<Blob | undefined>
-  keep(id: Id, file: Blob): Promise<void>
-  /** Forgets all of them but this one. */
-  keepOnly(id: Id | null): Promise<void>
-}
+import type { MapHeights } from '../worker/messages'
+import type { Extracts } from './extracts'
 
 /** What is needed of the desk of the app. */
 export interface AroundDesk {
-  state: Store<{ project: Project }>
+  state: Store<{ project: Project; land: LandShape | null }>
   run(label: string, commands: Command[]): string | null
+  setHeights(heights: MapHeights | null): void
 }
 
 export interface BenchState {
@@ -31,6 +26,12 @@ export interface BenchState {
   model: AroundModel | null
   isWorking: boolean
   trouble: string | null
+}
+
+/** A place on the earth, with its address when one was searched. */
+export interface Place {
+  at: Globe
+  label: string | null
 }
 
 export interface CollectOptions {
@@ -45,8 +46,12 @@ export interface AroundBench {
   desk: AroundDesk
   state: Store<BenchState>
   chart: Survey['chart']
+  /** Whether the real 3D buildings of Brussels can be asked: our server only passes them on to who is signed in. */
+  hasRealVolumes(): boolean
   /** Asks the maps and puts the building there, as one step to undo. Fails with a reason in French. */
-  collect(centre: Globe, options?: CollectOptions): Promise<void>
+  collect(place: Place, options?: CollectOptions): Promise<void>
+  /** Reads the file again when it could not be read. */
+  retry(): void
   dispose(): void
 }
 
@@ -56,36 +61,37 @@ const today = () => {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
 }
 
-/** `relay` is the path of our server that passes the 3D buildings of Brussels on. Null when nobody is signed in. */
-export function createAroundBench(desk: AroundDesk, extracts: Extracts, relay: string | null, survey: Survey = createSurvey()): AroundBench {
+const NOTHING = { key: '' }
+
+/** `relay` gives the path of our server that passes the 3D buildings of Brussels on, or null while nobody is signed in. */
+export function createAroundBench(desk: AroundDesk, extracts: Extracts, relay: () => string | null, survey: Survey = createSurvey()): AroundBench {
   const state = createStore<BenchState>({ extract: null, footprint: [], model: null, isWorking: false, trouble: null })
   const project = () => desk.state.get().project
   let isOld = false
   let isBusy = false
-  /** What the last model was made from. */
-  let made = ''
+  /** What the last model was made from. The land is compared apart: it is large, and the same one as long as it does not change. */
+  let made: { key: string; land?: LandShape | null | undefined } = NOTHING
 
   async function update() {
-    const { settings, storeys } = project()
-    const { around } = settings
+    const { around } = project().settings
     if (!around) {
-      made = ''
+      made = NOTHING
       return state.set({ extract: null, model: null, trouble: null })
     }
-    const north = known(settings.north)
-    const footprint = footprintOf(project())
-    const order = { around, north: north ?? 0, footprint, hasBasement: Object.values(storeys).some((storey) => storey.order < 0) }
-    const key = JSON.stringify([order, north ?? null])
-    if (key === made) return
+    const { land } = desk.state.get()
+    const order = orderOf(project(), land)
+    const footprint = order?.footprint ?? footprintOf(project())
+    const now = { key: JSON.stringify({ around, footprint, ...order, land: undefined }), land: order?.land && land }
+    if (now.key === made.key && now.land === made.land) return
     state.set({ footprint, trouble: null })
     if (state.get().extract?.id !== around.extract) {
       state.set({ extract: null, model: null })
       const file = await extracts.read(around.extract)
-      if (!file) throw new Error("Le fichier des alentours n'est pas sur cet appareil. Connectez-vous, ou choisissez à nouveau le lieu.")
+      if (!file) throw new Error("Les cartes de ce lieu ne sont plus gardées. Choisissez-le à nouveau : la position du bâtiment et vos corrections restent.")
       state.set({ extract: await survey.open(file) })
     }
-    const model = north === undefined ? null : await survey.model(order)
-    made = key
+    const model = order && await survey.model(order)
+    made = now
     state.set({ model })
   }
 
@@ -98,7 +104,7 @@ export function createAroundBench(desk: AroundDesk, extracts: Extracts, relay: s
     while (isOld) {
       isOld = false
       await update().catch((error: unknown) => {
-        made = ''
+        made = NOTHING
         state.set({ model: null, trouble: error instanceof Error ? error.message : String(error) })
       })
     }
@@ -107,11 +113,19 @@ export function createAroundBench(desk: AroundDesk, extracts: Extracts, relay: s
   }
 
   const forgetOthers = () => void extracts.keepOnly(project().settings.around?.extract ?? null).catch(() => undefined)
-  let last = project()
+  let last = desk.state.get()
   const unfollow = desk.state.subscribe(() => {
-    if (project() === last) return
-    last = project()
+    const now = desk.state.get()
+    if (now.project === last.project && now.land === last.land) return
+    last = now
     void follow()
+  })
+  let told: Extract | null = null
+  state.subscribe(() => {
+    const { extract } = state.get()
+    if (extract === told) return
+    told = extract
+    desk.setHeights(extract && { id: extract.id, relief: extract.relief })
   })
   forgetOthers()
   void follow()
@@ -119,16 +133,20 @@ export function createAroundBench(desk: AroundDesk, extracts: Extracts, relay: s
   return {
     desk, state,
     chart: survey.chart,
-    async collect(centre, { isSimple, ...options } = {}) {
-      const { extract, file } = await survey.collect({ id: crypto.randomUUID(), centre, today: today(), relay: relay && !isSimple ? new URL(relay, location.href).href : null }, options)
-      await extracts.keep(extract.id, file)
+    hasRealVolumes: () => relay() !== null,
+    async collect({ at, label }, { isSimple, ...options } = {}) {
+      const path = isSimple ? null : relay()
+      const { extract, file } = await survey.collect({ id: crypto.randomUUID(), centre: at, today: today(), relay: path && new URL(path, location.href).href }, options)
+      await extracts.keep(extract.id, file, options.signal)
       const { settings } = project()
-      const { extract: old } = state.get()
-      const before = settings.around && old ? { around: settings.around, centre: old.centre } : undefined
+      // The place of the project is the middle of its maps, also when their file is gone.
+      const centre = state.get().extract?.centre ?? settings.location
+      const before = settings.around && centre ? { around: settings.around, centre } : undefined
       state.set({ extract })
-      const reason = desk.run('Alentours', placeAt(extract, middleOf(footprintOf(project())), known(settings.north), before))
+      const reason = desk.run('Alentours', placeAt(extract, label, middleOf(footprintOf(project())), known(settings.north), before))
       if (reason) throw new Error(reason)
     },
+    retry() { if (state.get().trouble) void follow() },
     dispose() {
       unfollow()
       // Until now, an undo could bring the others back.

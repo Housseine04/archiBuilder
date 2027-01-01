@@ -38,3 +38,8 @@ test('a visit starts behind the front door, and not in a loggia whose door comes
 test('a building that one only enters over its terrace is visited from there on', async () => {
   expect(await startsIn(home(door('bay', 'back', 2)))).toBe('sejour')
 })
+
+test('nobody starts in a duct, even when it comes first', async () => {
+  const duct = { do: 'set', in: 'elements', id: 'loggia', field: ['use'], to: 'void' } satisfies Command
+  expect(await startsIn(home(duct))).toBe('sejour')
+})

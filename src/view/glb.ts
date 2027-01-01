@@ -79,7 +79,7 @@ export async function makeGlb(
       looks.set(material, [...(looks.get(material) ?? []), piece])
     }
     for (const [material, pieces] of looks) {
-      const mesh = new Mesh(geometryOf(pieces), material)
+      const mesh = new Mesh(geometryOf(pieces, shape.isPerson), material)
       mesh.name = `${element.name} – ${material.name}`
       element.add(mesh)
     }
@@ -110,8 +110,8 @@ export async function makeGlb(
 }
 
 /** From project axes, with z up, to those of the file, with y up. Finishes are laid in metres, as on the screen. */
-function geometryOf(pieces: readonly Piece[]): BufferGeometry {
-  const skins = pieces.map((piece) => skinOf(piece.positions, piece.indices))
+function geometryOf(pieces: readonly Piece[], isPerson?: boolean): BufferGeometry {
+  const skins = pieces.map((piece) => skinOf(piece.positions, piece.indices, isPerson))
   const count = skins.reduce((sum, skin) => sum + skin.positions.length / 3, 0)
   const positions = new Float32Array(count * 3)
   const normals = new Float32Array(count * 3)

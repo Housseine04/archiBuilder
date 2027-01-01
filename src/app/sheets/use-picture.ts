@@ -16,8 +16,8 @@ export interface Shown {
 
 const WAITING: Shown = { state: 'waiting', file: null, picture: null }
 
-/** The picture of a sheet, if there is one. It changes, and is told again, when a better one is ready. */
-export function useSheetPicture(drawer: Drawer, sheet: Sheet | null): Store<Shown> {
+/** The picture of a sheet, if there is one. It changes, and is told again, when a better one is ready. Another `attempt` looks for it again. */
+export function useSheetPicture(drawer: Drawer, sheet: Sheet | null, attempt = 0): Store<Shown> {
   const store = useMemo(() => createStore<Shown>(WAITING), [sheet?.id])
   const source = JSON.stringify(sheet?.source)
   useEffect(() => {
@@ -39,19 +39,19 @@ export function useSheetPicture(drawer: Drawer, sheet: Sheet | null): Store<Show
       store.set(WAITING)
       picture?.dispose()
     }
-  }, [drawer, store, source])
+  }, [drawer, store, source, attempt])
   return store
 }
 
-/** The small picture of a sheet, for a list. */
-export function useSmall(drawer: Drawer, sheet: Sheet): Blob | null {
-  const [small, setSmall] = useState<Blob | null>(null)
+/** The small picture of a sheet, for a list. Null when there is none, undefined as long as it is looked for. */
+export function useSmall(drawer: Drawer, sheet: Sheet, attempt = 0): Blob | null | undefined {
+  const [small, setSmall] = useState<Blob | null>()
   const source = JSON.stringify(sheet.source)
   useEffect(() => {
     let isOver = false
-    drawer.open(sheet).then((file) => { if (!isOver) setSmall(file?.small ?? null) }, () => undefined)
+    drawer.small(sheet).then((found) => { if (!isOver) setSmall(found) }, () => undefined)
     return () => { isOver = true }
-  }, [drawer, sheet.id, source])
+  }, [drawer, sheet.id, source, attempt])
   return small
 }
 

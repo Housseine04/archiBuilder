@@ -101,8 +101,10 @@ test('a project deleted with the older app is erased after 30 days as well', asy
   vi.setSystemTime(new Date('2027-02-01T10:00:00Z'))
   const removed = (id: string, day: string): Kept => ({ ...kept(villa), id, removed: Date.parse(day) })
   // 1 January + 30 days = 31 January, and 5 January + 30 days = 4 February.
-  const shelf = await device([removed('old', '2027-01-01'), removed('recent', '2027-01-05')]).tab()
-  expect([...shelf.state.get().all.keys()]).toEqual(['recent'])
+  const { tab } = device([removed('old', '2027-01-01'), removed('recent', '2027-01-05')])
+  // One opening alone could have a wrong clock: the next one erases.
+  await tab()
+  expect([...(await tab()).state.get().all.keys()]).toEqual(['recent'])
 })
 
 /** As much of the storage of a browser as is needed to open it: its number, its tables, and what it refuses. */

@@ -1,6 +1,7 @@
 import type { Session } from '../core/session'
-import { analyse, createSession, type Command, type Id, type Project, type Question, type RoomShape, type Warning } from '../project'
+import type { Author } from '../core/types'
 import type { Land } from '../ground/types'
+import { analyse, createSession, type Command, type Id, type Project, type Question, type RoomShape, type Warning } from '../project'
 import type { Shape } from '../shapes'
 import { createEngine, type Engine } from './engine'
 import { EXAMPLES, type ExampleId } from './examples'
@@ -31,8 +32,9 @@ export interface DeskState {
 export interface Desk {
   state: Store<DeskState>
   ask: Engine['ask']
-  /** Gives the reason in French when the change is refused, or null. */
-  run(label: string, commands: Command[]): string | null
+  setHeights: Engine['setHeights']
+  /** Gives the reason in French when the change is refused, or null. `author` is for what Claude proposes in a project of this device: online, the server writes it. */
+  run(label: string, commands: Command[], author?: Author): string | null
   undo(): void
   redo(): void
   saveViews(views: SavedView[]): void
@@ -129,8 +131,9 @@ export function createDesk(shelf: Shelf, first: Kept): Desk {
   return {
     state,
     ask: engine.ask,
-    run(label, commands) {
-      const result = past.session.run(commands, { author: 'architect', label })
+    setHeights: engine.setHeights,
+    run(label, commands, author = 'architect') {
+      const result = past.session.run(commands, { author, label })
       if (!result.ok) return result.reason
       past.undone = 0
       change()

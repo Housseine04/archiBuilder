@@ -1,7 +1,7 @@
 import { isObject } from '../../core/check'
 import type { Command, Project, Settings } from '../../core/types'
 import { known } from '../../core/values'
-import { DOUBT, read, tooLarge } from '../number'
+import { DOUBT, read, tooLarge, typeset } from '../number'
 import { Choice } from '../parts/choice'
 import { Dial } from '../parts/dial'
 import { NumberField } from '../parts/number-field'
@@ -25,10 +25,14 @@ export const draftOf = ({ sheetFormat, scales, planCut, areaRule, titleBlock, no
   sheetFormat, scales, planCut, areaRule,
   block: titleBlock ?? { project: '', client: '', author: '' },
   north: known(north) ?? null,
-  place: { latitude: location ? degrees(location.latitude) : '', longitude: location ? degrees(location.longitude) : '', name: location?.name ?? '' },
+  place: placeOf(location),
 })
 
-const degrees = (value: number) => String(value).replace('.', ',')
+const placeOf = (location: Settings['location']): SettingsDraft['place'] =>
+  ({ latitude: location ? degrees(location.latitude) : '', longitude: location ? degrees(location.longitude) : '', name: location?.name ?? '' })
+
+/** A tenth of a metre: a map gives more figures than anybody reads. */
+const degrees = (value: number) => String(Math.round(value * 1e6) / 1e6).replace('.', ',')
 
 /** What was changed in the form since it opened, and what the project says now everywhere else: another tab can change it meanwhile. */
 export function merged<T>(opened: T, mine: T, now: T): T {
@@ -37,9 +41,10 @@ export function merged<T>(opened: T, mine: T, now: T): T {
 }
 
 /** The settings as the project keeps them, or the reason in French why they are refused. */
-export function settingsOf(draft: SettingsDraft, before: Pick<Settings, 'north'>): Omit<Settings, 'tolerance'> | string {
+export function settingsOf(draft: SettingsDraft, before: Pick<Settings, 'north' | 'location'>): Omit<Settings, 'tolerance'> | string {
   const { block, place, north, ...drawing } = draft
-  const location = locationOf(place)
+  // The fields show fewer figures than a map gives.
+  const location = JSON.stringify(place) === JSON.stringify(placeOf(before.location)) ? before.location : locationOf(place)
   if (typeof location === 'string') return location
   const isSame = known(before.north) === (north ?? undefined)
   return {
@@ -76,7 +81,7 @@ const FORMATS = (['A4', 'A3', 'A2', 'A1', 'A0'] as const).map((value) => ({ valu
 const SCALES = [20, 50, 100, 200, 250, 500]
 const KINDS = [['plan', 'Plans'], ['section', 'Coupes'], ['elevation', 'Façades']] as const
 const BLOCK = [['project', 'Projet'], ['client', 'Client'], ['author', 'Auteur']] as const
-const RULES = [{ value: 'finished-faces', name: 'Aux faces finies' }, { value: 'structure-faces', name: 'Au gros œuvre' }] as const
+const AREA_RULES = [{ value: 'finished-faces', name: 'Aux faces finies' }, { value: 'structure-faces', name: 'Au gros œuvre' }] as const
 const PLACE = [['latitude', 'Latitude'], ['longitude', 'Longitude'], ['name', 'Nom du lieu']] as const
 
 function LaterChoice<T extends string>({ label, options, value, onChange }: { label: string; options: ReadonlyArray<{ value: T; name: string }>; value: T | null; onChange(value: T | null): void }) {
@@ -116,7 +121,7 @@ export function AreaField({ value, onChange }: FieldsProps) {
   return (
     <>
       <h3>Surfaces des pièces, mesurées</h3>
-      <LaterChoice label="Où les surfaces sont mesurées" options={RULES} value={value.areaRule} onChange={(areaRule) => onChange({ areaRule })} />
+      <LaterChoice label="Où les surfaces sont mesurées" options={AREA_RULES} value={value.areaRule} onChange={(areaRule) => onChange({ areaRule })} />
     </>
   )
 }
@@ -141,6 +146,18 @@ export function NorthField({ value: { north }, onChange, project }: FieldsProps 
 export function pairOf(text: string): [string, string] | null {
   const [latitude, longitude, ...others] = text.trim().split(text.includes('.') ? /\s*[,;\s]\s*/ : /\s*;\s*|\s+/)
   return latitude && longitude && others.length === 0 && read(latitude) !== null && read(longitude) !== null ? [latitude, longitude] : null
+}
+
+/** With surroundings, the place is theirs: the two can never differ. */
+export function MapPlace({ location }: Pick<Settings, 'location'>) {
+  const { latitude, longitude, name } = placeOf(location)
+  return (
+    <>
+      <h3>Lieu</h3>
+      <p className="note">{name || `${latitude} ; ${longitude}`}</p>
+      <p className="note is-quiet">{typeset('Il se change dans « Alentours ».')}</p>
+    </>
+  )
 }
 
 /** Typed as coordinates, so that no address leaves the device. */

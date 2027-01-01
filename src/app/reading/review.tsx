@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Command, Point, Project, Sheet } from '../../core/types'
-import { compare, findingsOf, GROUP_NAMES, GROUPS, accepted, corrected, propose, readLines, rejected, type Difference, type Finding, type KeptReading } from '../../reading'
+import { useEffect, useMemo, useRef } from 'react'
+import type { Command, Point, Sheet } from '../../core/types'
+import { findingsOf, GROUP_NAMES, GROUPS, accepted, corrected, readLines, rejected, type Difference, type Finding } from '../../reading'
 import { sizeOf } from '../../sheets/record'
+import { useDesk, useWorkshop } from '../context'
 import { EDGE, REACH, STEADY } from '../draft/constants'
 import type { Tip } from '../draft/hands'
 import type { Spot, View } from '../draft/view'
@@ -9,48 +10,42 @@ import { typeset } from '../number'
 import { Fold } from '../parts/fold'
 import { Icon } from '../parts/icons'
 import { useRefusal } from '../parts/refusal'
-import type { Drawer } from '../sheets/drawer'
 import { boxOf, FLAT, fromSheet, toSheet } from '../sheets/flat'
 import type { Guest, Lightbox } from '../sheets/lightbox'
 import { clear, TABLE } from '../sheets/marks'
+import { useSheetsSide } from '../sheets/own'
 import { paintPlaced } from '../sheets/sheet-picture'
 import { nameOf } from '../sheets/shows'
 import { Table } from '../sheets/table'
 import { useSheetPicture } from '../sheets/use-picture'
 import { createStore, useStore } from '../store'
+import { useCompared } from './compared'
 import { Differences } from './differences'
+import { doubtOf } from './doubt'
 import { FindingCard } from './finding-card'
+import { LayByReading } from './lay'
 import { isUncertain, marksOf, nearestMark, type Mark } from './marks'
+import { useClaude } from './own'
 import { paintMark } from './paint'
 import { WhatShows } from './what-shows'
 import './reading.css'
 
-interface ReviewProps {
-  project: Project
-  sheet: Sheet
-  drawer: Drawer
-  /** The reading of this sheet, and those of the others. */
-  reading: KeptReading | null
-  others: readonly KeptReading[]
-  /** Gives the reason in French when the change is refused, or null. */
-  run(label: string, commands: Command[]): string | null
-  /** Once the sheet is named, its reading gives something: null when nothing is waiting. */
-  onAgain(): void
-  onBack(): void
-}
-
 /** What Claude read on one sheet, over the sheet: the architect accepts, corrects or refuses it. */
-export function Review({ project, sheet, drawer, reading, others, run, onAgain, onBack }: ReviewProps) {
+export function Review({ sheet }: { sheet: Sheet }) {
+  const { drawer } = useSheetsSide()
+  const { run } = useWorkshop().desk
+  const project = useDesk((state) => state.project)
+  const { readings, review, left } = useClaude()
+  const states = useStore(readings.state, (one) => one.sheets)
+  const all = useMemo(() => [...states?.values() ?? []].flatMap(({ reading }) => reading ?? []), [states])
+  const reading = all.find((one) => one.sheet === sheet.id) ?? null
   const shown = useSheetPicture(drawer, sheet)
   const { state, failure } = useStore(shown, (one) => one)
   const size = useMemo(() => sizeOf(sheet.size!), [sheet.size])
   const findings = useMemo(() => findingsOf(project, sheet.id), [project, sheet.id])
-  const compared = useMemo(() => (reading ? compare(project, reading) : null), [project, reading])
-  // A sheet read again on a storey that is already drawn says the same thing twice.
-  const notes = useMemo(() => [...new Map([...(reading ? propose(project, [reading]).notes : []), ...compared?.notes ?? []].map((note) => [note.text, note])).values()], [project, reading, compared])
-  const [left, setLeft] = useState<ReadonlySet<string>>(new Set())
-  const differences = useMemo(() => (compared?.differences ?? []).filter(({ id }) => !left.has(id)), [compared, left])
-  const marks = useMemo(() => marksOf(sheet.id, reading ? readLines(reading).reading.things : [], findings, differences), [sheet.id, reading, findings, differences])
+  const { isMoved, differences, notes } = useCompared(sheet, reading)
+  const things = useMemo(() => (reading ? readLines(reading).reading.things : []), [reading])
+  const marks = useMemo(() => (isMoved ? [] : marksOf(sheet.id, things, findings, differences)), [sheet.id, things, isMoved, findings, differences])
   const over = useMemo(() => createStore<{ marks: Mark[]; chosen: string | null }>({ marks: [], chosen: null }), [sheet.id])
   const chosen = useStore(over, (one) => one.chosen)
   const lightbox = useRef<Lightbox>(null)
@@ -126,7 +121,7 @@ export function Review({ project, sheet, drawer, reading, others, run, onAgain, 
   const groups = GROUPS.map((group) => ({ name: GROUP_NAMES[group], some: findings.filter((one) => one.group === group && !isUncertain(one)) })).filter(({ some }) => some.length > 0)
   const card = (finding: Finding) => (
     <FindingCard
-      key={finding.id} finding={finding} isOpen={finding.id === chosen} onOpen={() => look(finding.id === chosen ? null : finding)}
+      key={finding.id} finding={finding} doubt={doubtOf(finding, things)} isOpen={finding.id === chosen} onOpen={() => look(finding.id === chosen ? null : finding)}
       onAccept={() => void settle(`Accepter : ${finding.text}`, accepted([finding]), [finding])}
       onReject={() => void settle(`Refuser : ${finding.text}`, rejected(project, [finding]), [finding])}
       onCorrect={(field, value, origin) => settle(`Corriger : ${finding.text}`, corrected(finding, field, value, origin), [finding])}
@@ -136,7 +131,7 @@ export function Review({ project, sheet, drawer, reading, others, run, onAgain, 
   return (
     <div className="sheets-reader claude-review">
       <header className="sheets-header">
-        <button type="button" className="icon-button" aria-label="Retour" onClick={onBack}><Icon name="back" /></button>
+        <button type="button" className="icon-button" aria-label="Retour" onClick={() => review.set({ sheet: null })}><Icon name="back" /></button>
         <h2>{sheet.name}<small>{nameOf(project, sheet.shows)}</small></h2>
         <span className="claude-key"><i className="is-uncertain" />Incertain<i className="is-waiting" />À vérifier<i />Vérifié</span>
       </header>
@@ -150,15 +145,17 @@ export function Review({ project, sheet, drawer, reading, others, run, onAgain, 
         </Table>
         <section ref={list} className="sheets-panel" aria-label="Ce que Claude a lu">
           {isAsking
-            ? <WhatShows project={project} sheet={sheet} reading={reading} others={others} run={run} onDone={onAgain} />
-            : (
+            ? <WhatShows project={project} sheet={sheet} reading={reading} others={all.filter((one) => one !== reading)} run={run} />
+            : (findings.length > 0 || differences.length === 0) && (
               <div className="claude-count">
                 <p role="status">{findings.length === 0 ? 'Rien à vérifier' : findings.length === 1 ? '1 lecture à vérifier' : `${findings.length} lectures à vérifier`}</p>
                 {findings.length > 1 && <button type="button" className="link" onClick={() => acceptAll(findings, sheet.name)}>Tout accepter</button>}
               </div>
             )}
           {refusal}
-          {differences.length > 0 && <Differences differences={differences} chosen={chosen} run={run} onLook={look} onKeep={({ id }) => setLeft(new Set([...left, id]))} />}
+          {!isAsking && findings.length === 0 && <LayByReading sheet={sheet} />}
+          {isMoved && <p className="incomplete">{typeset('Les coins de cette feuille ont été corrigés depuis sa lecture : les traits ne seraient plus à leur place. Relisez-la pour les revoir.')}</p>}
+          {differences.length > 0 && <Differences differences={differences} chosen={chosen} run={run} onLook={look} onKeep={({ id }) => left.set({ ids: new Set([...left.get().ids, `${sheet.id} ${id}`]) })} />}
           {uncertain.length > 0 && (
             <div className="claude-group is-uncertain">
               <h3>Incertaines <span className="figure">{uncertain.length}</span></h3>

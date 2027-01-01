@@ -37,4 +37,19 @@ export const offline: BrowserStep[] = [
       await openDrawing(visitor, 'Plan RDC')
     },
   },
+  {
+    name: 'a file that is refused for a moment does not keep the app closed', on: ['ipad'], sharpness: 0, limit: 60,
+    async run(visitor) {
+      const { page, address, complaints } = visitor
+      // For some seconds after an upload, the page and its files can come from two versions.
+      const files = /\/assets\/[^/]+\.js$/
+      await page.route(files, (route) => route.fulfill({ status: 404, body: '' }))
+      await page.goto(address.href)
+      await see(page.getByText("Une partie de l'app n'est pas encore arrivée."), 'The word that a part of the app is missing')
+      await page.unroute(files)
+      await see(page.getByRole('heading', { name: 'Projets', exact: true }).or(button(visitor, 'Plans')).or(button(visitor, 'Se connecter')).first(), 'The app, without a touch,', 20_000)
+      // They were provoked.
+      complaints.splice(0)
+    },
+  },
 ]

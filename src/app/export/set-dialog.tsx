@@ -1,7 +1,10 @@
 import { useState } from 'react'
+
+import { CROQUIS } from '../../croquis/titles'
 import { missingForSheets } from '../../draw/missing'
 import { space } from '../../draw/sheets'
 import { useDesk, useStage, useWorkshop } from '../context'
+
 import { Dialog } from '../parts/dialog'
 import { Switch } from '../parts/switch'
 import { groupsOf } from '../plans/sheets'
@@ -17,23 +20,28 @@ const SHARES = { pictures: 0.5, images: 0.45 }
 
 const STANDARD = [{ title: 'Vue de la rue', view: 'street' }, { title: "Vue d'angle", view: 'corner' }, { title: 'Vue de dessus', view: 'top' }] as const
 
-/** Every drawing and the views of the building, in one file. */
+/** Every drawing, the views of the building and its croquis, in one file. */
 export function SetDialog({ onClose }: { onClose(): void }) {
-  const { desk, stage } = useWorkshop()
+  const workshop = useWorkshop()
+  const { desk, stage } = workshop
   const project = useDesk((state) => state.project)
   const saved = useDesk((state) => state.views)
   const isReady = useStage((state) => state.picture === 'shown')
+  /** As long as nothing has a volume, a view and a croquis are empty. */
   const hasVolume = useStage((state) => state.extent !== null)
+  const croquis = hasVolume ? CROQUIS : []
   const [hasImages, setHasImages] = useState(false)
   const { run, view } = useExport(onClose)
   const groups = groupsOf(project)
   const views = hasVolume ? [...STANDARD, ...saved.map((one) => ({ title: one.name, view: one }))] : []
   const made = useMade(groups)
-  const contents = made && contentsOf(groups, made, views.length, hasVolume)
+  const contents = made && contentsOf(groups, made, { views: views.length, croquis: croquis.length })
   const { sheetFormat, style } = project.settings
 
   async function make({ drawings }: Contents) {
     await run('Export de tout le projet', async ({ progress, signal }) => {
+      // Before the views, which show the surroundings too.
+      const neighbours = await (await import('../croquis/neighbours')).neighboursReady(workshop)
       const [across, up] = sheetFormat && missingForSheets(project.settings).length === 0 ? space(sheetFormat, style?.block?.place) : [0, 0]
       const order = { width: Math.round(across * PICTURE), height: Math.round(up * PICTURE), soft: false, signal }
       const images = across > 0 ? await stage.pictures(views.map((one) => one.view), order, (share) => progress(share * SHARES.pictures)) : []
@@ -41,14 +49,22 @@ export function SetDialog({ onClose }: { onClose(): void }) {
       const files: File[] = []
       if (hasImages) {
         files.push(...pictures.map(({ title, image }) => fileOf(project.name, title, 'png', image)))
-        for (const [i, id] of drawings.entries()) {
-          const sheet = await desk.ask('sheet', { id })
-          const at = (share: number) => progress(SHARES.pictures + ((i + share) / drawings.length) * SHARES.images)
-          if (!('missing' in sheet)) files.push(fileOf(project.name, sheet.title, 'png', await sheetPng(sheet, { progress: at, signal })))
+        const { wholeSvg } = await import('../../croquis/svg')
+        const sheets = [
+          ...drawings.map((id) => () => desk.ask('sheet', { id })),
+          ...croquis.map((id) => async () => {
+            const sheet = await desk.ask('croquis', { id, neighbours })
+            return { ...sheet, title: `Croquis - ${sheet.title}`, svg: wholeSvg(sheet) }
+          }),
+        ]
+        for (const [i, ask] of sheets.entries()) {
+          const sheet = await ask()
+          const at = (share: number) => progress(SHARES.pictures + ((i + share) / sheets.length) * SHARES.images)
+          if ('svg' in sheet && across > 0) files.push(fileOf(project.name, sheet.title, 'png', await sheetPng(sheet, { progress: at, signal })))
         }
       }
       signal.throwIfAborted()
-      const { pdf } = await desk.ask('pdf', { drawings, pictures })
+      const { pdf } = await desk.ask('pdf', { drawings, pictures, croquis: { ids: croquis, neighbours } })
       if (pdf) files.unshift(fileOf(project.name, 'Dossier', 'pdf', pdf as Uint8Array<ArrayBuffer>))
       return { files }
     })

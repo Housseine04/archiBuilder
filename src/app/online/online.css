@@ -15,6 +15,9 @@ a.button { display: inline-block; color: inherit; text-decoration: none; }
 
 .invitation-code { padding: 4px 0 8px; font-size: 18px; letter-spacing: .02em; text-align: center; white-space: nowrap; -webkit-user-select: text; user-select: text; }
 
+/* Its two columns start at the same height. */
+@media (min-width: 720px) { .new-link section > h3:first-child { padding-top: 0; } }
+
 /* Home Screen */
 
 .home-steps { display: grid; padding: 4px 0 16px; }
@@ -36,6 +39,9 @@ a.button { display: inline-block; color: inherit; text-decoration: none; }
 .sign-in .tall-field .wide-input { margin: 0; }
 .sign-in .refusal { padding: 16px 0 0; }
 .sign-in-ways { display: grid; justify-items: start; padding-top: 20px; }
+.sign-in-here { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--rule); }
+.sign-in-here p { padding-bottom: 12px; }
+.sign-in-here .button { width: 100%; }
 .sign-in-close { position: absolute; top: calc(8px + var(--top)); right: calc(8px + var(--right)); }
 
 /* Recovery codes */
@@ -63,18 +69,19 @@ a.button { display: inline-block; color: inherit; text-decoration: none; }
 
 .online-projects .removed + .removed { margin-top: 0; border-top: 0; }
 
-/* Lines above the app */
+/* Lines over the foot of the app: a plan that made room for them would move under the Pencil */
 
-.online-frame { display: flex; flex-direction: column; height: 100%; }
+.online-frame { --lines: calc(2px + var(--bottom)); position: relative; height: 100%; }
 /* What is fixed in the app stays inside this part. */
-.online-content { position: relative; flex: 1; min-height: 0; contain: layout; }
-.online-lines { flex: none; background: var(--sheet); }
-.online-lines > p { display: flex; align-items: center; justify-content: center; gap: 4px 12px; min-height: var(--touch); padding: 0 calc(12px + var(--right)) 0 calc(20px + var(--left)); border-bottom: 1px solid var(--rule); font-size: 14px; line-height: 1.3; }
-.online-lines > p:first-child { padding-top: var(--top); }
-.online-lines > p > span { padding: 10px 0; }
-.online-lines > p.is-refused { color: var(--refused); }
+.online-content { position: relative; height: 100%; contain: layout; }
+.online-lines { position: absolute; z-index: 1; bottom: var(--lines); left: 50%; transform: translateX(-50%); display: grid; gap: 4px; justify-items: center; width: max-content; max-width: calc(100% - 184px); }
+/* In the drawing its foot has the help and the switches: they stay free, and so does the middle of the plan. */
+.online-frame:has(.draft-foot):not(:has(.projects)) { --lines: calc(56px + var(--bottom)); }
+.online-frame:has(.draft-foot):not(:has(.projects)) .online-lines { left: calc(84px + var(--left)); transform: none; justify-items: start; }
+.online-lines > p { display: flex; align-items: center; gap: 4px 12px; min-height: var(--touch); padding: 0 12px 0 16px; border: 1px solid var(--ink); background: var(--sheet); font-size: 14px; line-height: 1.3; }
+.online-lines > p > span { padding: 8px 0; }
+.online-lines > p.is-refused { border-color: var(--refused); color: var(--refused); }
 .online-lines > p > button { flex: none; min-height: var(--touch); padding: 0 8px; color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.online-frame:has(.online-lines > p) .online-content { --top: 0px; }
 
 .refused-changes li { padding: 14px 0; border-top: 1px solid var(--rule); }
 .refused-changes li:last-child { border-bottom: 1px solid var(--rule); }
@@ -85,6 +92,9 @@ a.button { display: inline-block; color: inherit; text-decoration: none; }
 
 .guest-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; flex: none; height: calc(var(--bar) + var(--top)); padding: var(--top) calc(20px + var(--right)) 0 calc(20px + var(--left)); border-bottom: 1px solid var(--rule); }
 .guest-bar h1 { align-self: center; overflow: hidden; font-size: 16px; font-weight: 500; letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; }
+.guest-ways { display: flex; align-items: center; justify-self: end; gap: 8px; }
+/* On the whole screen, also where a line stands above the app. */
+.version-view { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; background: var(--paper); color: inherit; }
 .guest-picture { display: flex; flex-direction: column; height: 100%; }
 .guest-picture .picture { flex: 1; }
 
@@ -105,12 +115,25 @@ a.button { display: inline-block; color: inherit; text-decoration: none; }
 .guest-drawings button[aria-current='true']::after { content: ''; position: absolute; inset: auto 14px 0; height: 2px; background: var(--accent); }
 .guest-sheet { position: relative; display: flex; flex: 1; min-height: 0; }
 
+.guest-finishes { position: absolute; inset: 0; overflow-y: auto; padding: 32px calc(20px + var(--right)) calc(32px + var(--bottom)) calc(20px + var(--left)); background: var(--paper); touch-action: pan-y; }
+.guest-finishes ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 28px 20px; max-width: 1060px; margin: 0 auto; }
+.guest-finishes p { padding-top: 10px; line-height: 1.3; overflow-wrap: anywhere; }
+.guest-finishes small { display: block; padding-top: 3px; font-size: 13px; color: var(--quiet); }
+
 @media (max-width: 640px) {
   .guest-bar { grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px 44px; height: auto; padding-inline: calc(16px + var(--left)) calc(16px + var(--right)); }
   .guest-bar .tabs button { flex: 1; }
   .look-storeys { flex: 1; }
   .look-storeys button { min-width: 56px; padding: 0 14px; }
   .look-storeys button[aria-pressed='true']::before { inset-inline: 14px; }
+  /* Above the buttons that are under the thumb. */
+  .online-frame { --lines: calc(60px + var(--bottom)); }
+  .online-frame:has(.draft-foot):not(:has(.projects)) { --lines: calc(178px + var(--bottom)); }
+  .online-frame .online-lines, .online-frame:has(.draft-foot):not(:has(.projects)) .online-lines { left: 8px; width: auto; right: 8px; max-width: none; transform: none; justify-items: stretch; }
+  .online-frame:has(.draft-foot):not(:has(.projects)) .online-lines { right: 60px; }
   .online-lines > p { justify-content: space-between; }
   .invitation-code { font-size: 16px; letter-spacing: 0; }
 }
+
+/* A paragraph of a window has no room on its left for the line. */
+.dialog .incomplete { padding: 10px 0 10px 12px; }

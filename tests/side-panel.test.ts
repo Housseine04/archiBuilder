@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test } from 'vitest'
 import { WorkshopContext, type Workshop } from '../src/app/context'
+import { NavigationContext, type Navigation } from '../src/app/navigation'
 import { Rail, SidePanel, type PanelId } from '../src/app/panels/side'
 import { createSelection } from '../src/app/selection'
 import { createStore } from '../src/app/store'
@@ -25,7 +26,7 @@ function written(markup: string): string {
 }
 function panel(id: PanelId, project: Project, ...chosen: Id[]): string {
   const side = createElement(SidePanel, { id, isForAssembly: false, landPart: null, hasPicture: false, hasPlan: true, onClose: nothing, onExport: nothing, onShow: nothing, onDraw: nothing, onDrawLand: nothing })
-  return renderToStaticMarkup(createElement(WorkshopContext, { value: workshop(project, chosen) }, side))
+  return renderToStaticMarkup(createElement(WorkshopContext, { value: workshop(project, chosen) }, createElement(NavigationContext, { value: {} as Navigation }, side)))
 }
 const rail = (project: Project) =>
   renderToStaticMarkup(createElement(WorkshopContext, { value: workshop(project, []) }, createElement(Rail, { open: null, hasPicture: true, both: null, onOpen: nothing })))
@@ -112,7 +113,9 @@ describe('a room', () => {
 })
 
 describe('the questions', () => {
-  const project = house(...shell('wall'), opening('window', { sill: unknown }), opening('other', { position: given(5), height: unknown }))
+  /** With sheets that wait for nothing. */
+  const sheets = [choose('sheetFormat', 'A3'), choose('scales', { plan: 50, section: 50, elevation: 50 }), choose('titleBlock', { project: 'Maison', client: 'Client', author: 'Architecte' })]
+  const project = house(...sheets, ...shell('wall'), opening('window', { sill: unknown }), opening('other', { position: given(5), height: unknown }))
 
   test('stand in their panel by place, with one way to begin', () => {
     const text = written(panel('questions', project))
@@ -121,7 +124,7 @@ describe('the questions', () => {
   })
 
   test('ask between which faces the areas are measured, even when nothing else is asked', () => {
-    const plain = house(...shell('wall'), slab('ground', box(-0.34, -0.34, 12.34, 6.34), at('zero')), room('hall', 'Entrée', [3, 3]))
+    const plain = house(...sheets, ...shell('wall'), slab('ground', box(-0.34, -0.34, 12.34, 6.34), at('zero')), room('hall', 'Entrée', [3, 3]))
     expect(written(panel('questions', plain))).toBe('Questions Aucune question.')
     const text = written(panel('questions', after(plain, [choose('areaRule', null)])))
     expect(text).toContain('Mesure des surfaces à choisir')

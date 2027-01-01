@@ -46,6 +46,8 @@ export interface Plan {
 
 /** Reads the scale bar, as on paper. `corner` is where the corner of the building stands, in parts of the plan from its bottom left. */
 export async function planFrom(visitor: Visitor, corner: Spot): Promise<Plan> {
+  // When a panel just closed, the plan takes its new width with the next picture.
+  await visitor.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
   const { x, y, width, height } = await placeOf(board(visitor), 'The plan to draw on')
   const bar = visitor.page.getByRole('img', { name: /^Échelle/ })
   const length = Number(/([\d,]+) m$/.exec(await bar.getAttribute('aria-label') ?? '')?.[1]?.replace(',', '.'))
@@ -61,7 +63,7 @@ export async function planFrom(visitor: Visitor, corner: Spot): Promise<Plan> {
 
 export const undo = ({ page }: Visitor) => page.getByRole('banner').getByRole('button', { name: 'Annuler' })
 export const redo = ({ page }: Visitor) => page.getByRole('banner').getByRole('button', { name: 'Rétablir' })
-export const goTo = (visitor: Visitor, screen: 'Dessin' | 'Maquette' | 'Visite' | 'Plans') =>
+export const goTo = (visitor: Visitor, screen: 'Feuilles' | 'Dessin' | 'Maquette' | 'Visite' | 'Plans') =>
   press(visitor, visitor.page.getByRole('navigation', { name: 'Écrans' }).getByRole('button', { name: screen }), `The screen « ${screen} »`)
 export const drawnOn = (visitor: Visitor, storey: string) =>
   press(visitor, visitor.page.getByRole('navigation', { name: 'Étages' }).getByRole('button', { name: storey, exact: true }), `The storey « ${storey} »`)

@@ -12,6 +12,8 @@ export type ToolId =
 export interface Choices {
   wall: Pick<Wall, 'assembly' | 'line' | 'external' | 'base' | 'top'> | null
   opening: Pick<Opening, 'kind' | 'width' | 'height' | 'sill' | 'leaf' | 'panels'>
+  /** What was given last for the other kinds of opening. */
+  openings?: Partial<Record<Opening['kind'], Choices['opening']>>
   /** Slabs and roofs: their composition and the level of their top, along the edges of a sloped roof. */
   slab: { assembly: Id; level: Id } | null
   roof: {

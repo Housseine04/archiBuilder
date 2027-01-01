@@ -11,7 +11,7 @@ export interface Around {
   reach(): number
   /** The same for all that has to fit in the picture, such as the land that the architect drew. */
   whole(): number
-  /** The height of the land at a place. The camera stays over it, also where something is dug. */
+  /** The height of the ground at a place. The camera stays over it, also where something is dug. */
   land(x: number, y: number): number
   /** The lowest thing that the camera can turn around. */
   lowest(): number
@@ -20,6 +20,8 @@ export interface Around {
   /** How far one can go from a point before a surface seen from its outside. */
   open(from: Spot3, direction: Spot3, far: number): number
   calm(): boolean
+  /** Whether there is more to see than the building. */
+  isWide(): boolean
 }
 
 /** Time in milliseconds after which a movement that was let go has lost two thirds of its speed. */
@@ -27,6 +29,8 @@ const GLIDE = 170
 const ZOOM_EASE = 55
 /** The building always fills at least this part of the height of the picture. */
 const SMALLEST = 0.16
+/** With its surroundings, one goes farther away. */
+const SMALLEST_IN_PLACE = 0.05
 const HIGHEST = 55 * RAD
 
 /** The camera outside: it turns around a point, slides, and comes nearer to what is under the fingers. */
@@ -57,7 +61,7 @@ export function createOrbit(around: Around, moved: () => void) {
   function within(wanted: View): View {
     const centre = around.centre()
     const reach = around.reach()
-    const distance = Math.min(wanted.distance, around.whole() / (SMALLEST * Math.tan((wanted.field / 2) * RAD)))
+    const distance = Math.min(wanted.distance, around.whole() / ((around.isWide() ? SMALLEST_IN_PLACE : SMALLEST) * Math.tan((wanted.field / 2) * RAD)))
     const from: Spot3 = [wanted.target[0] - centre[0], wanted.target[1] - centre[1], 0]
     const gap = Math.hypot(from[0], from[1])
     const far = around.whole() * 1.2

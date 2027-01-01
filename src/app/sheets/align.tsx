@@ -46,6 +46,8 @@ function referencesOf(project: Project, sheet: Sheet): Reference[] {
   ]
 }
 
+export const canAlign = (project: Project, sheet: Sheet) => referencesOf(project, sheet).length > 0
+
 const keyOf = ({ kind, id }: Reference) => `${kind}:${id}`
 
 /** Puts a plan over another storey, so that walls and stairs coincide. */

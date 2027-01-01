@@ -2,7 +2,7 @@ import type { Path, Point } from '../core/types'
 import { clean } from '../core/values'
 import { cross, dot, from as going, gap, meet, minus, nearestOn, towards } from '../edit/plane'
 import { bulgesOf, straightOf, turnedRound } from './curves'
-import { figureOf, metres } from './figures'
+import { figureOf, metres, unitOfThickness } from './figures'
 import type { Of, Place, Thing, Unit } from './types'
 
 /** A wall of a plan, in metres. External walls follow their outer face, with the inside on their left. */
@@ -22,7 +22,8 @@ export function drawnWalls(things: readonly Thing[], place: Place, unit: Unit | 
   const walls = things.flatMap((thing) => (thing.kind === 'wall' ? [{ thing, spots: thing.points.map((at): Spot => ({ at, x: 0, y: 0 })) }] : []))
   const halves = new Map(walls.map(({ thing }) => {
     const figure = thing.thickness === undefined ? null : figureOf(thing.thickness)
-    return [thing, thing.role === 'external' ? 0 : figure && (figure.unit ?? unit) ? metres(figure, figure.unit ?? unit!) / 2 : null] as const
+    const written = figure?.unit ?? unitOfThickness(thing.thickness, unit)
+    return [thing, thing.role === 'external' ? 0 : figure && written ? metres(figure, written) / 2 : null] as const
   }))
   for (const axis of ['x', 'y'] as const) straighten(walls.map(({ thing, spots }) => ({ spots, half: halves.get(thing)! })), axis, place)
   const drawn = walls.map(({ thing, spots }): DrawnWall => {

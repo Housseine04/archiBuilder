@@ -52,7 +52,6 @@ export function LandPanel({ project, questions, run, selected, onSelect, way, on
       )}
       {ground && (
         <>
-          <h3>Terrain</h3>
           {onDraw && <button type="button" className="button land-draw" onClick={onDraw}>Dessiner sur le plan</button>}
           <Parts project={project} parts={parts} questions={questions} run={run} selected={selected} onSelect={onSelect} />
           <Zero project={project} questions={questions} run={run} />
@@ -85,7 +84,7 @@ function GroundLevel({ project, questions, run }: FieldProps) {
   return (
     <>
       <NumberField
-        label="Sol extérieur" note={isReplaced ? 'Ne compte plus : le terrain a ses propres hauteurs' : 'Par rapport au niveau 0,00'} value={value} unit="m" isPlain={value === null}
+        label="Sol extérieur" note={isReplaced ? 'Ne compte plus : le terrain a ses propres hauteurs' : 'Par rapport au niveau 0,00'} value={value} unit="m" isPlain={value === null} isSigned
         onChange={(next) => run('Sol extérieur', giveGroundLevel(next))} onClear={() => run('Sol extérieur', giveGroundLevel(null))}
       />
       <Asked id="setting:groundLevel" questions={questions} run={run} />
@@ -140,7 +139,7 @@ function Zero({ project, questions, run }: FieldProps) {
     <>
       <h3>Niveau 0,00 du projet</h3>
       <NumberField
-        label="Altitude" note="Au-dessus de la mer" value={value} unit="m" isPlain={value === null}
+        label="Altitude" note="Au-dessus de la mer" value={value} unit="m" isPlain={value === null} isSigned
         onChange={(next) => run('Altitude du niveau 0,00', giveZero(project, next))} onClear={() => run('Altitude du niveau 0,00', giveZero(project, null))}
       />
       <Asked id="ground:zero" questions={questions} run={run} />

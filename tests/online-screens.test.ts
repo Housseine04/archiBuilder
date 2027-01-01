@@ -1,10 +1,20 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { createGuestDesk, createOnlineDesk } from '../src/app/online/desk'
+import { createGuestDesk, createOnlineDesk, createStillDesk } from '../src/app/online/desk'
 import { deviceName } from '../src/app/online/device'
+import { leftText } from '../src/app/online/frame'
+import { whereText } from '../src/app/online/guest-finishes'
+import { partsOf, seenIn } from '../src/app/online/links'
+import { leavingNow, signOut } from '../src/app/online/sign-out'
 import { onDay, until } from '../src/app/online/when'
+import { createGate, type Ask } from '../src/app/reading/gate'
+import { Refused } from '../src/online/api'
+import type { Online } from '../src/online/online'
 import { createConnection } from '../src/online/connection'
 import { createLine } from '../src/online/line'
+import { people } from '../src/library/people'
 import { sampleVilla } from '../src/samples/villa'
+import { around } from './around-town'
+import { add, after, set } from './core-sample'
 import { FakeServer, FakeSignals, memory } from './online-server'
 
 /** The calculation is not what is tried here. */
@@ -37,7 +47,7 @@ test('a change in an online project is on the screen at once, then on the server
   await vi.waitFor(() => expect(desk.state.get().canUndo).toBe(true))
   desk.undo()
   await vi.waitFor(() => expect(desk.state.get().project.name).toBe("Villa d'exemple"))
-  expect(desk.state.get().canRedo).toBe(true)
+  await vi.waitFor(() => expect(desk.state.get().canRedo).toBe(true))
 })
 
 test('without a connection, nothing can be changed or undone, and the project stays on the screen', async () => {
@@ -52,6 +62,14 @@ test('without a connection, nothing can be changed or undone, and the project st
   expect(desk.state.get().project.name).toBe('Maison du Verger')
 })
 
+test('without a connection, a change is only promised to leave later when this device kept it', () => {
+  expect(leftText(0, 0)).toBe('')
+  expect(leftText(1, 0)).toBe(' Votre dernier changement partira à son retour.')
+  expect(leftText(3, 0)).toBe(' Vos 3 derniers changements partiront à son retour.')
+  expect(leftText(1, 1)).toBe(" Votre dernier changement n'est pas gardé sur cet appareil : laissez cette page ouverte jusqu'à son retour.")
+  expect(leftText(3, 1)).toBe(" Vos 3 derniers changements ne sont pas tous gardés sur cet appareil : laissez cette page ouverte jusqu'à son retour.")
+})
+
 test('a client sees the title of the link, and can change nothing', () => {
   const desk = createGuestDesk({ title: 'Votre maison', project: { ...sampleVilla(), name: 'Dossier 12' }, views: [{ id: 'x', name: 'Vue inconnue', ...LOOK }] as never })
   lasting.push(desk.dispose)
@@ -61,6 +79,47 @@ test('a client sees the title of the link, and can change nothing', () => {
   expect(views).toEqual([])
   expect(desk.run('Nom', [{ do: 'rename', name: 'Autre' }])).toBe('Ce lien permet seulement de regarder.')
   expect(desk.state.get().project.name).toBe('Votre maison')
+})
+
+test('a version is looked at as it was kept, and cannot be changed', () => {
+  const desk = createStillDesk({ ...sampleVilla(), name: 'Première idée' }, [], 'Une version se regarde, elle ne se change pas.')
+  lasting.push(desk.dispose)
+  expect(desk.run('Nom', [{ do: 'rename', name: 'Autre' }])).toBe('Une version se regarde, elle ne se change pas.')
+  desk.undo()
+  expect(desk.state.get()).toMatchObject({ project: { name: 'Première idée' }, canUndo: false, canRedo: false })
+})
+
+const shows = { storeys: null, rooms: false, finishes: false, furniture: false, people: false, sections: false, elevations: false, views: false, surroundings: false }
+
+test('the form of a link only asks about what the project has', () => {
+  const villa = sampleVilla()
+  const asked = (project: typeof villa) => partsOf(project).map(([, label]) => label)
+  expect(asked(villa)).toEqual(['Noms des pièces', 'Finitions', 'Mobilier', 'Coupes', 'Façades', 'Vues enregistrées'])
+  const storey = Object.keys(villa.storeys)[0]
+  const lively = after(villa, [add('elements', { id: 'someone', type: 'item', model: people[0]!.id, storey, at: [1, 1], rotation: 0 }), { do: 'settings', field: ['around'], to: around() }])
+  expect(asked(lively)).toEqual(['Noms des pièces', 'Finitions', 'Mobilier', 'Personnes', 'Coupes', 'Façades', 'Vues enregistrées', 'Alentours'])
+})
+
+test('the list of the links says in words what each of them shows', () => {
+  const villa = sampleVilla()
+  const [ground] = Object.values(villa.storeys).filter(({ name }) => name === 'RDC')
+  expect(seenIn({ ...shows, rooms: true, surroundings: true }, villa)).toBe('Tous les étages, noms des pièces, alentours')
+  expect(seenIn({ ...shows, storeys: [ground!.id], sections: true }, villa)).toBe('RDC, coupes')
+  // The storey was deleted since.
+  expect(seenIn({ ...shows, storeys: ['gone'] }, villa)).toBe('Aucun étage')
+})
+
+test('a client reads where each finish is, also through what the walls are made of', () => {
+  const villa = sampleVilla()
+  const colour = add('finishes', { id: 'lime', name: 'Chaux', pattern: 'plain', colour: '#eeeeee' })
+  const unused = after(villa, [colour])
+  expect(whereText(unused, 'lime')).toBe('')
+  // One wall wears it itself, and two others through the layers that they are made of.
+  const [own, ...others] = Object.values(villa.elements).filter((one) => one.type === 'wall').slice(0, 3)
+  const model = villa.assemblies[others[0]!.assembly]!
+  const limed = { ...model, id: 'limed', name: 'Mur à la chaux', layers: model.layers.map((layer) => ({ ...layer, material: 'lime' })) }
+  const project = after(unused, [set(own!.id, ['finish'], 'lime'), add('assemblies', limed), ...others.map(({ id }) => set(id, ['assembly'], 'limed'))])
+  expect(whereText(project, 'lime')).toBe('3 murs')
 })
 
 test('an iPad is named so, although it says that it is a Mac', () => {
@@ -77,4 +136,23 @@ test('days are written as one says them', () => {
   expect(onDay(new Date(2026, 11, 31).getTime(), now)).toBe('le 31 décembre 2026')
   expect(until(new Date(2027, 2, 12, 15, 15).getTime(), now)).toBe("jusqu'à 15:15")
   expect(until(new Date(2027, 2, 19).getTime(), now)).toBe("jusqu'au 19 mars")
+})
+
+test('who signs out learns that Claude stays, and can take it away before leaving', async () => {
+  let claude = ['first', 'second']
+  const asked: string[] = []
+  const gate = createGate((async (what, { at }) => {
+    asked.push(what.split(' ')[0]!)
+    if (what === 'GET /api/claude') return { address: '', connections: claude.map((id) => ({ id })) }
+    // The answer to the first time was lost: it is gone already.
+    if (!claude.includes(at.connection!)) throw new Refused({ code: 'missing', text: '' })
+    claude = claude.filter((id) => id !== at.connection)
+    return null
+  }) as Ask)
+  const online = { countWaiting: async () => 2, signOut: async () => { asked.push('out') } } as Online
+  expect(await leavingNow(online, gate)).toEqual({ waiting: 2, claude: ['first', 'second'] })
+  await signOut(online, gate, [])
+  expect([asked, claude]).toEqual([['GET', 'out'], ['first', 'second']])
+  await signOut(online, gate, ['away', 'first', 'second'])
+  expect([asked.at(-1), claude]).toEqual(['out', []])
 })

@@ -2,7 +2,7 @@ import { quoted } from '../core/french'
 import type { Item, Point, Project } from '../core/types'
 import { floorUnder } from '../core/solids'
 import { find } from '../core/values'
-import { modelOf, sizeOf, type LibraryPiece, type Model } from '../library'
+import { isPerson, modelOf, sizeOf, type LibraryPiece, type Model } from '../library'
 import { flat, missingValues, readingOf, shapeOf } from './reading'
 import type { Shape } from './types'
 
@@ -34,7 +34,7 @@ export function makeItem(project: Project, item: Item): Shape {
     const outer = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => place((x! * width) / 2, (y! * depth) / 2))
     return flat(project, item, missingValues(read.unknown), { outer, holes: [] }, floor)
   }
-  return shapeOf(item, piecesOf(model, item.variant).map(({ positions: own, indices, colour, tint }) => {
+  const shape = shapeOf(item, piecesOf(model, item.variant).map(({ positions: own, indices, colour, tint }) => {
     const positions = new Float32Array(own.length)
     for (let i = 0; i < own.length; i += 3) {
       const [x, y] = place(own[i]!, own[i + 1]!)
@@ -43,4 +43,5 @@ export function makeItem(project: Project, item: Item): Shape {
     // A copy, because the receiver may take the memory of a shape for itself.
     return { role: 'furniture', finish: null, colour: tint && item.colour !== undefined ? item.colour : colour, positions, indices: indices.slice() }
   }))
+  return isPerson(model.id) ? { ...shape, isPerson: true } : shape
 }

@@ -7,7 +7,7 @@ import { areViews } from '../projects/trouble'
 import { createStore } from '../store'
 
 /** What can be looked at in a project that this device does not own: everything of a desk but the changes. */
-export interface Bench extends Pick<Desk, 'state' | 'ask' | 'retry' | 'onShapes' | 'dispose'> {
+export interface Bench extends Pick<Desk, 'state' | 'ask' | 'setHeights' | 'retry' | 'onShapes' | 'dispose'> {
   show(project: Project, change: Partial<DeskState>): void
 }
 
@@ -34,6 +34,7 @@ export function createBench(id: Id, start: Project, views: SavedView[]): Bench {
   return {
     state,
     ask: engine.ask,
+    setHeights: engine.setHeights,
     show(project, change) {
       const before = state.get().project
       if (project !== before) engine.update(project)

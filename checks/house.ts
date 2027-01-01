@@ -61,7 +61,7 @@ export async function openings(visitor: Visitor, kind: 'Porte' | 'Fenêtre', [wi
   await pressButton(visitor, kind)
   await give(visitor, 'Largeur', width)
   await give(visitor, 'Hauteur', height)
-  await give(visitor, 'Allège', sill)
+  await give(visitor, kind === 'Porte' ? 'Seuil' : 'Allège', sill)
   await places()
 }
 

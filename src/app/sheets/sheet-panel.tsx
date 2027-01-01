@@ -11,6 +11,9 @@ import { Dialog } from '../parts/dialog'
 import { useRefusal } from '../parts/refusal'
 import { SelectField } from '../parts/select-field'
 import { TextField } from '../parts/text-field'
+import { LayByReading } from '../reading/lay'
+import { ClaudeOnSheet } from '../reading/on-sheet'
+import { canAlign } from './align'
 import { comparedOn } from './differences'
 import { optionsOf, showsOf, storeyOf, valueOf } from './shows'
 import { useAddress } from './use-picture'
@@ -45,13 +48,18 @@ export function SheetPanel({ sheet, file, selected, onSelect, onCorners, onAlign
         onChange={(value) => tell(set('Ce que montre la feuille', 'shows', showsOf(value)))}
       />
       {options.length === 0 && <p className="note is-quiet">Les étages, les coupes et les façades du projet apparaîtront dans cette liste.</p>}
+      {options.length > 0 && sheet.shows.kind === 'unknown' && Object.keys(project.storeys).length === 0 && <p className="note is-quiet">{typeset("Un plan entre dans cette liste une fois son étage ajouté, dans « Dessin ».")}</p>}
+      {options.length > 0 && sheet.shows.kind === 'unknown' && Object.keys(project.sections).length === 0 && <p className="note is-quiet">{typeset('Une coupe entre dans cette liste une fois sa ligne tracée dans « Dessin », avec l\'outil « Coupe ».')}</p>}
       {refusal}
 
       <h3>Échelle</h3>
       {sheet.placed && sheet.size
         ? <p className="note">{scaleText(sheet)}</p>
         : <p className="note">{typeset("À donner : tirez un trait d'un bout à l'autre d'une cote, puis tapez ce qui est écrit.")}</p>}
-      {storey && <button type="button" className="link" onClick={onAlign}>Caler sur les autres étages</button>}
+      <LayByReading sheet={sheet} />
+      {storey && canAlign(project, sheet) && <button type="button" className="link" onClick={onAlign}>Caler sur les autres étages</button>}
+
+      {sheet.size && <ClaudeOnSheet sheet={sheet} />}
 
       <h3>Relevé sur la feuille <span className="figure">{notes.length > 0 ? notes.length : ''}</span></h3>
       {notes.length === 0 && <p className="note is-quiet">Touchez un chiffre, ou tirez un trait d'un bout à l'autre de ce qu'il mesure.</p>}
@@ -65,9 +73,12 @@ export function SheetPanel({ sheet, file, selected, onSelect, onCorners, onAlign
       </ul>
 
       <h3>Fichier</h3>
-      {file
-        ? <p className="note sheets-file"><span>{file.name}{file.source.page !== undefined && <small>Page {file.source.page}</small>}</span><a className="link" href={original} download={file.name}>Original</a></p>
-        : <p className="note is-quiet">L'image de cette feuille n'est pas sur cet appareil.</p>}
+      {sheet.file && (
+        <p className="note sheets-file">
+          <span>{sheet.file.name}{sheet.source?.page !== undefined && <small>Page {sheet.source.page}</small>}</span>
+          {file && <a className="link" href={original} download={file.name}>Original</a>}
+        </p>
+      )}
       {file && <button type="button" className="link" onClick={onCorners}>Corriger les coins, tourner, éclaircir</button>}
       <button type="button" className="link is-removal" onClick={() => setIsLeaving(true)}>Supprimer la feuille</button>
       {isLeaving && <RemoveDialog sheet={sheet} count={notes.length} onClose={() => setIsLeaving(false)} />}

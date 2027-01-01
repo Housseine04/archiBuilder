@@ -1,20 +1,18 @@
 import type { DrawingStyle, Finish, Id, Item, Project } from '../core/types'
 import type { Display, SavedCamera } from '../view/types'
 import type { ExampleId } from './examples'
+import { VERSION } from './version'
 
 /** A view saved by the architect: where one looks from, and what is displayed. */
 export interface SavedView {
   id: string
   name: string
   camera: SavedCamera
-  display: Omit<Display, 'selected'>
+  /** What was not there yet when the view was saved is absent. */
+  display: Omit<Display, 'selected' | 'people' | 'surroundings'> & Partial<Pick<Display, 'people' | 'surroundings'>>
 }
 
-/**
- * Of each record and of each copy in a file.
- * It goes up with every addition to the project format or to what is kept, so that an older app says so instead of misreading it.
- */
-export const VERSION = 3
+export { VERSION }
 
 /** What is kept of one project. Times are in milliseconds since 1970. */
 export interface Kept {
@@ -37,6 +35,8 @@ export interface Kept {
   copied?: number
   /** Time of its deletion. It can be taken back for a while. */
   removed: number | null
+  /** What it was sent online under, and `changed` at that time. Written before it leaves, so that a page closed on the way does not make two projects of one. */
+  sent?: { as: Id; changed: number }
 }
 
 /** Something that the architect keeps for every project: a finish, an object of the library with its own size and colour, or the style of the drawings. */

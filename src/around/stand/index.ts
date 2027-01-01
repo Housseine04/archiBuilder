@@ -4,7 +4,7 @@ import {
   type IUniform, type Scene, type ShaderMaterialParameters, type WebGLRenderer,
 } from 'three'
 import { linesGeometry } from '../../view/batch'
-import { INK } from '../../view/constants'
+import { GROUND, INK } from '../../view/constants'
 import { MEASURED } from '../../view/corners'
 import type { Spot3 } from '../../view/frame'
 import { createLight, type Light } from '../../view/light'
@@ -12,13 +12,13 @@ import type { Shared } from '../../view/materials'
 import { chunks } from '../../view/shaders'
 import { MARGIN } from '../constants'
 import { hiding, type Hero } from '../model/hiding'
-import { groundUnder } from '../model/under'
+import { landOf, type Land } from '../model/land'
 import { OWNER, type AroundModel, type Mesh as Shape } from '../types'
-import { LINES, MELTS, TONES } from './looks'
+import { FOREGROUND, LINES, MELTS, TONES } from './looks'
 import * as shaders from './shaders'
 
 /** The neighbourhood in the viewer. It takes four draws in a picture, whatever its size. */
-export interface Stand {
+export interface Stand extends Land {
   /** For the scene that is shown, and for the one that throws shadows and has corners. */
   shown: Group
   casting: Group
@@ -32,10 +32,10 @@ export interface Stand {
    * True while something still moves. `now` is in milliseconds, Infinity for a picture that waits for nothing.
    */
   clearView(now: number, view: { eye: Spot3; hero: Hero } | null): boolean
+  /** The ground around the building where the shadows of the neighbours are seen from nearby: they get the fine map. */
+  foreground(hero: Hero): Spot3[]
   /** How far the last thing is from a place. */
   farFrom(eye: Spot3): number
-  /** The height of the ground at a place, or null while nothing is shown. */
-  groundAt(x: number, y: number): number | null
   setSun: Light['setSun']
   stale: Light['stale']
   sample: Light['sample']
@@ -62,7 +62,7 @@ export function createStand(renderer: WebGLRenderer, shared: Shared): Stand {
   shown.visible = casting.visible = false
   let light: Light | null = null
   let sun: Spot3 | null = null
-  let model: AroundModel | null = null
+  let land: Land | null = null
   let isOn = true
   let corners: Spot3[] = []
   let textures: DataTexture[] = []
@@ -166,13 +166,13 @@ export function createStand(renderer: WebGLRenderer, shared: Shared): Stand {
     add(casting, land, make(shaders.relief.vertex, shaders.caster.fragment, { ...owned, uToPicture }, { side: DoubleSide })).layers.set(MEASURED)
   }
 
-  const isShown = () => isOn && model !== null
+  const isShown = () => isOn && land !== null
 
   return {
     shown, casting, isShown,
     setModel(next) {
       clear()
-      model = next
+      land = next && landOf(next)
       if (next) build(next)
       shown.visible = casting.visible = isShown()
       light?.stale()
@@ -201,10 +201,16 @@ export function createStand(renderer: WebGLRenderer, shared: Shared): Stand {
       if (hasMoved) things!.needsUpdate = true
       return isMoving
     },
+    foreground({ centre: [x, y], reach }) {
+      const far = reach * FOREGROUND
+      return isShown() ? [[-far, -far], [far, -far], [far, far], [-far, far]].map(([dx, dy]): Spot3 => [x + dx!, y + dy!, land!.ground(x + dx!, y + dy!)]) : []
+    },
     farFrom([x, y, z]) {
       return Math.max(0, ...corners.map((corner) => new Vector3(...corner).distanceTo(new Vector3(x, y, z))))
     },
-    groundAt: (x, y) => (isShown() ? groundUnder(model!, x, y) : null),
+    ground: (x, y) => (isShown() ? land!.ground(x, y) : GROUND),
+    isBuilt: (x, y) => isShown() && land!.isBuilt(x, y),
+    obstacles: (x, y) => (isShown() ? land!.obstacles(x, y) : []),
     setSun(to) {
       sun = to
       light?.setSun(to)

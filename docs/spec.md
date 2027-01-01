@@ -292,7 +292,7 @@ These terms are used in the code, the connector and the tests.
 - A written value is preselected before a measured one, but the architect still confirms it.
 - Two written values that disagree by more than 1 cm always raise a question. This includes a chain that does not reach its total.
 - A printed area that differs from the calculated one by more than 5 % raises one grouped question per storey **(to confirm)**.
-- A written value and a measurement raise a question only beyond a tolerance, because a phone photo distorts. This is an exception to "always ask" **(to confirm)**. Proposed: 10 cm or 2 %, whichever is larger. A gap between 5 cm and that limit is marked uncertain, so that an 80 cm door read as 90 cm is not missed.
+- The sheets are right about what they write. A written value always counts before a measured one, and a gap between the two never says that the sheet is wrong: beyond a tolerance, because a phone photo distorts, the app asks whether the figure was read well, and shows its place. Tolerance: 10 cm or 2 %, whichever is larger. A gap between 5 cm and that limit is marked uncertain, so that an 80 cm door read as 90 cm is not missed.
 - Drawn elements that cannot work together, such as a stair arriving under a room, raise a warning.
 - Each answer says what it moves and which questions it opens before it is given. The architect can leave a question for later: it stays open, after the others.
 - Questions about levels, outline and storey heights come before details such as sills and door heights.

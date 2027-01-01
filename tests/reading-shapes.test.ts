@@ -4,6 +4,7 @@ import { lengthName } from '../src/core/length-names'
 import { area } from '../src/plan'
 import { analyse, heightOf, storeyPlan } from '../src/project'
 import { accepted, compare, corrected, findingsOf, propose, readLines, rejected, suggestionsFor, type KeptReading } from '../src/reading'
+import { withFound } from '../src/reading/values'
 import { after, chain, emptyVilla, groundLines, kept, pen, sectionLines, SIZE, southLines } from './reading-villa'
 
 /** Everything a little beside its place, as Claude sees it. */
@@ -116,6 +117,19 @@ tremie ${p(12, 2)} ${p(13, 2)} ${p(13, 5)}`))
 })
 
 describe('two values for one thing', () => {
+  const found = (value: number, kind: 'written' | 'measured', sheet: string) =>
+    ({ status: 'proposed', value, certainty: 0.8, origin: kind === 'written' ? { kind, sheet } : { kind, sheet, precision: 0.02 } }) as const
+  const source = { place: { precision: 0.02 } } as Parameters<typeof withFound>[2]
+
+  test('what one sheet writes takes the place of what another one only measured', () => {
+    // 2 cm apart on a photo: the same length. 40 cm apart: the figure was perhaps read wrongly, so the measured one stays beside it.
+    expect(withFound(found(1.42, 'measured', 'plan'), found(1.4, 'written', 'facade'), source)).toEqual(found(1.4, 'written', 'facade'))
+    expect(withFound(found(1.8, 'measured', 'plan'), found(1.4, 'written', 'facade'), source)).toMatchObject({
+      value: 1.4, origin: { kind: 'written' }, candidates: [{ value: 1.8, origin: { kind: 'measured' } }],
+    })
+    expect(withFound(found(1.4, 'written', 'plan'), found(1.42, 'measured', 'facade'), source)).toBeNull()
+  })
+
   const windowed = (figures: string) => read(emptyVilla(), kept('plan0', `${ROUND}\nfenetre sud ${p(2, 0)} ${p(3.8, 0)} l ${figures} h "1,40" a "0,90"`)).project
 
   test('the one that fits the drawing is kept alone', () => {

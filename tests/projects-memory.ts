@@ -9,6 +9,7 @@ export function device(start: Kept[] = []) {
   const tableOf = (table: keyof Tables) => ({ kept, library })[table] as Map<string, { id: string }>
   const tabs: Array<{ listener: ((id: string | null) => void) | null; outdate(): void }> = []
   const state = { isRefusing: false }
+  let before: number | null = null
 
   /** One more tab of the browser. A deaf one is not told what the others do. */
   async function tab({ isDeaf = false } = {}) {
@@ -38,7 +39,9 @@ export function device(start: Kept[] = []) {
       onOutdated: (listener) => { self.outdate = listener },
     } as Database
     const place = placeOf(database)
-    return createShelf(place, await readAll(place).catch(() => null))
+    const shelf = createShelf(place, await readAll(place).catch(() => null), before)
+    before = Date.now()
+    return shelf
   }
   /** A newer app takes the storage over, and no tab of this one can use it any more. */
   function update() {

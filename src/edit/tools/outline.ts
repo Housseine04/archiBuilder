@@ -1,7 +1,7 @@
 import { crossesItself } from '../../core/geometry'
 import { flatten, segmentsOf } from '../../core/path'
 import type { Element, Id, Path, Point, Project, Roof, Slab } from '../../core/types'
-import { heightOf, known } from '../../core/values'
+import { find, heightOf, known, layersOf } from '../../core/values'
 import { area, type Polygon } from '../../plan'
 import { union } from '../../plan/arrangement'
 import { contains } from '../../plan/polygon'
@@ -13,7 +13,7 @@ import { pierced } from '../holes'
 import { JOINED } from '../limits'
 import { dot, from as going, gap, minus } from '../plane'
 import { slopeMarks, slopesFor } from '../roofs'
-import { followed, isCovered } from '../shell'
+import { canFollow, followed, isCovered } from '../shell'
 import { snapMarks } from '../snap'
 import type { Bench, MakeTool, View } from '../tool'
 import { createTrace, rectangle } from '../trace'
@@ -39,6 +39,7 @@ const WORDS: Record<Kind, Words> = {
 
 const CROSSED = 'Ce contour se croise lui-même.'
 const HOLES_MEET = 'Cette trémie en touche une autre.'
+const ALREADY = { slab: 'Il y a déjà une dalle à cet endroit.', roof: 'Il y a déjà un toit à cet endroit.' }
 const TOO_FLAT = "Ce contour n'entoure aucune surface."
 /** In square metres: outlines that only touch share less than this. */
 const SHARED = 1e-4
@@ -53,6 +54,7 @@ export const outlineTool = (kind: Kind): MakeTool => (bench) => {
   const plate = () => plateOf(bench, kind)
   const levelOf = () => (kind === 'slab' || kind === 'roof' ? bench.choices()[kind]?.level : undefined)
   let level = levelOf()
+  const hasPlates = () => plate() !== null || platesAt(bench, kind).length > 0
 
   /** A pillar whose sides are known, around the hand. */
   function post(): Point[] | null {
@@ -91,7 +93,10 @@ export const outlineTool = (kind: Kind): MakeTool => (bench) => {
     const [polygon, points] = [polygonOf(outline), flatten(outline, true)]
     if (points.length > 3 && crossesItself({ points })) return { problem: CROSSED }
     if (!polygon || sidesOf(outline.points).some((side) => side <= JOINED)) return { problem: TOO_FLAT }
-    const host = hostOf(bench, kind, plate(), outline)
+    const there = platesAt(bench, kind)
+    const covered = there.find((one) => isAround(outline, one.outline))
+    if (covered) return { problem: ALREADY[covered.type] }
+    const host = hostOf(plate(), there, outline)
     if (host) {
       const isApart = host.holes.every((hole) => areApart(outline, hole))
       return isApart ? { elements: [{ ...host, holes: [...host.holes, outline] }], label: 'Percer une trémie', isHole: true } : { problem: HOLES_MEET }
@@ -138,7 +143,7 @@ export const outlineTool = (kind: Kind): MakeTool => (bench) => {
       if (isDrawing) return { isDrawing, overlay: [...ghosts, ...overlay], entries, refusal: problem === TOO_FLAT || problem === words.lacks ? undefined : problem, hint: trace.hint() ?? hintWhile(trace.points().length, made !== null && 'isHole' in made && made.isHole) }
       const ring = around()
       const walls: Overlay[] = ring ? [ghost([flatten(ring, true)])] : []
-      return { isDrawing, overlay: [...ghosts, ...walls, ...overlay], entries, refusal: problem, hint: hintBefore(bench, kind, ring !== null, plate() !== null, wanted !== null) }
+      return { isDrawing, overlay: [...ghosts, ...walls, ...overlay], entries, refusal: problem, hint: hintBefore(bench, kind, ring !== null, trace.held() === null, hasPlates(), wanted !== null) }
     },
     hover: trace.hover,
     down: trace.down,
@@ -155,7 +160,7 @@ export const outlineTool = (kind: Kind): MakeTool => (bench) => {
         if (outline) {
           trace.clear()
           keep(outline)
-        } else if (!plate() && lacks(bench, kind)) {
+        } else if (!hasPlates() && lacks(bench, kind)) {
           trace.clear()
           bench.refuse(words.lacks)
         }
@@ -190,11 +195,14 @@ export const outlineTool = (kind: Kind): MakeTool => (bench) => {
 const hintWhile = (count: number, isHole: boolean) =>
   `Touchez l'angle suivant${count < 3 ? '' : `, ou le premier pour ${isHole ? 'percer la trémie' : 'fermer le contour'}`}.${count < 2 ? '' : " Tirez le milieu d'un côté pour le courber."}`
 
-function hintBefore(bench: Bench, kind: Kind, followsWalls: boolean, hasPlate: boolean, isPlaced: boolean): string {
+function hintBefore(bench: Bench, kind: Kind, followsWalls: boolean, isAway: boolean, hasPlate: boolean, isPlaced: boolean): string {
   if (isPlaced) return 'Touchez pour poser le poteau.'
   if (hasPlate) return `Tracez une trémie dans ${WORDS[kind].it}, ou ${kind === 'slab' ? 'une autre dalle' : 'un autre toit'} à côté.`
   if (lacks(bench, kind)) return WORDS[kind].lacks
-  return followsWalls ? 'Touchez pour suivre les murs extérieurs, ou glissez pour tracer un rectangle.' : WORDS[kind].start
+  if (followsWalls) return 'Touchez pour suivre les murs extérieurs, ou glissez pour tracer un rectangle.'
+  // The Pencil says nothing of where it is before it touches the glass.
+  if (isAway && (kind === 'slab' || kind === 'roof') && canFollow(bench.scene(), kind)) return "Touchez l'intérieur du bâtiment pour suivre ses murs, ou glissez pour tracer un rectangle."
+  return WORDS[kind].start
 }
 
 const lacks = (bench: Bench, kind: Kind): boolean => (kind === 'slab' || kind === 'roof') && bench.choices()[kind] === null
@@ -205,16 +213,11 @@ function plateOf(bench: Bench, kind: Kind): Slab | Roof | null {
   return plate?.type === kind && plate.type !== 'footing' ? plate : null
 }
 
-/** What an outline makes a hole in: the floor or the roof that is selected, or the one that is already at this height around it. */
-function hostOf(bench: Bench, kind: Kind, chosen: Slab | Roof | null, outline: Path): Slab | Roof | null {
+/** What an outline makes a hole in: the floor or the roof that is selected, or one that is already at this height around it. */
+function hostOf(chosen: Slab | Roof | null, there: ReadonlyArray<Slab | Roof>, outline: Path): Slab | Roof | null {
   if (chosen && isAround(chosen.outline, outline)) return chosen
-  const { project, storey } = bench.scene()
-  const choice = kind === 'slab' || kind === 'roof' ? bench.choices()[kind] : null
-  if (!choice) return null
-  return Object.values(project.elements).find((one): one is Slab | Roof =>
-    (one.type === 'slab' || one.type === 'roof') && one.type === kind && one.storey === storey && isAtLevel(project, one, choice.level)
-    // A hole can be filled again by something else.
-    && isAround(one.outline, outline) && !one.holes.some((hole) => isAround(hole, outline))) ?? null
+  // A hole can be filled again by something else.
+  return there.find((one) => isAround(one.outline, outline) && !one.holes.some((hole) => isAround(hole, outline))) ?? null
 }
 
 function isAtLevel(project: Project, { top }: Slab | Roof, level: Id): boolean {
@@ -225,6 +228,22 @@ function isAtLevel(project: Project, { top }: Slab | Roof, level: Id): boolean {
 function isAround(path: Path, outline: Path): boolean {
   const ground = polygonOf(path)
   return ground !== null && flatten(outline, true).every((at) => contains(ground, at, 1e-6))
+}
+
+/** The floors or the roofs that a new one would lie in, as they are at its height. */
+function platesAt(bench: Bench, kind: Kind): Array<Slab | Roof> {
+  if (kind !== 'slab' && kind !== 'roof') return []
+  const { project, storey } = bench.scene()
+  const all = Object.values(project.elements).filter((one): one is Slab | Roof => one.type === kind && one.storey === storey)
+  const choice = bench.choices()[kind]
+  if (!choice) return all
+  const top = heightOf(project, { level: choice.level })
+  const thickness = (assembly: Id) => layersOf(project, find(project.assemblies, assembly)).reduce((sum, { thickness }) => sum + (thickness ?? 0), JOINED)
+  return all.filter((one) => {
+    const own = heightOf(project, one.top)
+    if (own === undefined || top === undefined) return one.top.level === choice.level
+    return top > own - thickness(one.assembly) && own > top - thickness(choice.assembly)
+  })
 }
 
 const sidesOf = (points: readonly Point[]) => points.map((at, i) => gap(at, points[(i + 1) % points.length]!))

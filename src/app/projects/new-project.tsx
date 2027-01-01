@@ -1,22 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import { capital, metres } from '../../core/french'
 import { emptyProject } from '../../core/empty'
-import { RULES } from '../../core/check'
 import type { Id, Project } from '../../core/types'
+import type { Online } from '../../online/online'
 import { contentOf } from '../desk'
 import { DOUBT, typeset, written } from '../number'
+import type { Spot } from '../opening'
 import { Choice } from '../parts/choice'
 import { NumberField } from '../parts/number-field'
 import { SelectField } from '../parts/select-field'
 import { TextField } from '../parts/text-field'
 import { isWaiting } from '../parts/waiting'
 import { keptStyle } from '../plans/styles'
+import { recall, remember } from '../remembered'
 import type { Shelf } from '../shelf'
-import { add } from './actions'
 import { AreaField, keepEnter, LATER, NorthField, PlaceFields, SheetFields, type SettingsDraft } from './settings-fields'
-import { choicesOf, emptyDraft, floorsOf, started, storeysText, USES, type StartDraft } from './start'
-import { recallStart, rememberStart } from './start-memory'
-import { troubleOf } from './trouble'
+import { choicesOf, emptyDraft, floorsOf, problemOf, started, storeysText, USES, type StartDraft } from './start'
+import { troubleOf, troubleOfProject } from './trouble'
 
 type Step = 'name' | 'storeys' | 'assemblies' | 'sheets' | 'site'
 
@@ -26,22 +26,37 @@ const STEPS: Array<{ id: Step; name: string }> = [
 /** Far above any building: it only stops slips of the finger. */
 const MOST_STOREYS = 150
 
+interface NewProjectProps {
+  shelf: Shelf
+  /** Null when nobody is signed in. */
+  online: Online | null
+  onClose(): void
+  onDone(project: Project, where: Spot['where']): void
+}
+
 /** Starts a project from its name alone, or from as much as the architect wants to say now. */
-export function NewProject({ shelf, onClose, onDone }: { shelf: Shelf; onClose(): void; onDone(id: Id): void }) {
+export function NewProject({ shelf, online, onClose, onDone }: NewProjectProps) {
   const [empty] = useState<StartDraft>(() => emptyDraft(emptyProject('', '').settings))
-  const [begun, setBegun] = useState(recallStart)
+  const [begun, setBegun] = useState(() => recall('start-1'))
   const [draft, setDraft] = useState<StartDraft>(begun?.draft ?? empty)
   const [earlier, setEarlier] = useState<Id | null>(begun?.earlier ?? null)
   const [step, setStep] = useState<Step>('name')
   const [refusal, setRefusal] = useState<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
-  const [projects] = useState(() => [...shelf.state.get().all.values()]
+  const [where, setWhere] = useState<Spot['where']>(online && !online.connection.state.get().isLost ? 'online' : 'here')
+  const [projects, setProjects] = useState(() => [...shelf.state.get().all.values()]
     .filter((kept) => kept.example === null && kept.removed === null && !troubleOf(kept)).sort((a, b) => b.changed - a.changed).map((kept) => ({ id: kept.id, project: contentOf(kept) })))
   const source = projects.find(({ id }) => id === earlier)?.project ?? null
 
   useEffect(() => { body.current?.scrollTo(0, 0) }, [step])
   // Whoever leaves the form or reloads the page finds the answers again.
-  useEffect(() => rememberStart(draft === empty ? null : { draft, earlier }), [draft, earlier])
+  useEffect(() => remember('start-1', draft === empty ? null : { draft, earlier }), [draft, earlier])
+  // Those that are online can be taken as a model too, as far as this device has a copy of them.
+  useEffect(() => {
+    const cards = online?.state.get().cards.filter(({ removed }) => !removed).sort((a, b) => b.changed - a.changed) ?? []
+    void Promise.all(cards.map(async ({ id }) => ({ id, project: await online!.picture(id) })))
+      .then((found) => setProjects((here) => [...found.flatMap(({ id, project }) => (project && !troubleOfProject(project) ? [{ id, project }] : [])), ...here.filter((own) => !found.some(({ id }) => id === own.id))]))
+  }, [online])
 
   function startAgain() {
     setBegun(null)
@@ -74,8 +89,8 @@ export function NewProject({ shelf, onClose, onDone }: { shelf: Shelf; onClose()
     if (isWaiting(body.current)) return
     const project = started(crypto.randomUUID(), draft, source, keptStyle(shelf.state.get().library)?.style)
     if (typeof project === 'string') return setRefusal(project)
-    rememberStart(null)
-    onDone(add(shelf, project))
+    remember('start-1', null)
+    onDone(project, where)
   }
 
   return (
@@ -105,6 +120,13 @@ export function NewProject({ shelf, onClose, onDone }: { shelf: Shelf; onClose()
               <h2>Comment s'appelle le projet ?</h2>
               <input className="wide-input" type="text" autoFocus aria-label="Nom du projet" value={draft.name} onChange={(event) => change({ name: event.target.value })} />
               {begun && <p className="begun"><span>Vos réponses de la dernière fois sont encore là.</span><button type="button" className="link" onClick={startAgain}>Repartir de zéro</button></p>}
+              {online && (
+                <>
+                  <h3>Où le garder</h3>
+                  <Choice<Spot['where']> label="Où le garder" value={where} onChange={setWhere} options={[{ value: 'online', name: 'En ligne' }, { value: 'here', name: 'Sur cet appareil seulement' }]} />
+                  <p className="note is-quiet">En ligne, il s'ouvre sur tous vos appareils.</p>
+                </>
+              )}
               {projects.length > 0 && (
                 <>
                   <h3>D'après un autre projet</h3>
@@ -128,6 +150,7 @@ export function NewProject({ shelf, onClose, onDone }: { shelf: Shelf; onClose()
               <h2>Où se trouve le projet ?</h2>
               <NorthField value={draft.settings} onChange={settings} />
               <PlaceFields value={draft.settings} onChange={settings} />
+              <p className="note is-quiet">{typeset('Une adresse se cherche ensuite, dans « Alentours », avec les voisins et le relief.')}</p>
             </>
           )}
           {step !== 'name' && <p className="note is-quiet">Ce qui reste vide sera demandé plus tard.</p>}
@@ -151,11 +174,6 @@ interface StepProps {
   onChange(change: Partial<StartDraft>): void
 }
 
-const sizeProblem = (value: number) => {
-  const problem = RULES.size.problem(value)
-  return problem ? `${capital(problem)}.` : null
-}
-
 function StoreysStep({ draft, onChange }: StepProps) {
   const { above, below, heights, height, own } = draft
   const floors = floorsOf(draft).reverse()
@@ -176,14 +194,14 @@ function StoreysStep({ draft, onChange }: StepProps) {
       <NumberField label="Sous-sols" value={below} unit="count" empty={LATER} {...count('below')} />
       <h3>Hauteurs, de sol à sol</h3>
       <Choice<StartDraft['heights']> label="Hauteurs des étages" value={heights} onChange={(next) => onChange({ heights: next })} options={[{ value: 'later', name: 'Plus tard' }, { value: 'one', name: 'La même partout' }, { value: 'each', name: 'Par étage' }]} />
-      {heights === 'one' && <NumberField label="Hauteur de chaque étage" value={height} unit="m" doubtful={DOUBT.size} isPlain empty={LATER} onClear={() => (onChange({ height: null }), null)} onChange={(value) => sizeProblem(value) ?? (onChange({ height: value }), null)} />}
+      {heights === 'one' && <NumberField label="Hauteur de chaque étage" value={height} unit="m" doubtful={DOUBT.size} isPlain empty={LATER} onClear={() => (onChange({ height: null }), null)} onChange={(value) => problemOf('size', value) ?? (onChange({ height: value }), null)} />}
       {floors.length > 0 && (
         <ol className="floors" aria-label="Étages, du plus haut au plus bas">
           {floors.map(({ order, name, height: own }, i) => (
             <li key={order}>
               <TextField label={`Nom de l'étage ${floors.length - i}`} value={name} onChange={(text) => (text ? (say(order, { name: text }), null) : 'Il faut un nom.')} />
               {heights === 'each'
-                ? <NumberField label={`Hauteur de ${name}`} value={own} unit="m" doubtful={DOUBT.size} isPlain empty={LATER} onClear={() => (say(order, { height: null }), null)} onChange={(value) => sizeProblem(value) ?? (say(order, { height: value }), null)} />
+                ? <NumberField label={`Hauteur de ${name}`} value={own} unit="m" doubtful={DOUBT.size} isPlain empty={LATER} onClear={() => (say(order, { height: null }), null)} onChange={(value) => problemOf('size', value) ?? (say(order, { height: value }), null)} />
                 : <span className="figure">{own === null ? LATER : metres(own)}</span>}
             </li>
           ))}
@@ -213,7 +231,7 @@ function AssembliesStep({ draft, onChange, source }: StepProps & { source: Proje
         <NumberField
           key={use} label={name} value={thicknesses[use]} unit="m" doubtful={DOUBT.thickness} isPlain empty={LATER}
           onClear={() => (onChange({ thicknesses: { ...thicknesses, [use]: null } }), null)}
-          onChange={(value) => sizeProblem(value) ?? (onChange({ thicknesses: { ...thicknesses, [use]: value } }), null)}
+          onChange={(value) => problemOf('thickness', value) ?? (onChange({ thicknesses: { ...thicknesses, [use]: value } }), null)}
         />
       ))}
       <p className="note is-quiet">Les couches pourront être détaillées ensuite.</p>

@@ -33,7 +33,7 @@ export function HeightFields({ project, label, height, question, questions, run,
   return (
     <div className="land-height">
       <NumberField
-        label={label} note={isLevelKnown ? 'Par rapport au niveau 0,00' : `Par rapport au niveau ${level?.name ?? ''}`} value={value} unit="m" isPlain={value === null}
+        label={label} note={isLevelKnown ? 'Par rapport au niveau 0,00' : `Par rapport au niveau ${level?.name ?? ''}`} value={value} unit="m" isPlain={value === null} isSigned
         onChange={(next) => onChange(heightAt(project, height, next))} onClear={() => onChange(heightAt(project, height, null))}
       />
       <Asked id={question} questions={questions} run={run} text={isLevelKnown ? 'À quelle hauteur, en mètres par rapport au niveau 0,00 ?' : undefined} />

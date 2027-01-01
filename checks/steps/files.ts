@@ -8,6 +8,8 @@ import type { Visitor } from '../visitor.ts'
 const PAGES = [
   'Plan RDC', 'Plan R+1', 'Plan R+2', 'Coupe AA', 'Coupe BB', 'Façade sud', 'Façade est', 'Façade nord', 'Façade ouest', 'Vue de la rue', "Vue d'angle", 'Vue de dessus',
 ]
+/** The croquis come last, and their titles are drawn by hand. */
+const CROQUIS = 6
 /** Three 3D views at the size of a sheet take a while without a graphics card. */
 const SET_PATIENCE = 100_000
 
@@ -85,11 +87,11 @@ export const files: BrowserStep[] = [
       await pressButton(visitor, 'Plans')
       await chooseA4(visitor)
       await pressButton(visitor, 'Tout exporter')
-      await see(dialog(visitor).getByText('Un PDF en A4 : 3 plans, 2 coupes, 4 façades, 3 vues 3D.'), 'What the set contains')
+      await see(dialog(visitor).getByText(`Un PDF en A4 : 3 plans, 2 coupes, 4 façades, 3 vues 3D, ${CROQUIS} croquis.`), 'What the set contains')
       const { name, content } = await fileFrom(visitor, () => press(visitor, dialog(visitor).getByRole('button', { name: 'Exporter' }), 'The button « Exporter »'), SET_PATIENCE)
       must(name.endsWith('.pdf'), `the file is called « ${name} »`)
       const pages = readPdf(content)
-      must(pages.length === PAGES.length, `the file has ${pages.length} pages instead of ${PAGES.length}`)
+      must(pages.length === PAGES.length + CROQUIS, `the file has ${pages.length} pages instead of ${PAGES.length + CROQUIS}`)
       const absent = PAGES.filter((title, i) => !pages[i]!.texts.some(({ text }) => text === title))
       must(absent.length === 0, `these pages are missing, or not in this order: ${absent.join(', ')}`)
       await seeGone(dialog(visitor), 'The window of the export')

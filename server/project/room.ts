@@ -1,3 +1,4 @@
+import { VERSION } from '../../src/app/version'
 import { apply } from '../../src/core/apply'
 import { patchBetween, withPatch, type Patch, type Version } from '../../src/core/session'
 import type { Author, Command, Project } from '../../src/core/types'
@@ -258,13 +259,16 @@ export function createRoom({ store, now, tell, touched }: {
     shared: (title: string, shows: Shows): Json<Shared> =>
       JSON.stringify({ title, ...reduced(project(), views(), title, shows) } satisfies Shared),
 
+    /** The file of the surroundings as they are now, or null without any. */
+    surroundings: (): string | null => project().settings.around?.extract ?? null,
+
     /** The texts of a complete copy: the first one is the project as it is. */
     papers: (): { name: string; version: string | null }[] => [
       { name: project().name, version: null },
       ...versions().map(({ id, name }) => ({ name, version: id })),
     ],
     paper: (wanted: string | null): string =>
-      JSON.stringify({ format: 'archibuilder', version: 1, project: wanted === null ? project() : contentOf(wanted), views: wanted === null ? views() : [] }),
+      JSON.stringify({ format: 'archibuilder', version: VERSION, project: wanted === null ? project() : contentOf(wanted), views: wanted === null ? views() : [] }),
     allSteps: (): string => JSON.stringify(history.page(null, Number.MAX_SAFE_INTEGER - 1).steps),
   }
 }

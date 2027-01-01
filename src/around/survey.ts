@@ -36,20 +36,27 @@ interface Waiting {
 export function createSurvey(): Survey {
   const waiting = new Map<number, Waiting>()
   let count = 0
-  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
-  worker.addEventListener('message', ({ data }: MessageEvent<FromSurvey>) => {
-    const asked = waiting.get(data.number)
-    if (data.kind === 'progress') return asked?.progress?.(data.share)
-    waiting.delete(data.number)
-    if (data.kind === 'answer') asked?.resolve(data.answer)
-    else asked?.reject(new (data.isWithoutVolumes ? NoRealVolumes : MapTrouble)(data.reason))
-  })
-  worker.addEventListener('error', () => {
-    for (const { reject } of waiting.values()) reject(new Error("Le calcul des alentours s'est arrêté. Rechargez la page."))
-    waiting.clear()
-  })
+  let started: Worker | null = null
+
+  /** Nothing runs for a project without surroundings. */
+  function start(): Worker {
+    const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+    worker.addEventListener('message', ({ data }: MessageEvent<FromSurvey>) => {
+      const asked = waiting.get(data.number)
+      if (data.kind === 'progress') return asked?.progress?.(data.share)
+      waiting.delete(data.number)
+      if (data.kind === 'answer') asked?.resolve(data.answer)
+      else asked?.reject(new (data.isWithoutVolumes ? NoRealVolumes : MapTrouble)(data.reason))
+    })
+    worker.addEventListener('error', () => {
+      for (const { reject } of waiting.values()) reject(new Error("Le calcul des alentours s'est arrêté. Rechargez la page."))
+      waiting.clear()
+    })
+    return worker
+  }
 
   function ask<K extends keyof SurveyAsks>(kind: K, what: SurveyAsks[K]['ask'], progress?: (share: number) => void, signal?: AbortSignal): Promise<SurveyAsks[K]['answer']> {
+    const worker = (started ??= start())
     const number = ++count
     signal?.addEventListener('abort', () => worker.postMessage({ kind: 'stop', number } satisfies ToSurvey), { once: true })
     return new Promise((resolve, reject) => {
@@ -63,6 +70,6 @@ export function createSurvey(): Survey {
     open: (file) => ask('open', file),
     model: (order) => ask('model', order),
     chart: (tile) => ask('chart', tile),
-    dispose: () => worker.terminate(),
+    dispose: () => started?.terminate(),
   }
 }

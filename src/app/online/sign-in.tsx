@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Online } from '../../online/online'
 import { Icon } from '../parts/icons'
+import { recall, remember } from '../remembered'
 import { useStore } from '../store'
 import { RecoveryCodes } from './codes'
 import { deviceName } from './device'
@@ -10,8 +11,11 @@ interface SignInProps {
   online: Online
   /** The code of the address, when the app was opened from an invitation. */
   invitation: string | null
+  /** The number of projects of this device, where signing in is the first page. Null when it was asked for from the app. */
+  here: number | null
   /** `isFirst` when this device was just registered: it is then time to ask which projects go online. */
   onDone(isFirst: boolean): void
+  /** Goes on without an account. */
   onClose(): void
 }
 
@@ -19,7 +23,7 @@ interface SignInProps {
 type Way = 'passkey' | 'code' | 'invitation' | 'device'
 
 /** The way in: the passkey first, and the others for the day when it is not there. */
-export function SignIn({ online: { account }, invitation, onDone, onClose }: SignInProps) {
+export function SignIn({ online: { account }, invitation, here, onDone, onClose }: SignInProps) {
   const me = useStore(account.state, (state) => state.me)
   const isNew = me?.isSignedIn === false && me.isNew
   const [way, setWay] = useState<Way>(invitation ? 'invitation' : 'passkey')
@@ -38,7 +42,11 @@ export function SignIn({ online: { account }, invitation, onDone, onClose }: Sig
   })
 
   const register = (name: string, code: string | undefined) => run(async () => {
+    // Written before they come: from then on, losing the page or the connection would lose them without a word.
+    const before = recall('codes')
+    if (code) remember('codes', 'unseen')
     const result = await account.register(name, code)
+    if ('codes' in result ? !result.codes : !result.isPerhapsDone) remember('codes', before)
     if ('reason' in result) tell(result.reason)
     else if (result.codes) setCodes(result.codes)
     else onDone(true)
@@ -92,11 +100,18 @@ export function SignIn({ online: { account }, invitation, onDone, onClose }: Sig
                 {way !== 'passkey' && way !== 'device' && !isNew && <button type="button" className="link" onClick={() => go('passkey')}>Se connecter avec cet appareil</button>}
                 {way !== 'code' && way !== 'device' && !isNew && <button type="button" className="link" onClick={() => go('code')}>Utiliser un code de secours</button>}
                 {way !== 'invitation' && way !== 'device' && <button type="button" className="link" onClick={() => go('invitation')}>J'ai un code d'invitation</button>}
+                {here === 0 && way !== 'device' && <button type="button" className="link" onClick={onClose}>Continuer sans compte</button>}
               </div>
+              {here !== null && here > 0 && way !== 'device' && (
+                <div className="sign-in-here">
+                  <p>{here === 1 ? 'Un projet est gardé sur cet appareil seulement.' : `${here} projets sont gardés sur cet appareil seulement.`}</p>
+                  <button type="button" className="button" onClick={onClose}>{here === 1 ? "L'ouvrir sans se connecter" : 'Les ouvrir sans se connecter'}</button>
+                </div>
+              )}
             </>
           )}
       </div>
-      {!codes && <button type="button" className="icon-button sign-in-close" aria-label="Continuer sans compte" onClick={onClose}><Icon name="close" /></button>}
+      {!codes && here === null && <button type="button" className="icon-button sign-in-close" aria-label="Continuer sans compte" onClick={onClose}><Icon name="close" /></button>}
     </div>
   )
 }

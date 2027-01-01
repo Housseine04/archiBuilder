@@ -1,5 +1,5 @@
 import { arrivesOn } from '../core/stairs'
-import type { Point, Stair } from '../core/types'
+import type { Id, Point, Stair } from '../core/types'
 import { flatten, pointAt } from '../plan'
 import { area, type Polygon } from '../plan/polygon'
 import { elementsOf } from '../plan/walls'
@@ -26,14 +26,20 @@ export const halfFlightsTo = (subject: Subject, floor: FloorOf): Stair[] => stai
 export const stairsTo = ({ project }: Subject, { storey }: FloorOf): Stair[] =>
   Object.values(project.elements).filter((element): element is Stair => element.type === 'stair' && arrivesOn(project, element, storey))
 
+export interface Ways {
+  ways: Point[][]
+  /** Rooms where no door leads. */
+  unreached: Id[]
+}
+
 /** How one goes through a storey: from the door, or from the stair by which one comes up or down, to the next stair and to the rooms where one stays. */
-export function waysOn(subject: Subject, floor: FloorOf, doors: readonly Polygon[]): Point[][] {
+export function waysOn(subject: Subject, floor: FloorOf, doors: readonly Polygon[]): Ways {
   const { project } = subject
   const [door] = entrancesOf(subject).filter(({ opening }) => opening.storey === floor.storey.id)
   const [[arrival], [first, second]] = [stairsTo(subject, floor), stairsFrom(subject, floor)]
   const before = door ? [along(door.at, door.out, SHOWN.outside)] : arrival ? part(arrival, 'last') : first ? part(first, 'first').reverse() : []
   const start = door ? along(door.at, door.out, -0.2) : before.pop()
-  if (!start) return []
+  if (!start) return { ways: [], unreached: [] }
 
   const rooms = [...floor.rooms].filter(([id]) => {
     const room = project.elements[id]
@@ -43,16 +49,17 @@ export function waysOn(subject: Subject, floor: FloorOf, doors: readonly Polygon
   const next = door || arrival ? first : second
   const flight = next ? part(next, 'first') : []
   const goals = [
-    ...(next ? [{ goal: next.path.points[0]!, after: flight.slice(1) }] : []),
+    ...(next ? [{ room: null, goal: next.path.points[0]!, after: flight.slice(1) }] : []),
     ...rooms.filter(([id]) => roleOf(subject, id) !== 'serving').sort(([, a], [, b]) => area(b) - area(a)).slice(0, ROOMS).flatMap(([id]) => {
       const room = project.elements[id]
-      return room?.type === 'room' ? [{ goal: room.at, after: [] }] : []
+      return room?.type === 'room' ? [{ room: id, goal: room.at, after: [] }] : []
     }),
   ]
-  return goals.flatMap(({ goal, after }) => {
-    const way = walk.to(goal)
-    return way ? [[...before, ...way, ...after]] : []
-  })
+  const found = goals.map(({ room, goal, after }) => ({ room, after, way: walk.to(goal) }))
+  return {
+    ways: found.flatMap(({ way, after }) => (way ? [[...before, ...way, ...after]] : [])),
+    unreached: found.flatMap(({ way, room }) => (way || room === null ? [] : [room])),
+  }
 }
 
 const along = ([x, y]: readonly number[], [dx, dy]: Point, by: number): Point => [x! + dx * by, y! + dy * by]

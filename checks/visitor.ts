@@ -36,8 +36,9 @@ export async function visit(browser: Browser, address: URL, device: DeviceName, 
   context.on('response', (response) => { if (response.status() >= 400) complaints.push(`${response.status()} for ${response.url()}`) })
   context.on('console', (message) => {
     const text = message.text()
-    // This error is provoked: see below.
-    if (message.type() === 'error' && !(sharpness === 0 && /webgl/i.test(text))) complaints.push(text)
+    // These errors are provoked: see below, and the steps that cut the connection.
+    const isProvoked = (sharpness === 0 && /webgl/i.test(text)) || text.includes('ERR_INTERNET_DISCONNECTED')
+    if (message.type() === 'error' && !isProvoked) complaints.push(text)
   })
   context.on('weberror', (error) => complaints.push(error.error().message))
   if (sharpness === 0) await context.addInitScript(withoutPicture)

@@ -163,6 +163,23 @@ test('a change that the device refuses is announced, and kept with the next one'
   expect(doorsOf(kept.get(one)!.project!)).toBe(2.4)
 })
 
+test('before an update, every change is written, or the update waits', async () => {
+  const { kept, state, tab } = device()
+  const shelf = await tab()
+  const id = add(shelf, { ...sampleVilla(), name: 'Maison des Tilleuls' })
+  const desk = open(shelf, id)
+  desk.run('Hauteur', height(2.3))
+  await shelf.settle()
+  expect(doorsOf(kept.get(id)!.project!)).toBe(2.3)
+
+  state.isRefusing = true
+  desk.run('Hauteur', height(2.4))
+  await expect(shelf.settle()).rejects.toThrow()
+  state.isRefusing = false
+  await shelf.settle()
+  expect(doorsOf(kept.get(id)!.project!)).toBe(2.4)
+})
+
 test('a project kept by a newer version of the app stays as it is', async () => {
   const newer = { ...blank('mine', null, sampleVilla()), version: VERSION + 1, revision: 5 }
   const { kept, tab } = device([newer])
@@ -190,9 +207,26 @@ test('a deleted project can be taken back for 30 days, then it is erased', async
 
   // 1 January + 30 days = 31 January at the same hour.
   vi.setSystemTime(new Date('2027-01-31T10:00:01Z'))
+  await tab()
   expect([...(await tab()).state.get().all.keys()]).toEqual([ids[0]])
   await settled()
   expect([...kept.keys()]).toEqual([ids[0]])
+})
+
+test('a clock that is 40 days ahead for one opening erases nothing', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2027-01-01T10:00:00Z'))
+  const { kept, tab } = device()
+  const shelf = await tab()
+  const id = add(shelf, { ...sampleVilla(), name: 'Maison des Tilleuls' })
+  shelf.put({ ...shelf.state.get().all.get(id)!, removed: Date.now() })
+  await settled()
+  for (const day of ['2027-02-10', '2027-01-02', '2027-01-30']) {
+    vi.setSystemTime(new Date(`${day}T10:00:00Z`))
+    expect([day, (await tab()).state.get().all.has(id)]).toEqual([day, true])
+    await settled()
+    expect([day, kept.has(id)]).toEqual([day, true])
+  }
 })
 
 test('an example goes back to its first state, in every tab', async () => {

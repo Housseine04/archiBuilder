@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { findAbroad, SEARCH_CREDIT } from '../../around/abroad'
 import { findAddress, type Address, type Found } from '../../around/address'
-import { ADDRESS_LEAVES, ALL_SEE, MAPS_LEAVE, PLAN_LEAVES } from '../../around/disclose'
+import { ABROAD_LEAVES, ADDRESS_LEAVES, ALL_SEE, MAPS_LEAVE, PLAN_LEAVES, SERVER_LEAVES } from '../../around/disclose'
 import type { Globe } from '../../around/frame'
 import { NoRealVolumes, type Ask } from '../../around/read/net'
 import { read, typeset } from '../number'
@@ -8,21 +9,19 @@ import { Choice } from '../parts/choice'
 import { Dialog } from '../parts/dialog'
 import { useRefusal } from '../parts/refusal'
 import { pairOf } from '../projects/settings-fields'
-import type { AroundBench } from './bench'
+import type { AroundBench, Place } from './bench'
 import { Chart } from './chart'
 import { Leaves } from './leaves'
 
 const WAYS = [{ value: 'address', name: 'Adresse' }, { value: 'pin', name: 'Plan' }, { value: 'figures', name: 'Coordonnées' }] as const
 type Way = (typeof WAYS)[number]['value']
+const COUNTRIES = [{ value: 'belgium', name: 'En Belgique' }, { value: 'abroad', name: 'Ailleurs' }] as const
+type Country = (typeof COUNTRIES)[number]['value']
 const ADDRESS = [['street', 'Rue'], ['number', 'Numéro'], ['postCode', 'Code postal']] as const
 
-/** An address of the register, or a place without a name. */
-interface Chosen {
-  at: Globe
-  label: string | null
-}
-
-const fetchAlone: Ask = (url, init) => fetch(url, { ...init, credentials: 'omit', referrerPolicy: 'no-referrer' } as RequestInit)
+/** OpenStreetMap asks to know which site it answers to. Nobody else is told. */
+const asker = (referrerPolicy: ReferrerPolicy): Ask => (url, init) => fetch(url, { ...init, credentials: 'omit', referrerPolicy } as RequestInit)
+const [fetchAlone, fetchNamed] = [asker('no-referrer'), asker('origin')]
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 /** To about a metre. */
 const figuresOf = ({ latitude, longitude }: Globe) => [latitude, longitude].map((v) => v.toFixed(5).replace('.', ',').replace('-', '−')).join(' ; ')
@@ -36,14 +35,14 @@ interface PlaceDialogProps {
 export function PlaceDialog({ bench, onClose }: PlaceDialogProps) {
   const { location, around } = bench.desk.state.get().project.settings
   const [way, setWay] = useState<Way>('address')
-  const [chosen, setChosen] = useState<Chosen | null>(location && { at: { latitude: location.latitude, longitude: location.longitude }, label: location.name ?? null })
+  const [chosen, setChosen] = useState<Place | null>(location && { at: { latitude: location.latitude, longitude: location.longitude }, label: location.name ?? null })
   const [share, setShare] = useState<number | null>(null)
   const [isWithoutVolumes, setIsWithoutVolumes] = useState(false)
   const { tell, refusal } = useRefusal()
   const stop = useRef<AbortController | null>(null)
   useEffect(() => () => stop.current?.abort(), [])
 
-  const choose = (at: Chosen | null) => {
+  const choose = (at: Place | null) => {
     setChosen(at)
     tell(null)
   }
@@ -56,7 +55,7 @@ export function PlaceDialog({ bench, onClose }: PlaceDialogProps) {
     setIsWithoutVolumes(false)
     setShare(0)
     try {
-      await bench.collect(chosen.at, { isSimple, signal: control.signal, progress: setShare })
+      await bench.collect(chosen, { isSimple, signal: control.signal, progress: setShare })
       onClose()
     } catch (error) {
       setShare(null)
@@ -86,7 +85,8 @@ export function PlaceDialog({ bench, onClose }: PlaceDialogProps) {
         </div>
         <div className="around-chosen">
           <p>{chosen ? typeset(chosen.label ?? figuresOf(chosen.at)) : 'Aucun lieu choisi.'}{chosen?.label && <small>{figuresOf(chosen.at)}</small>}</p>
-          {share === null && <Leaves items={MAPS_LEAVE} more={ALL_SEE} />}
+          {share === null && <Leaves items={bench.hasRealVolumes() ? [...SERVER_LEAVES, ...MAPS_LEAVE] : MAPS_LEAVE} more={ALL_SEE} />}
+          {share === null && !bench.hasRealVolumes() && <p className="note is-quiet">À Bruxelles, les vrais volumes des bâtiments viennent quand vous êtes connecté. Sinon, ils sont plus simples.</p>}
           {around && share === null && <p className="note is-quiet">Les alentours actuels seront remplacés. À moins de 250 m, la position du bâtiment et vos corrections restent.</p>}
           {refusal}
           <div className="dialog-buttons">
@@ -100,13 +100,16 @@ export function PlaceDialog({ bench, onClose }: PlaceDialogProps) {
   )
 }
 
-function AddressForm({ onChoose }: { onChoose(chosen: Chosen | null): void }) {
+function AddressForm({ onChoose }: { onChoose(chosen: Place | null): void }) {
+  const [country, setCountry] = useState<Country>('belgium')
   const [address, setAddress] = useState<Address>({ street: '', number: '', postCode: '' })
+  const [line, setLine] = useState('')
   const [found, setFound] = useState<Found[] | null>(null)
   const [isBusy, setIsBusy] = useState(false)
   const [picked, setPicked] = useState<string | null>(null)
   const { tell, refusal } = useRefusal()
-  const isReady = Object.values(address).every((text) => text.trim() !== '')
+  const isAbroad = country === 'abroad'
+  const isReady = (isAbroad ? [line] : Object.values(address)).every((text) => text.trim() !== '')
 
   const pick = ({ at, label }: Found) => {
     setPicked(label)
@@ -119,7 +122,7 @@ function AddressForm({ onChoose }: { onChoose(chosen: Chosen | null): void }) {
     setIsBusy(true)
     tell(null)
     try {
-      const places = await findAddress(fetchAlone, address)
+      const places = await (isAbroad ? findAbroad(fetchNamed, line) : findAddress(fetchAlone, address))
       setFound(places)
       setPicked(null)
       if (places.length === 1) pick(places[0]!)
@@ -129,31 +132,33 @@ function AddressForm({ onChoose }: { onChoose(chosen: Chosen | null): void }) {
     setIsBusy(false)
   }
 
+  const field = { type: 'text', autoComplete: 'off', autoCorrect: 'off', spellCheck: false, enterKeyHint: 'search' } as const
   return (
     <form className="around-address" onSubmit={(event) => void search(event)}>
+      <Choice<Country> label="Pays" options={COUNTRIES} value={country} onChange={(next) => { setCountry(next); setFound(null); tell(null) }} />
       <div className="stack">
-        {ADDRESS.map(([name, label]) => (
+        {isAbroad ? (
+          <label className="tall-field"><span>Adresse, ville et pays</span><input {...field} className="wide-input" value={line} onChange={(event) => { setLine(event.target.value); setFound(null) }} /></label>
+        ) : ADDRESS.map(([name, label]) => (
           <label key={name} className="field">
             <span>{label}</span>
-            <input
-              type="text" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" inputMode={name === 'postCode' ? 'numeric' : 'text'} value={address[name]}
-              onChange={(event) => { setAddress({ ...address, [name]: event.target.value }); setFound(null) }}
-            />
+            <input {...field} inputMode={name === 'postCode' ? 'numeric' : 'text'} value={address[name]} onChange={(event) => { setAddress({ ...address, [name]: event.target.value }); setFound(null) }} />
           </label>
         ))}
         <button type="submit" className="button" disabled={!isReady || isBusy}>{isBusy ? 'Recherche…' : 'Chercher'}</button>
       </div>
       <div>
-        <Leaves items={ADDRESS_LEAVES} />
-        <p className="note is-quiet">En Belgique seulement. Ailleurs, utilisez le plan ou les coordonnées.</p>
+        <Leaves items={isAbroad ? ABROAD_LEAVES : ADDRESS_LEAVES} />
+        {isAbroad && <p className="note">Pour une adresse confidentielle, placez plutôt le repère sur le plan.</p>}
       </div>
       {refusal}
-      {found?.length === 0 && <p className="note" role="status">Le registre ne connaît pas cette adresse. Vérifiez l'orthographe et le code postal, ou placez un repère sur le plan.</p>}
+      {found?.length === 0 && <p className="note" role="status">{isAbroad ? "OpenStreetMap ne connaît pas cette adresse. Vérifiez l'orthographe" : "Le registre ne connaît pas cette adresse. Vérifiez l'orthographe et le code postal"}, ou placez un repère sur le plan.</p>}
       {found && found.length > 0 && (
         <ul className="rows" aria-label="Adresses trouvées">
           {found.map((one) => <li key={one.label}><button type="button" aria-pressed={one.label === picked} onClick={() => pick(one)}>{one.label}</button></li>)}
         </ul>
       )}
+      {isAbroad && <p className="note is-quiet">Recherche : <a href={SEARCH_CREDIT.link} target="_blank" rel="noreferrer">{SEARCH_CREDIT.text}</a></p>}
     </form>
   )
 }
@@ -172,7 +177,7 @@ function PinPlan({ bench, pin, onPin }: { bench: AroundBench; pin: Globe | null;
 
 const FIGURES = [['latitude', 'Latitude'], ['longitude', 'Longitude']] as const
 
-function Figures({ at, onChoose }: { at: Globe | null; onChoose(chosen: Chosen | null): void }) {
+function Figures({ at, onChoose }: { at: Globe | null; onChoose(chosen: Place | null): void }) {
   const text = (value: number | undefined) => (value === undefined ? '' : String(Math.round(value * 1e6) / 1e6).replace('.', ','))
   const [typed, setTyped] = useState({ latitude: text(at?.latitude), longitude: text(at?.longitude) })
 

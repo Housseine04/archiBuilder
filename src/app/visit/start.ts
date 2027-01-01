@@ -1,12 +1,12 @@
 import type { Id, Opening, Point, Project } from '../../core/types'
 import { projectRooms } from '../../plan'
 import { polygonOf } from '../../plan/rooms'
-import { boxOf, contains, type Polygon } from '../../plan/polygon'
+import { boxOf, contains, gapToRing, type Polygon } from '../../plan/polygon'
 import { placesInFront } from '../../shapes/in-front'
 import type { Scene } from '../../view/types'
 import type { Box } from '../framing'
 
-/** A place where a visitor can stand: in a room, or on the floor of a storey that has none yet. */
+/** A place where a visitor can stand: in a room, or on the floor of a storey that has none yet. Never in a duct or over a double height. */
 export interface Stand {
   storey: Id
   at: readonly [number, number, number]
@@ -30,7 +30,8 @@ export function standsOf({ elements }: Project, { storeys, rooms }: Scene, volum
     return box && polygon ? [{ top: box.max[2], polygon }] : []
   })
   const isCarried = ([x, y, z]: Stand['at']) => Math.abs(z - land([x, y])) <= NEAR || floors.some(({ top, polygon }) => Math.abs(top - z) <= NEAR && contains(polygon, [x, y]))
-  const inRooms = rooms.filter(({ at }) => isCarried(at))
+  const isVoid = (id: Id) => { const room = elements[id]; return room?.type === 'room' && room.use === 'void' }
+  const inRooms = rooms.filter(({ id, at }) => !isVoid(id) && isCarried(at))
   return [
     ...inRooms,
     ...storeys.flatMap(({ id, elevation }): Stand[] => {
@@ -62,8 +63,27 @@ export function placeOn(stands: readonly Stand[], storey: Id, asked: Point | nul
   const roomAt = (at: Point | null) => (at ? here.find(({ boundary }) => boundary && contains({ outer: [...boundary] as Point[], holes: [] }, at)) : undefined)
   const within = roomAt(asked)
   if (asked && within) return [asked[0], asked[1], within.at[2]]
-  const gap = ({ at: [x, y] }: Stand) => (near ? Math.hypot(x - near[0], y - near[1]) : 0)
+  const gap = ({ at: [x, y], boundary }: Stand) => (!near ? 0 : boundary ? gapToRing(boundary, ...near) : Math.hypot(x - near[0], y - near[1]))
   return (roomAt(near) ?? here.sort((a, b) => gap(a) - gap(b))[0])?.at ?? null
+}
+
+/** A visit starts this far from people, or nobody sees anything but a shoulder, and this far from the walls. Between the places that are tried. In metres. */
+const PEOPLE = { far: 2.5, wall: 0.5, step: 0.25 }
+
+/** The same place, or the nearest one in the same room that is far enough from everybody. In a small room, the one that is the furthest. */
+export function awayFrom(people: readonly Point[], stands: readonly Stand[], start: Stand['at']): Stand['at'] {
+  const gap = ([x, y]: Point) => Math.min(Infinity, ...people.map((one) => Math.hypot(one[0] - x, one[1] - y)))
+  const boundary = stands.find(({ at, boundary }) => boundary && at[2] === start[2] && contains({ outer: [...boundary] as Point[], holes: [] }, [start[0], start[1]]))?.boundary
+  if (!boundary || gap([start[0], start[1]]) >= PEOPLE.far) return start
+  const room: Polygon = { outer: [...boundary] as Point[], holes: [] }
+  const { minX, minY, maxX, maxY } = boxOf(room.outer)
+  const places: Point[] = []
+  for (let x = minX + PEOPLE.wall; x <= maxX - PEOPLE.wall; x += PEOPLE.step) {
+    for (let y = minY + PEOPLE.wall; y <= maxY - PEOPLE.wall; y += PEOPLE.step) if (contains(room, [x, y], -PEOPLE.wall)) places.push([x, y])
+  }
+  const moved = ([x, y]: Point) => Math.hypot(x - start[0], y - start[1])
+  const [best] = places.sort((a, b) => Math.min(gap(b), PEOPLE.far) - Math.min(gap(a), PEOPLE.far) || moved(a) - moved(b))
+  return best ? [...best, start[2]] : start
 }
 
 /** The first storey above the ground where one can stand, or the highest one of a building that is all below. */

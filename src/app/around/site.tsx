@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { beneath } from '../../around/building'
 import { correct, hide, restore, standAt } from '../../around/commands'
 import { isHidden, standingOf, treeStanding } from '../../around/heights'
@@ -6,6 +6,7 @@ import type { Extract, HeightFrom } from '../../around/types'
 import type { Command, Id, Surroundings } from '../../core/types'
 import { known } from '../../core/values'
 import type { Polygon } from '../../plan/polygon'
+import { useDesk, useWorkshop } from '../context'
 import { typeset } from '../number'
 import { Icon } from '../parts/icons'
 import { NumberField } from '../parts/number-field'
@@ -44,6 +45,10 @@ interface PlanProps extends SitePlanProps {
 }
 
 function Plan({ bench, extract, around, footprint, north, onClose }: PlanProps) {
+  const { desk } = useWorkshop()
+  const canUndo = useDesk((state) => state.canUndo)
+  const canRedo = useDesk((state) => state.canRedo)
+  const dialog = useRef<HTMLDialogElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const board = useRef<ReturnType<typeof createSiteBoard> | null>(null)
@@ -66,6 +71,11 @@ function Plan({ bench, extract, around, footprint, north, onClose }: PlanProps) 
   const doPut = useRef(put)
   doPut.current = put
 
+  useLayoutEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
   useEffect(() => {
     const made = createSiteBoard(frame.current!, canvas.current!, shown, { place: (next) => void doPut.current(next), select: setSelected, placing: setPlacing })
     board.current = made
@@ -78,10 +88,14 @@ function Plan({ bench, extract, around, footprint, north, onClose }: PlanProps) 
   const slide = (by: readonly [number, number]) => put({ grip: 'move', to: { ...placement, at: [placement.at[0] + by[0], placement.at[1] + by[1]] }, moved: 0, turned: 0, along: null })
 
   return (
-    <section className="around-site" aria-label="Plan du site">
+    <dialog ref={dialog} className="around-site" aria-label="Plan du site" onCancel={(event) => { event.preventDefault(); onClose() }} onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation() }}>
       <header>
         <h2>Plan du site</h2>
         <p>Faites glisser le bâtiment pour le déplacer, son anneau pour le tourner. Touchez un voisin pour le corriger.</p>
+        <div>
+          <button type="button" className="icon-button" aria-label="Annuler" disabled={!canUndo} onClick={desk.undo}><Icon name="undo" /></button>
+          <button type="button" className="icon-button" aria-label="Rétablir" disabled={!canRedo} onClick={desk.redo}><Icon name="redo" /></button>
+        </div>
         <button type="button" className="icon-button" aria-label="Fermer le plan du site" onClick={onClose}><Icon name="close" /></button>
       </header>
       <div className="around-stage">
@@ -99,7 +113,7 @@ function Plan({ bench, extract, around, footprint, north, onClose }: PlanProps) 
           <>
             {under.length > 0 && (
               <div className="around-ask">
-                <p>{typeset(under.length === 1 ? 'Un élément de la carte se trouve à la place du bâtiment. Le masquer ?' : `${under.length} éléments de la carte se trouvent à la place du bâtiment. Les masquer ?`)}</p>
+                <p>{typeset(under.length === 1 ? 'Un élément de la carte est à la place du bâtiment ou entre dedans. Le masquer ?' : `${under.length} éléments de la carte sont à la place du bâtiment ou entrent dedans. Les masquer ?`)}</p>
                 <div>
                   <button type="button" className="button is-main" onClick={() => run('Voisins masqués', hide(under.map(({ id }) => id)))}>{under.length === 1 ? 'Masquer' : 'Tout masquer'}</button>
                   <button type="button" className="button" onClick={() => { setSelected(under[0]!.id); board.current?.seek(under[0]!.id) }}>Voir</button>
@@ -113,8 +127,8 @@ function Plan({ bench, extract, around, footprint, north, onClose }: PlanProps) 
                 <div><button type="button" className="button" onClick={() => place('Nord du projet', placement)}>Garder cette orientation</button></div>
               </div>
             )}
-            <NumberField label="Vers l'est" note="Depuis le lieu choisi" value={round(east)} unit="m" onChange={(next) => slide([next - east, 0])} />
-            <NumberField label="Vers le nord" value={round(northward)} unit="m" onChange={(next) => slide([0, next - northward])} />
+            <NumberField label="Vers l'est" note="Depuis le lieu choisi" value={round(east)} unit="m" isSigned onChange={(next) => slide([next - east, 0])} />
+            <NumberField label="Vers le nord" value={round(northward)} unit="m" isSigned onChange={(next) => slide([0, next - northward])} />
             <NumberField
               label="Angle du nord" note="90° : en haut des plans" value={isOpen && !placing?.turned ? null : Math.round(now.north * 10) / 10} unit="deg" isPlain={isOpen}
               onChange={(next) => place('Bâtiment tourné', turned(footprint, placement, next))}
@@ -124,7 +138,7 @@ function Plan({ bench, extract, around, footprint, north, onClose }: PlanProps) 
           </>
         )}
       </div>
-    </section>
+    </dialog>
   )
 }
 

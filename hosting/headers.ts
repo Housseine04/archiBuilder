@@ -1,4 +1,6 @@
-/** Nothing leaves the site: the browser itself refuses any other address. */
+import { MAP_HOSTS } from '../src/around/disclose.ts'
+
+/** Nothing leaves the site, except what the architect asks the services of maps: the browser itself refuses any other address. */
 export const POLICY = {
   'default-src': "'none'",
   // The geometry library is WebAssembly.
@@ -6,7 +8,7 @@ export const POLICY = {
   'worker-src': "'self'",
   'style-src': "'self'",
   'img-src': "'self' blob:",
-  'connect-src': "'self'",
+  'connect-src': ["'self'", ...MAP_HOSTS].join(' '),
   'manifest-src': "'self'",
   'base-uri': "'none'",
   'form-action': "'none'",

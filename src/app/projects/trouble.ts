@@ -50,6 +50,7 @@ function isView(data: unknown): boolean {
   const { camera, display } = data
   return isSpot(camera.position) && isSpot(camera.target) && isNumber(camera.field)
     && typeof display.furniture === 'boolean' && typeof display.labels === 'boolean' && (display.storey === null || isText(display.storey)) && isNumber(display.apart)
+    && [display.people, display.surroundings].every((shown) => shown === undefined || typeof shown === 'boolean')
     && isCut(display.cut) && (display.sun === null || (isObject(display.sun) && display.sun.date instanceof Date && isNumber(display.sun.date.getTime())))
 }
 

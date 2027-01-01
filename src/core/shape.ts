@@ -147,12 +147,14 @@ const ENTRIES: Record<Collection, Check> = {
     name: filled,
     shows: variant('kind', {
       plan: object({ kind: anything, storey: ref('storeys') }),
+      roof: object({ kind: anything }),
       section: object({ kind: anything, section: ref('sections') }),
       elevation: object({ kind: anything, side: ref('elevations') }),
       unknown: object({ kind: anything }),
     }),
   }, {
     size: exactly(2, positive(LIMITS.pixels)),
+    file: object({ id: identifier, name: filled }),
     placed: object({ at: pixel, rotation: number(), metresPerPixel: positive(LIMITS.distance) }),
     source: object({ corners: fourCorners, evened: flag }, { page: number((v) => Number.isInteger(v) && v > 0, 'il faut un numéro de page') }),
   }),

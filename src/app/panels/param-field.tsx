@@ -9,6 +9,7 @@ import { NumberField } from '../parts/number-field'
 import { useRefusal } from '../parts/refusal'
 import { counted, followers, given, isShared, sharedBy, usualGlobal } from '../sharing'
 import { common, type Some } from './common'
+import { isOffset, wrongSide } from './offsets'
 import { usePanel } from './pages'
 import { useRun } from './run'
 import { SharePage } from './share'
@@ -22,6 +23,7 @@ interface SharedProps {
   onOpen?: (() => void) | undefined
   /** Without buttons. A value that is not known never has any: there is nothing to start from. */
   isPlain?: boolean
+  isSigned?: boolean
   /** Says nothing of what follows it, where that is written in full. */
   isQuiet?: boolean
 }
@@ -38,7 +40,7 @@ export function GlobalField({ id, label, isQuiet, isPlain, ...rest }: SharedProp
   return (
     <NumberField
       {...rest} label={label ?? name} value={value} isPlain={isPlain || value === null} unit={unit} doubtful={DOUBT.size} note={isQuiet ? undefined : label ? sharedBy(count) : counted(count)}
-      onChange={(next) => run(`${name} : ${written(next, unit)}`, [{ do: 'set', in: 'globals', id, field: ['value'], to: given(next) }])}
+      onChange={(next) => wrongSide(id, next) ?? run(`${name} : ${written(next, unit)}`, [{ do: 'set', in: 'globals', id, field: ['value'], to: given(next) }])}
     />
   )
 }
@@ -51,7 +53,7 @@ export function LevelField({ id, label, isQuiet, isPlain, ...rest }: SharedProps
   const value = known(level.elevation) ?? null
   return (
     <NumberField
-      {...rest} label={label ?? level.name} value={value} isPlain={isPlain || value === null} unit="m" doubtful={DOUBT.level} note={isQuiet ? undefined : counted(followers(project, 'levels', id).length)}
+      {...rest} label={label ?? level.name} value={value} isPlain={isPlain || value === null} unit="m" doubtful={DOUBT.level} isSigned note={isQuiet ? undefined : counted(followers(project, 'levels', id).length)}
       onChange={(next) => run(`Niveau ${level.name} : ${metres(next)}`, [{ do: 'set', in: 'levels', id, field: ['elevation'], to: given(next) }])}
     />
   )
@@ -85,7 +87,7 @@ export function ParamField({ places, field, label, rule, isPlain, onOpen }: Para
 
   if (param && isShared(param)) {
     const leave = value !== null && !isPlain && <button type="button" className="link" onClick={() => tell(give(given(value), `${label} : valeur propre`))}>Donner sa propre valeur</button>
-    return <><GlobalField id={param.global} label={label} action={leave || undefined} onOpen={openPage} {...(isPlain && { isPlain })} />{refusal}</>
+    return <><GlobalField id={param.global} label={label} isSigned={isOffset(field)} action={leave || undefined} onOpen={openPage} {...(isPlain && { isPlain })} />{refusal}</>
   }
   const [first] = places
   const element = places.length === 1 && first.in === 'elements' && !isPlain ? find(project.elements, first.id) : undefined
@@ -100,7 +102,7 @@ export function ParamField({ places, field, label, rule, isPlain, onOpen }: Para
     <>
       <NumberField
         label={label} value={value} unit={unit} action={follow || undefined} onOpen={openPage}
-        isPlain={isPlain || value === null} {...(!param && { empty: 'divers' })} doubtful={rangeOf(field)}
+        isPlain={isPlain || value === null} {...(!param && { empty: 'divers' })} doubtful={rangeOf(field)} isSigned={isOffset(field)}
         onChange={(next) => give(given(next), `${label} : ${written(next, unit)}`)}
       />
       {refusal}

@@ -24,7 +24,8 @@ export function relay(request: Request, path: string): Request | Response {
   const [, square, edition] = /^\/(\d{6})\/(\d{8})$/.exec(path) ?? []
   const from = path === '/editions' ? EDITIONS
     : square && edition ? `${HOST}/UrbIS/Vector/M8/UrbIS-Buildings3D/SHP/UrbISBuildings3D_31370_SHP_${square}_${edition}.zip` : null
-  return from ? new Request(from, { headers: { Range: range }, redirect: 'error' }) : refusal(404, 'Adresse inconnue.')
+  // Led elsewhere, the answer is not a part of the file: `passed` refuses it.
+  return from ? new Request(from, { headers: { Range: range }, redirect: 'manual' }) : refusal(404, 'Adresse inconnue.')
 }
 
 /** What the service answered, without anything of its own but the bytes. */

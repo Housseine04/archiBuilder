@@ -1,4 +1,4 @@
-import type { Element, ElementType, Project, Value } from '../core/types'
+import type { Element, ElementType, Id, Opening, Project, Value, Wall } from '../core/types'
 import { find } from '../core/values'
 import { lastOf } from './heights'
 import type { Scene } from './scene'
@@ -18,6 +18,25 @@ export const NO_CHOICES: Choices = {
 
 type Of<T extends ElementType> = Extract<Element, { type: T }>
 
+const openingAs = ({ kind, width, height, sill, leaf, panels }: Of<'opening'>): Choices['opening'] => ({ kind, width, height, sill, ...(leaf && { leaf }), ...(panels && { panels }) })
+
+/** Another composition: the line and the mark of an external wall are those of the last wall that has it, and never those of another kind of wall. */
+export function ofAssembly(project: Project, storey: Id, { base, top }: Pick<Wall, 'base' | 'top'>, assembly: Id): NonNullable<Choices['wall']> {
+  const same = Object.values(project.elements).filter((element): element is Of<'wall'> => element.type === 'wall' && element.assembly === assembly)
+  const { line, external } = same.findLast((one) => one.storey === storey) ?? same.at(-1) ?? { line: 'centre', external: false }
+  return { assembly, line, external, base, top }
+}
+
+/** Another kind of opening, with what was given for it last: in hand, on the storey, or else anywhere. What was given for one kind says nothing about another one. */
+export function ofKind(project: Project, storey: Id, { opening, openings }: Choices, kind: Opening['kind']): Pick<Choices, 'opening' | 'openings'> {
+  const same = Object.values(project.elements).filter((element): element is Of<'opening'> => element.type === 'opening' && element.kind === kind)
+  const last = same.findLast((one) => one.storey === storey) ?? same.at(-1)
+  return {
+    opening: openings?.[kind] ?? (last ? openingAs(last) : { kind, width: UNKNOWN, height: UNKNOWN, sill: UNKNOWN }),
+    openings: { ...openings, [opening.kind]: opening },
+  }
+}
+
 /** What the architect gave last on this storey is offered again, where nothing was chosen yet. */
 export function offered(scene: Scene, choices: Choices): Choices {
   const from = <T extends ElementType, C>(type: T, choice: (last: Of<T>) => C): C | undefined => {
@@ -26,7 +45,7 @@ export function offered(scene: Scene, choices: Choices): Choices {
   }
   const offers: Partial<Choices> = {
     wall: from('wall', ({ assembly, line, external, base, top }) => ({ assembly, line, external, base, top })),
-    opening: from('opening', ({ kind, width, height, sill, leaf, panels }) => ({ kind, width, height, sill, ...(leaf && { leaf }), ...(panels && { panels }) })),
+    opening: from('opening', openingAs),
     // A choice has no distance from its level: one that had some is not offered at another height.
     slab: from('slab', ({ assembly, top }) => (top.offset ? undefined : { assembly, level: top.level })),
     roof: from('roof', ({ assembly, top, slopes }) => {

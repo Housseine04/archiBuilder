@@ -47,6 +47,7 @@ export function emptyVilla(known: { heights?: number[]; facade?: number } = {}):
       { use: 'partition', name: 'Cloison', thickness: unknown }, { use: 'floor', name: 'Plancher', thickness: unknown },
     ],
   })
+  if (typeof project === 'string') throw new Error(project)
   const sheet = (id: string, name: string, shows: unknown): Command => ({ do: 'add', to: 'sheets', entry: { id, name, shows, size: SIZE } })
   return after(project, [
     { do: 'add', to: 'sections', entry: { id: 'A', name: 'Coupe AA', from: [-2, 9.55], to: [16, 9.55] } },

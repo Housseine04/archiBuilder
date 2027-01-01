@@ -2,6 +2,7 @@ import { RULES, type Rule } from '../../core/check'
 import type { Field, Param } from '../../core/types'
 import { resolve } from '../../core/values'
 import { setAll } from '../panels/common'
+import { isOffset } from '../panels/offsets'
 import { given, sharedBy, followers, isShared } from '../sharing'
 import { UNIT, written } from '../number'
 import { NumberField } from '../parts/number-field'
@@ -42,7 +43,7 @@ export function Figure({ detail: { project, run, elements, onOpen }, field, labe
     return (
       <>
         <NumberField
-          label={label} value={shown} unit={unit} onOpen={open} isPlain={isPlain || shown === null} action={leave || undefined}
+          label={label} value={shown} unit={unit} onOpen={open} isPlain={isPlain || shown === null} isSigned={isOffset(field)} action={leave || undefined}
           note={[note, sharedBy(followers(project, 'globals', global).length)].filter(Boolean).join(' · ')}
           onChange={(next) => run(named(next), [{ do: 'set', in: 'globals', id: global, field: ['value'], to: given(turned(next)) }])}
         />
@@ -52,7 +53,7 @@ export function Figure({ detail: { project, run, elements, onOpen }, field, labe
   }
   return (
     <NumberField
-      label={label} value={shown} unit={unit} note={note} onOpen={open} isPlain={isPlain || shown === null} {...(!found && { empty: 'divers' })}
+      label={label} value={shown} unit={unit} note={note} onOpen={open} isPlain={isPlain || shown === null} isSigned={isOffset(field)} {...(!found && { empty: 'divers' })}
       onChange={(next) => (isOptional && next === 0 ? give(null, `${label} : aucun`) : give(given(turned(next)), named(next)))}
       onClear={() => give({ status: 'unknown' }, `${label} : à préciser`)}
     />

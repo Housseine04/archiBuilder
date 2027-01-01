@@ -1,6 +1,6 @@
 import { startAuthentication, startRegistration, WebAuthnError } from '@simplewebauthn/browser'
 import { createStore, type Store } from '../app/store'
-import { isRefused, reasonOf, Refused, type Client } from './api'
+import { isRefused, Lost, reasonOf, Refused, type Client } from './api'
 import type { Copies } from './copies'
 import type { Me } from './types'
 
@@ -18,8 +18,8 @@ export interface Account {
   /** These give the reason in French when it does not work, or null. */
   signIn(): Promise<string | null>
   signInWithCode(code: string): Promise<string | null>
-  /** Gives the recovery codes the first time, and null for one more device. */
-  register(name: string, invitation?: string): Promise<{ codes: string[] | null } | { reason: string }>
+  /** Gives the recovery codes the first time, and null for one more device. `isPerhapsDone` when nobody knows whether it was done. */
+  register(name: string, invitation?: string): Promise<{ codes: string[] | null } | { reason: string; isPerhapsDone: boolean }>
   /** For what asks for a recent passkey: signs in again when the server wants it, then does the same thing. */
   confirmed<T>(job: () => Promise<T>): Promise<T>
   /** The server no longer knows this session. */
@@ -32,6 +32,9 @@ const WORDS: Partial<Record<string, string>> = {
   AbortError: "L'identification n'a pas abouti. Réessayez.",
   InvalidStateError: 'Cet appareil est déjà enregistré. Connectez-vous.',
 }
+/** The server may have taken it before the connection was lost. The code of the invitation is then of no more use. */
+const PERHAPS = 'Pas de connexion. Quand elle sera revenue, essayez de vous connecter avec cet appareil : il est peut-être déjà ajouté. Sinon, recommencez.'
+const TRY = 'Cet appareil est peut-être déjà ajouté : essayez de vous connecter avec lui.'
 const IMPOSSIBLE = "Ce navigateur ne permet pas de se connecter avec Face ID, une empreinte ou le code de l'appareil."
 
 const reasonFor = (error: unknown): string =>
@@ -39,6 +42,8 @@ const reasonFor = (error: unknown): string =>
 
 export function createAccount({ ask }: Client, passkeys: Passkeys, copies: Pick<Copies, 'me' | 'keepMe'>): Account {
   const state = createStore<{ me: Me | null }>({ me: null })
+  /** This device was sent once without a clear answer: it may be in the account. */
+  let isInDoubt = false
 
   function know(me: Me) {
     state.set({ me })
@@ -63,15 +68,23 @@ export function createAccount({ ask }: Client, passkeys: Passkeys, copies: Pick<
     signInWithCode: (code) => told(ask('POST /api/sign-in/code', { body: { code } }).then(know)),
     async register(name, invitation) {
       const ticket = invitation === undefined ? {} : { invitation }
+      let isSent = false
       try {
         const optionsJSON = await ask('POST /api/register/options', { body: ticket })
         const response = await passkeys.create({ optionsJSON })
+        isSent = true
         const { codes } = await ask('POST /api/register', { body: { ...ticket, name, response } })
         // The codes are shown once: nothing that fails from here on may hide them.
         await ask('GET /api/me').then(know, () => undefined)
         return { codes }
       } catch (error) {
-        return { reason: reasonFor(error) }
+        isInDoubt ||= isSent && (error instanceof Lost || isRefused(error, 'refused'))
+        if (error instanceof Lost) return { reason: isSent ? PERHAPS : reasonFor(error), isPerhapsDone: isSent }
+        // Somebody may have an account since: the page then shows the other ways in.
+        await ask('GET /api/me').then(know, () => undefined)
+        // The invitation was good a moment ago: the browser sends again by itself what had no answer, and it serves once.
+        const isPerhapsDone = isInDoubt && isRefused(error, 'refused')
+        return { reason: isPerhapsDone ? `${reasonFor(error)} ${TRY}` : reasonFor(error), isPerhapsDone }
       }
     },
     async confirmed(job) {

@@ -9,8 +9,13 @@ class Made {
   readonly got: ToWorker[] = []
   isEnded = false
   private listen: (event: { data: FromWorker }) => void = () => undefined
+  /** What the browser says when it cannot have the file of the worker. */
+  refuse: () => void = () => undefined
   constructor() { Made.all.push(this) }
-  addEventListener(name: string, listener: (event: { data: FromWorker }) => void) { if (name === 'message') this.listen = listener }
+  addEventListener(name: string, listener: (event: { data: FromWorker }) => void) {
+    if (name === 'message') this.listen = listener
+    if (name === 'error') this.refuse = listener as () => void
+  }
   postMessage(message: ToWorker) { this.got.push(message) }
   terminate() { this.isEnded = true }
   says(data: FromWorker) { this.listen({ data }) }
@@ -57,6 +62,17 @@ test('a drawing that never comes does not hold back the others: after two minute
   expect(answers).toEqual(['plan:a Ce calcul est trop long.', 'plan:b'])
 })
 
+test('a new worker gets the heights of the maps again, before the project', () => {
+  const { engine, worker } = started()
+  const heights = { id: 'town', relief: { reach: 5, step: 5, across: 3, heights: new Float64Array(9) } }
+  engine.setHeights(heights)
+  engine.restart(sampleVilla())
+  expect(worker().got.map(({ kind }) => kind)).toEqual(['heights', 'project'])
+  engine.setHeights(null)
+  engine.restart(sampleVilla())
+  expect(worker().got.map(({ kind }) => kind)).toEqual(['project'])
+})
+
 test('ten drawings that take a minute each are waited for', () => {
   const { engine, stopped, worker } = started()
   worker().says(shapes)
@@ -74,4 +90,30 @@ test('the files of the worker can take long on a slow connection', () => {
   void engine.ask('sheet', { id: 'plan:a' })
   vi.advanceTimersByTime(10 * MINUTE)
   expect(stopped).not.toHaveBeenCalled()
+})
+
+test('files that are refused for a moment are asked again, and nothing that was asked meanwhile is lost', async () => {
+  const told = vi.fn()
+  vi.stubGlobal('window', { dispatchEvent: told })
+  const { engine, stopped, worker } = started()
+  const answer = engine.ask('map', { storey: 'ground' })
+  worker().refuse()
+  vi.advanceTimersByTime(3000)
+  // The geometry library this time, which the worker asks for itself.
+  worker().says({ kind: 'missing' })
+  vi.advanceTimersByTime(3000)
+  expect([Made.all.length, told.mock.calls.length, stopped.mock.calls.length]).toEqual([3, 2, 0])
+  expect(worker().got.map(({ kind }) => kind)).toEqual(['project', 'ask'])
+  worker().says(shapes)
+  worker().says({ kind: 'answer', number: 1, answer: null })
+  expect(await answer).toBeNull()
+
+  // Later on it starts anew, as often as the first time, and then says that it cannot.
+  engine.restart(sampleVilla())
+  for (let n = 0; n < 6; n++) {
+    expect(stopped).not.toHaveBeenCalled()
+    worker().refuse()
+    vi.advanceTimersByTime(3000)
+  }
+  expect([Made.all.length, stopped.mock.calls.length]).toEqual([9, 1])
 })

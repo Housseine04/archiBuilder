@@ -23,10 +23,14 @@ export interface Shelf {
   amend(kept: Kept, change: (now: Kept) => Kept): void
   /** Notes that it is opened now, which changes nothing of it. */
   open(kept: Kept): void
+  /** For good, at once. */
+  erase(id: Id): void
   keepMine(mine: Mine): void
   forgetMine(id: Id): void
   /** Told when another tab changed a project. */
   onTheirs(listener: (kept: Kept) => void): () => void
+  /** Done once every change is written. Fails when this device does not keep one of them. */
+  settle(): Promise<void>
 }
 
 const DAY = 24 * 60 * 60 * 1000
@@ -50,8 +54,10 @@ function changed(now: Kept, change: Change): Kept {
   return { ...next, version: VERSION, revision: now.revision + (isSame ? 0 : 1) }
 }
 
-export function createShelf(place: Place, found: Found): Shelf {
-  const isOver = ({ removed, version }: Kept) => version <= VERSION && removed !== null && Date.now() - removed > KEEPING_DAYS * DAY
+/** `before`: when the app was opened here the time before, or null. A clock that is wrong for one opening then erases nothing. */
+export function createShelf(place: Place, found: Found, before: number | null): Shelf {
+  const today = Math.min(Date.now(), before ?? 0)
+  const isOver = ({ removed, version }: Kept) => version <= VERSION && removed !== null && today - removed > KEEPING_DAYS * DAY
   const all = found?.all ?? []
   const state = createStore<ShelfState>({ all: new Map(all.filter((one) => !isOver(one)).map((one) => [one.id, one])), library: found?.library ?? [], keeping: 'kept', unkept: NONE })
   const listeners = new Set<(kept: Kept) => void>()
@@ -100,7 +106,7 @@ export function createShelf(place: Place, found: Found): Shelf {
 
   async function write() {
     const ids = new Set([...due, ...small.keys()])
-    if (ids.size + mineDue.size === 0) return
+    if (ids.size + mineDue.size + state.get().unkept.length === 0) return
     // What was changed in the meantime has its own turn, and is not refused yet.
     const unkept: Id[] = []
     let [isRefused, isOvertaken] = [false, false]
@@ -141,7 +147,8 @@ export function createShelf(place: Place, found: Found): Shelf {
       }
       if (changes.length > 0) await amendOne(id, changes)
     })
-    if (isKept) return isOvertaken ? 'overtaken' : 'kept'
+    // Erased in the meantime, nothing of it is left to keep.
+    if (isKept || !state.get().all.has(id)) return isOvertaken ? 'overtaken' : 'kept'
     if (isWhole) due.add(id)
     if (changes.length > 0) small.set(id, [...changes, ...(small.get(id) ?? []).filter((one) => !changes.includes(one))])
     return 'refused'
@@ -177,8 +184,8 @@ export function createShelf(place: Place, found: Found): Shelf {
       if (!other || due.has(other.id) || small.has(other.id)) continue
       const mine = state.get().all.get(other.id)
       if (other.revision !== (seen.get(other.id) ?? 0)) takeIn(other)
-      // Opened or copied elsewhere: the content is the same, and so is the history of whoever has it open.
-      else if (mine && (mine.opened !== other.opened || mine.uncopied !== other.uncopied)) remember({ ...other, project: mine.project, views: mine.views })
+      // Opened, copied or sent elsewhere: the content is the same, and so is the history of whoever has it open.
+      else if (mine && (mine.opened !== other.opened || mine.uncopied !== other.uncopied || mine.sent?.as !== other.sent?.as)) remember({ ...other, project: mine.project, views: mine.views })
     }
   }
 
@@ -207,11 +214,26 @@ export function createShelf(place: Place, found: Found): Shelf {
     put,
     amend,
     open,
+    erase(id) {
+      const { all } = state.get()
+      state.set({ all: new Map([...all].filter(([other]) => other !== id)) })
+      due.delete(id)
+      small.delete(id)
+      next(() => place.remove(id).catch(() => undefined))
+      next(write)
+    },
     keepMine: (mine) => keepLibrary(mine.id, [...state.get().library.filter(({ id }) => id !== mine.id), mine], () => place.keepMine(mine)),
     forgetMine: (id) => keepLibrary(id, state.get().library.filter((one) => one.id !== id), () => place.forgetMine(id)),
     onTheirs(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
+    },
+    async settle() {
+      // Nothing is ever written then, and the architect was told.
+      if (!found) return
+      next(write)
+      for (let last; last !== storage;) await (last = storage)
+      if (due.size + small.size + mineDue.size > 0) throw new Error('This device keeps no more')
     },
   }
 }

@@ -1,5 +1,7 @@
 import type { Point } from '../core/types'
+import { partsOf } from '../draw/region'
 import type { Spot } from '../draw/types'
+import type { Polygon } from '../plan/polygon'
 import { cutBy } from './cut'
 import type { Place } from './eye'
 import type { Pad } from './pad'
@@ -54,16 +56,20 @@ export function drawView(pad: Pad, scene: Scene, view: View, { onPaper, sun, fla
     })
   }
   for (const { points, weight } of view.lines) {
-    const on = points.map(onPaper)
-    if (on.length === 2) pad.line(on[0]!, on[1]!, weight, { isDouble: weight === 'profile' })
-    else pad.path(on, weight)
+    const whole = points.map(onPaper)
+    for (const on of whole.every(isOnField) ? [whole] : partsOf(whole, [PAPER], 'inside')) {
+      if (on.length === 2) pad.line(on[0]!, on[1]!, weight, { isDouble: weight === 'profile' })
+      else pad.path(on, weight)
+    }
   }
 }
 
 const facing = ({ normal }: Plane, sun: Place) => normal[0] * sun[0] + normal[1] * sun[1] + normal[2] * sun[2]
 
-/** Nothing of the ground is drawn nearer to the edge of the field, in millimetres. */
+/** Nothing is drawn nearer to the edge of the field, in millimetres: a ramp can go further than the paper. */
 const EDGE = 4
+const PAPER: Polygon = { outer: [[EDGE, EDGE], [FIELD.width - EDGE, EDGE], [FIELD.width - EDGE, FIELD.height - EDGE], [EDGE, FIELD.height - EDGE]], holes: [] }
+const isOnField = ([x, y]: Spot) => x >= EDGE && x <= FIELD.width - EDGE && y >= EDGE && y <= FIELD.height - EDGE
 /** The part of a surface that is on the paper. */
 const onField = (ring: readonly Spot[]): Spot[] => cutBy(cutBy(cutBy(cutBy(ring,
   ([x]) => x - EDGE), ([x]) => FIELD.width - EDGE - x), ([, y]) => y - EDGE), ([, y]) => FIELD.height - EDGE - y)
