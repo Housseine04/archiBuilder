@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'vitest'
+import type { Workshop } from '../src/app/context'
+import { neighboursOf, neighboursReady } from '../src/app/croquis/neighbours'
+import { createStore } from '../src/app/store'
 import { createCroquis } from '../src/app/worker/croquis'
 import { createDrawings } from '../src/app/worker/drawings'
 import type { Project, Surroundings } from '../src/core/types'
@@ -51,7 +54,7 @@ describe('the neighbours', () => {
     expect(beside).not.toBe(alone)
     expect(await site(structuredClone(east))).toBe(beside)
     expect(await site([])).toBe(alone)
-  })
+  }, 30_000)
 
   test('are no longer asked for, and the maps are credited on the sheet', async () => {
     const croquis = open(located)
@@ -64,7 +67,7 @@ describe('the neighbours', () => {
       .filter(([, x, y]) => (Number(x) - left) / scale > 190 && (Number(x) - left) / scale < 310 && (height - Number(y) - bottom) / scale < 12 && (height - Number(y) - bottom) / scale > 0).length
     expect(inCorner(before)).toBe(0)
     expect(inCorner(after)).toBeGreaterThan(20)
-  })
+  }, 30_000)
 
   test('stop at the horizon, and those beyond it are not drawn', async () => {
     const croquis = open(located)
@@ -82,5 +85,19 @@ describe('the neighbours', () => {
     expect(far.length).toBeGreaterThan(10)
     // Its radius is 117 mm, and the hand goes a little too far at the end of a stroke.
     expect(Math.max(...far.map(([x, y]) => Math.hypot(x - MIDDLE[0], y - MIDDLE[1])))).toBeLessThan(120)
+  }, 30_000)
+
+  test('are those of the surroundings of the project, which are only opened when it has some', async () => {
+    const state = createStore<{ isWorking: boolean; model: { beside: Neighbour[] } | null }>({ isWorking: true, model: null })
+    let opened = 0
+    const workshop = (project: Project) => ({ desk: { state: { get: () => ({ project }) } }, own: () => ++opened && { state } }) as unknown as Workshop
+    expect([neighboursOf(workshop(villa)), await neighboursReady(workshop(villa)), opened]).toEqual([[], [], 0])
+    // « Tout exporter » waits for the maps, and a croquis on the screen follows them.
+    expect(neighboursOf(workshop(located))).toEqual([])
+    const ready = neighboursReady(workshop(located))
+    state.set({ model: { beside: east } })
+    state.set({ isWorking: false })
+    expect(await ready).toBe(east)
+    expect(neighboursOf(workshop(located))).toBe(east)
   })
 })

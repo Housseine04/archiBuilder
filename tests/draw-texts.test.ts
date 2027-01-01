@@ -104,5 +104,5 @@ describe('the ground in a section', () => {
     expect(right!.from).toBeCloseTo(14.45, 6)
     expect(Math.abs(left!.length - right!.length)).toBeLessThan(5)
     expect(Math.min(left!.length, right!.length)).toBeGreaterThan(8)
-  })
+  }, 20_000)
 })

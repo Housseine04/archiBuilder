@@ -35,11 +35,12 @@ export function SetDialog({ onClose }: { onClose(): void }) {
   async function make() {
     const drawings = groups.flatMap(({ ids }) => ids)
     await run('Export de tout le projet', async ({ progress, signal }) => {
+      // Before the views, which show the surroundings too.
+      const neighbours = await (await import('../croquis/neighbours')).neighboursReady(workshop)
       const [across, up] = sheetFormat && missingForSheets(project.settings).length === 0 ? space(sheetFormat, style?.block?.place) : [0, 0]
       const order = { width: Math.round(across * PICTURE), height: Math.round(up * PICTURE), soft: false, signal }
       const images = across > 0 ? await stage.pictures(views.map((one) => one.view), order, (share) => progress(share * SHARES.pictures)) : []
       const pictures = images.map((image, i) => ({ title: views[i]!.title, image }))
-      const neighbours = (await import('../croquis/neighbours')).neighboursOf(workshop)
       const files: File[] = []
       if (hasImages) {
         files.push(...pictures.map(({ title, image }) => fileOf(project.name, title, 'png', image)))

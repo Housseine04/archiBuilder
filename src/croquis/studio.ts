@@ -1,5 +1,5 @@
 import type { CroquisId, Id, Project } from '../core/types'
-import { pageSvg } from '../draw'
+import { missingForSheets, pageSvg } from '../draw'
 import type { Page, Spot } from '../draw'
 import { analyse } from '../project'
 import type { Shape } from '../shapes/types'
@@ -75,10 +75,7 @@ export function createStudio(shapes: () => ReadonlyMap<Id, Shape>, neighbours: (
         notes: notes.map(({ leader, written, ...note }) => ({ ...note, leader: tracesSvg(leader, place, scale), written: tracesSvg(written, place, scale) })),
       }
     },
-    page(project, id) {
-      const { page: { page, lacks } } = make(project, id)
-      return lacks.length > 0 ? null : page
-    },
+    page: (project, id) => (missingForSheets(project.settings).length > 0 ? null : make(project, id).page.page),
   }
 }
 
