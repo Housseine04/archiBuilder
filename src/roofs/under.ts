@@ -1,6 +1,6 @@
 import type { Point } from '../core/types'
 import { contains } from '../plan/polygon'
-import type { Volume } from '../shapes/kit'
+import type { Volume } from '../shapes/types'
 import { cross, distance, dot, minus, moved, SAME, unit } from './net'
 import { kept, merged, polygonsOf } from './rings'
 import { heightOn } from './slopes'
@@ -68,10 +68,13 @@ export function partsWithin(loops: ReadonlyArray<readonly Point[]>, from: Point,
 }
 
 /** Everything above what one sees from below, up to a height that is above all of it: taken from a wall, it makes the wall end under the roof. */
-export function aboveCeiling({ ceiling }: BuiltRoof, height: number): Volume {
-  const outline = polygonsOf(merged(ceiling.map(loopsOf)))
-  return between(outline.map((polygon) => ({ side: null, run: 0, slope: 0, rise: [0, 0], level: height, polygon })), ceiling)
-}
+export const aboveCeiling = ({ ceiling }: Pick<BuiltRoof, 'ceiling'>, height: number): Volume => between(flatOver(ceiling, height), ceiling)
+
+/** The same downwards, from what one sees from below to a height that is under all of it. */
+export const belowCeiling = ({ ceiling }: Pick<BuiltRoof, 'ceiling'>, height: number): Volume => between(ceiling, flatOver(ceiling, height))
+
+const flatOver = (surface: Surface, level: number): Surface =>
+  polygonsOf(merged(surface.map(loopsOf))).map((polygon) => ({ sides: [], run: 0, slope: 0, rise: [0, 0], level, polygon }))
 
 /** The parts of a surface that are lower than a height, and the lines where it has that height. */
 export function lowerThan(surface: Surface, height: number): { loops: Point[][][]; lines: Array<[Point, Point]> } {

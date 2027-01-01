@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Icon } from './icons'
 
 interface FoldProps {
   label: string
@@ -13,7 +14,7 @@ export function Fold({ label, summary, isOpen: startsOpen = false, children }: F
   const [isOpen, setIsOpen] = useState(startsOpen)
   return (
     <details className="fold" open={isOpen} onToggle={(event) => setIsOpen(event.currentTarget.open)}>
-      <summary><span>{label}</span>{summary && <span className="figure">{summary}</span>}</summary>
+      <summary><span>{label}</span>{summary && <span className="figure">{summary}</span>}<Icon name="down" /></summary>
       {isOpen && children}
     </details>
   )

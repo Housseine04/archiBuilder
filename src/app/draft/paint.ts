@@ -86,6 +86,8 @@ export function paintGrid(pen: Canvas, view: View, { width, height }: Size) {
 
 /** Letters in pixels: they follow the zoom between these sizes. */
 const LETTERS = { least: 10.5, most: 15, metres: 0.23 }
+/** Free space kept between two names, in pixels. */
+const APART = 5
 const BADGE = 9
 const DOT = 2.5
 
@@ -111,23 +113,30 @@ export function paintLabels(pen: Canvas, labels: readonly Label[], view: View): 
   const hasPlace = ([x, y]: Spot, text: string, font: string) => {
     const half = widthOf(text, font) / 2
     const box = { minX: x - half, minY: y - size / 2, maxX: x + half, maxY: y + size / 2 }
-    const isFree = !taken.some((one) => box.minX < one.maxX && box.maxX > one.minX && box.minY < one.maxY && box.maxY > one.minY)
+    const isFree = !taken.some((one) => box.minX < one.maxX + APART && box.maxX > one.minX - APART && box.minY < one.maxY && box.maxY > one.minY)
     if (isFree) taken.push(box)
     return isFree
+  }
+  // What is asked and where it is cut are always shown, so that the names give way.
+  for (const { at, look } of labels) {
+    if (look === 'room') continue
+    const [x, y] = toScreen(view, at)
+    taken.push({ minX: x - BADGE, minY: y - BADGE, maxX: x + BADGE, maxY: y + BADGE })
   }
   const rooms = labels.filter(({ look }) => look === 'room').map((label) => {
     const [x, y] = toScreen(view, label.at)
     const name = [x, y - size * 0.62] as const
     return { ...label, centre: [x, y] as const, name, isNamed: hasPlace(name, label.text, fonts.name), under: [x, y + size * 0.62] as const }
   })
+  // From far away a name that has no place of its own is a dot, until one comes nearer.
+  for (const { isNamed, isIncomplete, centre } of rooms) {
+    if (isNamed) continue
+    disc(pen, centre, DOT)
+    pen.fillStyle = isIncomplete ? COLOUR.incomplete : COLOUR.quiet
+    pen.fill()
+  }
   for (const { at, text, figure = '', isIncomplete, centre, name, isNamed, under } of rooms) {
-    // From far away a name that has no place of its own is a dot, until one comes nearer.
-    if (!isNamed) {
-      disc(pen, centre, DOT)
-      pen.fillStyle = isIncomplete ? COLOUR.incomplete : COLOUR.quiet
-      pen.fill()
-      continue
-    }
+    if (!isNamed) continue
     // The figure gives its place to the names. What is incomplete is then said by the colour of the name.
     const isShown = hasPlace(under, figure, fonts.figure)
     const half = Math.max(widthOf(text, fonts.name), isShown ? widthOf(figure, fonts.figure) : 0) / 2

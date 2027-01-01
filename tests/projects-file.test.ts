@@ -105,3 +105,33 @@ test('the date of a project is written as one says it', () => {
   expect(dayText(new Date(2027, 2, 1, 9, 5).getTime(), now)).toBe('1 mars')
   expect(dayText(new Date(2026, 10, 26).getTime(), now)).toBe('26 nov. 2026')
 })
+
+test('a file that is too heavy is not called the file of something else', async () => {
+  const shelf = await device().tab()
+  const heavy = { size: 101 * 1024 * 1024, text: () => Promise.reject(new Error('Never read')) } as unknown as File
+  expect(await openFile(shelf, heavy)).toBe('Ce fichier est trop lourd : un projet archiBuilder pèse moins de 100 Mo.')
+  const lost = { size: 10, text: () => Promise.reject(new Error('Gone')) } as unknown as File
+  expect(await openFile(shelf, lost)).toBe("Ce fichier n'a pas pu être lu. Choisissez-le à nouveau.")
+})
+
+test('a copy that another program put on several lines is one of ours, whole or cut short', () => {
+  const lines = JSON.stringify(JSON.parse(text(villa())), null, 2)
+  expect(typeof readCopy(lines)).toBe('object')
+  expect(readCopy(lines.slice(0, 5000))).toBe(DAMAGED)
+})
+
+test('numbers that no building has are refused, before anything tries to draw them', () => {
+  const of = (type: string, change: (element: Record<string, unknown>) => void) => {
+    const project = villa()
+    change(Object.values(project.elements).find((one) => one.type === type) as unknown as Record<string, unknown>)
+    return readCopy(text(project))
+  }
+  const given = (value: number) => ({ status: 'confirmed', value, origin: { kind: 'architect' } })
+  expect(of('stair', (stair) => { stair['risers'] = given(5e7) })).toBe(DAMAGED)
+  expect(of('opening', (opening) => { opening['panels'] = given(5e7) })).toBe(DAMAGED)
+  expect(of('wall', (wall) => { wall['path'] = { points: [[0, 0], [1e300, 0]] } })).toBe(DAMAGED)
+  const project = villa()
+  const [assembly] = Object.values(project.assemblies)
+  ;(assembly as { layers: unknown[] }).layers = Array.from({ length: 5000 }, () => assembly!.layers[0])
+  expect(readCopy(text(project))).toBe(DAMAGED)
+})

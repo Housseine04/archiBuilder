@@ -1,8 +1,8 @@
 import { listen } from '../../view/gestures'
 import { createMotion, scaledAt, type View } from '../parts/motion'
+import { EDGE, wholeIn, type Size } from './whole'
 
-/** Display choices: the white space around a sheet in pixels, and the largest view in pixels per millimetre. */
-const EDGE = 20
+/** Display choice: the largest view, in pixels per millimetre. */
 const CLOSEST = 24
 /** The sharp picture is drawn once the hands rest this long. */
 const REST = 110
@@ -16,9 +16,9 @@ export interface Paper {
   dispose(): void
 }
 
-/** A sheet under the fingers. The picture follows them at once, then a sharp one of what is visible replaces it. */
-export function createPaper(frame: HTMLElement, image: HTMLImageElement, canvas: HTMLCanvasElement): Paper {
-  let size = { width: 1, height: 1 }
+/** A sheet under the fingers. The picture follows them at once, then a sharp one of what is visible replaces it. `buttons` stand in a corner of the frame. */
+export function createPaper(frame: HTMLElement, image: HTMLImageElement, canvas: HTMLCanvasElement, buttons: HTMLElement): Paper {
+  let size: Size = { width: 1, height: 1 }
   let id = ''
   /** From the top left corner of the sheet, and in pixels for one millimetre. */
   let view: View = { x: 0, y: 0, scale: 1 }
@@ -30,23 +30,24 @@ export function createPaper(frame: HTMLElement, image: HTMLImageElement, canvas:
   let held: { view: View; at: readonly [number, number] } | null = null
 
   const room = () => ({ width: frame.clientWidth, height: frame.clientHeight })
-  function whole(): View {
-    const { width, height } = room()
-    const scale = Math.max(0.01, Math.min((width - 2 * EDGE) / size.width, (height - 2 * EDGE) / size.height))
-    return { scale, x: (width - size.width * scale) / 2, y: (height - size.height * scale) / 2 }
-  }
+  const whole = () => wholeIn(size, room(), buttons.offsetWidth > 0 ? { left: buttons.offsetLeft, top: buttons.offsetTop } : null)
 
   /** No smaller than whole, and never pushed out of sight. */
   function within({ x, y, scale }: View): View {
     const { width, height } = room()
-    const next = Math.min(CLOSEST, Math.max(whole().scale, scale))
-    const place = (at: number, long: number, space: number) => (long <= space - 2 * EDGE ? (space - long) / 2 : Math.min(EDGE, Math.max(space - EDGE - long, at)))
-    return { scale: next, x: place(x, size.width * next, width), y: place(y, size.height * next, height) }
+    const { view, ...part } = whole()
+    const next = Math.min(CLOSEST, Math.max(view.scale, scale))
+    const place = (at: number, long: number, space: number, part: number) => {
+      if (long <= part - 2 * EDGE + 0.01) return (part - long) / 2
+      const ends = [EDGE, space - EDGE - long]
+      return Math.min(Math.max(...ends), Math.max(Math.min(...ends), at))
+    }
+    return { scale: next, x: place(x, size.width * next, width, part.width), y: place(y, size.height * next, height, part.height) }
   }
 
   function show(next: View) {
     view = within(next)
-    isWhole = view.scale <= whole().scale * 1.001
+    isWhole = view.scale <= whole().view.scale * 1.001
     image.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale / base})`
     canvas.style.visibility = 'hidden'
     clearTimeout(timer)
@@ -73,7 +74,7 @@ export function createPaper(frame: HTMLElement, image: HTMLImageElement, canvas:
 
   /** What is under `at` stays there. */
   const around = (view: View, at: readonly [number, number], factor: number): View =>
-    scaledAt(view, at, Math.min(CLOSEST, Math.max(whole().scale, view.scale * factor)))
+    scaledAt(view, at, Math.min(CLOSEST, Math.max(whole().view.scale, view.scale * factor)))
   const middle = () => [room().width / 2, room().height / 2] as const
 
   const unlisten = listen(frame, {
@@ -96,10 +97,10 @@ export function createPaper(frame: HTMLElement, image: HTMLImageElement, canvas:
       show(around(view, at, factor))
     },
     tap: () => undefined,
-    twice: (at) => goTo(isWhole ? around(view, at, 3) : whole()),
+    twice: (at) => goTo(isWhole ? around(view, at, 3) : whole().view),
     locks: () => false,
   })
-  const watcher = new ResizeObserver(() => (isWhole ? show(whole()) : show(view)))
+  const watcher = new ResizeObserver(() => (isWhole ? show(whole().view) : show(view)))
   watcher.observe(frame)
   image.addEventListener('load', sharpen)
 
@@ -110,15 +111,15 @@ export function createPaper(frame: HTMLElement, image: HTMLImageElement, canvas:
       size = { width: sheet.width, height: sheet.height }
       if (isOther) {
         motion.stop()
-        base = whole().scale
+        base = whole().view.scale
         image.style.width = `${size.width * base}px`
         image.style.height = `${size.height * base}px`
-        show(whole())
+        show(whole().view)
       }
       image.src = sheet.url
     },
     zoom: (factor) => goTo(around(view, middle(), factor)),
-    fit: () => goTo(whole()),
+    fit: () => goTo(whole().view),
     slide(dx, dy) {
       motion.stop()
       slide(dx, dy)

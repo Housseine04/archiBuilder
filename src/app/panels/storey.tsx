@@ -4,7 +4,7 @@ import { levelAbove, storeysOf } from '../../core/storeys'
 import type { Id, Level, Storey } from '../../core/types'
 import { find } from '../../core/values'
 import { useDesk, useWorkshop } from '../context'
-import { written } from '../number'
+import { DOUBT, written } from '../number'
 import { Dialog } from '../parts/dialog'
 import { NumberField } from '../parts/number-field'
 import { useRefusal } from '../parts/refusal'
@@ -27,7 +27,7 @@ export function StoreyPage({ id }: { id: Id }) {
     <>
       <TextField label="Nom" value={name} onChange={(text) => run(`Étage ${text}`, [{ do: 'set', in: 'storeys', id, field: ['name'], to: text }])} />
       <NumberField
-        label="Hauteur, de sol à sol" value={height} unit="m" isPlain={height === null}
+        label="Hauteur, de sol à sol" value={height} unit="m" doubtful={DOUBT.size} isPlain={height === null}
         onChange={(next) => (next > 0 ? run(`Hauteur de ${name} : ${written(next, 'm')}`, giveHeight(project, storey, next)) : 'Il faut une valeur supérieure à zéro.')}
       />
       {following.length > 0 && <p className="note is-quiet">{storey.order < 0 ? 'Descendent' : 'Montent'} avec elle : {levelNames(following)}.</p>}

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { Project, SectionLine } from '../src/core/types'
 import { planLines } from '../src/app/parts/plan-picture'
-import { elevationName, newElevation, newSection, nextSectionName, pulled, setSection, turnElevation, turnSection } from '../src/app/panels/view-commands'
+import { cutText, elevationName, isCutAway, newElevation, newSection, nextSectionName, pulled, setSection, turnElevation, turnSection } from '../src/app/panels/view-commands'
 import { add, after, building, given, refusal } from './core-sample'
 
 const AA: SectionLine = { id: 'A', name: 'AA', from: [0, 4], to: [10, 4] }
@@ -71,4 +71,14 @@ test('a new façade takes a side that has none, then it is turned', () => {
   const next = after(project, [newElevation(project, 'new')])
   expect(next.elevations['new']!.towards).toBe(270)
   expect(after(next, turnElevation(next.elevations['new']!, -45)).elevations['new']!.towards).toBe(315)
+})
+
+test('a cut that leaves nothing of a storey ends when this storey is chosen, and says its height meanwhile', () => {
+  const cut = { kind: 'horizontal', height: 5.25 } as const
+  expect(cutText(cut)).toBe('Coupe à +5,25')
+  // Storeys at 3,20 and 6,30: the cut goes through the first, and takes the second away.
+  expect(isCutAway(cut, 3.2)).toBe(false)
+  expect(isCutAway(cut, 6.3)).toBe(true)
+  expect(isCutAway({ kind: 'vertical', angle: 90, offset: 0 }, 6.3)).toBe(false)
+  expect(isCutAway(null, 6.3)).toBe(false)
 })

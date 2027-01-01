@@ -46,7 +46,8 @@
 .sheets-table .sheets-state { position: absolute; inset: 0; height: fit-content; padding: 16px 20px; background: var(--paper); color: var(--ink); }
 
 .sheets-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px calc(20px + var(--right)) calc(28px + var(--bottom)) 20px; border-left: 1px solid var(--rule); touch-action: pan-y; }
-.sheets-panel .field input, .sheets-panel .field select, .sheets-form .field input, .sheets-form .field select { width: 190px; }
+.sheets-panel .field input, .sheets-form .field input { width: 190px; }
+:is(.sheets-panel, .sheets-form) .field .select { min-width: 190px; }
 .sheets-panel h3 { padding-top: 24px; }
 .sheets-panel .note { padding: 6px 0; }
 .sheets-panel .is-removal { color: var(--refused); }
@@ -101,7 +102,8 @@
 .sheets-card.is-out img { opacity: .45; }
 .sheets-tools { display: flex; gap: 20px; }
 .sheets-tools button { display: flex; align-items: center; gap: 6px; min-height: var(--touch); font-size: 14px; color: var(--accent); }
-.sheets-card .field input, .sheets-card .field select { width: 66%; }
+.sheets-card .field input { width: 66%; }
+.sheets-card .field .select { min-width: 66%; }
 .sheets-foot { display: flex; align-items: center; gap: 12px; flex: none; padding: 12px calc(20px + var(--right)) calc(12px + var(--bottom)) 24px; border-top: 1px solid var(--rule); }
 .sheets-foot p:not(.refusal) { flex: 1; font-size: 14px; color: var(--quiet); }
 
@@ -123,7 +125,8 @@
   .sheets-small img { max-height: 52px; }
   .sheets-row { gap: 10px; }
   .sheets-desk { grid-template-columns: minmax(0, 1fr) 320px; }
-  .sheets-panel .field input, .sheets-panel .field select, .sheets-form .field input, .sheets-form .field select { width: 176px; }
+  .sheets-panel .field input, .sheets-form .field input { width: 176px; }
+  :is(.sheets-panel, .sheets-form) .field .select { min-width: 176px; }
 }
 
 /* Upright: the sheet above, what is said of it below */

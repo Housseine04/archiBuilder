@@ -91,6 +91,11 @@ describe('what cannot be dug', () => {
   it('says why', () => {
     expect(read(well(box(2, -2, 4, 0), -2, sloped(95), open, open, open)).problems)
       .toEqual(["La cour anglaise « Patio » n'est pas creusée : la pente d'un talus se mesure depuis l'horizontale, entre 0 et 90 degrés."])
+    const why = (dig: Dig) => read(dig).problems.map((problem) => problem.replace("La cour anglaise « Patio » n'est pas creusée : ", ''))
+    expect(why(well(box(2, -2, 4, 0), -2, open, open, open))).toEqual(['son contour a 4 côtés, et 3 disent ce qui retient la terre.'])
+    expect(why(well(box(2, -2, 4, 0), -2, held(-0.2), open, open, open))).toEqual(["l'épaisseur d'un mur de soutènement est supérieure à zéro."])
+    expect(why(well({ points: [[0, 0], [2, 3], [2, 0], [0, 5]] }, -2, open, open, open, open))).toEqual(['son contour se croise.'])
+    expect(why(well({ points: [[0, 0], [2, 0], [4, 0]] }, -2, open, open, open))).toEqual(["son contour n'entoure aucune surface."])
   })
 })
 

@@ -1,8 +1,10 @@
 import { decimal, squareMetres } from '../core/french'
 import type { Point, Room } from '../core/types'
 import type { Polygon } from '../plan'
-import { boxOf } from '../plan/polygon'
+import { boxOf, contains } from '../plan/polygon'
+import { topsOfArcs } from './bows'
 import { chain } from './chain'
+import { uncovered } from './clip'
 import { settingsOf, settle, type Row } from './label'
 import type { Look } from './look'
 import { grown, line, moved, words, type Box } from './paper'
@@ -17,17 +19,34 @@ const STEP = 1
 const OPEN = 25
 /** From this cost on, a name is easier to read beside the building. */
 const TOO_COVERED = 60
-/** From a wall to the dimension that runs along it, and the shortest one that is drawn. */
+/** From a wall to the dimension that runs along it, and the shortest one that is drawn. Its figure stands on one side of it: on the other one it may go nearer in a small room. */
 const FROM_WALL = 5
+const NEAREST = 2.5
 const SHORTEST = 14
-/** What a dimension of a room may cross: a few light lines, but neither a text nor a wall. Furniture is never crossed. */
+/** What a dimension of a room may cross: a few light lines, but neither a text nor a wall. Furniture is never crossed: at most the line goes on behind it. */
 const TOO_HEAVY = 24
+/** What is seen of a dimension at each of its ends before it goes behind furniture. */
+const SEEN = 2
+/** What the stroke at the end of a dimension takes on each side, for letters of the usual size. */
+const END = 0.8
 /** Where the figure of a dimension stands when the middle is taken, as a part of the length away from it. */
 const ASIDE = [-0.12, 0.12, -0.24, 0.24, -0.36, 0.36]
+/** More places for it, where a small or a furnished room has only a few white gaps: 0, 0.04, -0.04, 0.08… */
+const ANYWHERE = Array.from({ length: 21 }, (_, i) => Math.ceil(i / 2) * (i % 2 === 0 ? -0.04 : 0.04))
+/** How a dimension is drawn, from the clearest to the last one. */
+const WAYS = [
+  { places: [0], isBehind: false, under: FROM_WALL },
+  { places: ASIDE, isBehind: false, under: FROM_WALL },
+  { places: ANYWHERE, isBehind: false, under: NEAREST },
+  { places: ANYWHERE, isBehind: true, under: NEAREST },
+]
+/** A wall of an old house may lean by 4 degrees and still be measured as if it were square to the dimension. */
+const SQUARE = Math.tan((4 * Math.PI) / 180)
 /** What a crossed line costs, compared with a millimetre of length. */
 const CROSSED = 2
 /** The sign of a floor level is made smaller where there is little room. */
 const LEVEL_SIZES = [1, 0.75]
+const AROUND_LEVEL = 1
 
 export interface PlanRoom {
   room: Room
@@ -38,11 +57,11 @@ export interface PlanRoom {
   at: Spot
 }
 
-/** What is written in a room. Nothing when the style leaves out both its name and its area. */
+/** What is written in a room. Nothing when the style leaves out both its name and its area. A void has no area. */
 export function rowsOfRoom({ room, area }: PlanRoom, { font, size, hides }: Look): Row[] {
   return [
     ...(room.name && !hides.has('room-names') ? [{ text: room.name, size: size.room, strong: true, ink: 'text', font } satisfies Row] : []),
-    ...(hides.has('areas') ? [] : [{ text: area === null ? 'surface à compléter' : squareMetres(area), size: size.area, strong: false, ink: area === null ? 'incomplete' : 'text', font } satisfies Row]),
+    ...(hides.has('areas') || room.use === 'void' ? [] : [{ text: area === null ? 'surface à compléter' : squareMetres(area), size: size.area, strong: false, ink: area === null ? 'incomplete' : 'text', font } satisfies Row]),
   ]
 }
 
@@ -61,67 +80,92 @@ const isOnThisSide = (at: Spot, box: Box, walls: Ground) => {
   return walls.under(box) === 0 && ([[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]] as const).every((corner) => walls.along(at, corner) === 0)
 }
 
-/** The two main sizes of a room, each on the line where it crosses the least, and no furniture. Left out when there is no room for them. */
-export function roomSizes({ boundary }: PlanRoom, ground: Ground, furniture: Ground, mm: number, look: Look): Mark[] {
-  if (!boundary) return []
-  const main = longestSide(boundary.outer)
-  return [main, [-main[1], main[0]] as const].map(forwards).flatMap((direction) => {
-    const middle = widestAcross(boundary, direction, [0], ground, furniture, mm, look)
-    const marks = middle.length > 0 ? middle : widestAcross(boundary, direction, ASIDE, ground, furniture, mm, look)
-    ground.add(marks, WEIGHT.text)
-    return marks
-  })
+/** Where the lines of a plan are, and apart from them its furniture and its texts. */
+export interface PlanGround {
+  all: Ground
+  furniture: Ground
+  texts: Ground
+  /** The places that the furniture fills. */
+  items: readonly Polygon[]
 }
 
-function longestSide(ring: readonly Point[]): Spot {
-  let best: Spot = [1, 0]
-  let longest = 0
-  ring.forEach(([x, y], i) => {
+/** The two main sizes of a room, each on the line where it crosses the least, and behind the furniture where no line is free. Left out when there is no room for them. */
+export function roomSizes({ boundary }: PlanRoom, ground: PlanGround, mm: number, look: Look): Mark[] {
+  if (!boundary) return []
+  for (const main of sidesOf(boundary.outer)) {
+    const sizes = [main, [-main[1], main[0]] as const].map(forwards).flatMap((direction) => {
+      let marks: Mark[] = []
+      for (const way of WAYS) if (marks.length === 0) marks = widestAcross(boundary, direction, way, ground, mm, look)
+      // The other size of the room crosses this one, but not its figure.
+      ground.all.add(marks, WEIGHT.furniture)
+      const figures = marks.filter(({ kind }) => kind === 'text')
+      for (const one of [ground.all, ground.texts]) one.add(figures, WEIGHT.text)
+      return marks
+    })
+    if (sizes.length > 0) return sizes
+  }
+  return []
+}
+
+/** The directions of the sides of a room, the longest first. */
+function sidesOf(ring: readonly Point[]): Spot[] {
+  const sides = ring.map(([x, y], i): { at: Spot; length: number } => {
     const [nx, ny] = ring[(i + 1) % ring.length]!
     const length = Math.hypot(nx - x, ny - y)
-    if (length <= longest) return
-    longest = length
-    best = [(nx - x) / length, (ny - y) / length]
-  })
-  return best
+    return { at: [(nx - x) / length, (ny - y) / length], length }
+  }).sort((a, b) => b.length - a.length)
+  const isSame = ([ax, ay]: Spot, [bx, by]: Spot) => Math.min(Math.abs(ax * by - ay * bx), Math.abs(ax * bx + ay * by)) < SQUARE
+  return sides.filter(({ at, length }, i) => length > SHORTEST && !sides.slice(0, i).some((longer) => isSame(longer.at, at))).map(({ at }) => at)
 }
 
 /** From left to right, or upwards, as the figures are read. */
 const forwards = ([x, y]: Spot): Spot => (x < -1e-6 || (Math.abs(x) <= 1e-6 && y < 0) ? [-x, -y] : [x, y])
 
 /** The dimension between two walls square to a direction, with its figure at one of some places along it. */
-function widestAcross(boundary: Polygon, [dx, dy]: Spot, places: readonly number[], ground: Ground, furniture: Ground, mm: number, look: Look): Mark[] {
+function widestAcross(boundary: Polygon, [dx, dy]: Spot, { places, isBehind, under }: typeof WAYS[number], { all: ground, furniture, texts, items }: PlanGround, mm: number, look: Look): Mark[] {
   const turn = ([x, y]: Point): Point => [x * dx + y * dy, y * dx - x * dy]
   const flat: Polygon = { outer: boundary.outer.map(turn), holes: boundary.holes.map((hole) => hole.map(turn)) }
   const box = boxOf(flat.outer)
-  const walls = ringsOf(flat).flatMap((ring) => ring.flatMap(([x, y], i) => {
-    const [nx, ny] = ring[(i + 1) % ring.length]!
-    return Math.abs(nx - x) < 0.01 ? [{ x, low: Math.min(y, ny), high: Math.max(y, ny) }] : []
-  }))
-  const isWall = (x: number, y: number) => walls.some((wall) => Math.abs(wall.x - x) < 0.01 && y > wall.low && y < wall.high)
+  const walls = ringsOf(flat).flatMap((ring) => {
+    const tops = topsOfArcs(ring)
+    return ring.flatMap(([x, y], i) => {
+      const [nx, ny] = ring[(i + 1) % ring.length]!
+      const lean = (nx - x) / (ny - y)
+      return Math.abs(lean) < SQUARE ? [{ x, y, lean, low: Math.min(y, ny), high: Math.max(y, ny), top: tops[i]! }] : []
+    })
+  })
+  /** Where a wall that the line meets is measured. A round one where it goes furthest, a hair away, and not where the line happens to fall. */
+  const endAt = (x: number, y: number) => {
+    const wall = walls.find((one) => Math.abs(one.x + (y - one.y) * one.lean - x) < 0.01 && y > one.low && y < one.high)
+    return wall && (wall.top ?? x)
+  }
   let best: { marks: Mark[]; weight: number } | undefined
-  for (let y = box.minY + FROM_WALL; y <= box.maxY - FROM_WALL + 1e-6; y += 1) {
+  for (let y = box.minY + under; y <= box.maxY - FROM_WALL + 1e-6; y += 1) {
     for (const part of partsOf([[box.minX - 1, y], [box.maxX + 1, y]], [flat], 'inside')) {
-      const [from, to] = [part[0]![0], part.at(-1)![0]]
-      if (to - from < SHORTEST * Math.max(1, look.texts) || !isWall(from, y) || !isWall(to, y)) continue
+      const [from, to] = [endAt(part[0]![0], y), endAt(part.at(-1)![0], y)]
+      if (from === undefined || to === undefined || to - from < SHORTEST * Math.max(1, look.texts)) continue
       const back = (u: number, v: number): Spot => [u * dx - v * dy, u * dy + v * dx]
       const at = back(from, y)
-      if ([-1, 0, 1].some((aside) => furniture.along(back(from, y + aside), back(to, y + aside)) > 0)) continue
+      const met = [-1, 0, 1].reduce((total, aside) => total + furniture.along(back(from, y + aside), back(to, y + aside)), 0)
+      if (met > 0 && !isBehind) continue
+      if (isBehind && [[from, from + SEEN], [to - SEEN, to]].some(([a, b]) => partsOf([back(a!, y), back(b!, y)] as Point[], items, 'inside').length > 0)) continue
+      if ([at, back(to, y)].some(([u, v]) => texts.under(grown({ minX: u, minY: v, maxX: u, maxY: v }, END * look.texts)) > 0)) continue
       // What the line crosses, and what it would run along.
       const crossed = [-1, 0, 1].reduce((total, aside) => total + ground.along(back(from + 1.5, y + aside), back(to - 1.5, y + aside)), 0)
       // The longest is the most useful, then the one nearest to a wall.
       const weight = crossed * CROSSED - (to - from) + Math.min(y - box.minY, box.maxY - y) * 0.05
-      if (crossed > TOO_HEAVY || (best && weight >= best.weight)) continue
+      if (crossed - met > TOO_HEAVY || (best && weight >= best.weight)) continue
       const marks = chain([0, (to - from) / mm], mm, { at, direction: [dx, dy], reach: 0 }, look)
       const figure = marks.find((mark) => mark.kind === 'text')!
       const middleAt = (aside: number) => back((from + to) / 2 + aside * (to - from), y + 0.7 + figure.size * 0.36)
       const [width, height] = [textWidth(figure.text, figure.size, figure) / 2, figure.size * 0.45]
       const [halfX, halfY] = [Math.abs(dx) * width + Math.abs(dy) * height, Math.abs(dy) * width + Math.abs(dx) * height]
-      const isFree = ([u, v]: Spot) => ground.under({ minX: u - halfX, maxX: u + halfX, minY: v - halfY, maxY: v + halfY }) === 0
+      const isFree = ([u, v]: Spot) => ground.under({ minX: u - halfX, maxX: u + halfX, minY: v - halfY, maxY: v + halfY }) === 0 && !items.some((item) => contains(item, [u, v]))
       const aside = places.find((place) => isFree(middleAt(place)))
       if (aside === undefined) continue
       const along = aside * (to - from)
-      best = { marks: marks.map((mark) => (mark === figure ? moved([figure], [dx * along, dy * along])[0]! : mark)), weight }
+      const placed = marks.map((mark) => (mark === figure ? moved([figure], [dx * along, dy * along])[0]! : mark))
+      best = { marks: isBehind ? uncovered(placed, items) : placed, weight }
     }
   }
   return best?.marks ?? []
@@ -136,7 +180,7 @@ export function floorLevel(elevation: number, shape: Polygon, wanted: Spot, grou
     const boxAt = ([x, y]: Spot): Box => ({ minX: x - radius, maxX: x - radius + width, minY: y - radius, maxY: y + radius })
     const found = bestPlace(placesIn(boxOf(shape.outer), STEP), wanted, (spot) => {
       const box = boxAt(spot)
-      return fits(box, shape) ? ground.under(box) : null
+      return fits(box, shape) ? ground.under(grown(box, AROUND_LEVEL)) : null
     }, 0.12)
     if (!found || found.weight >= WEIGHT.text) continue
     const [x, y] = found.place

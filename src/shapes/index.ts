@@ -4,13 +4,15 @@ import { groupBy } from '../core/values'
 import type { Polygon } from '../plan'
 import { aroundRoom, siteOf, type Around } from './around'
 import { makeBlock, makeFloor } from './blocks'
-import { wallTops } from './coping'
+import { floorsOver, wallTops, type WallTop } from './coping'
+import { createKit } from './geometry'
 import { makeItem } from './items'
-import { createKit, type Kit } from './kit'
+import { limited, type Block, type Kit } from './kit'
 import { makeLining } from './linings'
 import { makeRailing } from './railings'
+import { meetingOf, type Meeting } from './roofs'
 import { makeStair } from './stairs'
-import { outdoorSides, placedWalls, type Sides } from './storeys'
+import { outdoorSides, placedWalls, type PlacedWall, type Sides } from './storeys'
 import type { Shape } from './types'
 import { makeWall } from './walls'
 
@@ -28,6 +30,9 @@ export interface Shaper {
 }
 
 const SOLID = 'solid:'
+
+/** The elements that end where others begin: the walls and pillars under a sloped roof, and this roof around those that go through it. */
+const MEETING = new Set<Element['type']>(['wall', 'pillar', 'roof'])
 
 /** What the volumes of one output were made from, beside the values that the core follows. */
 interface Made {
@@ -51,9 +56,12 @@ export async function createShaper(): Promise<Shaper> {
       const sidesOf = (element: Solid) => (element.type === 'wall' && element.external ? outdoors(element.storey).get(element.id) : undefined)
       const site = siteOf(project)
       const around = once((room: Room) => aroundRoom(project, room, site))
-      const tops = lazy(() => wallTops(Object.keys(project.storeys).flatMap(site.walls), site.plates()))
-      const nearTo = (element: Solid) => (element.type === 'wall' ? tops().get(element.id)?.onTop : element.type === 'room' ? around(element) : undefined)
-      const traits = once((element: Solid) => traitsOf(element, openings.get(element.id) ?? [], sidesOf(element), nearTo(element)))
+      const standing = lazy(() => Object.keys(project.storeys).flatMap(site.walls))
+      const tops = lazy(() => wallTops(standing(), site.plates()))
+      const over = lazy(() => floorsOver(site.uprights(), site.plates()))
+      const nearTo = (element: Solid) => (element.type === 'wall' ? topOutlines(walls(element.storey).get(element.id)!, tops().get(element.id) ?? []) : element.type === 'room' ? around(element) : undefined)
+      const meeting = once((element: Solid) => (site.slopes().length > 0 && MEETING.has(element.type) ? meetingOf(element, site.uprights(), site.slopes()) : undefined))
+      const traits = once((element: Solid) => traitsOf(element, openings.get(element.id) ?? [], sidesOf(element), nearTo(element), over().get(element.id), meeting(element)))
 
       const due = new Set(changed?.flatMap((output) => (output.startsWith(SOLID) ? [output.slice(SOLID.length)] : [])) ?? [...made.keys(), ...solids.keys()])
       // The core counts every room of a storey where a wall changed. What is around a room says whether its linings do.
@@ -67,9 +75,10 @@ export async function createShaper(): Promise<Shaper> {
         const element = solids.get(id)
         made.delete(id)
         if (!element) continue
+        const own = limited(kit, [...(meeting(element)?.taken() ?? []), ...(element.type === 'pillar' ? over().get(id) ?? [] : [])])
         const fresh = element.type === 'wall'
-          ? makeWall(project, element, openings.get(id) ?? [], walls(element.storey).get(id)!, sidesOf(element), tops().get(id), kit)
-          : [element.type === 'room' ? makeLining(element, around(element), kit) : makeOther(project, element, kit)]
+          ? makeWall(project, element, openings.get(id) ?? [], walls(element.storey).get(id)!, sidesOf(element), tops().get(id) ?? [], over().get(id) ?? [], own)
+          : [element.type === 'room' ? makeLining(element, around(element), kit) : makeOther(project, element, own)]
         for (const shape of fresh) result.set(shape.id, shape)
         made.set(id, { ids: fresh.map((shape) => shape.id), traits: traits(element) })
       }
@@ -87,11 +96,11 @@ export async function createShaper(): Promise<Shaper> {
   }
 }
 
-type Solid = Exclude<Element, { type: 'opening' }>
+type Solid = Exclude<Element, { type: 'opening' | 'limit' }>
 
 /** A room has no volume, but the finishes that were chosen for it have one. */
 const isSolid = (element: Element): element is Solid =>
-  element.type !== 'opening' && (element.type !== 'room' || Object.keys(element.finishes ?? {}).length > 0)
+  element.type !== 'opening' && element.type !== 'limit' && (element.type !== 'room' || Object.keys(element.finishes ?? {}).length > 0)
 
 function makeOther(project: Project, element: Exclude<Solid, Wall | Room>, kit: Kit): Shape {
   switch (element.type) {
@@ -103,12 +112,19 @@ function makeOther(project: Project, element: Exclude<Solid, Wall | Room>, kit: 
   }
 }
 
+/** What is at the top of a wall, which the walls joined to it change, and what stands on it. */
+const topOutlines = ({ shape }: PlacedWall, tops: readonly WallTop[]): Polygon[] =>
+  [...(shape.ok ? [shape.upper?.outline, shape.cap?.outline] : []).filter((one) => one !== undefined), ...tops.flatMap(({ onTop }) => onTop)]
+
 /**
- * What a shape shows that the core does not count as a change of its volume: its storey, which finish it has among
- * those that look the same, the side of a wall that other walls or a terrace leave outdoors, and what stands on a wall or
+ * What a shape shows that the core does not count as a change of its volume: its storey, the use of a room, which finish it has among
+ * those that look the same, the side of a wall that other walls or a terrace leave outdoors, and what stands on a wall, over it or
  * around a room.
  */
-function traitsOf(element: Solid, openings: Opening[], sides: Sides | undefined, near: Polygon[] | Around | null | undefined): string {
-  const own = (one: Solid | Opening) => [one.id, one.storey, 'finish' in one ? one.finish : undefined, 'finishes' in one ? one.finishes : undefined]
-  return JSON.stringify([own(element), openings.map(own), sides, near])
+function traitsOf(element: Solid, openings: Opening[], sides: Sides | undefined, near: Polygon[] | Around | null | undefined, over: readonly Block[] | undefined, meeting: Meeting | undefined): string {
+  const own = (one: Solid | Opening) => [
+    one.id, one.storey, 'use' in one ? one.use : undefined, 'finish' in one ? one.finish : undefined, 'finishes' in one ? one.finishes : undefined, 'edge' in one ? one.edge : undefined,
+    'cap' in one ? one.cap?.finish : undefined, 'ledge' in one ? one.ledge?.finish : undefined,
+  ]
+  return JSON.stringify([own(element), openings.map(own), sides, near, over, meeting?.content])
 }

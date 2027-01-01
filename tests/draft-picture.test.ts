@@ -4,6 +4,8 @@ import { belowOf, coveredOf, PAPER, pictureOf, storeyUnder } from '../src/app/dr
 import type { Mark } from '../src/draw/types'
 import { analyse, emptyProject, type Id, type Project } from '../src/project'
 import { incompleteVilla, sampleVilla } from '../src/samples/villa'
+import { add, after, given, set } from './core-sample'
+import { at, box, house, limit, room, shell, slab } from './levels-house'
 
 /** The villa is drawn several times. */
 const SLOW = 30_000
@@ -60,6 +62,37 @@ describe('the plan on which one draws', () => {
 
   test('an empty storey is an empty sheet', () => {
     expect(drawn(emptyProject('new', 'Essai'), 'none')).toEqual({ marks: [], labels: [], box: null })
+  })
+})
+
+describe('what is rare', () => {
+  const ground = slab('ground', box(-0.34, -0.34, 12.34, 6.34), at('zero'))
+
+  test('a void has its name and a cross, and no area to complete', () => {
+    const project = house(...shell('wall'), ground, room('hall', 'Entrée', [2, 3]), limit('line', [5, 0], [5, 6]), room('well', 'Vide', [9, 3], { use: 'void' }))
+    const { labels } = drawn(project, 'rdc')
+    expect(labels.map(({ text, figure, isIncomplete }) => [text, figure?.replace(/\s/g, ' '), isIncomplete])).toEqual([['Entrée', '30,00 m²', false], ['Vide', undefined, false]])
+    // Where nothing closes it, that is what is missing.
+    const open = house(ground, room('well', 'Vide', [9, 3], { use: 'void' }))
+    expect(drawn(open, 'rdc').labels).toMatchObject([{ text: 'Vide', figure: 'contour à fermer', isIncomplete: true }])
+  })
+
+  test('a footing shows its holes, and in the colour of what waits when one does not know where it ends', () => {
+    const project = house(add('elements', { id: 'footing', type: 'footing', storey: 'rdc', outline: box(0, 0, 4, 3), holes: [box(1, 1, 2, 2)], top: at('zero', -0.5), depth: given(0.4) }))
+    const rings = (one: Project, ink: string) => drawn(one, 'rdc').marks.flatMap((mark) => (mark.kind === 'line' && mark.ink === ink ? [mark.points.map(([x, y]) => [x / PAPER, y / PAPER])] : []))
+    expect(rings(project, 'hidden')).toEqual([[[0, 0], [4, 0], [4, 3], [0, 3]], [[1, 1], [2, 1], [2, 2], [1, 2]]])
+    expect(rings(project, 'incomplete')).toEqual([])
+    expect(rings(after(project, [set('footing', ['extent'], 'unknown')]), 'incomplete')).toEqual([[[0, 0], [4, 0], [4, 3], [0, 3]]])
+  })
+
+  test('a high window over the floor of the next storey belongs to the plan of that storey', () => {
+    const high = add('elements', { id: 'high', type: 'opening', storey: 'rdc', wall: 'wall-south', kind: 'window', position: given(8), width: given(1.2), sill: given(3.5), height: given(1) })
+    const tall = [...shell('wall', [0, 12], { top: at('high', 3) }), ground, room('sejour', 'Séjour', [3, 3])]
+    const marksOf = (project: Project) => drawn(project, 'rdc').marks.length
+    const withFloor = [...tall, slab('deck', box(7, -0.34, 12.34, 6.34), at('high'), { storey: 'et' })]
+    // Over a double height, one sees it from the ground floor.
+    expect(marksOf(house(...tall, high))).toBeGreaterThan(marksOf(house(...tall)))
+    expect(marksOf(house(...withFloor, high))).toBe(marksOf(house(...withFloor)))
   })
 })
 

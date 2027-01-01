@@ -1,7 +1,10 @@
-import { anything, bySide, choice, identifier, isObject, LIMITS, list, number, object, param, ref, text, variant } from './check'
+import { anything, bySide, choice, identifier, LIMITS, list, number, object, param, ref, text, variant } from './check'
 import type { Check } from './check'
 import { quoted } from './french'
-import type { Field, Id, Param, Roof, RoofOpening } from './types'
+import { dividedOnce, panes } from './opening'
+import type { Field, Roof, RoofOpening } from './types'
+
+const window = dividedOnce(object({ position: param('distance'), sill: param('distance'), width: param('size'), height: param('size') }, panes))
 
 /** What a sloped roof can have besides the slopes of its sides. The sides of its holes are counted after those of its outline. */
 export function roofParts(sides: number): Record<string, Check> {
@@ -16,9 +19,13 @@ export function roofParts(sides: number): Record<string, Check> {
     })),
     flatAbove: param('size'),
     eaves: choice('plumb', 'square'),
+    edge: ref('finishes'),
     openings: list(variant('kind', {
       window: object({ ...place, length: param('size') }, looks),
-      dormer: object({ ...place, height: param('size'), walls: param('size'), slopes: object({}, { front: param('slope'), sides: param('slope') }) }, { ...looks, overhang: param('size') }),
+      dormer: object(
+        { ...place, height: param('size'), walls: param('size'), slopes: object({}, { front: param('slope'), sides: param('slope') }) },
+        { ...looks, overhang: param('size'), window },
+      ),
     }), 0, '', LIMITS.holes),
   }
 }
@@ -38,6 +45,10 @@ const OF_OPENING: Record<string, string> = {
   walls: "l'épaisseur des murs", overhang: 'le débord', front: 'la pente avant', sides: 'la pente des côtés',
 }
 
+const OF_DORMER_WINDOW: Record<string, string> = {
+  position: 'la distance au côté gauche', sill: "la hauteur d'allège", width: 'la largeur', height: 'la hauteur', mullions: 'la place du montant', transoms: 'la place de la traverse',
+}
+
 /** What a value of a roof measures, such as "le débord du côté 3". Undefined for those that every element can have. */
 export function roofValueName(roof: Roof, at: Field): string | undefined {
   const last = String(at.at(-1))
@@ -47,27 +58,11 @@ export function roofValueName(roof: Roof, at: Field): string | undefined {
     case 'flatAbove': return 'la hauteur de la partie plate'
     case 'openings': {
       const opening = roof.openings?.[Number(at[1])]
-      return opening && `${OF_OPENING[last]} ${opening.name ? `de ${roofOpeningName(opening)}` : `d'${roofOpeningName(opening)}`}`
+      if (!opening) return undefined
+      const ofOpening = opening.name ? `de ${roofOpeningName(opening)}` : `d'${roofOpeningName(opening)}`
+      if (at[2] !== 'window') return `${OF_OPENING[last]} ${ofOpening}`
+      return `${OF_DORMER_WINDOW[String(at[3])]}${typeof at[4] === 'number' ? ` ${at[4] + 1}` : ''} de la fenêtre ${ofOpening}`
     }
     default: return undefined
   }
-}
-
-/** "Quel est le débord du côté 3 du toit « Maison », en mètres ?" */
-export function roofQuestion(roof: Roof, at: Field, ofRoof: string): string {
-  const name = roofValueName(roof, at) ?? ''
-  const isAngle = ['slope', 'front'].includes(String(at.at(-1))) || (at[0] === 'openings' && at.at(-1) === 'sides')
-  return `${name.startsWith('le ') ? 'Quel' : 'Quelle'} est ${name} ${ofRoof}, en ${isAngle ? 'degrés' : 'mètres'} ?`
-}
-
-/** All that decides the shape and the looks of a roof besides its slopes. Nothing for a roof that has only slopes. */
-export function roofContent({ sides, flatAbove, eaves, openings }: Roof, number: (param: Param) => unknown, looks: (finish: Id) => unknown): unknown[] {
-  const read = (data: unknown): unknown => {
-    if (Array.isArray(data)) return data.map(read)
-    if (!isObject(data)) return data
-    if ('status' in data || 'global' in data) return number(data as Param)
-    return Object.entries(data).flatMap(([key, one]) => (key === 'name' ? [] : [[key, key === 'finish' ? looks(one as Id) : read(one)]]))
-  }
-  const parts = [sides, flatAbove, eaves, openings]
-  return parts.some((part) => part !== undefined) ? [parts.map(read)] : []
 }

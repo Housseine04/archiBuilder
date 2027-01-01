@@ -1,4 +1,4 @@
-import { button, dialog, needs, open, openMenu, press, pressButton, see, seeGone } from '../app.ts'
+import { button, dialog, needs, open, openMenu, press, pressButton, see, seeGone, type, valueOf } from '../app.ts'
 import { must, type BrowserStep } from '../step.ts'
 import type { Visitor } from '../visitor.ts'
 
@@ -61,6 +61,58 @@ export const projects: BrowserStep[] = [
       await press(visitor, visitor.page.getByText('Supprimés récemment'), '« Supprimés récemment »')
       await pressButton(visitor, 'Reprendre')
       await see(own(visitor).getByText(NAME), 'The project that was taken back')
+    },
+  },
+  {
+    name: 'a height typed in centimetres is asked about, and the answers wait when the form is left', on: ['ipad', 'laptop'], sharpness: 0, limit: 60,
+    async run(visitor) {
+      const { page } = visitor
+      await open(visitor)
+      await openProjects(visitor)
+      await pressButton(visitor, 'Nouveau projet')
+      await press(visitor, page.getByRole('textbox', { name: 'Nom du projet' }), 'The field « Nom du projet »')
+      await page.keyboard.type(NAME)
+      await pressButton(visitor, 'Continuer')
+      await type(visitor, page.getByRole('textbox', { name: 'Étages', exact: true }), 'The field « Étages »', '2')
+      await pressButton(visitor, 'La même partout')
+      const height = page.getByRole('textbox', { name: 'Hauteur de chaque étage' })
+      await press(visitor, height, 'The height of the storeys')
+      await page.keyboard.type('320')
+      // Without Enter: the next step does not come before the answer.
+      await pressButton(visitor, 'Continuer')
+      await press(visitor, page.getByRole('alert').getByRole('button', { name: '3,20' }), 'The proposal « 3,20 m »')
+      await valueOf(height, 'The height of the storeys', '3,20')
+      // « Annuler » is also the name of the step back, in the project behind.
+      await press(visitor, page.locator('.new-project').getByRole('button', { name: 'Annuler' }), 'The button « Annuler » of the form')
+      await pressButton(visitor, 'Nouveau projet')
+      await valueOf(page.getByRole('textbox', { name: 'Nom du projet' }), 'The form that is opened again', NAME)
+    },
+  },
+  {
+    name: 'what the device cannot keep is said on every screen, and kept as soon as it can', on: ['ipad', 'phone'], sharpness: 0, limit: 60,
+    async run(visitor) {
+      const { page } = visitor
+      await start(visitor)
+      // As when no space is left: the browser says it once a change is about to be kept.
+      await page.evaluate(() => {
+        const { commit } = IDBTransaction.prototype
+        addEventListener('space', () => { IDBTransaction.prototype.commit = commit })
+        IDBTransaction.prototype.commit = function () {
+          if (this.mode === 'readonly') commit.call(this)
+          else this.abort()
+        }
+      })
+      await openMenu(visitor)
+      await pressButton(visitor, 'Renommer')
+      await type(visitor, dialog(visitor).getByRole('textbox'), 'The field of the name', 'Autre maison')
+      const words = page.getByText("Cet appareil n'a pas pu garder vos derniers changements")
+      await see(words, 'The warning in the project')
+      await openProjects(visitor)
+      await see(page.locator('.projects').getByText("Cet appareil n'a pas pu garder vos derniers changements"), 'The warning in the list')
+      await page.evaluate(() => dispatchEvent(new Event('space')))
+      await seeGone(words, 'The warning, although there is space again')
+      await page.reload()
+      await see(page.getByText('Autre maison'), 'After the page is opened again, the new name')
     },
   },
 ]

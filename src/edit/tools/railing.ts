@@ -1,7 +1,12 @@
-import type { Id, Point, Railing } from '../../core/types'
+import type { Height, Id, Point, Railing } from '../../core/types'
+import { find } from '../../core/values'
+import { contains } from '../../plan/polygon'
 import { freeEdge } from '../free-edge'
 import { ghostsOf } from '../ghost'
 import { floorOf, lastOf } from '../heights'
+import { JOINED } from '../limits'
+import { middleOf } from '../plane'
+import type { Scene } from '../scene'
 import type { MakeTool, View } from '../tool'
 import { createTrace } from '../trace'
 import type { Touch } from '../types'
@@ -12,7 +17,7 @@ export const railingTool: MakeTool = (bench) => {
 
   const make = (points: readonly Point[], id: Id): Railing => {
     const scene = bench.scene()
-    return { id, type: 'railing', storey: scene.storey, path: { points: [...points] }, base: lastOf(scene, 'railing')?.base ?? floorOf(scene), ...bench.choices().railing }
+    return { id, type: 'railing', storey: scene.storey, path: { points: [...points] }, base: floorUnder(scene, points) ?? lastOf(scene, 'railing')?.base ?? floorOf(scene), ...bench.choices().railing }
   }
 
   function keep(points: readonly Point[]) {
@@ -62,4 +67,12 @@ export const railingTool: MakeTool = (bench) => {
     back: trace.back,
     changed() {},
   }
+}
+
+/** The top of the floor that carries a line: in a split level, it is not always that of the storey. */
+function floorUnder(scene: Scene, [from, to]: readonly Point[]): Height | undefined {
+  if (!from || !to) return undefined
+  const under = scene.placed.find(({ type, body }) => type === 'slab' && body !== null && contains(body, middleOf(from, to), JOINED))
+  const floor = under && find(scene.project.elements, under.id)
+  return floor?.type === 'slab' ? floor.top : undefined
 }

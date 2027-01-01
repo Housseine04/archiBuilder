@@ -1,5 +1,5 @@
-import type { Collection, Element, Field, Id, Opening, Project } from './types'
-import { find, groupBy } from './values'
+import type { Collection, Element, Field, GlobalValue, Id, Opening, Project } from './types'
+import { find, groupBy, inHundredths } from './values'
 
 export interface Noun {
   one: string
@@ -38,6 +38,7 @@ const ELEMENTS: Record<Exclude<Element['type'], 'opening'>, Noun> = {
   lift: noun('ascenseur', 'ascenseurs'),
   footing: noun('fondation', 'fondations', true),
   room: noun('pièce', 'pièces', true),
+  limit: noun('limite de pièce', 'limites de pièces', true),
   item: noun('objet', 'objets'),
 }
 
@@ -120,7 +121,17 @@ export function decimal(value: number): string {
 
 export const metres = (value: number) => `${decimal(value)} m`
 
-export const squareMetres = (value: number) => `${value.toFixed(2).replace('.', ',')} m²`
+/** "0,90 m", "45°" or "17", as its unit asks. */
+export const measure = (value: number, unit: GlobalValue['unit']) =>
+  (unit === 'm' ? metres(value) : `${String(Math.round(value * 100) / 100).replace('.', ',').replace('-', '−')}${unit === 'deg' ? '°' : ''}`)
+
+/** How far something goes, as one says it: "7 cm", "0,5 cm", "1,20 m". */
+export function distance(value: number): string {
+  const size = Math.abs(value)
+  return size >= 1 ? metres(size) : `${String(Math.round(size * 1000) / 10).replace('.', ',')} cm`
+}
+
+export const squareMetres = (value: number) => `${inHundredths(value).toFixed(2).replace('.', ',')} m²`
 
 const FIELDS: Record<string, string> = {
   name: 'nom',
@@ -145,7 +156,29 @@ const FIELDS: Record<string, string> = {
   width: 'largeur',
   height: 'hauteur',
   sill: 'allège',
+  sillAt: 'niveau de son bas',
+  headAt: 'niveau de son haut',
+  jambs: 'angles des tableaux',
+  start: 'début',
+  end: 'fin',
   panels: 'nombre de vantaux',
+  mullions: 'montants',
+  transoms: 'traverses',
+  ledge: 'appui saillant',
+  out: 'saillie',
+  beside: 'débord',
+  cap: 'couvertine',
+  upper: 'partie haute',
+  flush: 'alignement de la partie haute',
+  left: 'côté gauche',
+  right: 'côté droit',
+  from: 'départ',
+  to: 'arrivée',
+  edge: 'finition du bord',
+  landings: 'paliers',
+  stair: 'escalier',
+  extent: 'étendue',
+  use: 'usage',
   slopes: 'pente',
   slope: 'pente',
   front: 'pente avant',
@@ -172,8 +205,20 @@ const FIELDS: Record<string, string> = {
   scales: 'échelle',
   tolerance: 'tolérance',
   parts: 'parties de la cote',
+  between: 'ce que mesure la cote',
+  along: 'direction',
   certainty: 'certitude',
   origin: 'origine',
+  candidates: 'valeurs trouvées',
+  sources: 'origine des points',
+  ground: 'terrain',
+  groundLevel: 'niveau du sol extérieur',
+  marks: 'hauteurs du terrain',
+  digs: 'parties creusées',
+  bottom: 'fond',
+  angle: 'pente',
+  roomStep: 'différence de hauteur entre deux pièces',
+  stairsInRooms: 'escaliers comptés dans les surfaces',
   zero: 'altitude du niveau 0,00',
   building: 'hauteur des voisins',
   tree: 'hauteur des arbres',
@@ -182,8 +227,6 @@ const FIELDS: Record<string, string> = {
   logo: 'logo',
   colour: 'couleur',
   at: 'emplacement',
-  from: 'départ',
-  to: 'arrivée',
   rotation: 'orientation',
   towards: 'direction',
   wall: 'mur',
@@ -193,7 +236,6 @@ const FIELDS: Record<string, string> = {
   kind: 'genre',
   type: 'genre',
   style: 'genre',
-  use: 'usage',
   model: 'modèle',
   variant: 'variante',
   pattern: 'motif',
@@ -204,3 +246,6 @@ export function fieldName(field: Field): string {
   const last = field.findLast((key) => typeof key === 'string')
   return (last !== undefined && Object.hasOwn(FIELDS, last) && FIELDS[last]) || quoted(field.join('.'))
 }
+
+/** What uses an entry from the settings, as in "le terrain l'utilise". */
+export const settingName = (setting: string) => (setting === 'north' ? 'la direction du nord' : setting === 'ground' ? 'le terrain' : 'un réglage')

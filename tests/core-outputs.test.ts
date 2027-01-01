@@ -175,6 +175,12 @@ describe('changing something else', () => {
     expect(result).toEqual(['room:living0', 'room:lounge', 'tables'])
   })
 
+  test('a hole in a floor changes the rooms of its storey', () => {
+    const hole = { points: [[1, 1], [2, 1], [2, 2], [1, 2]] }
+    expect(changed(building(2), set('slab1', ['holes'], [hole]))).toEqual(expect.arrayContaining(['room:living1', 'room:bedroom1', 'tables']))
+    expect(changed(building(2), set('slab1', ['holes'], [hole])).filter((id) => id.endsWith('0') && id.startsWith('room:'))).toEqual([])
+  })
+
   test('a name or an accepted value changes nothing that is calculated', () => {
     const project = after(building(), [set('window0', ['width'], written(1.4))])
     expect(changed(project, { do: 'accept', values: [{ in: 'elements', id: 'window0', field: ['width'] }] })).toEqual([])

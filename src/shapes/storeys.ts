@@ -1,11 +1,14 @@
 import { memo } from '../core/memo'
-import type { Element, Id, Point, Project, Roof, Slab, Wall } from '../core/types'
-import { heightOf } from '../core/values'
+import type { Element, Id, Point, Project, Roof, Slab, Storey, Wall } from '../core/types'
+import { find, heightOf } from '../core/values'
 import { assemblyThickness, flatten, pointAt, pathLength, type WallShape } from '../plan'
 import { arrange, edgesOf, type Line } from '../plan/arrangement'
-import { boxOf, contains, type Box, type Polygon } from '../plan/polygon'
+import { boxOf, contains, isInBox, type Box, type Polygon } from '../plan/polygon'
 import { polygonOf, roomShapes } from '../plan/rooms'
+import { passingOn } from '../plan/passing'
 import { elementsOf, joinedWalls, wallShapes, type JoinedWalls } from '../plan/walls'
+import { partsOfWall, type WallPart } from './parts'
+import { isSloped, type Upright } from './roofs'
 
 /** Which faces of a wall are outdoors. */
 export interface Sides {
@@ -27,13 +30,17 @@ export interface Standing {
   high: number
 }
 
-export interface StandingWall extends Standing {
+/** A wall that is made of something else above a height counts as two. */
+export interface StandingWall extends Standing, Pick<WallPart, 'assembly' | 'layers' | 'offsets' | 'openings'> {
   wall: Wall
-  shape: Extract<WallShape, { ok: true }>
-  offsets: readonly number[]
+  /** The openings are counted from here. */
+  base: number
+  /** Nothing of its layers is seen from above. */
+  isCapped: boolean
 }
 
 export interface Plate extends Standing {
+  id: Id
   storey: Id
   isRoof: boolean
 }
@@ -43,43 +50,57 @@ const BESIDE = 0.02
 const SAMPLES = [0.1, 0.3, 0.5, 0.7, 0.9]
 
 const keptSides = memo<Wall, Map<Id, Sides>>()
-const keptFaces = memo<Element, Map<Id, Polygon>>()
+const keptFaces = memo<Storey, Map<Id, Polygon>>()
 
-/** The walls of a storey, joined and cut by their openings. */
+/** The walls that stand on a storey, joined and cut by their openings. */
 export function placedWalls(project: Project, storey: Id): Map<Id, PlacedWall> {
   const offsets = new Map(joinedWalls(project, storey).bodies.map((body) => [body.id, body.offsets]))
-  return new Map([...wallShapes(project, storey)].map(([id, shape]) => [id, { shape, offsets: offsets.get(id) ?? [] }]))
+  return new Map([...wallShapes(project, storey)].flatMap(([id, shape]) =>
+    (find(project.elements, id)?.storey === storey ? [[id, { shape, offsets: offsets.get(id) ?? [] }]] : [])))
 }
 
 /** The walls of a storey that have a volume. */
 export function standingWalls(project: Project, storey: Id): StandingWall[] {
   const placed = placedWalls(project, storey)
   return elementsOf(project, storey, 'wall').flatMap((wall) => {
-    const { shape, offsets } = placed.get(wall.id)!
-    const [low, high] = [heightOf(project, wall.base), heightOf(project, wall.top)]
-    if (!shape.ok || low === undefined || high === undefined || high - low < 1e-6) return []
-    return [{ wall, shape, offsets, polygon: shape.outline, box: boxOf(shape.outline.outer), low, high }]
+    const { shape } = placed.get(wall.id)!
+    const made = shape.ok ? partsOfWall(project, wall, shape) : null
+    return made ? made.parts.map(({ outline, assembly, layers, offsets, openings, low, high }) => ({
+      wall, base: made.base, assembly, layers, offsets, openings, polygon: outline, box: boxOf(outline.outer), low, high, isCapped: made.cap?.low === high,
+    })) : []
   })
 }
+
+/** The walls and the pillars of the whole building that have a volume. */
+export const uprightsOf = (project: Project): Upright[] => [
+  ...Object.keys(project.storeys).flatMap((storey) => standingWalls(project, storey))
+    .map(({ wall, polygon, low, high }) => ({ id: wall.id, polygon, low, high, top: heightOf(project, wall.top)! })),
+  ...Object.values(project.elements).flatMap((element) => {
+    if (element.type !== 'pillar') return []
+    const [polygon, low, high] = [polygonOf(element.outline), heightOf(project, element.base), heightOf(project, element.top)]
+    return polygon && low !== undefined && high !== undefined ? [{ id: element.id, polygon, low, high, top: high }] : []
+  }),
+]
 
 /** The slabs and the flat roofs of the whole building that have a volume. */
 export function platesOf(project: Project): Plate[] {
   const isPlate = (element: Element): element is Slab | Roof =>
-    element.type === 'slab' || (element.type === 'roof' && Object.keys(element.slopes).length === 0)
+    element.type === 'slab' || (element.type === 'roof' && !isSloped(element))
   return Object.values(project.elements).filter(isPlate).flatMap((element) => {
     const [high, thickness] = [heightOf(project, element.top), assemblyThickness(project, element.assembly)]
     const polygon = polygonOf(element.outline, element.holes)
     if (high === undefined || thickness === undefined || !polygon) return []
-    return [{ polygon, box: boxOf(polygon.outer), low: high - thickness, high, storey: element.storey, isRoof: element.type === 'roof' }]
+    return [{ id: element.id, polygon, box: boxOf(polygon.outer), low: high - thickness, high, storey: element.storey, isRoof: element.type === 'roof' }]
   })
 }
 
 /** The closed rooms of a storey, up to the faces that one sees, however their areas are measured. */
 export function roomFaces(project: Project, storey: Id): Map<Id, Polygon> {
   const { assemblies, globals, levels, settings } = project
-  const around = (['room', 'wall', 'pillar', 'railing', 'slab'] as const).flatMap((type): Element[] => elementsOf(project, storey, type))
-  if (around[0]?.type !== 'room') return new Map()
-  return keptFaces(around[0], [assemblies, globals, levels, ...around], () => {
+  const around = (['room', 'wall', 'pillar', 'railing', 'limit', 'slab'] as const).flatMap((type): Element[] => elementsOf(project, storey, type))
+  const { through, beside } = passingOn(project, storey)
+  const inputs = [assemblies, globals, levels, settings.roomStep, ...around, ...through, ...beside]
+  return keptFaces(find(project.storeys, storey)!, inputs, () => {
     const rooms = roomShapes({ ...project, settings: { ...settings, areaRule: 'finished-faces' } }, storey, joinedWalls(project, storey))
     return new Map(rooms.flatMap(({ id, boundary }) => (boundary ? [[id, boundary]] : [])))
   })
@@ -107,6 +128,7 @@ function outdoorsOf(storey: JoinedWalls, terraces: Point[]): Map<Id, Sides> {
     const around = plan.faceAt(point)
     return !around || terraces.some((at) => contains(around, at))
   }
+  const walls = storey.outlines.map((outline) => ({ outline, box: boxOf(outline.outer) }))
   return new Map(external.map((wall) => {
     const { offsets } = storey.bodies[storey.walls.indexOf(wall)]!
     const length = pathLength(wall.path)
@@ -114,7 +136,7 @@ function outdoorsOf(storey: JoinedWalls, terraces: Point[]): Map<Id, Sides> {
       const seen = SAMPLES.flatMap((t) => {
         const { at, direction: [dx, dy] } = pointAt(wall.path, length * t)
         const point: Point = [at[0] - dy * offset, at[1] + dx * offset]
-        return storey.outlines.some((outline) => contains(outline, point)) ? [] : [isOutdoors(point)]
+        return walls.some(({ outline, box }) => isInBox(box, point) && contains(outline, point)) ? [] : [isOutdoors(point)]
       })
       return seen.filter(Boolean).length * 2 > seen.length
     }

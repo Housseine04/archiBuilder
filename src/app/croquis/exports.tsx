@@ -5,7 +5,6 @@ import { fileOf } from '../export/deliver'
 import { sheetPng } from '../export/png'
 import { useExport } from '../export/working'
 import { typeset } from '../number'
-import { Icon } from '../parts/icons'
 import type { CroquisProps } from './croquis'
 
 interface ExportsProps extends Pick<CroquisProps, 'pdf' | 'sheet'> {
@@ -38,7 +37,6 @@ export function Exports({ project, ids, isReady, pdf, sheet }: ExportsProps) {
   })
   return (
     <div className="exports" role="group" aria-label={all ? 'Exporter les six croquis' : 'Exporter ce croquis'}>
-      <Icon name="export" />
       <button type="button" disabled={!isReady} onClick={() => void asPdf()}>PDF</button>
       <button type="button" disabled={!isReady} onClick={() => void asSvg()}>SVG</button>
       <button type="button" disabled={!isReady} onClick={() => void asPng()}>PNG</button>

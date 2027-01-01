@@ -31,6 +31,13 @@ export function nearestOn(at: Point, a: Point, b: Point): { at: Point; along: nu
   return { at: place, along, gap: gap(at, place) }
 }
 
+/** How far a line that leaves a point, in a direction of length 1, goes before it meets a segment. Null when it does not, and negative behind the point. */
+export function alongTo(at: Point, direction: Point, a: Point, b: Point): number | null {
+  const [before, after] = [cross(direction, minus(a, at)), cross(direction, minus(b, at))]
+  if (before * after > 0 || before === after) return null
+  return dot(minus(a, at), direction) + (dot(minus(b, a), direction) * before) / (before - after)
+}
+
 /** Where two lines meet, each given by a point and a direction of length 1. Null when they are nearly parallel. */
 export function meet(p: Point, d: Point, q: Point, e: Point): Point | null {
   const turn = cross(d, e)

@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'vitest'
+import { READY } from '../src/app/plans/styles'
 import type { Project } from '../src/core/types'
 import { elevationDrawing, planDrawing, sectionDrawing, type Drawing } from '../src/draw'
 import { incompleteVilla, sampleVilla } from '../src/samples/villa'
 import { createShaper } from '../src/shapes'
 import { after, set } from './core-sample'
-import { collisions } from './draw-collisions'
+import { collisions, crossedFigures } from './draw-collisions'
 import { drawn, extent, textsOf, withSettings, type Dot } from './draw-reading'
 import { assembly, known, loop, room, storey } from './plan-building'
 
@@ -29,6 +30,15 @@ async function drawingsAt(project: Project, scale: number): Promise<Drawing[]> {
 describe('nothing covers a text', SLOW, () => {
   test.each([20, 50, 100, 200, 500])('no text of the villa touches another one, a cut wall or the ticks of a chain at 1:%i', async (scale) => {
     for (const drawing of await drawingsAt(villa, scale)) expect(collisions(drawing), drawing.title).toEqual([])
+  })
+
+  // The chain in front of the top storey runs over the terrace, between parapets that are not square to it.
+  test.each([50, 100, 200])('no figure of a dimension lies on a line of the building at 1:%i', (scale) => {
+    const project = withSettings(villa, { scales: { plan: scale, section: scale, elevation: scale } })
+    for (const { name, manner } of READY) {
+      const styled = { ...project, settings: { ...project.settings, style: manner } }
+      expect(Object.keys(villa.storeys).map((storey) => crossedFigures(drawn(planDrawing(styled, storey)))), name).toEqual([[], [], []])
+    }
   })
 
   test('nor do the names of doors and windows', () => {
@@ -71,10 +81,10 @@ describe('dimensions', () => {
       ...one, top: { level: 'level', offset: known(2.8) }, path: i === 0 ? { ...one.path, bulges: { 0: -0.25 } } : one.path,
     }))
     const curved = drawn(planDrawing(withSettings(storey([assembly('plain', 0.2)], [...walls, room('hall', [5, 3])])), 'ground'))
-    // 10.00 + 0.20 = 10.20 m below and above. On both sides the wall, the curve, and both together.
+    // 10.00 + 0.20 = 10.20 m below and above. On both sides the wall, the curve, and both together. Along the curve, its length and its radius.
     const figures = outside(curved)
     expect(figures.filter((text) => text === '10,20')).toHaveLength(2)
-    expect(figures).toHaveLength(8)
+    expect(figures).toHaveLength(10)
   })
 
   test('chains stand outside, also while a room is not closed', () => {

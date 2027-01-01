@@ -32,7 +32,8 @@ export function waitingOf({ project, of, onPaper, shape }: PlanStorey, { walls, 
   }
 
   for (const element of [...of('slab'), ...of('roof'), ...of('footing'), ...of('lift'), ...of('pillar')]) {
-    if (isMissing(project, element)) marks.push(line('incomplete', onPaper(flatten(element.outline, true)), true))
+    const isCutShort = element.type === 'footing' && element.extent === 'unknown'
+    if (isCutShort || isMissing(project, element)) marks.push(line('incomplete', onPaper(flatten(element.outline, true)), true))
   }
   for (const { path, ...railing } of of('railing')) {
     if (isMissing(project, { path, ...railing })) marks.push(line('incomplete', onPaper(flatten(path, false))))

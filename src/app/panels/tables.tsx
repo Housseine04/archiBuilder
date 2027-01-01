@@ -3,8 +3,11 @@ import { decimal, squareMetres } from '../../core/french'
 import { groupBy } from '../../core/values'
 import { tables, type Cell, type Table } from '../../tables'
 import { useDesk } from '../context'
+import { AreaRules } from '../details/area-choices'
 import { Choice } from '../parts/choice'
+import { Fold } from '../parts/fold'
 import { usePanel } from './pages'
+import { useRun } from './run'
 import { AreaRule } from './settings-link'
 import { areasOf, asHtml, asText } from './table-text'
 
@@ -18,6 +21,7 @@ const metres = (cell: Cell | undefined) => (typeof cell === 'number' ? decimal(c
 export function TablesPanel() {
   const project = useDesk((state) => state.project)
   const shapes = useDesk((state) => state.rooms)
+  const run = useRun()
   const [kind, setKind] = useState<Kind>('rooms')
   const all = useMemo((): Record<Kind, Table> => ({ ...tables(project), areas: areasOf(project, shapes) }), [project, shapes])
   const table = all[kind]
@@ -29,6 +33,7 @@ export function TablesPanel() {
         ? <p className="note">{kind === 'openings' ? "Il n'y a encore ni porte ni fenêtre." : "Aucune pièce n'a encore de nom."}</p>
         : <Copy key={kind} table={table} />}
       {kind === 'areas' ? <Areas table={table} /> : <ByStorey table={table} kind={kind} />}
+      {kind === 'areas' && table.rows.length > 0 && <Fold label="Comment les surfaces sont comptées"><AreaRules project={project} run={run} /></Fold>}
     </>
   )
 }
@@ -52,11 +57,11 @@ function ByStorey({ table, kind }: { table: Table; kind: 'rooms' | 'openings' })
     <section key={storey}>
       <h3>{storey}<span>{rows.length}</span></h3>
       <ul className="rows">
-        {rows.map(({ id, cells }) => (
+        {rows.map(({ id, of = id, cells }) => (
           <li key={id}>
-            <button type="button" onClick={() => select([id])}>
+            <button type="button" onClick={() => select([of])}>
               {kind === 'rooms'
-                ? <><span>{cells[1] || 'Sans nom'}{cells[2] === 'Terrasse' && <small>Terrasse</small>}</span><span className="figure">{area(cells[3])}</span></>
+                ? <><span>{cells[1] || 'Sans nom'}{cells[2] !== 'Intérieur' && <small>{cells[2]}</small>}</span><span className="figure">{area(cells[3])}</span></>
                 : <><span>{cells[1] || cells[2]}{cells[1] && <small>{cells[2]}</small>}</span><span className="figure">{metres(cells[3])} × {metres(cells[4])}<small>allège {metres(cells[5])}</small></span></>}
             </button>
           </li>

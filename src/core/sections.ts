@@ -1,6 +1,6 @@
 import { rise, segmentsOf } from './geometry'
 import { thicknessOf } from './joins'
-import type { Element, Point, Project, SectionLine } from './types'
+import type { Element, Point, Project, Roof, SectionLine } from './types'
 import { resolve } from './values'
 
 /** Where an element is in plan, and how far it can go beyond its points. */
@@ -13,14 +13,20 @@ export function extentOf(project: Project, element: Element): Extent {
   switch (element.type) {
     case 'wall': return { points: element.path.points, reach: riseOf(element.path, false) + thicknessOf(project, element) }
     case 'stair': return { points: element.path.points, reach: riseOf(element.path, false) + (resolve(project, element.width) ?? Infinity) }
-    case 'railing': return { points: element.path.points, reach: riseOf(element.path, false) }
-    case 'slab': case 'roof': case 'pillar': case 'lift': case 'footing':
-      return { points: element.outline.points, reach: riseOf(element.outline, true) }
+    case 'railing': case 'limit': return { points: element.path.points, reach: riseOf(element.path, false) }
+    case 'roof': return { points: element.outline.points, reach: riseOf(element.outline, true) + overhangOf(project, element) }
+    case 'slab': case 'pillar': case 'lift': case 'footing': return { points: element.outline.points, reach: riseOf(element.outline, true) }
     case 'opening': return { points: [], reach: 0 }
     // The size of a library item is not known here.
     case 'room': case 'item': return { points: [element.at], reach: Infinity }
   }
 }
+
+/** How far an overhang goes at a sharp corner of the outline, compared with its width. */
+const CORNER = 4
+
+const overhangOf = (project: Project, { sides }: Roof) =>
+  CORNER * Math.max(0, ...Object.values(sides ?? {}).map(({ overhang }) => (overhang && resolve(project, overhang)) ?? 0))
 
 const riseOf = (path: Parameters<typeof segmentsOf>[0], closed: boolean) => (path.bulges ? Math.max(...segmentsOf(path, closed).map(rise)) : 0)
 

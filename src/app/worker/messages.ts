@@ -1,5 +1,6 @@
 import type { Finish, Id, Point, Project } from '../../core/types'
 import type { Drawing, NotYet } from '../../draw'
+import type { Land } from '../../ground/types'
 import type { Texture } from '../../library'
 import type { Shape } from '../../shapes'
 
@@ -13,6 +14,11 @@ export interface Sheet {
   height: number
   svg: string
   notes: string[]
+}
+
+/** A drawing larger than its sheet: it can be seen, and is never exported. */
+export interface Unfit extends NotYet {
+  tooLarge: { format: string; sheet: Sheet }
 }
 
 /** The plan of a storey without texts, to show where the visitor is. */
@@ -35,7 +41,7 @@ export interface Picture {
 /** What can be asked to the worker, and what it answers. */
 export interface Asks {
   texture: { ask: { finish: Pick<Finish, 'pattern' | 'colour'>; pixels: number }; answer: Texture }
-  sheet: { ask: { id: Drawing['id'] }; answer: Sheet | NotYet }
+  sheet: { ask: { id: Drawing['id'] }; answer: Sheet | NotYet | Unfit }
   map: { ask: { storey: Id }; answer: StoreyMap | null }
   /** `left` are the drawings that cannot be made yet. The PDF is null when no page is left. */
   pdf: { ask: { drawings: Drawing['id'][]; pictures: Picture[] }; answer: { pdf: Uint8Array | null; left: NotYet[] } }
@@ -51,5 +57,7 @@ export type ToWorker =
 
 export type FromWorker =
   | { kind: 'shapes'; shapes: Map<Id, Shape | null> }
+  /** Only when the ground is another one. Null: a flat one is enough. */
+  | { kind: 'land'; land: Land | null }
   | { kind: 'answer'; number: number; answer: unknown }
   | { kind: 'failed'; number: number | null; reason: string }

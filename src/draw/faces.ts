@@ -40,12 +40,16 @@ export interface Body {
   indices: ArrayLike<number>
   /** For the layers of walls, slabs and roofs. */
   layer?: Piece['layer']
+  /** Its look where it is cut, when it is made of something else than what it shows. */
+  inside?: string
   /** Glass that lets the façade behind it be seen, such as the panel of a railing. */
   isClear: boolean
+  /** What its depth has been multiplied by. Its creases stay those of its real shape. */
+  flattened?: number
 }
 
 export function bodyOf(shape: Shape, piece: Piece, { right, ahead, start }: View): Body {
-  const { positions, indices, finish, colour, role, layer } = piece
+  const { positions, indices, finish, behind, colour, role, layer } = piece
   const points = new Float64Array(positions.length)
   for (let i = 0; i < positions.length; i += 3) {
     const [x, y] = [positions[i]!, positions[i + 1]!]
@@ -54,8 +58,10 @@ export function bodyOf(shape: Shape, piece: Piece, { right, ahead, start }: View
     points[i + 2] = x * ahead[0] + y * ahead[1] + start
   }
   const kind = role === 'layer' || role === 'body' ? 'solid' : role
+  const keyOf = (own: Id | null) => `${kind} ${own ?? ''} ${colour ?? ''}`
   return {
-    look: { key: `${kind} ${finish ?? ''} ${colour ?? ''}`, role, type: shape.type, finish, ...(colour && { colour }) },
+    ...(behind !== undefined && { inside: keyOf(behind) }),
+    look: { key: keyOf(finish), role, type: shape.type, finish, ...(colour && { colour }) },
     shape: shape.id, points, indices, layer, isClear: shape.type === 'railing' && role === 'glass',
   }
 }
@@ -87,7 +93,7 @@ const EDGE_ON = 1e-9
 
 /** The triangles of a volume that face the viewer, and the edges that can be seen: its outline and its creases. */
 export function facesOf(body: Body): { fronts: Front[]; edges: Edge[] } {
-  const { points, indices } = body
+  const { points, indices, flattened = 1 } = body
   const count = indices.length / 3
   const normals = new Float64Array(count * 3)
   const fronts: Front[] = []
@@ -95,12 +101,12 @@ export function facesOf(body: Body): { fronts: Front[]; edges: Edge[] } {
     const [a, b, c] = [indices[3 * t]! * 3, indices[3 * t + 1]! * 3, indices[3 * t + 2]! * 3]
     const [bu, bv, bd] = [points[b]! - points[a]!, points[b + 1]! - points[a + 1]!, points[b + 2]! - points[a + 2]!]
     const [cu, cv, cd] = [points[c]! - points[a]!, points[c + 1]! - points[a + 1]!, points[c + 2]! - points[a + 2]!]
-    const [nu, nv, nd] = [bv * cd - bd * cv, bd * cu - bu * cd, bu * cv - bv * cu]
+    const [nu, nv, nd] = [(bv * cd - bd * cv) / flattened, (bd * cu - bu * cd) / flattened, bu * cv - bv * cu]
     const size = Math.hypot(nu, nv, nd)
     if (size === 0) continue
     normals.set([nu / size, nv / size, nd / size], 3 * t)
     if (nd / size <= EDGE_ON) continue
-    const [du, dv] = [-nu / nd, -nv / nd]
+    const [du, dv] = [(-nu * flattened) / nd, (-nv * flattened) / nd]
     fronts.push({
       body, du, dv, d: points[a + 2]! - du * points[a]! - dv * points[a + 1]!,
       u: [points[a]!, points[b]!, points[c]!], v: [points[a + 1]!, points[b + 1]!, points[c + 1]!],

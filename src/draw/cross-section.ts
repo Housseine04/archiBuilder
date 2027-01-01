@@ -6,7 +6,7 @@ import type { Body } from './faces'
 const TOUCH = 1e-5
 
 /** What a plane of depth 0 cuts out of a closed volume. */
-export function crossSection({ points, indices }: Body): Polygon[] {
+export function crossSection({ points, indices }: Pick<Body, 'points' | 'indices'>): Polygon[] {
   let deepest = -Infinity
   let nearest = Infinity
   for (let i = 2; i < points.length; i += 3) {

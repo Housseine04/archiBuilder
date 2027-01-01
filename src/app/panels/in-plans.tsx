@@ -37,7 +37,7 @@ export function AddDrawing({ onAdded }: { onAdded(drawing: DrawingId): void }) {
 /** Beside the name of a section or of a façade: how it is called, where it stands, and its removal. Nothing for a plan. */
 export function EditDrawing({ drawing }: { drawing: DrawingId }) {
   const [isOpen, setIsOpen] = useState(false)
-  if (split(drawing)[0] === 'plan') return null
+  if (drawing === 'roof-plan' || split(drawing)[0] === 'plan') return null
   return (
     <>
       <button type="button" className="icon-button" aria-label="Modifier ce dessin" onClick={() => setIsOpen(true)}><Icon name="edit" /></button>

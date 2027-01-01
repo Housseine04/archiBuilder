@@ -1,49 +1,14 @@
-import type { Height, Id, Param, Path, Point, Question, Value } from '../core/types'
+import type { Id, Point, Question, Value } from '../core/types'
 import type { Polygon } from '../plan/polygon'
+import type { Volume } from '../shapes/types'
 
 /**
  * The ground around and under a building, in project axes and metres, heights above level 0,00 unless said otherwise.
  * `Ground` holds what the architect gives. Everything else is worked out from it, with the building of the project.
  */
 
-// ---------------------------------------------------------------- what the architect gives
-
-/** A height on the land: above level 0,00, or above the sea as on the plan of a surveyor. */
-export interface LandHeight {
-  above: 'zero' | 'sea'
-  value: Value
-}
-
-export type LandMark = { id: Id; name?: string } & (
-  | { kind: 'point'; at: Point; height: LandHeight }
-  /** With `end`, the line goes evenly from one height to the other, as a kerb does. Without, it is level, as a contour line. */
-  | { kind: 'line'; path: Path; height: LandHeight; end?: LandHeight }
-  /** Two flat areas that touch have an upright step between them. Inside a larger one, the smaller one counts. */
-  | { kind: 'flat'; outline: Path; height: LandHeight }
-)
-
-/** What holds the ground on one side of something dug. */
-export type Side =
-  /** A retaining wall around the outline, from the bottom up to the ground. */
-  | { hold: 'wall'; thickness: Param }
-  /** In degrees from the horizontal. */
-  | { hold: 'slope'; angle: Param }
-  /** Cut upright: against the building, or where one comes in. */
-  | { hold: 'nothing' }
-
-export type Dig = { id: Id; name?: string } & (
-  /** A light well or a yard. One side for each side of the outline, which is the clear space at the bottom. */
-  | { kind: 'well'; outline: Path; bottom: Height; sides: Side[] }
-  /** A ramp along its centre line, with an even slope. */
-  | { kind: 'ramp'; path: Path; width: Param; from: Height; to: Height; left: Side; right: Side }
-)
-
-export interface Ground {
-  /** How far the ground is drawn, such as the limits of the plot. */
-  outline: Path
-  marks: LandMark[]
-  digs: Dig[]
-}
+// What the architect gives belongs to the format of the project.
+export type { Dig, DigSide as Side, Ground, LandHeight, LandMark } from '../core/types'
 
 /** Heights of a public map, in project axes and above the sea. Where the architect gave marks, the map no longer counts. */
 export interface Relief {
@@ -110,8 +75,13 @@ export interface GroundReading {
   /** Null while nothing gives a height, or while two given heights contradict each other. */
   terrain: Terrain | null
   questions: GroundQuestion[]
-  /** In French, ready to display: contradictions, and what cannot be dug as it is given. */
+  /** In French, ready to display: contradictions, and what cannot be drawn or dug as it is given. */
   problems: string[]
+  /**
+   * The parts of the building that may stand in the ground and miss a height or a thickness, which the core asks for. Until then there is
+   * earth in their place: a drawing of the terrain must say that it is not complete.
+   */
+  incomplete: Id[]
 }
 
 /**
@@ -140,4 +110,24 @@ export interface GroundFacade {
   earth: Polygon
   /** The outline of the building under the ground. */
   buried: Point[][]
+}
+
+/** The ground as the 3D view shows it and as a visitor walks on it. It can be sent from a worker to a page as it is. */
+export interface Land {
+  earth: Volume | null
+  /** The ground outside what the architect drew of it. Null when it goes on everywhere. */
+  beyond: Volume | null
+  /** The retaining walls. */
+  walls: Volume[]
+  /** The land before anything was dug. Read it with `heightOfLand` of at.ts. */
+  surface: Surface
+  outline: Polygon
+  /** The height outside the outline, when it has one of its own. */
+  level: number | null
+  /** The lowest and the highest land at the foot of the building. */
+  foot: { low: number; high: number }
+  /** Two opposite corners of the box around what is dug beside the building. */
+  dug: { from: Place; to: Place } | null
+  /** In French, ready to display: what is not known of this ground. */
+  notes: string[]
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { areaText, withoutOverlap } from '../src/view/labels'
-import { along, axesOf, between, dot, eyeOf, fit, fitFromGround, fromCamera, RAD, shows, STEEPEST, toCamera, type Spot3 } from '../src/view/frame'
+import { along, axesOf, between, dot, eyeOf, fit, fitFromGround, fromCamera, groundDepth, RAD, reshaped, shows, STEEPEST, toCamera, type Spot3 } from '../src/view/frame'
 
 /** The corners of a building of 14 m by 11 m, 9.75 m high. */
 const CORNERS: Spot3[] = [0, 14].flatMap((x) => [0, 11].flatMap((y) => [0, 9.75].map((z): Spot3 => [x, y, z])))
@@ -28,16 +28,48 @@ describe('ready views', () => {
 
   test('from the street are taken at the height of the eyes', () => {
     for (const aspect of SCREENS) {
-      const view = fitFromGround(CORNERS, 108 * RAD, 1.62, 38, aspect)
+      const view = fitFromGround(CORNERS, 108 * RAD, () => 1.62, 38, aspect)
       expect(eyeOf(view)[2]).toBeCloseTo(1.62, 6)
       expect(shows(view, CORNERS, aspect)).toBe(true)
     }
+  })
+
+  test('from the street begin with the ground at the lower edge of the picture', () => {
+    // Eyes at 1.62 m, 0.03 m more above the ground that is drawn, and a level sight of 38 degrees: 1.65 / tan(19°) = 4.79 m.
+    const level = { target: [0, 0, 1.62] as Spot3, yaw: 0, pitch: 0, distance: 30, field: 38 }
+    expect(groundDepth(level)).toBeCloseTo(4.79, 2)
+    // Looking up by more than half of the field, one sees no ground.
+    expect(groundDepth({ ...level, pitch: 20 * RAD, target: [30, 0, 20] })).toBe(Infinity)
   })
 
   test('from above keep the top of the sheet at the top of the screen', () => {
     const { up, right } = axesOf(fit(CORNERS, Math.PI / 2, -STEEPEST, 30, 1))
     expect(round(up).slice(0, 2)).toEqual([0, 1])
     expect(round(right)).toEqual([1, 0, 0])
+  })
+})
+
+describe('a building turned by hand', () => {
+  // A tablet lying down, without and with a panel of 380 px beside the picture; and a page enlarged to 200 %.
+  test.each([[1290 / 972, 910 / 972], [607 / 460, 227 / 460], [390 / 695, 390 / 239]])('stays whole when a panel opens (%f, then %f), and comes back when it closes', (wide, narrow) => {
+    // Turned by 8 degrees and pulled a little aside, still whole.
+    const turned = fit(CORNERS, 130 * RAD, -27 * RAD, 30, wide)
+    const view = { ...turned, target: along(turned.target, axesOf(turned).right, 0.4) }
+    expect(shows(view, CORNERS, wide, 1)).toBe(true)
+    const beside = reshaped(view, CORNERS, wide, narrow)
+    expect(shows(beside, CORNERS, narrow, 1)).toBe(true)
+    expect([beside.yaw, beside.pitch, beside.field]).toEqual([view.yaw, view.pitch, view.field])
+    // From the same place as before, as far as the same building is seen.
+    const back = reshaped(view, CORNERS, wide, wide)
+    expect(round(eyeOf(back))).toEqual(round(eyeOf(view)))
+  })
+
+  test('keeps the detail that one looks at in the middle', () => {
+    const near = { target: [5, 0, 4] as Spot3, yaw: 90 * RAD, pitch: 0, distance: 6, field: 30 }
+    const beside = reshaped(near, CORNERS, 1290 / 972, 910 / 972)
+    expect(beside.target).toEqual(near.target)
+    expect(beside.distance).toBeGreaterThan(6)
+    expect(beside.distance).toBeLessThan(6 * 1290 / 910 + 1e-9)
   })
 })
 

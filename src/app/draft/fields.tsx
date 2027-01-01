@@ -2,7 +2,7 @@ import { known, resolve } from '../../core/values'
 import type { Element, Height, Id, Param, Value } from '../../core/types'
 import { unknownFrom } from '../../edit/heights'
 import { useDesk } from '../context'
-import { levelText, UNIT, written, type Unit } from '../number'
+import { DOUBT, levelText, UNIT, written, type Range, type Unit } from '../number'
 import { given, isShared } from '../sharing'
 import { useBench } from './bench'
 import { isUnknown, levelsOf, sharedFor, UNKNOWN } from './choosing'
@@ -19,10 +19,12 @@ interface FigureSlotProps {
   onChange(param: Param): void
   /** Where similar elements keep the same value, to offer what they share. */
   paramOf?(element: Element): Param | undefined
+  /** Where it asks whether the figure was typed in centimetres. */
+  doubtful?: Range
 }
 
 /** A value that can be given now, shared with others, or left for later. */
-export function FigureSlot({ label, unit, param, onChange, paramOf }: FigureSlotProps) {
+export function FigureSlot({ label, unit, param, onChange, paramOf, doubtful = DOUBT.size }: FigureSlotProps) {
   const { ask } = useBench()
   const project = useDesk((state) => state.project)
   const value = resolve(project, param)
@@ -31,7 +33,7 @@ export function FigureSlot({ label, unit, param, onChange, paramOf }: FigureSlot
     <button
       type="button" className={`draft-slot${value === undefined ? ' is-open' : ''}`} aria-haspopup="dialog"
       onClick={(event) => ask({
-        kind: 'value', label, unit, value: value ?? null, from: event.currentTarget,
+        kind: 'value', label, unit, doubtful, value: value ?? null, from: event.currentTarget,
         ...(paramOf && { shared: sharedFor(project, label, unit, paramOf), follow: (id: Id) => onChange({ global: id }) }),
         ...(isShared(param) && { followed: param.global }),
         give(next) {
@@ -120,7 +122,7 @@ function OffsetSlot({ height, onChange, heightOf }: HeightSlotProps) {
     <button
       type="button" className="draft-slot is-offset" aria-haspopup="dialog"
       onClick={(event) => ask({
-        kind: 'value', label: 'Décalage du niveau', unit: 'm', isSigned: true, value: value ?? null, from: event.currentTarget,
+        kind: 'value', label: 'Décalage du niveau', unit: 'm', doubtful: DOUBT.size, isSigned: true, value: value ?? null, from: event.currentTarget,
         shared: sharedFor(project, 'dessous', 'm', (element) => {
           const other = heightOf(element)
           return other?.level === level ? other.offset : undefined

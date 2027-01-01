@@ -1,4 +1,5 @@
 import type { Id, Project } from '../core/types'
+import type { Land } from '../ground/types'
 import type { Shape } from '../shapes'
 import type { About, AskMessage, Asks, FromWorker, ToWorker } from './worker/messages'
 
@@ -14,6 +15,8 @@ export interface Engine {
 
 interface Listeners {
   shapes(shapes: Map<Id, Shape | null>): void
+  /** The ground is another one. Null: a flat one is enough. */
+  land(land: Land | null): void
   /** The worker stopped, or could not start. */
   stopped(): void
 }
@@ -24,7 +27,10 @@ interface Waiting {
   reject(error: Error): void
 }
 
-export function createEngine({ shapes, stopped }: Listeners): Engine {
+/** In seconds. A drawing takes a few of them at most: after this time without a word, the worker is lost in something without end. */
+const PATIENCE = 120
+
+export function createEngine({ shapes, land, stopped }: Listeners): Engine {
   const waiting = new Map<number, Waiting>()
   let count = 0
   let worker = start()
@@ -33,6 +39,9 @@ export function createEngine({ shapes, stopped }: Listeners): Engine {
   let next: Project | null = null
   /** Asked about a project that still has to be sent. */
   let later: AskMessage[] = []
+  let timer: ReturnType<typeof setInterval> | undefined
+  /** Its first word comes after its files, which a slow connection can take long to bring. */
+  let isLoaded = false
 
   function start(): Worker {
     const made = new Worker(new URL('./worker/worker.ts', import.meta.url), { type: 'module' })
@@ -41,12 +50,43 @@ export function createEngine({ shapes, stopped }: Listeners): Engine {
     return made
   }
 
-  function stop() {
+  function end() {
+    isLoaded = false
+    attend()
     worker.terminate()
+  }
+
+  function stop() {
+    end()
     stopped()
   }
 
+  /** Counts from now, as long as something is expected. A page that sleeps does not count. */
+  function attend() {
+    clearInterval(timer)
+    timer = undefined
+    if (!isLoaded || (!isMaking && waiting.size === 0)) return
+    let seconds = 0
+    timer = setInterval(() => { if (++seconds === PATIENCE) giveUp() }, 1000)
+  }
+
+  /** What takes so long is not asked again after the restart: everything else waits behind it. */
+  function giveUp() {
+    const [first] = waiting
+    if (!isMaking && first) {
+      waiting.delete(first[0])
+      first[1].reject(new Error('Ce calcul est trop long.'))
+    }
+    stop()
+  }
+
   function receive(message: FromWorker) {
+    isLoaded = true
+    take(message)
+    attend()
+  }
+
+  function take(message: FromWorker) {
     if (message.kind === 'shapes') {
       isMaking = false
       shapes(message.shapes)
@@ -58,6 +98,7 @@ export function createEngine({ shapes, stopped }: Listeners): Engine {
       }
       return
     }
+    if (message.kind === 'land') return land(message.land)
     // Without a number it is the building itself that could not be made.
     if (message.number === null) return stop()
     const asked = waiting.get(message.number)
@@ -66,7 +107,10 @@ export function createEngine({ shapes, stopped }: Listeners): Engine {
     else asked?.reject(new Error(message.reason))
   }
 
-  const post = (message: ToWorker) => worker.postMessage(message)
+  function post(message: ToWorker) {
+    worker.postMessage(message)
+    if (timer === undefined) attend()
+  }
 
   function send(project: Project) {
     isMaking = true
@@ -85,13 +129,13 @@ export function createEngine({ shapes, stopped }: Listeners): Engine {
       else post(message)
     }),
     restart(project) {
-      worker.terminate()
+      end()
       worker = start()
       next = null
       later = []
       send(project)
       for (const { message } of waiting.values()) post(message)
     },
-    dispose: () => worker.terminate(),
+    dispose: end,
   }
 }

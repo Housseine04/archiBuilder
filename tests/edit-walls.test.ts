@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import type { Point } from '../src/project'
 import { analyse } from '../src/project'
-import { BOX, FACADE, PARTITION, site, wallAt } from './edit-hand'
+import { sceneOf } from '../src/edit/scene'
+import { BOX, FACADE, PARTITION, roomAt, site, wallAt, type Site } from './edit-hand'
 
 const near = (point: Point, [x, y]: Point) => {
   expect(point[0]).toBeCloseTo(x, 4)
@@ -60,7 +61,9 @@ describe('a house drawn by touches only', () => {
 describe('a loop of façades', () => {
   const corners: Point[] = [[0, 0], [5, 0], [5, 3], [0, 3]]
 
-  test.each([['with the inside on its left', corners], ['the other way', corners.toReversed()]])('drawn %s has its layers from inside to outside', (_, points) => {
+  // The line follows the left face. Drawn with the inside on its left it is the inside face: 5 × 3 = 15 m².
+  // The other way it is the outside face, two walls of 0.30 m less both ways: 4.40 × 2.40 = 10.56 m².
+  test.each([['with the inside on its left', corners, 15], ['the other way', corners.toReversed(), 10.56]])('drawn %s has its layers from inside to outside', (_, points, area) => {
     const hand = site()
     hand.board.setTool('wall')
     hand.board.choose({ wall: FACADE })
@@ -69,8 +72,7 @@ describe('a loop of façades', () => {
     hand.board.setTool('room')
     hand.board.choose({ room: { name: 'Pièce', use: 'interior' } })
     hand.tap([2, 1])
-    // The line is the inside face whichever way it was drawn: 5 × 3 = 15 m².
-    expect(hand.areas()).toEqual({ Pièce: 15 })
+    expect(hand.areas()).toEqual({ Pièce: area })
     // Every wall runs with the inside on its left, so that its first layer is the inside one.
     for (const [from, to] of hand.walls() as Array<[Point, Point]>) {
       const centre: Point = [2.5 - from[0], 1.5 - from[1]]
@@ -80,7 +82,9 @@ describe('a loop of façades', () => {
 
   const slanted: Point[] = [[0, 0], [4, 0], [5, 3], [1, 3]]
 
-  test.each([['one way', slanted], ['the other way', slanted.toReversed()]])('with slanted walls drawn %s has the area of a parallelogram', (_, points) => {
+  // A base of 4 m and a height of 3 m: 4 × 3 = 12 m². The other way the walls stand inside the line: the height loses
+  // 2 × 0.30 m and the base 2 × 0.30 / sin 71.565° = 0.6325 m: 3.3675 × 2.40 = 8.0821 m².
+  test.each([['one way', slanted, 12], ['the other way', slanted.toReversed(), 8.0821]])('with slanted walls drawn %s has the area of a parallelogram', (_, points, area) => {
     const hand = site()
     hand.board.setTool('wall')
     hand.board.choose({ wall: FACADE })
@@ -92,9 +96,50 @@ describe('a loop of façades', () => {
     hand.board.setTool('room')
     hand.board.choose({ room: { name: 'Pièce', use: 'interior' } })
     hand.tap([2.5, 1.5])
-    // A base of 4 m and a height of 3 m: 4 × 3 = 12 m².
-    expect(hand.areas()).toEqual({ Pièce: 12 })
+    expect(hand.areas()).toEqual({ Pièce: area })
     expect(analyse(hand.session.project).warnings).toEqual([])
+  })
+
+  /** From west to east and from south to north, the outside of the walls drawn first. */
+  const extent = (hand: Site, count: number) => {
+    const points = hand.all('wall').slice(0, count).flatMap(({ id }) => sceneOf(hand.session.project, 'ground').outlines().get(id)!.outer)
+    return [0, 1].map((axis) => [Math.min, Math.max].map((end) => Math.round(end(...points.map((point) => point[axis]!)) * 1e4) / 1e4))
+  }
+
+  // 12 m by 11 m along the line. Clockwise, the walls of 0.30 m lie inside a line on their left face, and outside one on their right face.
+  test.each([
+    ['left', [-0.3, 0], [[0, 12], [-11, 0]]],
+    ['right', [0, 0.3], [[-0.3, 12.3], [-11.3, 0.3]]],
+  ] as const)('typed clockwise along the %s face, keeps every wall on its side of the line', (line, first, whole) => {
+    const hand = site()
+    hand.board.setTool('wall')
+    hand.board.choose({ wall: { ...FACADE!, line } })
+    let at: Point = [0, 0]
+    hand.tap(at)
+    for (const [dx, dy, length] of [[1, 0, 12], [0, -1, 6], [-1, 0, 5], [0, -1, 5], [-1, 0, 7]] as const) {
+      hand.hover([at[0] + dx * 2, at[1] + dy * 2])
+      expect(hand.board.type('length', length)).toBeNull()
+      at = [at[0] + dx * length, at[1] + dy * length]
+      // The first wall does not jump once the next ones tell where the inside is.
+      expect(extent(hand, 1)[1]).toEqual(first)
+    }
+    hand.tap([0, 0])
+    expect(hand.walls()).toHaveLength(6)
+    expect(extent(hand, 6)).toEqual(whole)
+  })
+
+  test('a wall drawn along its face is turned round without moving', () => {
+    // 6 m by 4.50 m between four walls whose line is the inside face: 27 m².
+    const hand = site([
+      wallAt('south', [[0, 0], [6, 0]], FACADE), wallAt('east', [[6, 0], [6, 4.5]], FACADE),
+      wallAt('north', [[6, 4.5], [0, 4.5]], FACADE), wallAt('west', [[0, 4.5], [0, 0]], FACADE),
+      roomAt('living', 'Séjour', [3, 2]),
+    ])
+    expect(hand.areas()).toEqual({ Séjour: 27 })
+    hand.board.select(['north'])
+    expect(hand.board.flip('side')).toBeNull()
+    expect(hand.areas()).toEqual({ Séjour: 27 })
+    expect(hand.wall('north')).toMatchObject({ line: 'right', path: { points: [[0, 4.5], [6, 4.5]] } })
   })
 
   test('starts anywhere near its first point to close', () => {
@@ -103,6 +148,67 @@ describe('a loop of façades', () => {
     hand.board.choose({ wall: PARTITION })
     hand.tap([0, 0], [4, 0], [4, 3], [0.03, -0.02])
     expect(hand.walls()).toEqual([[[0, 0], [4, 0]], [[4, 0], [4, 3]], [[4, 3], [0, 0]]])
+  })
+})
+
+describe('a measured outline that misses its start', () => {
+  /** Walls of 0.30 m measured clockwise along their inside face. They come back 4 cm to the right of the start and 3 cm above it. */
+  const measured = () => {
+    const hand = site()
+    hand.board.setTool('wall')
+    hand.board.choose({ wall: { ...FACADE!, external: false, line: 'right' } })
+    let at: Point = [0, 0]
+    hand.tap(at)
+    for (const [dx, dy, length] of [[1, 0, 5.42], [0, -1, 3.87], [-1, 0, 5.38], [0, 1, 3.9]] as const) {
+      hand.hover([at[0] + dx * 2, at[1] + dy * 2])
+      hand.board.type('length', length)
+      at = [at[0] + dx * length, at[1] + dy * length]
+    }
+    return hand
+  }
+  const TEXT = "2 murs de l'étage « RDC » ne se rejoignent pas exactement à leur angle : l'écart est de 4 cm et 3 cm."
+
+  test('says by how much and where, when the line ends and as long as it is so', () => {
+    const hand = measured()
+    hand.board.finish()
+    expect(hand.hint()).toEqual({ text: "Le tracé ne se ferme pas exactement : l'écart est de 4 cm et 3 cm.", isRefusal: true })
+    expect(hand.board.state().overlay).toEqual([{ kind: 'fault', at: [0, 0] }])
+    const { warnings } = analyse(hand.session.project)
+    const [first, last] = [hand.all('wall')[0]!.id, hand.all('wall')[3]!.id]
+    expect(warnings.map(({ text, concerns }) => [text, [...concerns].sort()])).toEqual([[TEXT, [first, last].sort()]])
+    // The next gesture puts the mark away, and the corner stays to be looked at.
+    hand.tap([10, 10])
+    expect(hand.board.state().overlay.some(({ kind }) => kind === 'fault')).toBe(false)
+  })
+
+  test('shows each side with the length that the plan draws', () => {
+    const hand = measured()
+    hand.board.finish()
+    hand.board.setTool('room')
+    hand.board.choose({ room: { name: 'Séjour', use: 'interior' } })
+    hand.tap([2, -2])
+    // The inside face of the first wall runs from the last one, 4 cm further, to the second one: 5.42 − 0.04 = 5.38 m.
+    expect(hand.areas()).toEqual({ Séjour: Math.round(5.38 * 3.87 * 1e4) / 1e4 })
+    const [first] = hand.all('wall')
+    hand.board.setTool('select')
+    hand.board.select([first!.id])
+    expect(hand.figure('length')).toBeCloseTo(5.38, 9)
+    expect(hand.measures()).toContain(5.38)
+    // What is typed is what one sees.
+    hand.board.type('length', 5.4)
+    expect(hand.figure('length')).toBeCloseTo(5.4, 9)
+    expect(hand.areas()).toEqual({ Séjour: Math.round(5.4 * 3.87 * 1e4) / 1e4 })
+  })
+
+  test('with a gap between two walls, shows the place that stays open', () => {
+    const hand = site([wallAt('south', [[0, 0], [4, 0]]), wallAt('east', [[4, 0], [4, 3]]), wallAt('north', [[4, 3], [0, 3]]), wallAt('west', [[0, 3], [0, 0.1]])])
+    // The west wall stops 0.10 m from the middle of the south one, which is 0.05 m from its face.
+    expect(analyse(hand.session.project).warnings.map(({ text }) => text)).toEqual(["2 murs de l'étage « RDC » ne se touchent pas : il reste 5 cm entre eux."])
+    hand.board.setTool('room')
+    hand.board.choose({ room: { name: 'Séjour', use: 'interior' } })
+    hand.tap([2, 1])
+    expect(hand.hint()).toEqual({ text: "Cet endroit n'est pas fermé par des murs. Les murs qui ne touchent rien sont entourés.", isRefusal: true })
+    expect(hand.board.state().overlay).toContainEqual({ kind: 'fault', at: [0, 0.1] })
   })
 })
 
@@ -146,6 +252,66 @@ describe('what holds the hand', () => {
     one.press([5.987, 3.9814], { isFree: true })
     one.release([5.987, 3.9814], { isFree: true })
     expect(one.walls()[4]).toEqual([[1, 1], [5.987, 3.981]])
+  })
+})
+
+describe('against the outer face of a wall that is there', () => {
+  /** A partition 0.10 m thick whose line is its inside face, for an annex to the east of a house whose east face is at 6 + 0.30 m. */
+  const annex = () => {
+    const hand = site([...BOX, roomAt('living', 'Séjour', [3, 2])])
+    hand.board.setTool('wall')
+    hand.board.choose({ wall: { ...PARTITION!, line: 'left' } })
+    hand.tap([6.33, 0.503])
+    for (const [to, length] of [[[8, 0.5], 3.12], [[9.42, 2], 3], [[8, 3.5], 3.12]] as Array<[Point, number]>) {
+      hand.hover(to)
+      expect(hand.board.type('length', length)).toBeNull()
+    }
+    hand.board.finish()
+    hand.board.setTool('room')
+    hand.board.choose({ room: { name: 'Annexe', use: 'interior' } })
+    hand.tap([8, 2])
+    return hand
+  }
+
+  test('a new wall starts there, and its length is counted from there', () => {
+    const hand = annex()
+    expect(hand.walls().slice(4)).toEqual([[[6.3, 0.5], [9.42, 0.5]], [[9.42, 0.5], [9.42, 3.5]], [[9.42, 3.5], [6.3, 3.5]]])
+    // Between the face of the house and the faces of the annex: 3.12 × 3 = 9.36 m².
+    expect(hand.areas()).toEqual({ Séjour: 24, Annexe: 9.36 })
+    expect(analyse(hand.session.project).warnings).toEqual([])
+  })
+
+  test('the walls that stop there follow it', () => {
+    const hand = annex()
+    hand.board.setTool('select')
+    hand.board.select(['east'])
+    hand.drag([6.15, 2], [6.65, 2])
+    // The house is 0.50 m wider and the annex 0.50 m narrower: 6.50 × 4 = 26 m² and 2.62 × 3 = 7.86 m².
+    expect(hand.areas()).toEqual({ Séjour: 26, Annexe: 7.86 })
+    hand.undo()
+    // The corner of the house goes 0.63 m to the east: 4 m high, the wall leans by 0.1575 m for each metre.
+    hand.board.select(['north'])
+    hand.drag([6, 4], [6.63, 4], { isFree: true })
+    for (const [start, y] of [[hand.walls()[4]![0]!, 0.5], [hand.walls()[6]![1]!, 3.5]] as Array<[Point, number]>) {
+      // Its outer face is 0.30 m away square to it: 0.30 × √(1 + 0.1575²) = 0.3037 m along the line of the annex.
+      near(start, [6 + 0.1575 * y + 0.3037, y])
+    }
+  })
+
+  test('the end of a wall is pulled onto it', () => {
+    const hand = site([...BOX, wallAt('fence', [[8, 2], [11, 2]])])
+    hand.board.select(['fence'])
+    hand.drag([8, 2], [6.34, 2.01])
+    expect(hand.wall('fence').path.points).toEqual([[6.3, 2], [11, 2]])
+  })
+
+  test('a wall that goes inside from there begins on the other side', () => {
+    const hand = site(BOX)
+    hand.board.setTool('wall')
+    hand.board.choose({ wall: PARTITION })
+    hand.tap([6.33, 2], [3, 2], [3, 2])
+    expect(hand.walls().slice(4)).toEqual([[[6, 2], [3, 2]]])
+    expect(analyse(hand.session.project).warnings).toEqual([])
   })
 })
 

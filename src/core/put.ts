@@ -1,12 +1,13 @@
 import { FORBIDDEN_NAMES, isObject, RULES } from './check'
 import type { Draft } from './draft'
-import { capital, collectionNoun, elementName, entryName, fieldName, list, quoted, the } from './french'
+import { capital, collectionNoun, elementName, entryName, fieldName, list, quoted, settingName, the } from './french'
 import { COLLECTIONS, keyOf, usersOf } from './links'
 import type { Place } from './links'
 import { noteChange } from './replaced'
-import { contentsOf, inspectData, inspectSettings } from './shape'
+import { contentsOf, inspectData, inspectSettings, refsOfSetting, refusalOf } from './shape'
 import type { Inspection } from './shape'
-import type { Author, Collection, Element, Field, Id, Project, Room, Settings } from './types'
+import { tieProblem } from './tie'
+import type { Author, Collection, Element, Field, GlobalValue, Id, Project, Room, Settings, WrittenDimension } from './types'
 import { find } from './values'
 
 /** A command that cannot be applied. The message is the French reason. */
@@ -26,35 +27,54 @@ const isMissing = (place: Place) => `${capital(the(collectionNoun(place.in)))} $
 /** Adds or replaces an entry after checking everything that it touches. `copied` is the entry that a copy comes from. */
 export function put(draft: Draft, collection: Collection, id: Id, data: unknown, author: Author, copied?: Element): void {
   const { project } = draft
-  const inspection = inspectData(collection, data)
-  if (inspection.problem) refuse(`${capital(inspection.problem)}.`)
-  const entry = structuredClone(data) as { id: Id }
   const before = find<{ id: Id }>(project[collection], id)
+  const source = copied ?? before
+  const known = source && contentsOf(collection, source)
+  const inspection = inspectData(collection, data)
+  const refusal = refusalOf(inspection, known)
+  if (refusal) refuse(`${capital(refusal)}.`)
+  const entry = structuredClone(data) as { id: Id }
   if (author !== 'architect') {
     checkReading(collection, before, entry)
-    checkRights(project, copied ?? before, collection, inspection)
+    checkRights(project, known, inspection)
   }
   if (collection === 'elements') moveOpenings(draft, entry as Element, before as Element | undefined)
+  if (collection === 'dimensions') checkTie(project, before as WrittenDimension | undefined, entry as WrittenDimension)
   draft.write(collection, id, entry)
   noteChange(draft, collection, before, entry, author)
 
-  const [problem] = problemsOf(project, collection, entry, inspection)
+  const [problem] = [
+    ...problemsOf(project, collection, entry, inspection),
+    ...unfitGlobals(project, newLinks(known, inspection), () => entryName(project, collection, id), 'problem'),
+  ]
   if (problem) refuse(problem.reason)
-  if (collection === 'globals' && before) {
-    for (const user of usersOf(project, 'globals', id)) {
-      const [unfit] = problemsOf(project, user.in, entryOf(project, user.in, user.id))
-      if (unfit) refuse(unfit.reason)
-    }
-  }
+  if (collection === 'globals' && before) checkFollowers(project, before as GlobalValue, entry as GlobalValue)
 }
 
 export function putSettings(draft: Draft, settings: unknown, author: Author): void {
   const { project } = draft
-  const inspection = inspectSettings(settings)
-  if (inspection.problem) refuse(`${capital(inspection.problem)}.`)
-  if (author !== 'architect') checkClaims(inspectSettings(project.settings), inspection)
+  const [known, inspection] = [inspectSettings(project.settings), inspectSettings(settings)]
+  const refusal = refusalOf(inspection, known)
+  if (refusal) refuse(`${capital(refusal)}.`)
+  if (author !== 'architect') checkClaims(known, inspection)
   for (const ref of inspection.refs) entryOf(project, ref.in, ref.id)
+  const [unfit] = [...unfitGlobals(project, inspection.values, ofSetting, 'sense'), ...unfitGlobals(project, newLinks(known, inspection), ofSetting, 'problem')]
+  if (unfit) refuse(unfit.reason)
   project.settings = structuredClone(settings) as Settings
+}
+
+/** What follows a global value has its own limits. While its figure stays the same, it was accepted there already. */
+function checkFollowers(project: Project, before: GlobalValue, after: GlobalValue): void {
+  const figure = ({ value }: GlobalValue) => (value.status === 'unknown' ? undefined : value.value)
+  const judge = figure(before) === figure(after) ? 'sense' : 'problem'
+  const check = ({ values }: Inspection, userOf: UserName) => {
+    const [unfit] = unfitGlobals(project, values.filter(({ param }) => 'global' in param && param.global === after.id), userOf, judge)
+    if (unfit) refuse(unfit.reason)
+  }
+  for (const user of usersOf(project, 'globals', after.id)) {
+    check(contentsOf(user.in, entryOf(project, user.in, user.id)), () => entryName(project, user.in, user.id))
+  }
+  check(inspectSettings(project.settings), ofSetting)
 }
 
 export function remove(draft: Draft, collection: Collection, id: Id, author: Author): void {
@@ -63,11 +83,14 @@ export function remove(draft: Draft, collection: Collection, id: Id, author: Aut
   if (author !== 'architect' && collection === 'dimensions') refuse("Seul l'architecte peut supprimer une cote lue sur une feuille.")
   const entry = entryOf(project, collection, id)
   if (collection === 'elements') {
-    // Only openings refer to an element, and they disappear with their wall.
-    for (const opening of draft.openingsOf(id)) drop(draft, 'elements', opening, author)
+    // An opening disappears with its wall, and a railing with the stair that it follows.
+    const railings = Object.values(project.elements).filter((element) => element.type === 'railing' && element.stair === id)
+    for (const own of [...draft.openingsOf(id), ...railings]) drop(draft, 'elements', own, author)
   } else {
     const users = [...new Set(usersOf(project, collection, id).map((user) => entryName(project, user.in, user.id)))]
-    if (inspectSettings(project.settings).refs.some((ref) => ref.in === collection && ref.id === id)) users.push('la direction du nord')
+    for (const [name, setting] of Object.entries(project.settings)) {
+      if (refsOfSetting(name, setting).some((ref) => ref.in === collection && ref.id === id)) users.push(settingName(name))
+    }
     if (users.length > 0) {
       const removed = `supprimé${collectionNoun(collection).feminine ? 'e' : ''}`
       refuse(`${capital(entryName(project, collection, id))} ne peut pas être ${removed} : ${list(users)} ${users.length > 1 ? "l'utilisent" : "l'utilise"}.`)
@@ -118,17 +141,28 @@ function checkReading(collection: Collection, before: { id: Id } | undefined, af
   }
 }
 
+/** What a figure measures is looked at when it is said. Later, the figure stays even when that is gone. */
+function checkTie(project: Project, before: WrittenDimension | undefined, { measures }: WrittenDimension): void {
+  if (measures.kind === 'levels' || !measures.between || JSON.stringify(before?.measures) === JSON.stringify(measures)) return
+  const problem = tieProblem(project, measures.between)
+  if (problem) refuse(problem)
+}
+
 /** Claude proposes. Only the architect confirms a figure, is its origin, or says that a confirmed one also holds elsewhere. */
-function checkRights(project: Project, before: { id: Id } | undefined, collection: Collection, after: Inspection): void {
-  const known = before && contentsOf(collection, before)
+function checkRights(project: Project, known: Inspection | undefined, after: Inspection): void {
   checkClaims(known, after)
-  const links = new Set(known?.values.map(({ at, param }) => ('global' in param ? `${at.join('.')}=${param.global}` : '')))
-  for (const { at, param } of after.values) {
-    if (!('global' in param) || links.has(`${at.join('.')}=${param.global}`)) continue
-    const global = find(project.globals, param.global)
+  for (const { at, param } of newLinks(known, after)) {
+    const global = 'global' in param ? find(project.globals, param.global) : undefined
     if (global?.value.status !== 'confirmed') continue
     refuse(`${capital(fieldName(at))} : ${quoted(global.name)} est une valeur déjà confirmée. Claude ne peut pas la reprendre ici, mais il peut proposer une valeur.`)
   }
+}
+
+/** The values that follow a global value, and did not follow it before. */
+function newLinks(before: Inspection | undefined, after: Inspection): Inspection['values'] {
+  const linkOf = ({ at, param }: Inspection['values'][number]) => ('global' in param ? `${at.join('.')}=${param.global}` : undefined)
+  const links = new Set([undefined, ...(before?.values.map(linkOf) ?? [])])
+  return after.values.filter((value) => !links.has(linkOf(value)))
 }
 
 function checkClaims(before: Inspection | undefined, after: Inspection): void {
@@ -152,6 +186,8 @@ interface Problem {
   reason: string
 }
 
+const NAMED: Partial<Record<Element['type'], string>> = { wall: 'Le mur', stair: "L'escalier" }
+
 /** Everything that an entry refers to and that is missing, or does not suit it. */
 function problemsOf(project: Project, collection: Collection, entry: { id: Id }, inspection = contentsOf(collection, entry)): Problem[] {
   const problems: Problem[] = []
@@ -160,25 +196,33 @@ function problemsOf(project: Project, collection: Collection, entry: { id: Id },
 
   for (const ref of inspection.refs) {
     const target = find<{ id: Id }>(project[ref.in], ref.id)
-    if (!target) add(ref, ref.type === 'wall' ? `Le mur ${quoted(ref.id)} n'existe pas.` : isMissing(ref))
+    if (!target) add(ref, ref.type ? `${NAMED[ref.type]} ${quoted(ref.id)} n'existe pas.` : isMissing(ref))
     else if (target === entry) add(ref, `${capital(name())} ne peut pas se citer.`)
     else if (ref.type && (target as Element).type !== ref.type) {
-      add(ref, `${capital(elementName(project, target as Element))} ne peut pas porter une ouverture : il faut un mur.`)
+      const unfit = ref.type === 'wall' ? 'ne peut pas porter une ouverture : il faut un mur' : "n'est pas un escalier : un garde-corps ne peut pas le suivre"
+      add(ref, `${capital(elementName(project, target as Element))} ${unfit}.`)
     } else if (ref.type === 'wall' && (target as Element).storey !== (entry as Element).storey) {
       add(ref, 'Une ouverture est au même étage que son mur.')
     } else if (ref.in === 'dimensions' && contains(project, ref.id, entry.id)) {
       add(ref, `${capital(name())} ne peut pas faire partie d'elle-même : ${entryName(project, 'dimensions', ref.id)} la contient déjà.`)
     }
   }
-  for (const { at, param, rule } of inspection.values) {
+  return [...problems, ...unfitGlobals(project, inspection.values, name, 'sense')]
+}
+
+type UserName = (at: Field) => string
+const ofSetting: UserName = ([setting]) => settingName(String(setting))
+
+/** The global values that make no sense where they are, or that nobody could write there. */
+function unfitGlobals(project: Project, values: Inspection['values'], userOf: UserName, judge: 'sense' | 'problem'): Problem[] {
+  return values.flatMap(({ at, param, rule }) => {
     const global = 'global' in param ? find(project.globals, param.global) : undefined
-    if (!global) continue
-    const { unit, problem: problemOf } = RULES[rule]
+    if (!global) return []
+    const { unit, [judge]: problemOf } = RULES[rule]
     const problem = global.unit !== unit ? 'son unité ne convient pas' : global.value.status === 'unknown' ? undefined : problemOf(global.value.value)
-    if (!problem) continue
-    add({ in: 'globals', id: global.id }, `${quoted(global.name)} ne convient pas pour ${name()} (${fieldName(at)}) : ${problem}.`)
-  }
-  return problems
+    if (!problem) return []
+    return [{ with: { in: 'globals', id: global.id }, reason: `${quoted(global.name)} ne convient pas pour ${userOf(at)} (${fieldName(at)}) : ${problem}.` }]
+  })
 }
 
 /** Whether a total has another dimension among its parts, or among the parts of its parts. */
@@ -208,8 +252,10 @@ export function conflicts(project: Project, changed: ReadonlySet<string>): Set<s
       for (const problem of problemsOf(project, collection, entry)) found.add(key).add(keyOf(problem.with))
     }
   }
-  for (const ref of inspectSettings(project.settings).refs) {
-    if (!find<{ id: Id }>(project[ref.in], ref.id)) found.add('settings/north').add(keyOf(ref))
+  for (const [name, setting] of Object.entries(project.settings)) {
+    for (const ref of refsOfSetting(name, setting)) {
+      if (!find<{ id: Id }>(project[ref.in], ref.id)) found.add(`settings/${name}`).add(keyOf(ref))
+    }
   }
   return found
 }

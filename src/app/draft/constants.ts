@@ -19,6 +19,9 @@ export const PALM = {
 /** Two fingers that rest on the glass do not move the plan by trembling, in pixels. */
 export const STEADY = 3
 
+/** A hand that stays this long within this distance points at something, in milliseconds and pixels. */
+export const RESTED = { time: 200, within: 6 }
+
 /** Pixels for one metre. */
 export const SCALE = { far: 2, close: 4000 }
 export const ZOOM_STEP = 1.5
@@ -31,6 +34,8 @@ export const TURN = 90
 
 /** White space around the whole plan, in pixels. */
 export const EDGE = 56
+/** The same at the right of a wide plan, where the storeys and the zoom stand over it. */
+export const BESIDE = 104
 /** What an empty storey shows, in metres. */
 export const EMPTY = 16
 
@@ -57,6 +62,7 @@ export const PENS: Record<Ink, Pen> = {
   level: { width: 0.8, colour: '#33342f', fill: '#33342f' },
   mark: { width: 1.2, colour: '#1f5a47', fill: '#1f5a47' },
   text: { width: 0.6, colour: '#1c1d1b' },
+  proposed: { width: 0.8, colour: '#96733f' },
   incomplete: { width: 1.5, colour: '#c2410c', dash: [7, 4] },
   /** What the tool in hand makes, over everything else. */
   frame: { width: 1.6, colour: '#1f5a47', dash: [10, 5] },

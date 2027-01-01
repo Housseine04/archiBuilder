@@ -59,6 +59,27 @@ describe('the Pencil draws', () => {
     expect(lengths()).toEqual([3])
   })
 
+  test('on the way to the button of the length, the direction stays as it was where the hand stood still', () => {
+    for (const isResting of [true, false]) {
+      const { board, pen, walls, wait, easel } = start()
+      const one = pen()
+      one.tap([100, 700])
+      one.hover([300, 700])
+      if (isResting) wait(400)
+      // Down to the bar under the plan, in less than a tenth of a second.
+      for (const y of [720, 750, 790]) {
+        wait(20)
+        one.hover([305, y])
+      }
+      one.leave()
+      expect(board.type('length', 10)).toBeNull()
+      const [, [x, y]] = walls()[0]!.path.points as [Point, Point]
+      if (isResting) near([x, y], [10, 0])
+      else expect(y).toBeLessThan(-3)
+      easel.dispose()
+    }
+  })
+
   test('above the glass it shows what would be taken, and changes nothing', () => {
     const { board, pen, session } = start({ wall: [[0, 0], [4, 0]] })
     board.setTool('select')
@@ -141,15 +162,16 @@ describe('fingers only navigate', () => {
 
   test('touched twice, the whole plan comes back', () => {
     const { finger, view, easel, wait, draw } = start({ wall: [[0, 0], [4, 0]] })
-    easel.show({ marks: [], labels: [], box: { minX: 0, minY: -0.1, maxX: 4, maxY: 0.1 } }, [])
+    easel.show({ marks: [], labels: [], box: { minX: 0, minY: -0.1, maxX: 4, maxY: 0.1 } }, [], null)
     easel.state.set({ view: { x: -500, y: 90, scale: 700 } })
     finger().tap([300, 300])
     wait(100)
     finger().tap([304, 302])
     draw()
-    // 4 m in 1000 px, with 56 px free on each side: (1000 − 112) / 4 = 222 px for one metre.
-    expect(view().scale).toBeCloseTo(222, 6)
-    near(toPlan(view(), [500, 400]), [2, 0])
+    // 4 m in 1000 px, with 56 px free on the left and 104 px on the right, for the storeys and the zoom: (1000 − 160) / 4 = 210 px for one metre.
+    expect(view().scale).toBeCloseTo(210, 6)
+    // The middle of what is free is at 56 + 840 / 2 = 476 px.
+    near(toPlan(view(), [476, 400]), [2, 0])
   })
 
   test('a finger draws only once it was asked to, and a second one takes the stroke back', () => {
@@ -302,6 +324,15 @@ describe('the keyboard', () => {
     press('o')
     expect(board.state().tool).toBe('opening')
   })
+
+  test('is for the plan again once a panel is closed: its button at the edge has no keys of its own', () => {
+    const { board, press } = start()
+    board.setTool('select')
+    press('m', {}, '.panel')
+    expect(board.state().tool).toBe('select')
+    press('m', {}, '.rail')
+    expect(board.state().tool).toBe('wall')
+  })
 })
 
 describe('nothing half drawn stays', () => {
@@ -349,7 +380,7 @@ describe('the name of a room', () => {
     screen.board.setTool('select')
     const view = screen.view()
     vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} arc() {} })
-    screen.easel.show(pictureOf(project, 'ground', new Map()), [])
+    screen.easel.show(pictureOf(project, 'ground', new Map()), [], null)
     screen.easel.state.set({ view })
     screen.draw()
     const at = () => (screen.session.project.elements['room'] as { at: Point }).at

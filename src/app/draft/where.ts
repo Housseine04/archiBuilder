@@ -50,23 +50,48 @@ const EDGE = 8
 const HAND = 40
 /** Between the bar and a figure. */
 const GAP = 6
+/** A lower plan has no room above and under what is chosen: its bars stay along its edges. */
+const LOW = 400
+/** The choice of the storey, in the top right corner, while it is a single button. */
+const STOREYS: Size = { width: 130, height: 60 }
+/** What the figures of what is chosen or made take along the lower edge. */
+export const DOCK = 66
+
+export const isLowPlan = ({ height }: Size) => height < LOW
 
 /** Whether two places are on each other, or nearer than `gap`. */
 export const overlap = (a: Around, b: Around, gap = 0): boolean =>
   a.left < b.right + gap && a.right > b.left - gap && a.top < b.bottom + gap && a.bottom > b.top - gap
 
-/** Under the middle of the plan, where the figures of a tool are too. */
-export const atFoot = (own: Size, size: Size): Spot => [Math.max(EDGE, (size.width - own.width) / 2), size.height - own.height - EDGE]
+/** Under the middle of the plan. `foot` is taken by something else along the lower edge. */
+export const atFoot = (own: Size, size: Size, foot = 0): Spot => [Math.max(EDGE, (size.width - own.width) / 2), size.height - foot - own.height - EDGE]
 
-/** Above what it belongs to, because the hand comes from below. Under it, or at the top of the plan, when there is no room. */
-export function barAt({ left, top, right, bottom }: Around, own: Size, size: Size, tip: Spot | null, figures: readonly Around[] = []): Spot {
-  const x = Math.max(EDGE, Math.min((left + right) / 2 - own.width / 2, size.width - own.width - EDGE))
+/**
+ * Above what it belongs to, because the hand comes from below. Under it, or at the top of the plan, when there is no room. Beside the choice
+ * of the storey when it fits there.
+ */
+export function barAt(around: Around, own: Size, size: Size, tip: Spot | null, figures: readonly Around[] = [], foot = 0, storeys = STOREYS): Spot {
+  if (isLowPlan(size)) return cornerFor([around, ...figures], own, size)
+  const middle = Math.max(EDGE, Math.min((around.left + around.right) / 2 - own.width / 2, size.width - own.width - EDGE))
+  const beside = size.width - storeys.width - own.width
+  const place = besideIt(middle, around, own, size, tip, figures, foot)
+  return place[1] < storeys.height && middle > beside && beside >= EDGE ? besideIt(beside, around, own, size, tip, figures, foot) : place
+}
+
+function besideIt(x: number, { top, bottom }: Around, own: Size, size: Size, tip: Spot | null, figures: readonly Around[], foot: number): Spot {
   const covered = (y: number) => figures.filter((one) => overlap({ left: x, top: y, right: x + own.width, bottom: y + own.height }, one))
-  let [above, below] = [Math.min(top - AIR, size.height - EDGE) - own.height, bottom + AIR]
+  let [above, below] = [Math.min(top - AIR, size.height - foot - EDGE) - own.height, bottom + AIR]
   // The figures beside the selection stay readable, and can be touched.
   for (let found; (found = covered(above)).length > 0;) above = Math.min(...found.map((one) => one.top)) - GAP - own.height
   for (let found; (found = covered(below)).length > 0;) below = Math.max(...found.map((one) => one.bottom)) + GAP
   const isUnderHand = tip !== null && tip[1] <= below && tip[0] >= x - HAND && tip[0] <= x + own.width + HAND
   if (above >= EDGE) return [x, above]
-  return [x, below + own.height <= size.height - EDGE && !isUnderHand ? below : EDGE]
+  return [x, below + own.height <= size.height - foot - EDGE && !isUnderHand ? below : EDGE]
+}
+
+/** At the top of a low plan: in the first corner where it covers nothing of what is chosen. */
+function cornerFor(taken: readonly Around[], own: Size, { width }: Size): Spot {
+  const ends = [EDGE, width - own.width - EDGE - STOREYS.width, width - own.width - EDGE].filter((x) => x >= EDGE)
+  const isFree = (x: number) => !taken.some((one) => overlap({ left: x, top: EDGE, right: x + own.width, bottom: EDGE + own.height }, one))
+  return [ends.find(isFree) ?? EDGE, EDGE]
 }

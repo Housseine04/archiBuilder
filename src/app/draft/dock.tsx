@@ -4,6 +4,7 @@ import { useBench, useBoard } from './bench'
 import type { Easel } from './easel'
 import { figureText } from './overlay'
 import type { Asked } from './pad'
+import { isLowPlan } from './where'
 
 /** Height of the lower part of the plan where the dock would cover the work, in pixels. */
 const LOW = 130
@@ -14,7 +15,7 @@ export function Dock({ easel, asked }: { easel: Easel; asked: Asked | null }) {
   const entries = useBoard((state) => state.entries)
   const isDrawing = useBoard((state) => state.isDrawing)
   const isBusy = useStore(easel.state, (state) => state.isBusy)
-  const isLow = useStore(easel.state, ({ pressed, size }) => pressed !== null && pressed[1] > size.height - LOW)
+  const isLow = useStore(easel.state, ({ pressed, size }) => pressed !== null && !isLowPlan(size) && pressed[1] > size.height - LOW)
   if (entries.length === 0 && !isDrawing) return null
   return (
     <div className={`draft-dock${isBusy ? ' is-quiet' : ''}${isLow ? ' is-high' : ''}`} role="group" aria-label="Tracé en cours">

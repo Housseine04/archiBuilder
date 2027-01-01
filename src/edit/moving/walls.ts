@@ -1,8 +1,8 @@
 import type { Element, Id, Point, Wall } from '../../core/types'
 import { JOINED, SHORTEST_WALL } from '../limits'
 import { keptOpenings } from '../openings'
-import { cleaned, cross, dot, from as going, gap, meet, minus, nearest, nearestOn, plus } from '../plane'
-import { isNear, sidesOfWall, type Scene, type Side } from '../scene'
+import { cleaned, cross, dot, from as going, gap, leftOf, meet, minus, nearest, nearestOn, plus, towards } from '../plane'
+import { isAgainst, isNear, sidesOfWall, type Scene, type Side } from '../scene'
 
 const TOO_SHORT = `Un mur fait au moins ${SHORTEST_WALL * 100} cm.`
 
@@ -10,12 +10,11 @@ const isParallel = (a: Side, b: Side) => Math.abs(cross(a.direction, b.direction
 const keyOf = ({ wall, index }: Side) => `${wall.id}/${index}`
 
 /** The sides of other walls that a point of a wall touches: those that end there, and those that pass there. */
-function touching({ walls, edges }: Scene, at: Point, except: Id): Side[] {
-  const found = new Set<Id>()
-  for (const { from, to, box, owner } of edges) {
-    if (owner !== except && isNear(box, at, JOINED) && nearestOn(at, from, to).gap <= JOINED) found.add(owner)
-  }
-  return [...found].flatMap((id) => sidesOfWall(walls.get(id)!.wall)).filter(({ from, to }) => nearestOn(at, from, to).gap <= JOINED)
+function touching({ walls }: Scene, at: Point, except: Id): Side[] {
+  return [...walls.values()].flatMap((place) => {
+    const isBeside = place.wall.id !== except && place.edges.some(({ box }) => isNear(box, at, JOINED + Math.max(place.left, -place.right)))
+    return isBeside ? sidesOfWall(place.wall).filter((side) => isAgainst(place, side, at)) : []
+  })
 }
 
 /** Whether a wall meets another one that is not among these. */
@@ -51,7 +50,7 @@ export function pullSides(scene: Scene, sides: readonly Side[]): (by: Point) => 
       const at = points[k]!
       const side = mine[k === 0 ? 0 : k - 1]
       if (side && isPulled(side)) places.set(k, pulledEnd(side, at))
-      else if (sides.some(({ from, to }) => nearestOn(at, from, to).gap <= JOINED)) {
+      else if (sides.some((one) => isAgainst(scene.walls.get(one.wall.id)!, one, at))) {
         const followed = follower(sidesOfWall(wall)[k === 0 ? 0 : k - 1]!, at, k === 0)
         if (followed) places.set(k, followed)
       }
@@ -63,7 +62,7 @@ export function pullSides(scene: Scene, sides: readonly Side[]): (by: Point) => 
     const guides = touching(scene, at, side.wall.id).filter((other) => !isParallel(other, side))
     if (guides.length === 0 || guides.some(isPulled)) return (by) => plus(at, by)
     const guide = guides.sort((a, b) => Math.abs(cross(b.direction, side.direction)) - Math.abs(cross(a.direction, side.direction)))[0]!
-    return (by) => meeting(side, guide, by) ?? plus(at, by)
+    return (by) => meet(plus(side.from, by), side.direction, at, guide.direction) ?? plus(at, by)
   }
 
   function follower(side: Side, at: Point, isStart: boolean): Corner | null {
@@ -73,7 +72,8 @@ export function pullSides(scene: Scene, sides: readonly Side[]): (by: Point) => 
     // A wall that stays there, in line with the one that leaves, is not left alone.
     const isNeeded = others.some((other) => !isPulled(other) && isParallel(other, carrier))
     return (by) => {
-      const next = meeting(side, carrier, by) ?? at
+      // It stays at the same place in the thickness of the wall that carries it: on its line or at a face.
+      const next = meet(side.from, side.direction, plus(at, by), carrier.direction) ?? at
       const isShorter = dot(minus(next, at), side.direction) < 0 !== isStart
       return isNeeded && isShorter ? at : next
     }
@@ -105,28 +105,36 @@ export function pullCorner(scene: Scene, at: Point): (to: Point) => Wall[] {
     const sides = sidesOfWall(wall)
     return ([0, wall.path.points.length - 1] as const).flatMap((k) => {
       const [side, end] = [sides[k === 0 ? 0 : k - 1]!, wall.path.points[k]!]
-      const carrier = turning.find(({ from, to }) => nearestOn(end, from, to).gap <= JOINED && Math.min(gap(end, from), gap(end, to)) > JOINED)
-      return carrier && !isParallel(carrier, side) ? [{ wall, k, side, carrier }] : []
+      const carrier = turning.find((one) => isAgainst(scene.walls.get(one.wall.id)!, one, end) && Math.min(gap(end, one.from), gap(end, one.to)) > JOINED)
+      return carrier && !isParallel(carrier, side) ? [{ wall, k, side, carrier, aside: cross(carrier.direction, minus(end, carrier.from)) }] : []
     })
   })
   return (to) => {
     const place = cleaned(to)
     const moved = (point: Point) => (gap(point, at) <= JOINED ? place : point)
     const walls = new Map(here.map(({ wall, indexes }) => [wall.id, withCorners(wall, new Map(indexes.map((i) => [i, place])))]))
-    for (const { wall, k, side, carrier } of stopped) {
+    for (const { wall, k, side, carrier, aside } of stopped) {
       const [a, b] = [moved(carrier.from), moved(carrier.to)]
-      const length = gap(a, b)
-      if (length === 0) continue
-      const next = meet(side.from, side.direction, a, [(b[0] - a[0]) / length, (b[1] - a[1]) / length])
+      if (gap(a, b) === 0) continue
+      const direction = towards(a, b)
+      const next = meet(side.from, side.direction, going(a, leftOf(direction), aside), direction)
       if (next) walls.set(wall.id, withCorners(walls.get(wall.id) ?? wall, new Map([[k, cleaned(next)]])))
     }
     return [...walls.values()]
   }
 }
 
-/** One side of a wall gets another length. Its start stays, and the walls that form a corner with its end move parallel to themselves. */
-export function stretch(scene: Scene, { wall, index, from, to, direction }: Side, length: number): Wall[] {
-  const goal = going(from, direction, length)
+/** Whether an end of a side stands against a wall that goes on past it, and makes no corner there. */
+export function stopsAt(scene: Scene, side: Side, end: 'start' | 'end'): boolean {
+  const at = end === 'start' ? side.from : side.to
+  const isCorner = wallsAt(scene, at).some(({ wall, indexes }) => wall.id !== side.wall.id || indexes.some((i) => i > 0 && i < wall.path.points.length - 1))
+  return !isCorner && touching(scene, at, side.wall.id).some((other) => !isParallel(other, side))
+}
+
+/** One side of a wall gets another length. One of its ends stays, and the walls that form a corner with the other one move parallel to themselves. */
+export function stretch(scene: Scene, { wall, index, direction, ...ends }: Side, length: number, stays: 'start' | 'end' = 'start'): Wall[] {
+  const [from, to] = stays === 'start' ? [ends.from, ends.to] : [ends.to, ends.from]
+  const goal = going(from, direction, stays === 'start' ? length : -length)
   const neighbours = wallsAt(scene, to).flatMap(({ wall: other, indexes }) =>
     sidesOfWall(other).filter((side) => indexes.some((i) => side.index === i || side.index === i - 1) && !(other.id === wall.id && side.index === index)))
   const square = neighbours.filter((side) => Math.abs(cross(side.direction, direction)) >= 0.02)

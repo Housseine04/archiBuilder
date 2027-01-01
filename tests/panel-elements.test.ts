@@ -3,7 +3,7 @@ import type { Element, Item, Opening, Project, Roof, Wall } from '../src/core/ty
 import { heightOf, resolve } from '../src/core/values'
 import { common, setAll, type Some } from '../src/app/panels/common'
 import { directionAt, flipped, isSameSwing, swingsOf } from '../src/app/panels/door-swing'
-import { alike, goesWith, removeAll, sharedValues, toKind, toStorey, turnRound } from '../src/app/panels/element-commands'
+import { alike, goesWith, kindsIn, removeAll, sharedValues, toKind, toStorey, turnRound } from '../src/app/panels/element-commands'
 import { like, madeOf, replace, reshape, resize, sizeIn, sizeText } from '../src/app/panels/item-commands'
 import { kindsText } from '../src/app/panels/words'
 import { models, modelOf, sizeOf } from '../src/library'
@@ -40,6 +40,14 @@ test('a window turned into a door keeps its place, loses its panels, and how it 
   const door = after(project, toKind(pick<Opening>(project, 'window0'), 'door')).elements['window0'] as Opening
   expect(door).toMatchObject({ kind: 'door', position: given(1), width: given(1.5) })
   expect([door.panels, door.leaf]).toEqual([undefined, undefined])
+})
+
+test('a window turned into a passage loses what divides its glass', () => {
+  const project = after(building(), [set('window0', ['mullions'], [given(0.5)]), set('window0', ['transoms'], [given(1)])])
+  const passage = after(project, toKind(pick<Opening>(project, 'window0'), 'void')).elements['window0'] as Opening
+  expect([passage.kind, passage.mullions, passage.transoms]).toEqual(['void', undefined, undefined])
+  // A door can keep them: a fixed part beside it, and one above.
+  expect(after(project, toKind(pick<Opening>(project, 'window0'), 'door')).elements['window0']).toMatchObject({ kind: 'door', mullions: [given(0.5)], transoms: [given(1)] })
 })
 
 test('a door turned into a window has no leaf any more', () => {
@@ -106,6 +114,14 @@ test('a wall is removed with its openings, which are said before', () => {
   expect(goesWith(project, walls)).toBe('1 porte')
   const next = after(project, removeAll(walls))
   expect(['partition0', 'door0', 'partition1', 'door1'].filter((id) => next.elements[id])).toEqual([])
+})
+
+test('what a frame took is narrowed to one kind of things, and then shows what this kind has', () => {
+  const project = building()
+  expect(kindsIn(pick(project, 'south0', 'east0', 'partition0', 'slab0', 'living0', 'bedroom0'))).toEqual([
+    { name: 'les 2 murs extérieurs', ids: ['south0', 'east0'] }, { name: 'le mur intérieur', ids: ['partition0'] }, { name: 'la dalle', ids: ['slab0'] }, { name: 'les 2 pièces', ids: ['living0', 'bedroom0'] },
+  ])
+  expect(kindsIn(pick(project, 'south0', 'east0'))).toEqual([])
 })
 
 test('the elements of the same kind are found on the storey, then everywhere', () => {

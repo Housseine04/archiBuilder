@@ -1,15 +1,15 @@
 import type { Id, OutputId, Project } from '../../core/types'
-import { elevationDrawing, missingForSheets, pageOf, pageSvg, pagesPdf, picturePage, planDrawing, sectionDrawing } from '../../draw'
+import { elevationDrawing, missingForSheets, pageOf, pageSvg, pagesPdf, picturePage, planDrawing, roofPlan, sectionDrawing } from '../../draw'
 import type { Drawing, NotYet, Page } from '../../draw'
 import { isProposed } from '../../draw/project'
 import { analyse } from '../../project'
 import type { Shape } from '../../shapes'
-import type { Asks, Sheet } from './messages'
+import type { Asks, Sheet, Unfit } from './messages'
 
 interface Made {
   page: Page | NotYet
   /** Its letters may have to be loaded. */
-  sheet: Promise<Sheet | NotYet>
+  sheet: Promise<Sheet | NotYet | Unfit>
 }
 
 const JPEG_QUALITY = 0.92
@@ -20,18 +20,26 @@ export function createDrawings(shapes: () => ReadonlyMap<Id, Shape>) {
   let written = ''
   let checked: Project | null = null
 
-  function make(project: Project, id: Drawing['id']): Made {
+  function draw(project: Project, id: Drawing['id']): Drawing | NotYet {
+    if (id === 'roof-plan') return roofPlan(project)
     const [kind, of] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)]
-    const drawing = kind === 'plan' ? planDrawing(project, of) : kind === 'section' ? sectionDrawing(project, of, shapes()) : elevationDrawing(project, of, shapes())
+    return kind === 'plan' ? planDrawing(project, of) : kind === 'section' ? sectionDrawing(project, of, shapes()) : elevationDrawing(project, of, shapes())
+  }
+
+  function make(project: Project, id: Drawing['id']): Made {
+    const drawing = draw(project, id)
     if ('missing' in drawing) {
       // Everything that is missing is said at once.
       const missing = { ...drawing, missing: [...drawing.missing, ...missingForSheets(project.settings)] }
       return { page: missing, sheet: Promise.resolve(missing) }
     }
     const page = pageOf(project, drawing)
-    if ('missing' in page) return { page, sheet: Promise.resolve(page) }
     const { title, scale, notes } = drawing
-    return { page, sheet: pageSvg(page).then((svg) => ({ id, title, scale, notes, width: page.width, height: page.height, svg })) }
+    const sheetOf = async (page: Page): Promise<Sheet> => ({ id, title, scale, notes, width: page.width, height: page.height, svg: await pageSvg(page) })
+    if (!('missing' in page)) return { page, sheet: sheetOf(page) }
+    if (!('tooLarge' in page)) return { page, sheet: Promise.resolve(page) }
+    const { tooLarge, ...waiting } = page
+    return { page: waiting, sheet: sheetOf(tooLarge.page).then((sheet) => ({ ...waiting, tooLarge: { format: tooLarge.format, sheet } })) }
   }
 
   function get(project: Project, id: Drawing['id']): Made {
@@ -62,7 +70,8 @@ export function createDrawings(shapes: () => ReadonlyMap<Id, Shape>) {
         const page = picturePage(project, { title, notes, ...(await jpegOf(image)) })
         if (page) pages.push(page)
       }
-      return { pdf: pages.length > 0 ? await pagesPdf(pages) : null, left: all.filter((page): page is NotYet => 'missing' in page) }
+      const title = drawings.length + pictures.length > 1 ? `${project.settings.titleBlock?.project} - Dossier` : undefined
+      return { pdf: pages.length > 0 ? await pagesPdf(pages, title) : null, left: all.filter((page): page is NotYet => 'missing' in page) }
     },
   }
 }

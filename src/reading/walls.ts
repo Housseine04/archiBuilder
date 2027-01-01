@@ -1,19 +1,21 @@
-import type { Point } from '../core/types'
+import type { Path, Point } from '../core/types'
 import { clean } from '../core/values'
-import { cross, dot, from as going, gap, meet, minus, towards } from '../edit/plane'
+import { cross, dot, from as going, gap, meet, minus, nearestOn, towards } from '../edit/plane'
+import { bulgesOf, straightOf, turnedRound } from './curves'
 import { figureOf, metres } from './figures'
 import type { Of, Place, Thing, Unit } from './types'
 
 /** A wall of a plan, in metres. External walls follow their outer face, with the inside on their left. */
-export interface DrawnWall {
+export interface DrawnWall extends Path {
   thing: Of<'wall'>
-  points: Point[]
 }
 
 /** Steeper than this, a wall is meant to be slanted: aside for along. */
 const STRAIGHT = 0.05
 /** How far an end is from the line of the wall that it stops at, when nobody wrote how thick this wall is, in metres. Nothing of it stays in the project. */
 const THICKEST = 0.6
+/** How far past a short side of a curve a wall still meets it, in metres. */
+const ON_CURVE = 0.01
 
 /** Walls as they were meant: straight along the sheet, on the same lines, and meeting at their ends. */
 export function drawnWalls(things: readonly Thing[], place: Place, unit: Unit | null): DrawnWall[] {
@@ -23,11 +25,21 @@ export function drawnWalls(things: readonly Thing[], place: Place, unit: Unit | 
     return [thing, thing.role === 'external' ? 0 : figure && (figure.unit ?? unit) ? metres(figure, figure.unit ?? unit!) / 2 : null] as const
   }))
   for (const axis of ['x', 'y'] as const) straighten(walls.map(({ thing, spots }) => ({ spots, half: halves.get(thing)! })), axis, place)
-  const drawn = walls.map(({ thing, spots }): DrawnWall => ({ thing, points: spots.map(({ x, y }): Point => [x, y]) }))
-  for (const wall of drawn) for (const end of ['start', 'end'] as const) joinEnd(wall, end, drawn, place.precision)
+  const drawn = walls.map(({ thing, spots }): DrawnWall => {
+    const points = spots.map(({ x, y }): Point => [x, y])
+    return { thing, points, ...bulgesOf(thing, points, place) }
+  })
+  // The end of a curve says little about its direction: it goes where the straight walls have come.
+  const ends = drawn.flatMap((wall) => (['start', 'end'] as const).map((end) => ({ wall, end, isCurved: wall.bulges?.[end === 'start' ? 0 : wall.points.length - 2] !== undefined })))
+  for (const { wall, end } of ends.filter(({ isCurved }) => !isCurved)) joinEnd(wall, end, drawn, place.precision)
+  for (const { wall, end } of ends.filter(({ isCurved }) => isCurved)) joinCurve(wall, end, drawn, place.precision)
   const external = drawn.filter(({ thing }) => thing.role === 'external')
-  return drawn.filter(({ points }) => points.every((point, i) => i === 0 || gap(point, points[i - 1]!) > 0.01))
-    .map((wall) => (wall.thing.role === 'external' && !isInsideLeft(wall, external) ? { ...wall, points: wall.points.toReversed() } : wall))
+  return drawn.filter(({ points }) => points.every((point, i) => i === 0 || gap(point, points[i - 1]!) > 0.01)).map((wall) => {
+    const { thing } = wall
+    const isTurned = thing.role === 'external' && !isInsideLeft(wall, external)
+    const points = isTurned ? wall.points.toReversed() : wall.points
+    return { thing, points, ...bulgesOf({ arcs: isTurned ? turnedRound(thing.arcs, points.length) : thing.arcs ?? {} }, points, place) }
+  })
 }
 
 interface Spot {
@@ -78,8 +90,18 @@ function straighten(walls: ReadonlyArray<{ spots: Spot[]; half: number | null }>
 
 const mean = (values: readonly number[]) => values.reduce((sum, one) => sum + one, 0) / values.length
 
+/** A limit goes on into the walls that it stops at: it leaves nothing open beside them. */
+export function upToWalls(line: Path, walls: readonly DrawnWall[], precision: number): Path {
+  const reaching = { ...line, points: [...line.points] }
+  for (const end of ['start', 'end'] as const) {
+    if (line.bulges?.[end === 'start' ? 0 : line.points.length - 2] === undefined) joinEnd(reaching, end, walls, precision)
+    else joinCurve(reaching, end, walls, precision)
+  }
+  return reaching
+}
+
 /** Takes an end to the line of the wall that it stops at, along its own direction. */
-function joinEnd(wall: DrawnWall, end: 'start' | 'end', walls: readonly DrawnWall[], precision: number): void {
+function joinEnd(wall: Path, end: 'start' | 'end', walls: readonly DrawnWall[], precision: number): void {
   const last = end === 'start' ? 0 : wall.points.length - 1
   const [at, before] = [wall.points[last]!, wall.points[end === 'start' ? 1 : last - 1]!]
   const direction = towards(before, at)
@@ -87,19 +109,40 @@ function joinEnd(wall: DrawnWall, end: 'start' | 'end', walls: readonly DrawnWal
   for (const other of walls) {
     if (other === wall) continue
     const reach = (other.thing.role === 'external' ? THICKEST : THICKEST / 2) + precision
-    other.points.slice(1).forEach((b, i) => {
-      const a = other.points[i]!
+    const points = straightOf(other)
+    // Along a curve, each short side counts for itself.
+    const beyond = points === other.points ? reach : ON_CURVE
+    points.slice(1).forEach((b, i) => {
+      const a = points[i]!
       const along = towards(a, b)
       const crossing = Math.abs(cross(direction, along)) < 0.1 ? null : meet(at, direction, a, along)
       if (!crossing) return
       const past = dot(minus(crossing, a), along)
       const far = gap(crossing, at)
-      if (far > reach || past < -reach || past > gap(a, b) + reach || (best && best.gap <= far)) return
+      if (far > reach || past < -beyond || past > gap(a, b) + beyond || (best && best.gap <= far)) return
       best = { at: [clean(crossing[0]), clean(crossing[1])], gap: far }
     })
   }
   const found = best as { at: Point } | null
   if (found && gap(found.at, before) > 0.01) wall.points[last] = found.at
+}
+
+/** Takes the end of a curve to the nearest end of another wall, or else to the nearest place of its line. */
+function joinCurve(wall: Path, end: 'start' | 'end', walls: readonly DrawnWall[], precision: number): void {
+  const last = end === 'start' ? 0 : wall.points.length - 1
+  const at = wall.points[last]!
+  const others = walls.filter((other) => other !== wall)
+  const nearest = (places: readonly Point[]) => places.filter((place) => gap(place, at) <= THICKEST / 2 + precision).sort((a, b) => gap(a, at) - gap(b, at))[0]
+  const place = nearest(others.flatMap(({ points }) => [points[0]!, points.at(-1)!]))
+    ?? nearest(others.flatMap((other) => straightOf(other).slice(1).map((b, i) => nearestOn(at, straightOf(other)[i]!, b).at)))
+  if (place) wall.points[last] = [clean(place[0]), clean(place[1])]
+}
+
+/** An outline that was read a little beside the corners of the walls goes through them. */
+export function onWalls(outline: readonly Point[], walls: readonly DrawnWall[], precision: number): Point[] {
+  const corners = walls.flatMap(({ points }) => points)
+  const to = (at: number, axis: 0 | 1) => corners.map((corner) => corner[axis]).filter((place) => Math.abs(place - at) <= precision).sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0] ?? at
+  return outline.map(([x, y]) => [to(x, 0), to(y, 1)])
 }
 
 /** Counts the façades on the way out: an odd number means that one starts inside. */
@@ -122,7 +165,7 @@ function isInsideLeft({ points }: DrawnWall, external: readonly DrawnWall[]): bo
   return crossed(1) % 2 === 1 || crossed(-1) % 2 === 0
 }
 
-/** The line of a stair or of a railing, straight along the sheet where it was meant to be. */
+/** A line, straight along the sheet where it was meant to be. */
 export function squared(points: readonly Point[], precision: number): Point[] {
   const next = points.map(([x, y]) => [x, y] as [number, number])
   next.slice(1).forEach((b, i) => {

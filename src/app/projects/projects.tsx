@@ -9,7 +9,8 @@ import { Dialog } from '../parts/dialog'
 import { Icon } from '../parts/icons'
 import { NameDialog } from '../parts/name-dialog'
 import { KEEPING_DAYS, type Shelf } from '../shelf'
-import { duplicate, nameOf, openFile, rename, saveCopy } from './actions'
+import { KeepingLine } from '../keeping'
+import { duplicate, nameOf, openFile, remove, rename, saveCopy, takeBack } from './actions'
 import { Card } from './card'
 import { NewProject } from './new-project'
 import { troubleOf, TROUBLES, type Trouble } from './trouble'
@@ -19,7 +20,7 @@ interface ProjectsProps {
   /** The project that is open behind the list. */
   desk: Desk | null
   /** Why the last one could not be opened. */
-  trouble: { id: Id; is: Trouble } | null
+  trouble: { id: Id; is: Trouble | 'removed' } | null
   onTrouble(): void
   onOpen(id: Id): void
 }
@@ -58,7 +59,7 @@ export function Projects({ shelf, desk, trouble, onTrouble, onOpen }: ProjectsPr
     if (is === 'newer') return []
     return [
       ...(is ? [] : [{ name: 'Renommer', onChoose: () => setAsked({ what: 'rename', kept }) }, { name: 'Dupliquer', onChoose: () => void duplicate(shelf, kept) }]),
-      { name: 'Enregistrer une copie', onChoose: () => void saveCopy(shelf, kept) },
+      ...(kept.project || kept.example ? [{ name: 'Enregistrer une copie', onChoose: () => void saveCopy(shelf, kept) }] : []),
       { name: 'Supprimer', onChoose: () => setAsked({ what: 'remove', kept }) },
     ]
   }
@@ -77,7 +78,8 @@ export function Projects({ shelf, desk, trouble, onTrouble, onOpen }: ProjectsPr
           {/* No list of accepted files: the iPad would show those of the app in grey. */}
           <input ref={file} type="file" hidden aria-label="Fichier de projet" onChange={(event) => { void take(event.target.files?.[0]); event.target.value = '' }} />
         </header>
-        {!shelf.isRead && <p className="refusal" role="alert">Les projets gardés sur cet appareil n'ont pas pu être lus. Rechargez la page. D'ici là, rien ne sera gardé.</p>}
+        {!shelf.isRead && <p className="refusal" role="alert">Les projets gardés sur cet appareil n'ont pas pu être lus. Rechargez la page. Si le message revient, ce navigateur ne garde rien, comme en navigation privée : enregistrez une copie de votre travail avant de fermer.</p>}
+        <KeepingLine shelf={shelf} />
         {own.length === 0 && shelf.isRead && <p className="projects-none">Vos projets apparaîtront ici. Ils restent sur cet appareil.</p>}
         {own.length > 0 && shown.length === 0 && <p className="projects-none">Aucun projet de ce nom.</p>}
         <ul className="cards" aria-label="Mes projets">{shown.map((kept) => <Card key={kept.id} kept={kept} onOpen={() => onOpen(kept.id)} actions={actionsOf(kept)} />)}</ul>
@@ -97,12 +99,12 @@ export function Projects({ shelf, desk, trouble, onTrouble, onOpen }: ProjectsPr
 
         {removed.length > 0 && (
           <details className="fold removed">
-            <summary><span>Supprimés récemment</span><span className="figure">{removed.length}</span></summary>
+            <summary><span>Supprimés récemment</span><span className="figure">{removed.length}</span><Icon name="down" /></summary>
             <ul className="rows">
               {removed.map((kept) => (
                 <li key={kept.id}>
                   <span className="removed-name">{nameOf(kept)}<small>{leftText(kept)}</small></span>
-                  <button type="button" className="button" onClick={() => shelf.put({ ...kept, removed: null })}>Reprendre</button>
+                  <button type="button" className="button" onClick={() => takeBack(shelf, kept)}>Reprendre</button>
                 </li>
               ))}
             </ul>
@@ -118,7 +120,7 @@ export function Projects({ shelf, desk, trouble, onTrouble, onOpen }: ProjectsPr
           <p>{typeset(`Vous pourrez le reprendre pendant ${KEEPING_DAYS} jours, dans « Supprimés récemment ».`)}</p>
           <div className="dialog-buttons">
             <button type="button" className="button" onClick={() => setAsked(null)}>Garder</button>
-            <button type="button" className="button is-main" onClick={() => { shelf.put({ ...asked.kept, removed: Date.now() }); setAsked(null) }}>Supprimer</button>
+            <button type="button" className="button is-main" onClick={() => { remove(shelf, asked.kept); setAsked(null) }}>Supprimer</button>
           </div>
         </Dialog>
       )}
@@ -132,9 +134,12 @@ export function Projects({ shelf, desk, trouble, onTrouble, onOpen }: ProjectsPr
       {trouble && broken && (
         <Dialog title={nameOf(broken)} onClose={onTrouble}>
           <p role="alert">{TROUBLES[trouble.is]}</p>
+          {trouble.is === 'damaged' && !broken.example && <p>{typeset('Si vous en avez une copie, ouvrez-la avec « Ouvrir un fichier ».')}</p>}
+          {trouble.is === 'removed' && <p>{typeset('Vous pouvez le reprendre, maintenant ou plus tard, dans « Supprimés récemment ».')}</p>}
           <div className="dialog-buttons">
             {trouble.is === 'newer' && <button type="button" className="button is-main" onClick={() => location.reload()}>Recharger la page</button>}
             {trouble.is === 'damaged' && broken.example && <button type="button" className="button" onClick={() => { reset(broken); onTrouble() }}>Revenir à l'exemple d'origine</button>}
+            {trouble.is === 'removed' && <button type="button" className="button is-main" onClick={() => { takeBack(shelf, broken); onTrouble() }}>Reprendre</button>}
             <button type="button" className="button" onClick={onTrouble}>Fermer</button>
           </div>
         </Dialog>

@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import { elevationDrawing, planDrawing } from '../src/draw'
-import { startProject } from '../src/edit/start'
+import { facadesRenamed, startProject } from '../src/edit/start'
 import type { StartAnswers } from '../src/edit/types'
 import { analyse, apply, emptyProject, type Id, type Project, type Value } from '../src/project'
+import { after } from './core-sample'
 
 const unknown: Value = { status: 'unknown' }
 const given = (value: number): Value => ({ status: 'confirmed', value, origin: { kind: 'architect' } })
@@ -136,5 +137,15 @@ describe('façades', () => {
 
   test('are named by the plan as long as the north is not known', () => {
     expect(names(unknown).map(([, name]) => name)).toEqual(['Façade vue du bas du plan', 'Façade vue de la droite du plan', 'Façade vue du haut du plan', 'Façade vue de la gauche du plan'])
+  })
+
+  test('take the name of their side once the north is given, except one that the architect named or turned himself', () => {
+    const before = after(start({ north: unknown }), [
+      { do: 'set', in: 'elevations', id: 'facade-top', field: ['name'], to: 'Façade du jardin' },
+      { do: 'set', in: 'elevations', id: 'facade-left', field: ['towards'], to: 30 },
+    ])
+    const project = after(before, [{ do: 'settings', field: ['north'], to: given(90) }, ...facadesRenamed(before, given(90))])
+    expect(Object.values(project.elevations).map(({ name }) => name)).toEqual(['Façade sud', 'Façade est', 'Façade du jardin', 'Façade vue de la gauche du plan'])
+    expect(facadesRenamed(project, given(90))).toEqual([])
   })
 })

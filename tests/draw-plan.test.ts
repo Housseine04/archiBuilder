@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest'
+import { squareMetres } from '../src/core/french'
 import { planDrawing } from '../src/draw'
 import { projectRooms } from '../src/plan'
+import { contains } from '../src/plan/polygon'
 import { analyse } from '../src/project'
 import { incompleteVilla, sampleVilla } from '../src/samples/villa'
 import { drawn, extent, lengthOf, missingOf, segmentsOf, textsOf, withSettings, type Dot } from './draw-reading'
@@ -72,7 +74,7 @@ describe('what is written', () => {
       expect(rooms.length).toBeGreaterThan(3)
       for (const room of rooms) {
         expect(texts.join(' ')).toContain(room.name!)
-        expect(texts).toContain(`${shapes.get(room.id)!.area!.toFixed(2).replace('.', ',')} m²`)
+        expect(texts).toContain(squareMetres(shapes.get(room.id)!.area!))
       }
     }
   })
@@ -85,6 +87,24 @@ describe('what is written', () => {
   test('both section lines are marked at each end with their letter', () => {
     for (const plan of plans) expect(textsOf(plan.marks, 'mark').sort()).toEqual(['A', 'A', 'B', 'B'])
   })
+})
+
+test('a furnished room has both its inside dimensions, and they go on behind the furniture', { timeout: 60_000 }, () => {
+  const rooms = projectRooms(villa)
+  const figuresIn = (plan: typeof plans[number], name: string) => {
+    const { boundary } = [...rooms].find(([id, { boundary }]) => boundary && villa.elements[id]!.name === name)![1]
+    return plan.marks.flatMap((mark) => (mark.kind === 'text' && mark.ink === 'dimension' && contains(boundary!, [(mark.at[0] - plan.origin[0]) / 20, (mark.at[1] - plan.origin[1]) / 20]) ? [mark.text] : [])).sort()
+  }
+  const [ground, first, second] = plans as [typeof plans[number], typeof plans[number], typeof plans[number]]
+  // A table stands across the dining room, a bed across the bedroom, a desk and a wardrobe along the walls of the study.
+  expect(figuresIn(ground, 'Salle à manger')).toEqual(['4,30', '4,40'])
+  expect(figuresIn(ground, 'Bureau')).toEqual(['2,95', '3,95'])
+  expect(figuresIn(ground, 'Cuisine')).toEqual(['4,40', '4,90'])
+  expect(figuresIn(ground, 'WC')).toEqual(['1,425', '2,35'])
+  expect(figuresIn(second, 'Chambre')).toEqual(['3,35', '4,30'])
+  expect(figuresIn(second, 'Salon')).toEqual(['3,35', '4,90'])
+  // Its wall on the west, 4.75 m long, faces two slanted ones: no width is square to two walls. The figure stands between its two beds.
+  expect(figuresIn(first, 'Chambre 2')).toEqual(['4,75'])
 })
 
 describe('what is not known yet', () => {
@@ -100,7 +120,8 @@ describe('what is not known yet', () => {
   test('a wall without a thickness is a dashed line, and its window is said to be missing', () => {
     const plan = drawn(planDrawing(house({}, unknown), 'ground'))
     expect(segmentsOf(plan, 'cut')).toEqual([])
-    expect(lengthOf(segmentsOf(plan, 'incomplete'))).toBeCloseTo(5, 6)
+    // The wall, and the two jambs of its window: 1.6 mm on both sides of the line, 0.16 m at 1:50.
+    expect(lengthOf(segmentsOf(plan, 'incomplete'))).toBeCloseTo(5 + 2 * 0.16, 6)
     expect(plan.notes.join(' ')).toContain('Non dessiné, car une valeur manque : la fenêtre « F1 ».')
   })
 
@@ -111,9 +132,11 @@ describe('what is not known yet', () => {
     expect(segmentsOf(plan, 'opening')).toEqual([])
   })
 
-  test('a proposed value is shown as incomplete and listed', () => {
+  test('a proposed value has its own quiet sign, and is listed', () => {
     const plan = drawn(planDrawing(house({ sill: { status: 'proposed', value: 0.9, origin: { kind: 'architect' }, certainty: 0.5 } }), 'ground'))
-    expect(segmentsOf(plan, 'incomplete')).not.toEqual([])
+    // The outline of the window through the wall: 2 × (1.50 + 0.20) m.
+    expect(lengthOf(segmentsOf(plan, 'proposed'))).toBeCloseTo(3.4, 6)
+    expect(segmentsOf(plan, 'incomplete')).toEqual([])
     expect(plan.notes.join(' ')).toContain('Valeurs proposées, à confirmer : la fenêtre « F1 ».')
   })
 

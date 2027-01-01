@@ -13,7 +13,7 @@ interface LayersPictureProps {
 
 /** In the units of the picture. A layer is never thinner than what the eye can find. */
 const [LONG, SHORT, THIN] = [340, 76, 4]
-const FILL: Record<Layer['role'], string> = { structure: '#5a5a5a', insulation: '#fffefb', cavity: '#fffefb', finish: '#dcd9d3' }
+const FILL: Record<Layer['role'], string> = { structure: '#5a5a5a', insulation: '#fffefb', cavity: '#fffefb', finish: '#dcd9d3', unknown: '#fbe6d8' }
 
 /** How long each layer is in the picture. One that is not known yet is as thick as the others are on average. */
 export function bandsOf(thicknesses: ReadonlyArray<number | undefined>, size: number): number[] {

@@ -1,7 +1,7 @@
 import type { Id, Point } from '../core/types'
 import { ANGLE, FINEST, HOLD, JOINED, STEP } from './limits'
 import { angleOf, cleaned, cross, dot, from as going, gap, meet, middleOf, minus, nearest, nearestOn, ofAngle, rounded, times, towards } from './plane'
-import { isNear, placeAlong, type Edge, type Scene } from './scene'
+import { edgeOf, isInside, isNear, placeAlong, type Edge, type Scene } from './scene'
 import type { Overlay, Touch } from './types'
 
 type Reason = Extract<Overlay, { kind: 'snap' }>['to']
@@ -26,6 +26,10 @@ export interface Aim {
   tracks?: readonly Line[]
   /** Also holds on to the faces of the walls and to the edges of floors, not only to the lines of the walls. */
   hasFaces?: boolean
+  /** Draws a wall: beside another one it holds on to the face that it touches, and in its thickness to its line. */
+  isWall?: boolean
+  /** Half the width of what is drawn by its middle: its side holds on to the faces of the walls too. */
+  beside?: number | undefined
   /** Other points of what is being drawn. */
   own?: readonly Point[]
   /** The place that a corner leaves: it no longer holds it. */
@@ -55,7 +59,7 @@ export function snap(scene: Scene, touch: Touch, aim: Aim = {}): Snap {
   if (from && forced) return onForced(scene, touch, aim, { at: from, direction: forced })
 
   if (first && gap(first, hand) <= reach) return { at: first, to: 'close', guides: [] }
-  const end = nearest(cornersFor(scene, aim), reach, (at) => gap(at, hand)) ?? (aim.hasFaces ? nearest(outsideCorners(scene, aim), reach, (at) => gap(at, hand)) : undefined)
+  const end = nearest(cornersFor(scene, aim), reach, (at) => gap(at, hand)) ?? nearest(facesFor(scene, hand, aim).map(({ from: corner }) => corner), reach, (at) => gap(at, hand))
   if (end) return { at: end, to: 'end', guides: [] }
 
   const guide = guideOf(scene, touch, aim)
@@ -73,9 +77,10 @@ function* cornersFor(scene: Scene, { left, moving, own }: Aim): Iterable<Point> 
 /** Of the walls of the storey below. */
 export const cornersBelow = (scene: Scene): Point[] => [...scene.below()?.walls.values() ?? []].flatMap(({ wall }) => wall.path.points)
 
-/** The corners of the walls as they are drawn, with their thickness. */
-function* outsideCorners(scene: Scene, { moving }: Aim): Iterable<Point> {
-  for (const { from, owner } of scene.faces()) if (!moving?.has(owner)) yield from
+/** The faces that hold the hand, and not only the lines of the walls. */
+function facesFor(scene: Scene, hand: Point, { hasFaces, isWall, moving }: Aim): Edge[] {
+  if (!hasFaces && (!isWall || [...scene.walls.values()].some((place) => isInside(place, hand)))) return []
+  return scene.faces().filter(({ owner }) => !moving?.has(owner) && (hasFaces || scene.walls.has(owner)))
 }
 
 /** On a wall: where it crosses another one or the line that the hand follows, at its middle, in line with a corner, or anywhere. */
@@ -112,22 +117,29 @@ const lineOf = ({ from, to }: Edge): Line => ({ at: from, direction: towards(fro
 type OnEdge = { edge: Edge } & ReturnType<typeof nearestOn>
 
 /** The lines under the hand, the nearest first. A hand in the thickness of a wall is on its line. */
-function edgesNear(scene: Scene, hand: Point, reach: number, { hasFaces, moving }: Aim): OnEdge[] {
+function edgesNear(scene: Scene, hand: Point, reach: number, aim: Aim): OnEdge[] {
   const within = (edges: readonly Edge[], limit: number) => edges.flatMap((edge): OnEdge[] => {
-    if (moving?.has(edge.owner) || !isNear(edge.box, hand, limit)) return []
+    if (aim.moving?.has(edge.owner) || !isNear(edge.box, hand, limit)) return []
     const on = nearestOn(hand, edge.from, edge.to)
     return on.gap <= limit ? [{ edge, ...on }] : []
   })
-  const found = [...within(scene.edges, reach), ...within(scene.below()?.edges ?? [], reach)]
-  if (hasFaces) found.push(...within(scene.faces(), reach))
-  else {
+  const faces = facesFor(scene, hand, aim)
+  const { beside } = aim
+  const aside = beside === undefined ? [] : faces.flatMap((edge) => (scene.walls.has(edge.owner) && isNear(edge.box, hand, reach + beside) ? [pushedOut(edge, beside)] : []))
+  const found = [scene.edges, scene.below()?.edges ?? [], faces, aside].flatMap((edges) => within(edges, reach))
+  if (!aim.hasFaces) {
     for (const place of scene.walls.values()) {
-      const { aside, gap: distance } = placeAlong(place, hand)
-      const isInside = Math.abs(Math.abs(aside) - distance) < 1e-9 && aside <= place.left && aside >= place.right
-      if (isInside && distance > reach) found.push(...within(place.edges, distance + 1e-9))
+      const { gap: distance } = placeAlong(place, hand)
+      if (distance > reach && isInside(place, hand)) found.push(...within(place.edges, distance + 1e-9))
     }
   }
   return found.sort((a, b) => a.gap - b.gap)
+}
+
+/** A side of an outline, further out. */
+function pushedOut({ from, to, owner }: Edge, by: number): Edge {
+  const [x, y] = towards(from, to)
+  return edgeOf(going(from, [y, -x], by), going(to, [y, -x], by), owner)
 }
 
 export function nearestAxis({ axes: [main, square] }: Scene, way: Point): Point {
@@ -144,7 +156,9 @@ function guideOf(scene: Scene, { at: hand, reach }: Touch, { from, tracks = [] }
 
   const limit = Math.min(reach, gap(from, hand) * Math.sin((ANGLE.widest * Math.PI) / 180))
   const isNearby = (edge: Edge) => [from, hand].some((at) => isNear(edge.box, at, ANGLE.nearby) && nearestOn(at, edge.from, edge.to).gap <= ANGLE.nearby)
-  const directions = [...scene.axes, ...scene.edges.filter(isNearby).flatMap((edge): Point[] => {
+  // The short straight parts that stand for a curve are no direction.
+  const isCurved = ({ owner }: Edge) => scene.walls.get(owner)?.wall.path.bulges !== undefined
+  const directions = [...scene.axes, ...scene.edges.filter((edge) => isNearby(edge) && !isCurved(edge)).flatMap((edge): Point[] => {
     const { direction } = lineOf(edge)
     return [direction, [-direction[1], direction[0]]]
   })]

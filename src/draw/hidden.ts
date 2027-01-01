@@ -3,10 +3,12 @@ import type { Body, Edge, Front } from './faces'
 
 /** In metres. Two lines closer than this in the picture are the same line. */
 export const SAME = 2e-5
+/** The corners of one volume are exact. The outline of a rounded wall can be this close to the face beside it, which does not hide it. */
+const EXACT = 1e-9
 /** Something hides an edge only from this far in front of it. */
 const DEPTH = 1e-4
-/** Side of the squares of the picture in which faces are looked up. */
-const CELL = 0.2
+/** Side of the squares of the picture in which faces are looked up, and how many of them there can be: they grow with a picture that would have more. */
+const CELL = { least: 0.2, most: 100_000 }
 
 type End = Edge['a']
 
@@ -36,12 +38,12 @@ export function pictureOf(all: readonly Front[], from = -Infinity): Picture {
       let covers = near >= from
       for (const [nu, nv, c] of sides[i]!) {
         const start = nu * u + nv * v + c
-        const [across, up] = [nu * CELL, nv * CELL]
+        const [across, up] = [nu * grid.side, nv * grid.side]
         if (start + Math.max(0, across) + Math.max(0, up) < -SAME) return
         if (start + Math.min(0, across) + Math.min(0, up) < 0) covers = false
       }
       cells[cell]!.push(i)
-      if (covers) closed[cell] = Math.min(closed[cell]!, du * u + dv * v + d + Math.max(0, du * CELL) + Math.max(0, dv * CELL) + DEPTH)
+      if (covers) closed[cell] = Math.min(closed[cell]!, du * u + dv * v + d + Math.max(0, du * grid.side) + Math.max(0, dv * grid.side) + DEPTH)
     })
   })
 
@@ -69,7 +71,7 @@ export function pictureOf(all: readonly Front[], from = -Infinity): Picture {
           if (fronts[i]!.near >= far) break
           if (seen[i] === turn) continue
           seen[i] = turn
-          const part = hiddenPart(a, b, length, fronts[i]!, sides[i]!, from)
+          const part = hiddenPart(a, b, length, fronts[i]!, sides[i]!, from, fronts[i]!.body === edge.body ? EXACT : SAME)
           if (!part) continue
           if (part.start <= 0 && part.end >= 1) return []
           hidden.push([part.start, part.end])
@@ -129,13 +131,13 @@ function beyond({ a, b }: Edge, from: number): [End, End] | null {
   return a[2] < from ? [middle, b] : [a, middle]
 }
 
-/** Between 0 and 1 along an edge, where a face is in front of it. */
-function hiddenPart(a: End, b: End, length: number, { du, dv, d }: Front, sides: readonly Side[], from: number): { start: number; end: number; isPierced: boolean } | null {
+/** Between 0 and 1 along an edge, where a face is in front of it. An edge can stand out of the face by `near` and still be behind it. */
+function hiddenPart(a: End, b: End, length: number, { du, dv, d }: Front, sides: readonly Side[], from: number, near: number): { start: number; end: number; isPierced: boolean } | null {
   let [start, end] = [0, 1]
   for (const [nu, nv, c] of sides) {
     const [p, q] = [nu * a[0] + nv * a[1] + c, nu * b[0] + nv * b[1] + c]
-    if (Math.min(p, q) >= -SAME) continue
-    if (Math.max(p, q) <= SAME) return null
+    if (Math.min(p, q) >= -near) continue
+    if (Math.max(p, q) <= near) return null
     if (p < q) start = Math.max(start, p / (p - q))
     else end = Math.min(end, p / (p - q))
   }
@@ -184,6 +186,8 @@ export function meetingOf(one: Front, two: Front): Edge | null {
 }
 
 interface Grid {
+  /** Of a cell. */
+  side: number
   columns: number
   rows: number
   /** The cells around a face, each with its lower left corner. */
@@ -200,16 +204,17 @@ function gridOf(fronts: readonly Front[]): Grid {
     minV = Math.min(minV, ...v)
     maxV = Math.max(maxV, ...v)
   }
-  const [columns, rows] = fronts.length === 0 ? [0, 0] : [Math.floor((maxU - minU) / CELL) + 1, Math.floor((maxV - minV) / CELL) + 1]
+  const side = fronts.length === 0 ? CELL.least : Math.max(CELL.least, Math.sqrt(((maxU - minU) * (maxV - minV)) / CELL.most))
+  const [columns, rows] = fronts.length === 0 ? [0, 0] : [Math.floor((maxU - minU) / side) + 1, Math.floor((maxV - minV) / side) + 1]
   const within = (value: number, count: number) => Math.min(count - 1, Math.max(0, value))
-  const column = (u: number) => within(Math.floor((u - minU) / CELL), columns)
-  const row = (v: number) => within(Math.floor((v - minV) / CELL), rows)
+  const column = (u: number) => within(Math.floor((u - minU) / side), columns)
+  const row = (v: number) => within(Math.floor((v - minV) / side), rows)
   return {
-    columns, rows,
+    side, columns, rows,
     cellsIn({ u, v }, visit) {
       const [left, right] = [column(Math.min(...u)), column(Math.max(...u))]
       const [low, high] = [row(Math.min(...v)), row(Math.max(...v))]
-      for (let y = low; y <= high; y++) for (let x = left; x <= right; x++) visit(y * columns + x, minU + x * CELL, minV + y * CELL)
+      for (let y = low; y <= high; y++) for (let x = left; x <= right; x++) visit(y * columns + x, minU + x * side, minV + y * side)
     },
     cellsAlong([au, av], [bu, bv]) {
       if (columns === 0) return []
@@ -217,7 +222,7 @@ function gridOf(fronts: readonly Front[]): Grid {
       const [first, last] = au <= bu ? [column(au - SAME), column(bu + SAME)] : [column(bu - SAME), column(au + SAME)]
       for (let x = first; x <= last; x++) {
         // The heights of the edge in this column.
-        const [u0, u1] = [minU + x * CELL, minU + (x + 1) * CELL]
+        const [u0, u1] = [minU + x * side, minU + (x + 1) * side]
         const clip = (u: number) => (bu === au ? 0 : Math.min(1, Math.max(0, (u - au) / (bu - au))))
         const [p, q] = bu === au ? [av, bv] : [av + (bv - av) * clip(u0), av + (bv - av) * clip(u1)]
         for (let y = row(Math.min(p, q) - SAME); y <= row(Math.max(p, q) + SAME); y++) found.push(y * columns + x)

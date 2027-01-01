@@ -20,7 +20,7 @@ function copyOf(element: Element, i: number): Element {
     ...element, id,
     ...('path' in element && { path: path(element.path) }),
     ...('outline' in element && { outline: path(element.outline) }),
-    ...('holes' in element && { holes: element.holes.map(path) }),
+    ...('holes' in element && element.holes && { holes: element.holes.map(path) }),
     ...('at' in element && { at: at(element.at) }),
     ...(element.type === 'opening' && { wall: `${element.wall}-copy${i}` }),
   } as Element

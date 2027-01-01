@@ -1,9 +1,10 @@
 import { filesOf, lettersOf, type Letters } from './fonts'
 import type { Font } from './look'
 import { INKS, penOf, type Pen } from './pens'
+import { fontFor } from './text'
 import type { Ink, Mark, Page, Spot } from './types'
 
-/** Helvetica in the PDF. The other fonts have letters of the same width. */
+/** Each one has letters as wide as those of the PDF. */
 const FONT = "Helvetica, Arial, 'Liberation Sans', sans-serif"
 
 /** A page as an SVG file in real millimetres, with one group for each kind of line. */
@@ -16,7 +17,7 @@ export async function pageSvg({ title, width, height, marks, lines, logo }: Page
     if (own.length === 0) return []
     const pen = penOf(ink, lines)
     const [fills, strokes, texts] = [own.filter(({ kind }) => kind === 'area'), own.filter(({ kind }) => kind === 'line' || kind === 'arc'), own.filter(({ kind }) => kind === 'text')]
-    const drawn = (list: Mark[]) => list.map((mark) => (mark.kind === 'text' && mark.font ? outlines.write(mark, place) : shape(mark, pen, place))).join('\n')
+    const drawn = (list: Mark[]) => list.map((mark) => outlines.write(mark, place) ?? shape(mark, pen, place)).join('\n')
     return [`<g id="${ink}">\n${[
       ...(fills.length > 0 ? [`<g fill="${pen.fill ?? pen.colour}" fill-rule="evenodd">\n${drawn(fills)}\n</g>`] : []),
       ...(strokes.length > 0 ? [`<g ${stroke(ink, pen)}>\n${drawn(strokes)}\n</g>`] : []),
@@ -34,11 +35,11 @@ export async function pageSvg({ title, width, height, marks, lines, logo }: Page
   ].join('\n')
 }
 
-type Text = Extract<Mark, { kind: 'text' }>
+const fontOf = (mark: Mark) => (mark.kind === 'text' ? fontFor(mark.text, mark.font) : undefined)
 
 /** The letters that the app brings are drawn once each, then placed: the file needs no font where it is opened. */
 async function outlinesFor(marks: readonly Mark[]) {
-  const fonts = new Set(marks.flatMap((mark) => (mark.kind === 'text' && mark.font ? [mark.font] : [])))
+  const fonts = new Set(marks.flatMap((mark) => fontOf(mark) ?? []))
   const letters = new Map<Font, { regular: Letters; strong: Letters }>()
   for (const font of fonts) {
     const { regular, strong } = await filesOf(font)
@@ -46,9 +47,13 @@ async function outlinesFor(marks: readonly Mark[]) {
   }
   const used = new Map<string, string>()
   return {
-    write({ at, text, size, align, turned = 0, strong, font }: Text, place: (spot: Spot) => string): string {
+    /** Null for what is not written with one of these fonts. */
+    write(mark: Mark, place: (spot: Spot) => string): string | null {
+      const font = fontOf(mark)
+      if (mark.kind !== 'text' || !font) return null
+      const { at, text, size, align, turned = 0, strong } = mark
       const weight = strong ? 'strong' : 'regular'
-      const { perSize, glyph } = letters.get(font!)![weight]
+      const { perSize, glyph } = letters.get(font)![weight]
       let along = 0
       const placed = [...text].map((letter) => {
         const { path, width } = glyph(letter)

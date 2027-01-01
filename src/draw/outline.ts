@@ -17,21 +17,63 @@ export interface Seen {
 
 /** How far from a line its two sides are looked at, in metres. */
 const BESIDE = 2e-4
+/** Side of the squares in which lines are looked up, in metres. */
+const CELL = 0.25
 /** Two surfaces this close in depth, and turned the same way, are in one plane. */
 const FLUSH = 2e-3
 const TURNED = 1e-3
 /** Depth between neighbouring triangles of a twisted surface, in metres. */
 const TWIST = 0.3
+/** The flat sides that stand for a round wall are never further from it than this, in metres. */
+const ROUNDED = 6e-4
 
 /** Cuts visible lines wherever they meet, draws each of them once, and leaves out those that separate nothing. */
 export function strokesOf(lines: readonly [Point, Point][], picture: Picture): Stroke[] {
-  return cutWhereTheyMeet(lines).flatMap(([from, to]): Stroke[] => {
+  const parts = cutWhereTheyMeet(lines)
+  const clear = clearOf(parts)
+  return parts.flatMap(([from, to]): Stroke[] => {
     const length = Math.hypot(to[0] - from[0], to[1] - from[1])
-    const [nx, ny] = [(-(to[1] - from[1]) / length) * BESIDE, ((to[0] - from[0]) / length) * BESIDE]
-    const middle: Point = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]
-    const [left, right] = [picture.frontAt([middle[0] + nx, middle[1] + ny]), picture.frontAt([middle[0] - nx, middle[1] - ny])]
-    return isOneSurface(left, right) ? [] : [{ from, to, left, right }]
+    const [nx, ny] = [-(to[1] - from[1]) / length, (to[0] - from[0]) / length]
+    const [x, y] = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]
+    const beside = (side: 1 | -1) => {
+      const gap = clear([x, y], [nx * side, ny * side]) * side
+      return picture.frontAt([x + nx * gap, y + ny * gap])
+    }
+    const [left, right] = [beside(1), beside(-1)]
+    return isOneSurface(left, right) || goesRound(left, right, [x, y]) ? [] : [{ from, to, left, right }]
   })
+}
+
+/** How far to look from a place on a line, straight to one side: halfway to the next line when it is very near. */
+function clearOf(parts: readonly [Point, Point][]): (at: Point, towards: Point) => number {
+  const cells = new Map<number, [Point, Point][]>()
+  const cell = (value: number) => Math.floor(value / CELL)
+  const keyOf = (i: number, j: number) => i * 2 ** 20 + j
+  for (const part of parts) {
+    const [[a, b], [c, d]] = part
+    for (let i = cell(Math.min(a, c) - 2 * BESIDE); i <= cell(Math.max(a, c) + 2 * BESIDE); i++) {
+      // The heights of the line in this column: a long slanting line has few squares around it.
+      const heightAt = (x: number) => b + (d - b) * Math.min(1, Math.max(0, (x - a) / (c - a)))
+      const [p, q] = c === a ? [b, d] : [heightAt(i * CELL - 2 * BESIDE), heightAt((i + 1) * CELL + 2 * BESIDE)]
+      for (let j = cell(Math.min(p, q) - 2 * BESIDE); j <= cell(Math.max(p, q) + 2 * BESIDE); j++) {
+        const list = cells.get(keyOf(i, j))
+        if (list) list.push(part)
+        else cells.set(keyOf(i, j), [part])
+      }
+    }
+  }
+  return ([x, y], [nx, ny]) => {
+    let least = 2 * BESIDE
+    for (const [[a, b], [c, d]] of cells.get(keyOf(cell(x), cell(y))) ?? []) {
+      // Along the line on which one looks, and how far on each side of it the ends are.
+      const [p, q] = [(a - x) * ny - (b - y) * nx, (c - x) * ny - (d - y) * nx]
+      if (p > 0 === q > 0) continue
+      const t = p / (p - q)
+      const ahead = (a + (c - a) * t - x) * nx + (b + (d - b) * t - y) * ny
+      if (ahead > SAME && ahead < least) least = ahead
+    }
+    return least / 2
+  }
 }
 
 function isOneSurface(a: Seen | null, b: Seen | null): boolean {
@@ -39,6 +81,17 @@ function isOneSurface(a: Seen | null, b: Seen | null): boolean {
   if (a.front === b.front || isUnderOneStair(a, b)) return true
   return a.front.body.look.key === b.front.body.look.key && Math.abs(a.depth - b.depth) < FLUSH
     && Math.abs(a.front.du - b.front.du) < TURNED && Math.abs(a.front.dv - b.front.dv) < TURNED
+}
+
+/** Where two round walls follow each other, or a round one and a straight one, the surface goes on without an edge. */
+function goesRound(left: Seen | null, right: Seen | null, [x, y]: Point): boolean {
+  if (!left || !right) return false
+  const [a, b] = [left.front, right.front]
+  const depth = ({ du, dv, d }: Front) => du * x + dv * y + d
+  if (a.body.look.key !== b.body.look.key || Math.abs(a.dv) > TURNED || Math.abs(b.dv) > TURNED || Math.abs(depth(a) - depth(b)) > FLUSH) return false
+  const width = ({ u, du }: Front) => (Math.max(...u) - Math.min(...u)) * Math.hypot(1, du)
+  // Sides of this width, each turned by this angle, stay this far from the arc through their ends.
+  return (Math.abs(Math.atan(a.du) - Math.atan(b.du)) * Math.min(width(a), width(b))) / 8 < ROUNDED
 }
 
 /** The underside of winding steps is one twisted surface, and the triangles that stand for it are not edges. */
@@ -147,12 +200,22 @@ export function ringsByLook(strokes: readonly Stroke[]): Map<Look, Point[][]> {
   return new Map([...looks.values()].map(({ look, edges }) => [look, chained(edges)]))
 }
 
+/** Edges as closed rings. Where one is missing, because what it borders was too thin to be seen, the ring goes straight on to the nearest place that misses one. */
 function chained(edges: [Point, Point][]): Point[][] {
   const next = new Map<Point, Point[]>()
+  /** How many more edges leave a place than arrive there. */
+  const more = new Map<Point, number>()
   for (const [from, to] of edges) {
     const list = next.get(from)
     if (list) list.push(to)
     else next.set(from, [to])
+    more.set(from, (more.get(from) ?? 0) + 1)
+    more.set(to, (more.get(to) ?? 0) - 1)
+  }
+  const open = [...more].flatMap(([at, count]) => Array.from({ length: Math.max(0, count) }, () => at))
+  const nearest = ([x, y]: Point): Point | undefined => {
+    const gaps = open.map((at) => Math.hypot(at[0] - x, at[1] - y))
+    return open.splice(gaps.indexOf(Math.min(...gaps)), 1)[0]
   }
   const rings: Point[][] = []
   for (const [start, list] of next) {
@@ -161,7 +224,7 @@ function chained(edges: [Point, Point][]): Point[][] {
       let at = list.pop()!
       while (at !== start) {
         ring.push(at)
-        const after = next.get(at)?.pop()
+        const after: Point | undefined = next.get(at)?.pop() ?? nearest(at)
         if (!after) break
         at = after
       }

@@ -1,11 +1,14 @@
 import { metres } from '../core/french'
 import type { Point } from '../core/types'
+import { landInFacade, stripOf } from '../draw/land'
+import { partsOf } from '../draw/region'
 import type { Spot } from '../draw/types'
 import { boxOf } from './angle'
 import { fromAfar, type Eye, type Place } from './eye'
 import { person } from './figures'
 import { write } from './lettering'
 import { createPad, type Pad } from './pad'
+import { panesOf } from './panes'
 import { placeOf, targetsOf } from './places'
 import { railsOf } from './rails'
 import { drawView } from './render'
@@ -32,7 +35,7 @@ interface Face {
 
 /** The sides of the building at one scale, in the light of drawings: from the left, from above and from behind the viewer. */
 export function facadesSketch(subject: Subject): Sketch {
-  const { hand, outer, sides, sun, top, choices } = subject
+  const { hand, outer, sides, sun, top, choices, land } = subject
   const pad = createPad(hand)
   const faces = facesOf(subject)
   if (faces.length === 0) return { pad, facts: [], targets: [], spotOf: () => null, missing: ['Façades non dessinées : aucun mur extérieur complet.'] }
@@ -41,46 +44,53 @@ export function facadesSketch(subject: Subject): Sketch {
   const box = boxOf(outer)
   const frames = faces.map(({ towards }) => {
     const eye = fromAfar(towards)
-    const across = [[box.minX, box.minY], [box.maxX, box.minY], [box.maxX, box.maxY], [box.minX, box.maxY]].map(([x, y]) => eye.see([x!, y!, 0])![0])
-    return { eye, from: Math.min(...across), to: Math.max(...across) }
+    const corners = [[box.minX, box.minY], [box.maxX, box.minY], [box.maxX, box.maxY], [box.minX, box.maxY]].map(([x, y]) => eye.see([x!, y!, 0])!)
+    const [from, to] = [Math.min(...corners.map(([u]) => u)), Math.max(...corners.map(([u]) => u))]
+    return { eye, from, to, groundLine: groundAgainst(subject, towards, Math.min(...corners.map(([, , depth]) => depth))) }
   })
+  const drop = Math.max(0, ...frames.flatMap(({ from, to, groundLine }) => groundLine(from, to).map(([, v]) => -v)))
   const columns = faces.length > 1 ? 2 : 1
   const rows = Math.ceil(faces.length / columns)
   const widths = Array.from({ length: columns }, (_, i) => Math.max(...frames.filter((_, k) => k % columns === i).map(({ from, to }) => to - from)))
   const width = widths.reduce((total, one) => total + one, 0)
-  const scale = scaleFor([width, box.high * rows], [TABLE.right - TABLE.left - (columns - 1) * TABLE.air, TABLE.top - TABLE.bottom - rows * TABLE.name - (rows - 1) * TABLE.air * 0.5])
+  const scale = scaleFor([width, (box.high + drop) * rows], [TABLE.right - TABLE.left - (columns - 1) * TABLE.air, TABLE.top - TABLE.bottom - rows * TABLE.name - (rows - 1) * TABLE.air * 0.5])
   const spare = (TABLE.right - TABLE.left - (columns - 1) * TABLE.air - width * scale) / (columns + 1)
   const high = (TABLE.top - TABLE.bottom) / rows
 
   const facts: Fact[] = []
   const targets: (Target & { at: Place })[] = []
   faces.forEach(({ id, name, towards }, i) => {
-    const { eye, from, to } = frames[i]!
+    const { eye, from, to, groundLine } = frames[i]!
     const column = i % columns
     const left = TABLE.left + spare * (column + 1) + widths.slice(0, column).reduce((total, one) => total + one * scale + TABLE.air, 0)
-    const foot = TABLE.top - (Math.floor(i / columns) + 1) * high + TABLE.name
+    const base = TABLE.top - (Math.floor(i / columns) + 1) * high + TABLE.name
+    const foot = base + drop * scale
     const start = left + ((widths[column]! - (to - from)) * scale) / 2
     const onPaper = ([u, v]: Point): Spot => [start + (u - from) * scale, foot + v * scale]
     pad.from(onPaper([0, 0]))
     const view = drawFace(pad, subject, scene, eye, onPaper)
-    const [west, east] = [start - OVER, start + (to - from) * scale + OVER]
+    const line = groundLine(from - OVER / scale, to + OVER / scale)
+    const ground = line.map(onPaper)
+    const [west, east] = [ground[0]![0], ground.at(-1)![0]]
     // What is below the ground is not a part of a façade.
-    pad.paper([[[west, foot], [east, foot], [east, foot - TABLE.name], [west, foot - TABLE.name]]])
-    pad.line([west, foot], [east, foot], 'cut')
-    write(pad, [name], [start, foot - 8], { size: 4, wide: 1.2 })
+    const deep = foot - Math.max(TABLE.name, TABLE.name * 0.25 - box.low * scale)
+    pad.paper([[...ground, [east, deep], [west, deep]]])
+    if (ground.length === 2) pad.line(ground[0]!, ground[1]!, 'cut')
+    else pad.path(ground, 'cut')
+    write(pad, [name], [start, base - 8], { size: 4, wide: 1.2 })
 
     const out: Point = [-eye.ahead[0], -eye.ahead[1]]
     const own = sides.filter((side) => faces.every((face) => facing(side.out, towards) >= facing(side.out, face.towards) - 1e-9))
     const [walls, glass] = [own.reduce((total, side) => total + side.area, 0), own.reduce((total, side) => total + side.glazed, 0)]
-    if (sun) facts.push({ id: `sun.${id}`, text: `Soleil : ${(['winter', 'summer'] as const).map((day) => `${duration(sun.hoursOn(day, out))} le ${DAYS[day].name}`).join(', ')}`, on: {}, spot: null, under: [start, foot - 10.5] })
-    if (walls > 0) facts.push({ id: `glass.${id}`, text: `Verre : ${Math.round((100 * glass) / walls)} % de la façade`, on: {}, spot: null, under: [start, foot - 15.2] })
+    if (sun) facts.push({ id: `sun.${id}`, text: `Soleil : ${(['winter', 'summer'] as const).map((day) => `${duration(sun.hoursOn(day, out))} le ${DAYS[day].name}`).join(', ')}`, on: {}, spot: null, under: [start, base - 10.5] })
+    if (walls > 0) facts.push({ id: `glass.${id}`, text: `Verre : ${Math.round((100 * glass) / walls)} % de la façade`, on: {}, spot: null, under: [start, base - 15.2] })
     targets.push(...targetsOf(subject, view, onPaper).map((target) => ({ ...target, at: target.on.at! })))
 
     if (!choices.hides?.includes('people')) {
       const door = entrancesOf(subject).find((bay) => facing(bay.out, towards) > 0.9)
       // Beside the door, or else beside the building.
       const u = door ? eye.see(door.at)![0] + door.width * 0.5 + 0.9 : to + 0.45
-      person(pad, onPaper([u, 0]), scale, i % 2 ? 1 : -1)
+      person(pad, onPaper([u, heightOn(line, u)]), scale, i % 2 ? 1 : -1)
     }
   })
   if (top !== null) facts.push({ id: 'height', text: `Hauteur ${metres(top)}`, on: {}, spot: null })
@@ -98,8 +108,29 @@ export function facadesSketch(subject: Subject): Sketch {
     missing: [
       ...(top === null ? ['Hauteur du bâtiment non écrite : il manque un niveau.'] : []),
       ...(sun ? [] : ['Heures de soleil non écrites : donnez le nord et le lieu du projet.']),
+      ...land.notes,
     ],
   }
+}
+
+/** The line of the ground along a façade, from one place to another. `nearest` is the distance of the building. */
+function groundAgainst({ land: { terrain, level } }: Subject, towards: number, nearest: number): (from: number, to: number) => Point[] {
+  const all = terrain ? landInFacade({ terrain, level }, towards, nearest).top.map(({ points }) => points) : []
+  return (from, to) => {
+    const points = all.flatMap((part) => partsOf(part, [stripOf(from, to)], 'inside')).flat()
+    const [first, last] = [points[0]?.[1] ?? 0, points.at(-1)?.[1] ?? 0]
+    const line: Point[] = [[from, first], ...points, [to, last]]
+    return line.filter((at, i) => i === 0 || i === line.length - 1 || !isBetween(line[i - 1]!, at, line[i + 1]!))
+  }
+}
+
+const isBetween = ([ax, ay]: Point, [x, y]: Point, [bx, by]: Point) => Math.abs((x - ax) * (by - ay) - (y - ay) * (bx - ax)) < 1e-6
+
+/** The height of a line at a place. */
+function heightOn(line: readonly Point[], u: number): number {
+  const next = Math.max(1, line.findIndex(([x]) => x >= u))
+  const [[ax, ay], [bx, by]] = [line[next - 1]!, line[next]!]
+  return bx - ax < 1e-9 ? by : ay + ((by - ay) * (u - ax)) / (bx - ax)
 }
 
 const facing = ([x, y]: Point, towards: number) => -(x * Math.cos((towards * Math.PI) / 180) + y * Math.sin((towards * Math.PI) / 180))
@@ -112,6 +143,7 @@ function drawFace(pad: Pad, subject: Subject, scene: ReturnType<typeof sceneOf>,
   const sun: Place = [(-ay - ax) * part, (ax - ay) * part, part]
   drawView(pad, scene, view, { onPaper, sun, flat: 0, isFront: true })
   for (const { from, to, weight } of railsOf(subject)) for (const [a, b] of view.visible(from, to)) pad.line(onPaper(a), onPaper(b), weight === 'edge' ? 'fold' : 'thin')
+  for (const { from, to } of panesOf(subject)) for (const [a, b] of view.visible(from, to)) pad.line(onPaper(a), onPaper(b), 'thin', { isLoose: false })
   return view
 }
 

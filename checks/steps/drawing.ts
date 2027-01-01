@@ -1,5 +1,6 @@
-import { button, fileFrom, needs, panel, press, pressButton, see } from '../app.ts'
+import { fileFrom, panel, press, pressButton, see } from '../app.ts'
 import { board, correct, drawnOn, give, goTo, pick, planFrom, redo, undo, type Plan } from '../board.ts'
+import { areasAreRight, check, closePanel, openings, openPanel, startProject, usualName, type Start } from '../house.ts'
 import { readSvg, widthUnder } from '../ruler.ts'
 import { millimetres, must, type BrowserStep } from '../step.ts'
 import type { Visitor } from '../visitor.ts'
@@ -26,48 +27,21 @@ const AREAS = [
   ['Terrasse', '25,92 m²'],
 ] as const
 
+const START: Start = {
+  name: NAME, storeys: '2', heights: '3,00', format: 'A3',
+  thicknesses: { 'Mur extérieur': '0,40', Cloison: '0,10', Plancher: '0,30', Toiture: '0,35' },
+}
+
 /** 10 m at 1:50. */
 const WIDTH = { figure: '10,00', onPaper: 200 }
 const PRECISION = 0.2
-
-async function fill(visitor: Visitor, label: string, text: string) {
-  const field = visitor.page.getByRole('textbox', { name: label, exact: true })
-  await press(visitor, field, `The field « ${label} »`)
-  await visitor.page.keyboard.type(text)
-  await visitor.page.keyboard.press('Enter')
-}
-
-/** Everything that the architect knows at the start. He says nothing of the place and of the north. */
-async function startProject(visitor: Visitor) {
-  const { page } = visitor
-  await page.goto(visitor.address.href)
-  await pressButton(visitor, 'Nouveau projet')
-  await press(visitor, page.getByRole('textbox', { name: 'Nom du projet' }), 'The field « Nom du projet »')
-  await page.keyboard.type(NAME)
-  await pressButton(visitor, 'Continuer')
-  await fill(visitor, 'Étages', '2')
-  await pressButton(visitor, 'La même partout')
-  await fill(visitor, 'Hauteur de chaque étage', '3,00')
-  await pressButton(visitor, 'Continuer')
-  for (const [name, thickness] of [['Mur extérieur', '0,40'], ['Cloison', '0,10'], ['Plancher', '0,30'], ['Toiture', '0,35']] as const) await fill(visitor, name, thickness)
-  await pressButton(visitor, 'Continuer')
-  await pressButton(visitor, 'A3')
-  for (const kind of ['plans', 'coupes', 'façades']) await page.getByLabel(`Échelle des ${kind}`).selectOption('1:50')
-  await fill(visitor, 'Hauteur de coupe des plans', '1,20')
-  for (const [name, text] of [['Projet', NAME], ['Client', 'Madame Exemple'], ['Auteur', 'Atelier Exemple']] as const) await fill(visitor, name, text)
-  await pressButton(visitor, 'Aux faces finies')
-  await pressButton(visitor, 'Créer maintenant')
-  await see(board(visitor), 'The plan of the new project')
-}
-
-const check = (visitor: Visitor, name: string) => press(visitor, visitor.page.getByRole('switch', { name }), `The choice « ${name} »`)
 
 /** Typed lengths and angles make what the hand only shows. */
 async function groundWalls(visitor: Visitor, plan: Plan) {
   await pressButton(visitor, 'Mur')
   await pick(visitor, 'Composition', 'Mur extérieur')
   await pressButton(visitor, 'Le tracé suit la face droite')
-  await check(visitor, 'Extérieur')
+  await check(visitor, 'Extérieur', true)
   await pick(visitor, 'Haut', 'R+1 (+3,00)')
   await plan.tap(0, 0)
   await plan.tap(9.8, 0.1)
@@ -83,21 +57,12 @@ async function groundWalls(visitor: Visitor, plan: Plan) {
 
   await pick(visitor, 'Composition', 'Cloison')
   await pressButton(visitor, 'Le tracé suit le milieu')
-  await check(visitor, 'Extérieur')
+  await check(visitor, 'Extérieur', false)
   await plan.drag([4, 0.1], [4, 7.9])
   await pressButton(visitor, 'Terminer')
   // It ends against the other one.
   await plan.drag([0.1, 3], [4, 3])
   await pressButton(visitor, 'Terminer')
-}
-
-async function openings(visitor: Visitor, kind: 'Porte' | 'Fenêtre', [width, height, sill]: readonly [string, string, string], places: () => Promise<void>) {
-  await pressButton(visitor, 'Ouverture')
-  await pressButton(visitor, kind)
-  await give(visitor, 'Largeur', width)
-  await give(visitor, 'Hauteur', height)
-  await give(visitor, 'Allège', sill)
-  await places()
 }
 
 async function groundFloor(visitor: Visitor, plan: Plan) {
@@ -136,7 +101,7 @@ async function firstFloor(visitor: Visitor, plan: Plan) {
   await pressButton(visitor, 'Mur')
   await pick(visitor, 'Composition', 'Mur extérieur')
   await pressButton(visitor, 'Le tracé suit la face droite')
-  await check(visitor, 'Extérieur')
+  await check(visitor, 'Extérieur', true)
   // The corners hold on to those of the ground floor.
   for (const [x, y] of [[4, 0], [10, 0], [10, 5], [7, 8], [4, 8], [4, 0]] as const) await plan.tap(x, y)
   await openings(visitor, 'Porte', ['0,90', '2,10', '0'], () => plan.tap(4.2, 2))
@@ -153,7 +118,7 @@ async function firstFloor(visitor: Visitor, plan: Plan) {
 
 async function nameRooms(visitor: Visitor, plan: Plan) {
   const named = async (name: string, x: number, y: number) => {
-    await press(visitor, visitor.page.getByRole('group', { name: 'Noms usuels' }).getByRole('button', { name, exact: true }), `The name « ${name} »`)
+    await usualName(visitor, name)
     await plan.tap(x, y)
   }
   await pressButton(visitor, 'Pièce')
@@ -168,12 +133,6 @@ async function nameRooms(visitor: Visitor, plan: Plan) {
   await named('Séjour', 7.5, 3)
 }
 
-async function openPanel(visitor: Visitor, name: string) {
-  const rail = visitor.page.getByRole('navigation', { name: 'Panneaux' }).getByRole('button', { name })
-  if (await rail.getAttribute('aria-expanded') === 'false') await press(visitor, rail, `The panel « ${name} »`)
-}
-const closePanel = (visitor: Visitor) => pressButton(visitor, 'Fermer le panneau')
-
 /** The furniture that goes with the name of the room, one piece more, and one finish. */
 async function furnish(visitor: Visitor, plan: Plan) {
   await pressButton(visitor, 'Meubler la pièce')
@@ -187,18 +146,6 @@ async function furnish(visitor: Visitor, plan: Plan) {
   await openPanel(visitor, 'Valeurs')
   await press(visitor, panel(visitor).getByText('Sol', { exact: true }), 'The finish of the floor')
   await press(visitor, panel(visitor).getByRole('button', { name: 'Parquet chêne' }), 'The finish « Parquet chêne »')
-  await closePanel(visitor)
-}
-
-/** The list of the rooms says what the hand calculation says. */
-async function areasAreRight(visitor: Visitor, when: string) {
-  await openPanel(visitor, 'Tableaux')
-  for (const [name, area] of AREAS) {
-    const room = panel(visitor).getByRole('button', { name: new RegExp(`^${name}`) })
-    await see(room, `${when}, the room « ${name} » in the list`)
-    const text = (await room.innerText()).replace(/\s+/g, ' ')
-    must(text.includes(area), `${when}, the list says « ${text} » and the hand calculation ${area}`)
-  }
   await closePanel(visitor)
 }
 
@@ -240,17 +187,14 @@ export const drawing: BrowserStep[] = [
     name: 'a house is drawn from an empty project, visited and printed', on: ['ipad', 'laptop'], sharpness: 0.2, limit: 240,
     async run(visitor) {
       const { page } = visitor
-      await page.goto(visitor.address.href)
-      await see(button(visitor, 'Nouveau projet').or(button(visitor, 'Plans')), 'The app')
-      await needs(button(visitor, 'Nouveau projet'), 'a list of projects')
-      await startProject(visitor)
+      await startProject(visitor, START)
       must(await page.getByRole('navigation', { name: 'Écrans' }).getByRole('button', { name: 'Visite' }).isDisabled(), 'one can visit a project in which nothing is drawn')
       const plan = await planFrom(visitor, [0.28, 0.25])
       await groundFloor(visitor, plan)
       await firstFloor(visitor, plan)
       await nameRooms(visitor, plan)
       await furnish(visitor, plan)
-      await areasAreRight(visitor, 'Once it is drawn')
+      await areasAreRight(visitor, AREAS, 'Once it is drawn')
       await visitIt(visitor)
       await planIsToScale(visitor)
 
@@ -261,11 +205,11 @@ export const drawing: BrowserStep[] = [
       await closePanel(visitor)
       const again = await timesUntilDisabled(visitor, 'Rétablir', redo(visitor))
       must(again === steps, `${steps} steps were undone and ${again} done again`)
-      await areasAreRight(visitor, 'After everything was done again')
+      await areasAreRight(visitor, AREAS, 'After everything was done again')
 
       await page.reload()
       await see(page.getByRole('banner').getByText(NAME), 'After the page is opened again, the house')
-      await areasAreRight(visitor, 'After the page is opened again')
+      await areasAreRight(visitor, AREAS, 'After the page is opened again')
       return `${steps} steps`
     },
   },

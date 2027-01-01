@@ -3,6 +3,7 @@ import { metres, quoted } from '../../core/french'
 import type { Assembly, Id, Layer, Project } from '../../core/types'
 import { find } from '../../core/values'
 import { useDesk } from '../context'
+import { LayerRoles } from '../details/layer-roles'
 import { typeset } from '../number'
 import { Icon } from '../parts/icons'
 import { useRefusal } from '../parts/refusal'
@@ -48,6 +49,7 @@ function AssemblyPage({ id }: { id: Id }) {
   return (
     <>
       <TextField label="Nom" value={name} onChange={(text) => run(`Composition ${quoted(text)}`, [{ do: 'set', in: 'assemblies', id, field: ['name'], to: text }])} />
+      <LayerRoles project={project} run={run} assembly={assembly} />
       <Layers assembly={assembly} />
       <Turned id={id} />
       <p className="note is-quiet">{used ? `Un changement vaut pour : ${typeset(used)}.` : "Rien n'utilise encore cette composition."}</p>
@@ -164,7 +166,7 @@ function Layers({ assembly: { id, name, layers } }: { assembly: Assembly }) {
   )
 }
 
-const ROLES = [{ value: 'structure', name: 'Structure' }, { value: 'insulation', name: 'Isolant' }, { value: 'cavity', name: "Lame d'air" }, { value: 'finish', name: 'Finition' }] as const
+const ROLES = [{ value: 'structure', name: 'Structure' }, { value: 'insulation', name: 'Isolant' }, { value: 'cavity', name: "Lame d'air" }, { value: 'finish', name: 'Finition' }, { value: 'unknown', name: 'À préciser' }] as const
 
 interface LayerDetailProps {
   layer: Layer

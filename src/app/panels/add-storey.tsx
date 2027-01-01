@@ -4,12 +4,13 @@ import { levelAbove, storeysOf } from '../../core/storeys'
 import type { Id } from '../../core/types'
 import { find } from '../../core/values'
 import { useDesk, useWorkshop } from '../context'
-import { typeset } from '../number'
+import { DOUBT, typeset } from '../number'
 import { Dialog } from '../parts/dialog'
 import { NumberField } from '../parts/number-field'
 import { SelectField } from '../parts/select-field'
 import { Switch } from '../parts/switch'
 import { TextField } from '../parts/text-field'
+import { isWaiting } from '../parts/waiting'
 import { addStorey, heightOfStorey, nextName, roofsToLift, type NewStorey } from './storey-commands'
 
 /** A new storey, empty or like another one. What happens to the levels and to the roof is said before. */
@@ -30,7 +31,8 @@ export function AddStorey({ side, onClose }: { side: NewStorey['side']; onClose(
   const like = find(project.storeys, copies ?? '') ?? (side === 'above' ? last : storeys[0])
   const same = like ? heightOfStorey(project, like) : null
 
-  function create() {
+  function create(form: Element | null) {
+    if (isWaiting(form)) return
     const reason = desk.run(`Étage ${name}`, addStorey(project, { side, name, height, copies, liftsRoof: hasRoof && liftsRoof }))
     setRefusal(reason)
     if (!reason) onClose()
@@ -41,7 +43,7 @@ export function AddStorey({ side, onClose }: { side: NewStorey['side']; onClose(
       <div className="stack">
         <TextField label="Nom" value={name} onChange={(text) => (text ? (setName(text), null) : 'Il faut un nom.')} />
         <NumberField
-          label="Hauteur, de sol à sol" value={height} unit="m" isPlain
+          label="Hauteur, de sol à sol" value={height} unit="m" doubtful={DOUBT.size} isPlain
           onClear={() => (setHeight(null), null)} onChange={(value) => (value > 0 ? (setHeight(value), null) : 'Il faut une valeur supérieure à zéro.')}
           note={height === null ? 'Vide : demandée plus tard' : undefined}
           action={height === null && same !== null && <button type="button" className="link" onClick={() => setHeight(same)}>Comme {like!.name}, {typeset(metres(same))}</button>}
@@ -55,7 +57,7 @@ export function AddStorey({ side, onClose }: { side: NewStorey['side']; onClose(
       {refusal && <p className="refusal" role="alert">{typeset(refusal)}</p>}
       <div className="dialog-buttons">
         <button type="button" className="button" onClick={onClose}>Annuler</button>
-        <button type="button" className="button is-main" onClick={create}>Ajouter</button>
+        <button type="button" className="button is-main" onClick={(event) => create(event.currentTarget.closest('dialog'))}>Ajouter</button>
       </div>
     </Dialog>
   )

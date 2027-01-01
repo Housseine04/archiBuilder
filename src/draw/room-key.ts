@@ -17,10 +17,17 @@ const sizesFor = (texts: number) => [...SMALLER, ...(texts > 1 ? [SMALLER.at(-1)
 const PULL = 0.25
 /** A number may go further in its room, to leave the furniture clear. */
 const PULL_IN_ROOM = 0.05
+/** How far it may go where the limits of the room are not known. */
+const NEAR = 8
 /** Distance between two places that are tried for the list, in millimetres of paper. */
 const STEP = 2
 /** What a millimetre that the sheet has no place for costs, compared with one that it has. */
 const BEYOND = 20
+/** What an upright sheet costs, in millimetres: a list alone is a weak reason to turn the sheet. */
+const TURNED = 40
+/** A list may have this many columns. One more costs as much as this many millimetres. */
+const COLUMNS = 4
+const COLUMN = 4
 /** White space around the list, so that it is not taken for a part of the dimensions. */
 const AROUND = 4
 
@@ -38,8 +45,8 @@ export interface Around {
   drawn: Box
   /** Where the list can go. */
   near: Box
-  /** The largest width and height that the sheet leaves for all this. Null before a format is chosen. */
-  largest: Spot | null
+  /** The widths and heights that the sheet leaves for all this: lying first, then upright. None before a format is chosen. */
+  largest: readonly Spot[]
 }
 
 export function roomKey(rooms: readonly KeyedRoom[], ground: Ground, around: Around, look: Look): Mark[] {
@@ -56,7 +63,9 @@ function numberMarks(rooms: readonly PlanRoom[], ground: Ground, { font, size, t
   const radiusOf = (i: number, height: number) => height * CIRCLE[i < 9 ? 0 : 1]
   const placeIn = ({ boundary, at }: PlanRoom, radius: number): Spot | null => {
     const boxAt = ([x, y]: Spot): Box => ({ minX: x - radius, maxX: x + radius, minY: y - radius, maxY: y + radius })
-    const found = boundary && bestPlace(placesIn(boxAround(boundary.outer), 0.5), at, (spot) => (fits(boxAt(spot), boundary) ? ground.under(boxAt(spot)) : null), PULL_IN_ROOM)
+    const isIn = (spot: Spot) => (boundary ? fits(boxAt(spot), boundary) : ground.along(at, spot) < WEIGHT.wall)
+    const around = boundary ? boxAround(boundary.outer) : { minX: at[0] - NEAR, maxX: at[0] + NEAR, minY: at[1] - NEAR, maxY: at[1] + NEAR }
+    const found = bestPlace(placesIn(around, 0.5), at, (spot) => (isIn(spot) ? ground.under(boxAt(spot)) : null), PULL_IN_ROOM)
     return found && found.weight < WEIGHT.text ? found.place : null
   }
   const tries = sizesFor(texts).map((by) => {
@@ -73,30 +82,45 @@ function numberMarks(rooms: readonly PlanRoom[], ground: Ground, { font, size, t
   })
 }
 
-/** The names, where the drawing leaves room for them and grows the least, near a corner of the building. */
-function listMarks(rooms: readonly KeyedRoom[], ground: Ground, { building, drawn, near, largest }: Around, { font, size }: Look): Mark[] {
-  const [height, line] = [size.area, size.area * LINE]
-  const names = height * 2
-  const areas = names + Math.max(...rooms.map(({ rows: [first] }) => textWidth(first.text, height, { font }))) + height
-  const marks = rooms.flatMap(({ rows }, i) => [
-    words('text', [0, -i * line], String(i + 1), height, { align: 'left', strong: true, font }),
-    ...rows.map(({ ink, text }, column) => words(ink, [column === 0 ? names : areas, -i * line], text, height, { align: 'left', font })),
-  ])
-  const own = boxOf(marks)
-  const [wide, high] = [own.maxX - own.minX, own.maxY - own.minY]
+/** The names, where the drawing leaves room for them outside the building and grows the least, in one column or in several. */
+function listMarks(rooms: readonly KeyedRoom[], ground: Ground, { building, drawn, near, largest }: Around, look: Look): Mark[] {
   const corner: Spot = [building.minX, drawn.minY]
-  let least = Infinity
-  const places = placesIn({ ...near, maxX: near.maxX - wide, maxY: near.maxY - high }, STEP)
-  const found = bestPlace(places, corner, ([x, y]) => {
-    const box = { minX: x, minY: y, maxX: x + wide, maxY: y + high }
-    const [across, up] = [Math.max(box.maxX, drawn.maxX) - Math.min(x, drawn.minX), Math.max(box.maxY, drawn.maxY) - Math.min(y, drawn.minY)]
-    const growth = across - (drawn.maxX - drawn.minX) + up - (drawn.maxY - drawn.minY)
-    const beyond = largest ? Math.max(0, across - largest[0]) + Math.max(0, up - largest[1]) : 0
-    const weight = growth + beyond * BEYOND + Math.hypot(x - corner[0], y - corner[1]) * PULL
-    if (weight >= least || ground.under(grown(box, AROUND)) > 0) return null
-    least = weight
-    return weight
-  }, 0)
-  const [x, y] = found?.place ?? [drawn.minX, drawn.minY - high - AROUND]
-  return moved(marks, [x - own.minX, y - own.minY])
+  const ways = Array.from({ length: Math.min(COLUMNS, rooms.length) }, (_, i) => {
+    const marks = columnsOf(rooms, i + 1, look)
+    const own = boxOf(marks)
+    const [wide, high] = [own.maxX - own.minX, own.maxY - own.minY]
+    let least = Infinity
+    const found = bestPlace(placesIn({ ...near, maxX: near.maxX - wide, maxY: near.maxY - high }, STEP), corner, ([x, y]) => {
+      const box = { minX: x, minY: y, maxX: x + wide, maxY: y + high }
+      const [across, up] = [Math.max(box.maxX, drawn.maxX) - Math.min(x, drawn.minX), Math.max(box.maxY, drawn.maxY) - Math.min(y, drawn.minY)]
+      const growth = across - (drawn.maxX - drawn.minX) + up - (drawn.maxY - drawn.minY)
+      const beyond = largest.length > 0 ? Math.min(...largest.map((sheet, turn) => (Math.max(0, across - sheet[0]) + Math.max(0, up - sheet[1])) * BEYOND + turn * TURNED)) : 0
+      const weight = i * COLUMN + growth + beyond + Math.hypot(x - corner[0], y - corner[1]) * PULL
+      if (weight >= least || meet(grown(box, AROUND), building) || ground.under(grown(box, AROUND)) > 0) return null
+      least = weight
+      return weight
+    }, 0)
+    return { marks: moved(marks, [-own.minX, -own.minY]), place: found?.place ?? [drawn.minX, drawn.minY - high - AROUND] as Spot, weight: found?.weight ?? Infinity }
+  })
+  const best = ways.reduce((a, b) => (b.weight < a.weight ? b : a))
+  return moved(best.marks, best.place)
 }
+
+/** The numbers, names and areas of the rooms, read from the top to the bottom of each column. */
+function columnsOf(rooms: readonly KeyedRoom[], count: number, { font, size }: Look): Mark[] {
+  const [height, line] = [size.area, size.area * LINE]
+  const perColumn = Math.ceil(rooms.length / count)
+  let left = 0
+  return Array.from({ length: count }, (_, column) => rooms.slice(column * perColumn, (column + 1) * perColumn)).filter((own) => own.length > 0).flatMap((own, column) => {
+    const names = left + height * 2
+    const areas = names + Math.max(...own.map(({ rows: [first] }) => textWidth(first.text, height, { font }))) + height
+    const marks = own.flatMap(({ rows }, i) => [
+      words('text', [left, -i * line], String(column * perColumn + i + 1), height, { align: 'left', strong: true, font }),
+      ...rows.map(({ ink, text }, at) => words(ink, [at === 0 ? names : areas, -i * line], text, height, { align: 'left', font })),
+    ])
+    left = boxOf(marks).maxX + height * 2
+    return marks
+  })
+}
+
+const meet = (a: Box, b: Box) => a.minX < b.maxX && a.maxX > b.minX && a.minY < b.maxY && a.maxY > b.minY

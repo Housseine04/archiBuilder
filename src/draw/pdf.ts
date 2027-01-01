@@ -1,21 +1,26 @@
 import type { jsPDF } from 'jspdf'
-import { filesOf } from './fonts'
-import type { Font } from './look'
+import type { DrawingStyle } from '../core/types'
+import { filesOf, type FontName } from './fonts'
 import { INKS, penOf, type Pen } from './pens'
-import { textWidth } from './text'
+import { fontFor, textWidth } from './text'
 import type { Mark, Page, PicturePage, Spot } from './types'
 
 /** Distance of the control points of a quarter circle, compared with its radius. */
 const curve = (degrees: number) => (4 / 3) * Math.tan((degrees * Math.PI) / 720)
 
-/** Pages in real millimetres, drawn with lines and letters. The library is loaded only when a PDF is asked for. */
-export async function pagesPdf(pages: ReadonlyArray<Page | PicturePage>): Promise<Uint8Array> {
+/** Loads what a file in this style is made with: once it is here, the connection can be lost. The usual font also writes the letters that another one lacks. */
+export async function loadForFiles({ font = 'sans' }: DrawingStyle = {}): Promise<void> {
+  await Promise.all([import('jspdf'), filesOf('sans'), filesOf(font)])
+}
+
+/** Pages in real millimetres, drawn with lines and letters. `title` is the one of the file: without it, that of its first page. */
+export async function pagesPdf(pages: ReadonlyArray<Page | PicturePage>, title?: string): Promise<Uint8Array> {
   const [first] = pages
   if (!first) throw new Error('A PDF needs at least one page')
   const { jsPDF: Document } = await import('jspdf')
   const sizeOf = ({ width, height }: Page) => ({ format: [width, height] as [number, number], orientation: width >= height ? 'landscape' as const : 'portrait' as const })
   const pdf = new Document({ unit: 'mm', compress: true, putOnlyUsedFonts: true, ...sizeOf(first) })
-  pdf.setProperties({ title: first.title })
+  pdf.setProperties({ title: title ?? first.title })
   await addFonts(pdf, pages)
   pages.forEach((page, i) => {
     if (i > 0) pdf.addPage(sizeOf(page).format, sizeOf(page).orientation)
@@ -36,9 +41,11 @@ export async function pagesPdf(pages: ReadonlyArray<Page | PicturePage>): Promis
   return new Uint8Array(pdf.output('arraybuffer'))
 }
 
-/** The fonts that the pages use go into the file. */
+const fontOf = ({ text, font }: Extract<Mark, { kind: 'text' }>): FontName => fontFor(text, font) ?? 'sans'
+
+/** The fonts that the pages use go into the file: a print shop has no other letters to put in their place. */
 async function addFonts(pdf: jsPDF, pages: readonly Page[]): Promise<void> {
-  const fonts = new Set<Font>(pages.flatMap(({ marks }) => marks.flatMap((mark) => (mark.kind === 'text' && mark.font ? [mark.font] : []))))
+  const fonts = new Set(pages.flatMap(({ marks }) => marks.flatMap((mark) => (mark.kind === 'text' ? [fontOf(mark)] : []))))
   for (const font of fonts) {
     const { regular, strong } = await filesOf(font)
     for (const [file, style] of [[regular, 'normal'], [strong, 'bold']] as const) {
@@ -79,7 +86,7 @@ function drawAll(pdf: jsPDF, marks: readonly Mark[], pen: Pen, isPointed: boolea
   for (const mark of marks) {
     if (mark.kind !== 'text') continue
     const { at, text, size, align, turned = 0, strong, font } = mark
-    pdf.setFont(font ?? 'helvetica', strong ? 'bold' : 'normal')
+    pdf.setFont(fontOf(mark), strong ? 'bold' : 'normal')
     pdf.setFontSize(size * pdf.internal.scaleFactor)
     const back = align === 'left' ? 0 : textWidth(text, size, { strong, font }) / (align === 'right' ? 1 : 2)
     const angle = (turned * Math.PI) / 180

@@ -1,6 +1,6 @@
 import { fieldName, grouped } from './french'
 import { areaOf, crossesItself } from './geometry'
-import type { Collection, ElementType, Field, GlobalValue, Id, Origin, Param, Path, Point } from './types'
+import type { Candidate, Collection, ElementType, Field, GlobalValue, Id, Origin, Param, Path, Point } from './types'
 
 /**
  * Small checkers for data that comes from outside. Each one returns a French problem, or undefined.
@@ -13,6 +13,15 @@ export interface Found {
   values: Array<{ at: Field; param: Param; rule: Rule }>
   /** Figures that say where they come from. */
   claims: Array<{ at: Field; data: { status?: string; origin?: Origin } }>
+  excesses: Excess[]
+}
+
+/** Something that makes sense but goes beyond one of LIMITS. Nobody can write it any more, and a project that already has it still opens. */
+export interface Excess {
+  at: Field
+  problem: string
+  /** How far it goes, so that it can only come back. */
+  far: number
 }
 
 /**
@@ -47,29 +56,45 @@ export const LIMITS = {
 /** In metres. Far below what can be drawn or built. */
 const SAME_POINT = 1e-4
 
-const upTo = (most: number, unit: string) => (value: number) => {
-  if (value <= 0) return 'il faut une valeur supérieure à zéro'
-  if (value < SAME_POINT) return 'il faut 0,1 mm au moins'
-  return value > most ? `il faut ${grouped(most)} ${unit} au plus` : undefined
+/** Says why a number makes no sense, if that is so. */
+type Sense = (value: number) => string | undefined
+/** Says how a number goes too far, if it does, and whether nothing can be made of it any more. */
+type Reach = (value: number) => (Omit<Excess, 'at'> & { isEndless: boolean }) | undefined
+
+/** Times its limit. A length typed in millimetres still opens, to be corrected. What is counted is drawn one by one, and nobody types a list. */
+export const BEARABLE = { length: 100, count: 10, list: 2 } as const
+
+export const over = (far: number, most: number, problem: string, bearable: number = BEARABLE.length) =>
+  (far > most ? { far, problem, isEndless: most > 0 && far > most * bearable } : undefined)
+
+const aboveZero: Sense = (value) => (value > 0 ? undefined : 'il faut une valeur supérieure à zéro')
+const between0And = (most: number): Sense => (value) => (value > 0 && value < most ? undefined : `il faut un angle entre 0 et ${most} degrés`)
+const upTo = (most: number): Reach => (value) => over(-value, -SAME_POINT, 'il faut 0,1 mm au moins') ?? over(value, most, `il faut ${grouped(most)} m au plus`)
+const within = (most: number): Reach => (value) => over(Math.abs(value), most, `il faut une valeur entre −${grouped(most)} et ${grouped(most)} m`)
+const anywhere = () => undefined
+
+function ruled(unit: GlobalValue['unit'], own: Sense, reach: Reach = anywhere) {
+  const sense: Sense = (value) => own(value) ?? endless(reach(value))
+  return { unit, sense, reach, problem: (value: number) => sense(value) ?? reach(value)?.problem }
 }
 
-const within = (most: number) => (value: number) =>
-  Math.abs(value) > most ? `il faut une valeur entre −${grouped(most)} et ${grouped(most)} m` : undefined
+const endless = (excess: ReturnType<Reach>) => (excess?.isEndless ? excess.problem : undefined)
 
-export type Rule = 'size' | 'thickness' | 'distance' | 'altitude' | 'slope' | 'direction' | 'count'
+export type Rule = 'size' | 'thickness' | 'distance' | 'altitude' | 'slope' | 'angle' | 'direction' | 'count'
 
-/** `problem` says why a number does not suit. */
-export const RULES: Record<Rule, { unit: GlobalValue['unit']; problem(value: number): string | undefined }> = {
-  size: { unit: 'm', problem: upTo(LIMITS.size, 'm') },
-  thickness: { unit: 'm', problem: upTo(LIMITS.thickness, 'm') },
-  distance: { unit: 'm', problem: within(LIMITS.distance) },
-  altitude: { unit: 'm', problem: within(LIMITS.altitude) },
-  slope: { unit: 'deg', problem: (v) => (v > 0 && v < 90 ? undefined : 'il faut un angle entre 0 et 90 degrés') },
-  direction: { unit: 'deg', problem: () => undefined },
-  count: {
-    unit: 'count',
-    problem: (v) => (Number.isInteger(v) && v > 0 ? v > LIMITS.count ? `il faut ${LIMITS.count} au plus` : undefined : 'il faut un nombre entier supérieur à zéro'),
-  },
+/** `problem` says why a number cannot be written. Of a number that is already there, only `sense` is asked. */
+export const RULES: Record<Rule, ReturnType<typeof ruled>> = {
+  size: ruled('m', aboveZero, upTo(LIMITS.size)),
+  thickness: ruled('m', aboveZero, upTo(LIMITS.thickness)),
+  distance: ruled('m', anywhere, within(LIMITS.distance)),
+  altitude: ruled('m', anywhere, within(LIMITS.altitude)),
+  slope: ruled('deg', between0And(90)),
+  angle: ruled('deg', between0And(180)),
+  direction: ruled('deg', anywhere),
+  count: ruled(
+    'count', (value) => (Number.isInteger(value) && value > 0 ? undefined : 'il faut un nombre entier supérieur à zéro'),
+    (value) => over(value, LIMITS.count, `il faut ${LIMITS.count} au plus`, BEARABLE.count),
+  ),
 }
 
 export const FORBIDDEN_NAMES = new Set<unknown>(['__proto__', 'constructor', 'prototype'])
@@ -80,13 +105,35 @@ export function isObject(data: unknown): data is Record<string, unknown> {
   return typeof data === 'object' && data !== null && !Array.isArray(data)
 }
 
+/** Keeps what goes too far, and gives the problem when it is without end. */
+function note(found: Found, at: Field, excess: ReturnType<Reach>): string | undefined {
+  if (!excess) return undefined
+  const { far, problem, isEndless } = excess
+  found.excesses.push({ at, problem, far })
+  return isEndless ? fail(at, problem) : undefined
+}
+
+/** The first thing that goes further than what was there. What was already too far may stay, and come back. */
+export function newExcess(before: readonly Excess[], after: readonly Excess[]): string | undefined {
+  const left = [...before]
+  const added = new Set(after.toSorted((a, b) => b.far - a.far).filter((one) => {
+    const same = left.findIndex((other) => other.far >= one.far && said(other) === said(one))
+    if (same >= 0) left.splice(same, 1)
+    return same < 0
+  }))
+  const first = after.find((one) => added.has(one))
+  return first && said(first)
+}
+
+const said = ({ at, problem }: Excess) => fail(at, problem)
+
 const isNumber = (data: unknown): data is number => typeof data === 'number' && Number.isFinite(data)
 
 export const anything: Check = () => undefined
 
-export const text: Check = (data, at) => {
+export const text: Check = (data, at, found) => {
   if (typeof data !== 'string') return fail(at, 'il faut un texte')
-  return data.length > LIMITS.characters ? fail(at, `il faut ${grouped(LIMITS.characters)} caractères au plus`) : undefined
+  return note(found, at, over(data.length, LIMITS.characters, `il faut ${grouped(LIMITS.characters)} caractères au plus`))
 }
 
 export const filled: Check = (data, at, found) =>
@@ -99,22 +146,22 @@ export const identifier: Check = (data, at) =>
 export const flag: Check = (data, at) =>
   typeof data === 'boolean' ? undefined : fail(at, 'il faut répondre par oui ou non')
 
-const judged = (problemOf: (value: number) => string | undefined): Check => (data, at) => {
-  const problem = isNumber(data) ? problemOf(data) : 'il faut un nombre'
-  return problem && fail(at, problem)
+const judged = (sense: Sense, reach: Reach = anywhere): Check => (data, at, found) => {
+  const problem = isNumber(data) ? sense(data) : 'il faut un nombre'
+  return problem ? fail(at, problem) : note(found, at, reach(data as number))
 }
 
-export const number = (accepts: (value: number) => boolean = () => true, needs = 'il faut un nombre'): Check =>
-  judged((value) => (accepts(value) ? undefined : needs))
+export const number = (accepts: (value: number) => boolean = () => true, needs = 'il faut un nombre', reach?: Reach): Check =>
+  judged((value) => (accepts(value) ? undefined : needs), reach)
 
-export const between = (least: number, most: number): Check =>
-  number((v) => v >= least && v <= most, `il faut un nombre entre ${grouped(least)} et ${grouped(most)}`)
+const spread = (least: number, most: number) => `il faut un nombre entre ${grouped(least)} et ${grouped(most)}`
 
-export const positive = (most: number): Check =>
-  judged((v) => (v <= 0 ? 'il faut une valeur supérieure à zéro' : v > most ? `il faut ${grouped(most)} au plus` : undefined))
+export const between = (least: number, most: number): Check => number((v) => v >= least && v <= most, spread(least, most))
+
+export const positive = (most: number): Check => judged(aboveZero, (v) => over(v, most, `il faut ${grouped(most)} au plus`))
 
 /** A number that is always known, where the same rule holds. */
-export const figure = (rule: Rule): Check => judged(RULES[rule].problem)
+export const figure = (rule: Rule): Check => judged(RULES[rule].sense, RULES[rule].reach)
 
 export const choice = (...options: unknown[]): Check => (data, at) =>
   options.includes(data) ? undefined : fail(at, `il faut choisir parmi ${options.join(', ')}`)
@@ -125,7 +172,8 @@ export const orNull = (check: Check): Check => (data, at, found) =>
 export const list = (item: Check, least = 0, needs = 'il en manque', most = Infinity): Check => (data, at, found) => {
   if (!Array.isArray(data)) return fail(at, 'il faut une liste')
   if (data.length < least) return fail(at, needs)
-  if (data.length > most) return fail(at, `il en faut ${most} au plus`)
+  const tooLong = note(found, at, over(data.length, most, `il en faut ${most} au plus`, BEARABLE.list))
+  if (tooLong) return tooLong
   for (let i = 0; i < data.length; i++) {
     const problem = item(data[i], [...at, i], found)
     if (problem) return problem
@@ -177,9 +225,9 @@ export const ref = (collection: Collection, type?: ElementType): Check => (data,
   return problem
 }
 
-const pair = (most: number, needs: string): Check => (data, at) => {
+const pair = (most: number, needs: string): Check => (data, at, found) => {
   if (!Array.isArray(data) || data.length !== 2 || !data.every(isNumber)) return fail(at, 'il faut deux coordonnées')
-  return data.some((v) => Math.abs(v) > most) ? fail(at, needs) : undefined
+  return note(found, at, over(Math.max(...data.map(Math.abs)), most, needs))
 }
 
 /** In the axes of the project. */
@@ -190,8 +238,10 @@ export const pixel = pair(LIMITS.pixels, 'il faut un point de la feuille')
 
 const chord = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
+const bulge = judged(anywhere, (v) => over(Math.abs(v), LIMITS.bulge, spread(-LIMITS.bulge, LIMITS.bulge)))
+
 const path = (closed: boolean): Check => (data, at, found) => {
-  const problem = object({ points: list(point, 0, '', LIMITS.points) }, { bulges: anything })(data, at, found)
+  const problem = object({ points: list(point, 0, '', LIMITS.points) }, { bulges: anything, sources: list(object({ at: point, seen }), 0, '', LIMITS.points) })(data, at, found)
   if (problem) return problem
   const { points, bulges } = data as Path
   const curved = isObject(bulges) && Object.values(bulges).some((bulge) => bulge !== 0)
@@ -202,10 +252,11 @@ const path = (closed: boolean): Check => (data, at, found) => {
     if (a && b && chord(a, b) < SAME_POINT) return fail(at, 'deux points qui se suivent sont confondus')
   }
   if (bulges === undefined) return undefined
-  return bySide(closed ? points.length : points.length - 1, between(-LIMITS.bulge, LIMITS.bulge))(bulges, [...at, 'bulges'], found)
-    ?? (Object.entries(bulges).some(([i, bulge]) => Math.abs(bulge) * chord(points[Number(i)]!, points[(Number(i) + 1) % points.length]!) / 2 > LIMITS.size)
-      ? fail([...at, 'bulges'], "la courbe s'éloigne trop")
-      : undefined)
+  const ends = [...at, 'bulges']
+  const unfit = bySide(closed ? points.length : points.length - 1, bulge)(bulges, ends, found)
+  if (unfit) return unfit
+  const aside = Object.entries(bulges).map(([i, bulge]) => Math.abs(bulge) * chord(points[Number(i)]!, points[(Number(i) + 1) % points.length]!) / 2)
+  return note(found, ends, over(Math.max(0, ...aside), LIMITS.size, "la courbe s'éloigne trop"))
 }
 
 export const line = path(false)
@@ -215,7 +266,8 @@ export const outline: Check = (data, at, found) => {
   const problem = path(true)(data, at, found)
   if (problem) return problem
   const shape = data as Path
-  if (crossesItself(shape)) return fail(at, 'il se croise lui-même')
+  // Each side is compared with all the others: an outline without end would take a time without end.
+  if (shape.points.length <= LIMITS.points && crossesItself(shape)) return fail(at, 'il se croise lui-même')
   return Math.abs(areaOf(shape)) < SAME_POINT ** 2 ? fail(at, "il n'entoure aucune surface") : undefined
 }
 
@@ -242,23 +294,28 @@ export const seen = claim(variant('status', {
   confirmed: object({ status: anything, origin }),
 }))
 
+const candidates = list(claim(object({ value: number(), origin, certainty })), 1)
+
 const valueShape = claim(variant('status', {
-  unknown: object({ status: anything }),
+  unknown: object({ status: anything }, { candidates }),
   proposed: object({
     status: anything,
     value: number(),
     origin,
     certainty,
-  }),
+  }, { candidates }),
   confirmed: object({ status: anything, value: number(), origin }),
 }))
 
 export const value = (rule: Rule): Check => (data, at, found) => {
   const problem = valueShape(data, at, found)
   if (problem) return problem
-  const { value: figure } = data as { value?: number }
-  const unfit = figure === undefined ? undefined : RULES[rule].problem(figure)
-  if (unfit) return fail(at, unfit)
+  const { value: figure, candidates: others = [] } = data as { value?: number; candidates?: Candidate[] }
+  for (const one of [...(figure === undefined ? [] : [figure]), ...others.map((other) => other.value)]) {
+    const unfit = RULES[rule].sense(one)
+    if (unfit) return fail(at, unfit)
+    note(found, at, RULES[rule].reach(one))
+  }
   found.values.push({ at, param: data as Param, rule })
   return undefined
 }

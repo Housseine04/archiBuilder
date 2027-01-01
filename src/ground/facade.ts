@@ -1,15 +1,13 @@
 import type { Point } from '../core/types'
 import { across, viewTowards, type View } from '../draw/faces'
-import { partsOf, region } from '../draw/region'
+import { partsOf } from '../draw/region'
 import type { Polygon } from '../plan/polygon'
-import { BESIDE } from './constants'
+import { BESIDE, STEP } from './constants'
 import { lowOf } from './section'
+import { levelled, outlined, SAME, type Band, type Slope } from './strips'
 import { landAlong } from './surface'
 import { linesOf, topAlong, type Top } from './top'
 import type { Cut, GroundFacade, Terrain } from './types'
-
-/** Places across the drawing closer than this are one, in metres. */
-const SAME = 1e-6
 
 /** A part of a wall or a floor that comes out of the ground, as the façade sees it. */
 interface Foot {
@@ -31,7 +29,9 @@ export function groundFacade(terrain: Terrain, towards: number): GroundFacade | 
 
   const ends = terrain.outline.outer.map(across(view))
   const [left, right] = [Math.min(...ends), Math.max(...ends)]
-  const stops = [left, right, ...feet.flatMap(({ from, to }) => [from, to]), ...crossings(feet)].sort((a, b) => a - b).filter((at, i, all) => i === 0 || at - all[i - 1]! > SAME)
+  // What is thinner than a step is not looked at by itself.
+  const stops = [left, right, ...feet.flatMap(({ from, to }) => [from, to]), ...crossings(feet)].sort((a, b) => a - b)
+    .reduce<number[]>((kept, at) => (kept.length > 0 && at - kept.at(-1)! < 2 * STEP ? kept : [...kept, at]), [])
   const depthAt = ({ from, to, near: [a, b] }: Foot, at: number) => a + ((b - a) * (at - from)) / (to - from)
   const parts = stops.slice(1).map((to, i) => {
     const from = stops[i]!
@@ -58,18 +58,25 @@ export function groundFacade(terrain: Terrain, towards: number): GroundFacade | 
   const sky = Math.max(...line.map(([, z]) => z)) + 1
   const [start, end] = [line[0]!, line.at(-1)!]
   const over: Polygon = { outer: [...line, [end[0], sky], [start[0], sky]], holes: [] }
-  const blocks = terrain.cuts.flatMap(({ by, polygon, bottom: [, , bottom], high }): Polygon[] => {
+  const blocks = terrain.cuts.flatMap(({ by, polygon, bottom: [, , bottom], high }): Band[] => {
     if (by === 'dig' || high === Infinity || bottom >= sky) return []
     const sides = polygon.outer.map(across(view))
-    const [a, b] = [Math.min(...sides), Math.max(...sides)]
-    const top = Math.min(high, sky)
-    return [{ outer: [[a, bottom], [b, bottom], [b, top], [a, top]], holes: [] }]
+    const own: Slope = { from: [Math.min(...sides), bottom], to: [Math.max(...sides), bottom] }
+    return [{ low: own, high: levelled(own, Math.min(high, sky)) }]
   })
+  const above = top.filter(({ from, to }) => to[0] - from[0] > SAME).map((part): Band => ({ low: part, high: levelled(part, sky) }))
   return {
     top: linesOf(top),
     earth: { outer: [[start[0], low], [end[0], low], ...line.toReversed()], holes: [] },
-    buried: region(blocks, [over]).flatMap(({ outer, holes }) => [outer, ...holes]).flatMap((ring) => partsOf([...ring, ring[0]!], [over], 'outside')),
+    buried: outlined(blocks, above).flatMap(({ outer, holes }) => [outer, ...holes]).flatMap((ring) => joined(partsOf([...ring, ring[0]!], [over], 'outside'))),
   }
+}
+
+/** The parts of a closed line. One that goes through its first point is whole again. */
+function joined(parts: Point[][]): Point[][] {
+  const [first, last] = [parts[0], parts.at(-1)]
+  if (!first || !last || first === last || Math.hypot(first[0]![0] - last.at(-1)![0], first[0]![1] - last.at(-1)![1]) > SAME) return parts
+  return [[...last, ...first.slice(1)], ...parts.slice(1, -1)]
 }
 
 /** The sides of a part of the building where the land reaches it: neither over its top nor under its bottom. */

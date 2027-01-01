@@ -1,15 +1,17 @@
 import { flatten } from '../core/path'
-import type { Element, Id, Opening, Path, Point, Project, Room, SectionLine, Wall } from '../core/types'
+import type { Element, Id, Opening, Path, Point, Project, Room, SectionLine, Stair, Wall } from '../core/types'
 import { neighbour } from '../core/storeys'
 import { find, resolve } from '../core/values'
 import { modelOf, sizeOf } from '../library'
 import { area, assemblyThickness, type Polygon } from '../plan'
-import { arrange, edgesOf, union, type Arrangement, type Line } from '../plan/arrangement'
+import { union } from '../plan/arrangement'
 import { boxOf, type Box } from '../plan/polygon'
-import { polygonOf, terraceEdges } from '../plan/rooms'
-import { joinedWalls, type StoreyWalls } from '../plan/walls'
+import { polygonOf } from '../plan/rings'
+import { spacesOf } from '../plan/spaces'
+import { joinedWalls, type JoinedWalls } from '../plan/walls'
 import { ribbon } from '../shapes/ribbon'
-import { angleOf, dot, gap, ofAngle, plus, times, towards, turned } from './plane'
+import { JOINED } from './limits'
+import { angleOf, cross, dot, gap, minus, nearestOn, ofAngle, plus, times, towards, turned } from './plane'
 
 /** One straight piece of a wall, of a face or of an outline. */
 export interface Edge {
@@ -67,13 +69,13 @@ export interface Scene {
   /** The two directions of the building, from its longest walls. */
   axes: readonly [Point, Point]
   /** The walls of the storey, joined to each other. */
-  joined(): StoreyWalls
+  joined(): JoinedWalls
   /** The outline of each wall whose thickness is known, as it is drawn. */
   outlines(): Map<Id, Polygon>
   /** The faces of the walls, and the edges of the outlines. */
   faces(): Edge[]
-  /** The plane cut by what closes the rooms, and by what closes the terraces. */
-  closed: Record<Room['use'], () => Arrangement>
+  /** The closed place around a point, as a room would take it. */
+  spaceAt(use: Room['use'], at: Point): Polygon | null
   /** The external walls of the storey, joined in one or several rings. */
   shell(): Polygon[]
 }
@@ -112,24 +114,20 @@ function makeScene(project: Project, storey: Id): Scene {
     const { walls, outlines } = joined()
     return new Map(walls.map(({ id }, i) => [id, outlines[i]!]))
   })
-  const around = once((): Line[] => [
-    ...[...outlines().values(), ...placed.flatMap(({ type, body }) => (type === 'pillar' && body ? [body] : []))].flatMap(edgesOf),
-    ...joined().incomplete.map(({ wall }) => ({ points: flatten(wall.path, false), closed: false })),
-  ])
+  const spaces = once(() => spacesOf(project, storey, joined(), [...outlines().values()]))
   const below = once(() => {
     const own = find(project.storeys, storey)
     const under = own && neighbour(project, own, -1)
     return under ? sceneOf(project, under.id) : null
   })
+  // The short straight parts that stand for a curve have no direction of their own.
+  const straight = [...walls.values()].flatMap((place) => (place.wall.path.bulges ? [] : place.edges))
   const plates = placed.filter(({ type }) => type === 'slab' || type === 'roof' || type === 'lift' || type === 'footing' || type === 'pillar')
   return {
     project, storey, placed, walls, edges, corners, openings, below, joined, outlines,
-    axes: edges.length > 0 ? axesOf(edges) : (below()?.axes ?? axesOf([])),
-    closed: {
-      interior: once(() => arrange(around())),
-      terrace: once(() => arrange([...around(), ...terraceEdges(project, storey)])),
-    },
-    shell: once(() => union([...outlines()].flatMap(([id, outline]) => (walls.get(id)!.wall.external ? [outline] : [])))),
+    axes: straight.length > 0 ? axesOf(straight) : (below()?.axes ?? axesOf([])),
+    spaceAt: (use, at) => spaces()(use, at)?.boundary ?? null,
+    shell: once(() => union([...outlines()].flatMap(([id, outline]) => (walls.get(id)?.wall.external ? [outline] : [])))),
     faces: once(() => [
       ...[...outlines()].flatMap(([id, outline]) => sidesOf(outline, id)),
       ...plates.flatMap(({ id, body }) => (body ? sidesOf(body, id) : [])),
@@ -137,7 +135,7 @@ function makeScene(project: Project, storey: Id): Scene {
   }
 }
 
-const edgeOf = (from: Point, to: Point, owner: Id): Edge => ({ from, to, owner, box: boxOf([from, to]) })
+export const edgeOf = (from: Point, to: Point, owner: Id): Edge => ({ from, to, owner, box: boxOf([from, to]) })
 
 const chain = (points: readonly Point[], owner: Id): Edge[] => points.slice(1).map((to, i) => edgeOf(points[i]!, to, owner))
 
@@ -168,7 +166,7 @@ export const bandOf = ({ wall, left, right, isThick }: WallPlace, from: number, 
 /** Points of an element that a line may hold on to. */
 function cornersOf(element: Element): readonly Point[] {
   switch (element.type) {
-    case 'wall': case 'railing': case 'stair': return element.path.points
+    case 'wall': case 'railing': case 'limit': case 'stair': return element.path.points
     case 'slab': case 'roof': return [element.outline, ...element.holes].flatMap(({ points }) => points)
     case 'lift': case 'pillar': case 'footing': return element.outline.points
     default: return []
@@ -193,16 +191,23 @@ function shapeOf(project: Project, element: Element, walls: Map<Id, WallPlace>):
       return place(line, bandOf(wall, at, at + width))
     }
     case 'slab': case 'roof': return place([], polygonOf(element.outline, element.holes))
-    case 'pillar': case 'lift': case 'footing': return place([], polygonOf(element.outline))
-    case 'railing': return place(flatten(element.path, false))
-    case 'stair': return place(flatten(element.path, false), stairBand(element.path, resolve(project, element.width)))
+    case 'footing': return place([], polygonOf(element.outline, element.holes))
+    case 'pillar': case 'lift': return place([], polygonOf(element.outline))
+    case 'railing': case 'limit': return place(flatten(element.path, false))
+    case 'stair': return place(flatten(element.path, false), stairBand(element.path, halfWidth(project, element)))
     case 'room': return place([element.at])
     case 'item': return place([], { outer: footprint(element), holes: [] })
   }
 }
 
-const stairBand = (path: Path, width: number | undefined): Polygon | null =>
-  width === undefined ? null : ribbon(path, 0, Infinity, width / 2, -width / 2)
+/** From the centre line of a stair to its side. Undefined while its width is a question. */
+export function halfWidth(project: Project, stair: Pick<Stair, 'width'> | null): number | undefined {
+  const width = stair ? resolve(project, stair.width) : undefined
+  return width === undefined ? undefined : width / 2
+}
+
+const stairBand = (path: Path, half: number | undefined): Polygon | null =>
+  half === undefined ? null : ribbon(path, 0, Infinity, half, -half)
 
 const sectionLine = ({ id, from, to }: SectionLine): Placed =>
   ({ id, type: 'section', body: null, line: [from, to], size: 0, box: boxOf([from, to]) })
@@ -236,6 +241,13 @@ export function acrossOf(place: WallPlace, distance: number): [Point, Point] {
   return [place.left, place.right].map((offset): Point => [at[0] - y * offset, at[1] + x * offset]) as [Point, Point]
 }
 
+/** Whether a point is on a side of a wall: on its line, in its thickness or at one of its faces. The plan joins the walls that end there. */
+export function isAgainst({ left, right }: WallPlace, { from, to }: { from: Point; to: Point }, at: Point): boolean {
+  const { gap: distance } = nearestOn(at, from, to)
+  const aside = cross(towards(from, to), minus(at, from))
+  return distance <= JOINED || (Math.abs(Math.abs(aside) - distance) < 1e-9 && aside <= left + JOINED && aside >= right - JOINED)
+}
+
 /** The direction in which most of the walls run, and the one square to it. The sheet itself when there is no wall. */
 function axesOf(edges: readonly Edge[]): readonly [Point, Point] {
   const lengths = new Map<number, number>()
@@ -266,4 +278,10 @@ export function placeAlong({ edges }: WallPlace, at: Point): { along: number; as
     start += length
   }
   return best
+}
+
+/** Whether a point is in the thickness of a wall. */
+export function isInside(place: WallPlace, at: Point): boolean {
+  const { aside, gap: distance } = placeAlong(place, at)
+  return Math.abs(Math.abs(aside) - distance) < 1e-9 && aside < place.left && aside > place.right
 }

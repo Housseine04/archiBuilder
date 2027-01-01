@@ -3,8 +3,9 @@ import type { Point } from '../core/types'
 import { signedArea, type Polygon } from '../plan/polygon'
 import type { Volume } from './eye'
 
-/** An upright volume on a shape of the plan, for a croquis only. */
-export function prism({ outer, holes }: Polygon, low: number, high: number, id: string): Volume {
+/** An upright volume on a shape of the plan, for a croquis only. Its top is flat, or follows a slope. */
+export function prism({ outer, holes }: Polygon, low: number, high: number | ((place: Point) => number), id: string): Volume {
+  const heightAt = typeof high === 'number' ? () => high : high
   const rings = [turned(outer, 1), ...holes.map((hole) => turned(hole, -1))]
   const points = rings.flat()
   const count = points.length
@@ -23,7 +24,7 @@ export function prism({ outer, holes }: Polygon, low: number, high: number, id: 
   }
   return {
     id, type: 'slab', role: 'body', finish: null, look: 'solid ',
-    positions: new Float32Array([low, high].flatMap((z) => points.flatMap(([x, y]) => [x, y, z]))), indices: new Uint32Array(indices),
+    positions: new Float32Array([() => low, heightAt].flatMap((height) => points.flatMap(([x, y]) => [x, y, height([x, y])]))), indices: new Uint32Array(indices),
   }
 }
 

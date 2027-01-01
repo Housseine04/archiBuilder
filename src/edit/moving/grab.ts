@@ -1,16 +1,18 @@
 import { elementName } from '../../core/french'
 import type { Element, Id, Opening, Path, Point, SectionLine, Wall } from '../../core/types'
 import { find, resolve } from '../../core/values'
+import { middleOfArc } from '../arc'
 import { given } from '../change'
 import { measure, sectionMarks } from '../ghost'
 import { MARK, MOST_SIDES } from '../limits'
 import { openingProblem, settled, wallUnder } from '../openings'
-import { angleOf, dot, from as going, gap, middleOf, minus, ofAngle, plus, towards } from '../plane'
-import { footprint, placeAlong, placeOf, pointOn, sidesOfWall, type Scene, type Side } from '../scene'
+import { angleOf, dot, from as going, gap, minus, ofAngle, plus, towards } from '../plane'
+import { footprint, halfWidth, placeAlong, placeOf, pointOn, sidesOfWall, type Scene, type Side } from '../scene'
+import { sidesSeen } from '../seen'
 import { snap, snapMarks, type Aim, type Line } from '../snap'
 import type { Overlay, Touch } from '../types'
 import { namesOf, theElement } from '../words'
-import { figuresOf, type Figures } from './figures'
+import { asideFigures, figuresOf, type Figures } from './figures'
 import { leaningOf, standing, turnTowards } from './items'
 import { isClosed, isShaped, ringsOf, shifted, shiftedLine, withPoint, withRing, withSide, type Shaped } from './rings'
 import { shiftOf, squareTo } from './shift'
@@ -53,10 +55,10 @@ export function handlesOf({ project }: Scene, selected: readonly Id[]): Handle[]
   const element = find(project.elements, id)
   if (!element) return section ? [section.from, section.to].map((at, index) => ({ at, shape: 'point', grab: { kind: 'point', id, ring: 0, index } })) : []
   if (element.type === 'wall') {
-    const { points } = element.path
+    const { points, bulges } = element.path
     return [
       ...points.map((at): Handle => ({ at, shape: 'point', grab: { kind: 'corner', at } })),
-      ...points.slice(1).map((to, index): Handle => ({ at: middleOf(points[index]!, to), shape: 'side', grab: { kind: 'side', id, ring: 0, index } })),
+      ...points.slice(1).map((to, index): Handle => ({ at: middleOfArc({ from: points[index]!, to, bulge: bulges?.[index] ?? 0 }), shape: 'side', grab: { kind: 'side', id, ring: 0, index } })),
     ]
   }
   if (element.type === 'item') {
@@ -65,9 +67,9 @@ export function handlesOf({ project }: Scene, selected: readonly Id[]): Handle[]
     return [{ at: going(element.at, front, depth + MARK.handle), shape: 'turn', grab: { kind: 'turn', id } }]
   }
   if (!isShaped(element)) return []
-  return ringsOf(element).flatMap(({ points }, ring) => [
+  return ringsOf(element).flatMap(({ points, bulges }, ring) => [
     ...points.map((at, index): Handle => ({ at, shape: 'point', grab: { kind: 'point', id, ring, index } })),
-    ...(isClosed(element) ? points.map((at, index): Handle => ({ at: middleOf(at, points[(index + 1) % points.length]!), shape: 'side', grab: { kind: 'side', id, ring, index } })) : []),
+    ...(isClosed(element) ? points.map((from, index): Handle => ({ at: middleOfArc({ from, to: points[(index + 1) % points.length]!, bulge: bulges?.[index] ?? 0 }), shape: 'side', grab: { kind: 'side', id, ring, index } })) : []),
   ])
 }
 
@@ -112,7 +114,7 @@ function cornerMovement(scene: Scene, at: Point, press: Touch): (hand: Touch) =>
   const pull = pullCorner(scene, at)
   const sides = here.flatMap(({ wall, indexes }) => sidesOfWall(wall).filter(({ index }) => indexes.includes(index) || indexes.includes(index + 1)))
   const aim: Aim = {
-    left: at, moving: new Set(here.map(({ wall }) => wall.id)),
+    isWall: true, left: at, moving: new Set(here.map(({ wall }) => wall.id)),
     // Along its own line, a wall changes its length and not its angle.
     tracks: sides.map(({ from, to, direction }): Line => (gap(from, at) < gap(to, at) ? { at: to, direction } : { at: from, direction })),
   }
@@ -121,14 +123,16 @@ function cornerMovement(scene: Scene, at: Point, press: Touch): (hand: Touch) =>
     const walls = pull(held.at)
     return {
       ...nothing, label: here.length > 1 ? 'Déplacer un angle' : "Déplacer l'extrémité d'un mur", ...wallChange(scene, walls, false),
-      marks: [...lengthsOf(walls, held.at), ...snapMarks(held)],
+      marks: [...lengthsOf(scene, walls, held.at), ...snapMarks(held)],
     }
   }
 }
 
 /** The lengths of the sides of walls that touch a place. */
-const lengthsOf = (walls: readonly Wall[], at: Point): Overlay[] =>
-  walls.flatMap((wall) => sidesOfWall(wall).filter(({ from, to }) => gap(from, at) < 1e-6 || gap(to, at) < 1e-6).map(({ from, to }) => measure(from, to)))
+const lengthsOf = (scene: Scene, walls: readonly Wall[], at: Point): Overlay[] => walls.flatMap((wall) => {
+  const sides = sidesOfWall(wall)
+  return sidesSeen(scene, wall, walls).filter((_, i) => gap(sides[i]!.from, at) < 1e-6 || gap(sides[i]!.to, at) < 1e-6).map(({ from, to }) => measure(from, to))
+})
 
 /** Walls that go aside. Those that are held by others only move square to themselves. */
 function sideMovement(scene: Scene, sides: readonly Side[], press: Touch): (hand: Touch) => Change {
@@ -145,10 +149,12 @@ function sideMovement(scene: Scene, sides: readonly Side[], press: Touch): (hand
     const changed = pull(by)
     // Beyond a few walls, the lengths of those that follow would hide the plan.
     const measured = changed.length <= MOST_SIDES ? changed : changed.filter(({ id }) => moved.moving.has(id))
+    const [own] = walls.length === 1 ? changed.filter(({ id }) => moved.moving.has(id)) : []
+    const beside = own ? asideFigures(scene, own) : { marks: [], entries: [] }
     return {
       ...nothing, label: `Déplacer ${namesOf(scene.project, walls.map(({ id }) => id))}`, ...wallChange(scene, changed, true),
-      marks: [...measured.flatMap((wall) => sidesOfWall(wall).map(({ from, to }) => measure(from, to))), ...marks],
-      entries: [{ field: 'shift', label: 'Déplacement', unit: 'm', value: Math.hypot(...by) }],
+      marks: [...measured.flatMap((wall) => sidesSeen(scene, wall, changed).map(({ from, to }) => measure(from, to))), ...beside.marks, ...marks],
+      entries: [{ field: 'shift', label: 'Déplacement', unit: 'm', value: Math.hypot(...by) }, ...beside.entries],
     }
   }
 }
@@ -170,7 +176,10 @@ function pointMovement(scene: Scene, element: Shaped, { ring, index }: { ring: n
   const closed = isClosed(element)
   const beside = [points[index - 1] ?? (closed ? points.at(-1) : undefined), points[index + 1] ?? (closed ? points[0] : undefined)].filter((at) => at !== undefined)
   const at = points[index]!
-  const aim: Aim = { left: at, moving: new Set([element.id]), hasFaces: true, tracks: beside.map((one) => ({ at: one, direction: towards(one, at) })) }
+  const aim: Aim = {
+    left: at, moving: new Set([element.id]), hasFaces: true, tracks: beside.map((one) => ({ at: one, direction: towards(one, at) })),
+    beside: element.type === 'stair' ? halfWidth(scene.project, element) : undefined,
+  }
   return (hand) => {
     const held = snap(scene, carried(hand, press, at), aim)
     const next = withPoint(path, index, held.at)
@@ -219,7 +228,7 @@ function wholeMovement(scene: Scene, selected: readonly Id[], press: Touch): (ha
   const areRow = first !== undefined && walls.length === elements.length && sections.length === 0
     && walls.every((wall) => sidesOfWall(wall).every(({ direction }) => Math.abs(direction[0] * first[1] - direction[1] * first[0]) < 0.02)) && isHeld(scene, walls)
   const moved = {
-    corners: [...elements.flatMap((element) => cornersToHold(element)), ...sections.flatMap(({ from, to }) => [from, to])],
+    corners: [...elements.flatMap((element) => cornersToHold(scene, element)), ...sections.flatMap(({ from, to }) => [from, to])],
     moving: new Set(selected), only: areRow ? squareTo(first, [0, 0]) : undefined, hasFaces: true,
   }
   return (hand) => {
@@ -229,9 +238,10 @@ function wholeMovement(scene: Scene, selected: readonly Id[], press: Touch): (ha
   }
 }
 
-function cornersToHold(element: Element): readonly Point[] {
+function cornersToHold(scene: Scene, element: Element): readonly Point[] {
   if (element.type === 'wall') return element.path.points
   if (element.type === 'item' || element.type === 'room') return [element.at]
+  if (element.type === 'stair') return [...element.path.points, ...scene.placed.find(({ id }) => id === element.id)?.body?.outer ?? []]
   return isShaped(element) ? ringsOf(element)[0]!.points : []
 }
 
@@ -261,7 +271,8 @@ export function shifter(scene: Scene, elements: readonly Element[], sections: re
 
 function openingMovement(scene: Scene, opening: Opening, press: Touch): (hand: Touch) => Change {
   const home = scene.walls.get(opening.wall)!
-  const width = resolve(scene.project, opening.width) ?? 0
+  const known = resolve(scene.project, opening.width)
+  const [width, isOpen] = [known ?? 0, known === undefined]
   const middle = (resolve(scene.project, opening.position) ?? 0) + width / 2
   const offset = placeAlong(home, press.at).along - middle
   let last = home
@@ -269,7 +280,7 @@ function openingMovement(scene: Scene, opening: Opening, press: Touch): (hand: T
     last = wallUnder(scene, hand) ?? last
     const { along } = placeAlong(last, hand.at)
     const { from, isMiddle } = settled(scene, last, opening, along - (last === home ? offset : 0), hand)
-    const next: Opening = { ...opening, wall: last.wall.id, position: given(from) }
+    const next: Opening = { ...opening, wall: last.wall.id, position: given(from), ...(isOpen && { anchor: 'middle' }) }
     const at = pointOn(last, from + width / 2).at
     const { marks, entries } = figuresOf(scene, next)
     return {

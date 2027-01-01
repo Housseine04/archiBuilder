@@ -1,6 +1,7 @@
 import type { CroquisId, Id, Project } from '../core/types'
 import { pageSvg } from '../draw'
 import type { Page, Spot } from '../draw'
+import type { Digger } from '../ground'
 import { analyse } from '../project'
 import type { Shape } from '../shapes/types'
 import { annotated, sketchOf } from './draw'
@@ -41,14 +42,14 @@ export interface Studio {
 
 const NONE: readonly Neighbour[] = []
 
-/** `shapes` are those of the project that is asked for. `neighbours` has to give the same list until they change. */
-export function createStudio(shapes: () => ReadonlyMap<Id, Shape>, neighbours: () => readonly Neighbour[] = () => NONE): Studio {
+/** `shapes` are those of the project that is asked for, and `dig` comes from `createDigger`. `neighbours` has to give the same list until they change. */
+export function createStudio(shapes: () => ReadonlyMap<Id, Shape>, dig: Digger, neighbours: () => readonly Neighbour[] = () => NONE): Studio {
   let drawn: { key: readonly unknown[]; subject: Subject; sketches: Map<CroquisId, Sketch> } | null = null
   const made = new Map<CroquisId, { project: Project; croquis: Croquis; page: CroquisPage }>()
 
   function sketched(project: Project, id: CroquisId): { subject: Subject; sketch: Sketch } {
     const key = seenIn(project, neighbours())
-    if (!drawn || drawn.key.some((value, i) => value !== key[i])) drawn = { key, subject: subjectOf(project, shapes(), neighbours()), sketches: new Map() }
+    if (!drawn || drawn.key.some((value, i) => value !== key[i])) drawn = { key, subject: subjectOf(project, shapes(), dig, neighbours()), sketches: new Map() }
     const sketch = drawn.sketches.get(id) ?? sketchOf(drawn.subject, id)
     drawn.sketches.set(id, sketch)
     return { sketch, subject: { ...drawn.subject, project, choices: project.settings.croquis ?? {} } }
@@ -84,5 +85,6 @@ export function createStudio(shapes: () => ReadonlyMap<Id, Shape>, neighbours: (
 /** Everything that the drawing shows. What is written on it is added later. */
 function seenIn({ elements, globals, levels, storeys, assemblies, sections, elevations, settings }: Project, neighbours: readonly Neighbour[]): unknown[] {
   const { notes: _notes, facts: _facts, ...look } = settings.croquis ?? {}
-  return [elements, globals, levels, storeys, assemblies, sections, elevations, settings.north, settings.location, neighbours, JSON.stringify(look)]
+  const { north, location, ground, groundLevel, around, planCut, headroom, roomStep } = settings
+  return [elements, globals, levels, storeys, assemblies, sections, elevations, north, location, ground, groundLevel, around?.zero, planCut, headroom, roomStep, neighbours, JSON.stringify(look)]
 }

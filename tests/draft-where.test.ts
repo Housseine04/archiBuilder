@@ -35,6 +35,24 @@ describe('the bar of the selection', () => {
     expect(barAt({ left: 400, top: 2000, right: 600, bottom: 2100 }, BAR, SIZE, null)).toEqual([350, 738])
   })
 
+  test('on a phone it stands beside the choice of the storey, and not on it', () => {
+    // 390 pixels wide, with a bar of 240. Above a wall from 65 to 295 it would go from 60 to 300, and the storey starts at 390 − 130 = 260.
+    const [phone, bar] = [{ width: 390, height: 510 }, { width: 240, height: 54 }]
+    // 134 − 26 − 54 = 54, which is as high as that choice. It ends where it starts: 260 − 240 = 20.
+    expect(barAt({ left: 65, right: 295, top: 134, bottom: 138 }, bar, phone, null)).toEqual([20, 54])
+    // Lower down nothing is in its way: (65 + 295 − 240) / 2 = 60.
+    expect(barAt({ left: 65, right: 295, top: 234, bottom: 238 }, bar, phone, null)).toEqual([60, 154])
+  })
+
+  test('on a tablet it stands beside the whole list of the storeys', () => {
+    // A wall at the right edge, 100 px under the top of a plan whose list is 86 px wide and 190 px high, with 8 px around it.
+    const right = { left: 900, right: 940, top: 200, bottom: 700 }
+    // 200 − 26 − 54 = 120 is beside the list: it ends where the list starts, at 1000 − 94 − 300 = 606, instead of 692.
+    expect(barAt(right, BAR, SIZE, null, [], 0, { width: 94, height: 198 })).toEqual([606, 120])
+    // Further down it is over the wall again.
+    expect(barAt({ ...right, top: 400 }, BAR, SIZE, null, [], 0, { width: 94, height: 198 })).toEqual([692, 320])
+  })
+
   test('waits at the foot of the plan while a tool is in hand', () => {
     // (1000 − 300) / 2 = 350 and 800 − 54 − 8 = 738.
     expect(atFoot(BAR, SIZE)).toEqual([350, 738])

@@ -18,15 +18,18 @@ export function OpeningFields({ openings }: { openings: Some<Opening> }) {
   const wall = useDesk(({ project }) => find(project.elements, openings[0].wall))
   const { tell, refusal } = useRefusal()
   const kind = common(openings, (one) => one.kind)?.value ?? null
-  const panels = common(openings, (one) => one.panels ?? 1)?.value ?? null
+  const panels = common(openings, (one) => one.panels ?? null)
+  // Uprights that were placed one by one say how many panels there are.
+  const isDivided = openings.some((one) => one.mullions !== undefined)
   return (
     <section>
       {openings.length === 1 && wall && <button type="button" className="link" onClick={() => select([wall.id])}>Dans : {wall.name || 'son mur'}</button>}
       <Choice label="Type d'ouverture" options={OPENING_KINDS} value={kind} onChange={(next) => tell(run(OPENING_KINDS.find(({ value }) => value === next)!.name, toKind(openings, next)))} />
-      {(kind === 'window' || kind === 'glazed') && (
+      {(kind === 'window' || kind === 'glazed') && !isDivided && (
         <NumberField
-          label="Vantaux" value={panels} unit="count" empty="divers" isPlain={panels === null}
+          label="Vantaux" value={panels?.value ?? null} unit="count" empty={panels ? undefined : 'divers'} isPlain={!panels?.value}
           onChange={(next) => run(`Vantaux : ${next}`, setAll('elements', openings, ['panels'], next))}
+          onClear={() => run('Vantaux : à préciser', setAll('elements', openings, ['panels'], null))}
         />
       )}
       {kind === 'door' && <Swings doors={openings} />}

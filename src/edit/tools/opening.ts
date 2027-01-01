@@ -1,5 +1,5 @@
-import { resolve } from '../../core/values'
-import type { Opening } from '../../core/types'
+import { find, resolve } from '../../core/values'
+import type { Id, Opening } from '../../core/types'
 import { given } from '../change'
 import { ghostsOf } from '../ghost'
 import { figuresOf, typedOn } from '../moving/figures'
@@ -9,6 +9,7 @@ import type { MakeTool, View } from '../tool'
 import type { Overlay, Touch } from '../types'
 import { theElement } from '../words'
 
+const SIZES = ['width', 'height', 'sill'] as const
 const NO_WALL = 'Touchez un mur.'
 const UNKNOWN_WIDTH = "Sa largeur n'est pas donnée : elle restera à préciser."
 
@@ -18,6 +19,8 @@ export const openingTool: MakeTool = (bench) => {
   let isPressed = false
   /** While the hand is on the plan, the opening stays on the wall that was touched unless there is another one under it. */
   let last: WallPlace | null = null
+  /** The opening that was placed last. */
+  let placed: Id | null = null
 
   function next(): { opening: Opening; place: WallPlace; isMiddle: boolean } | null {
     if (!hand) return null
@@ -28,6 +31,7 @@ export const openingTool: MakeTool = (bench) => {
     const { leaf, panels, ...choice } = bench.choices().opening
     const opening: Opening = {
       id: 'new-opening', type: 'opening', storey: scene.storey, wall: place.wall.id, ...choice, position: given(0),
+      ...(resolve(scene.project, choice.width) === undefined && { anchor: 'middle' }),
       ...(choice.kind === 'door' && { leaf: leafAt(place, along, aside, leaf) }),
       ...((choice.kind === 'window' || choice.kind === 'glazed') && panels && { panels }),
     }
@@ -55,7 +59,9 @@ export const openingTool: MakeTool = (bench) => {
     const problem = openingProblem(scene, scene.walls.get(opening.wall)!, opening)
     if (problem) return problem
     const id = bench.id('opening')
-    if (bench.put(`Placer ${theElement(opening)}`, [{ ...opening, id }])) bench.select([id])
+    if (!bench.put(`Placer ${theElement(opening)}`, [{ ...opening, id }])) return null
+    bench.select([id])
+    placed = id
     return null
   }
 
@@ -103,7 +109,7 @@ export const openingTool: MakeTool = (bench) => {
     type(field, value) {
       const found = next()
       if (!found) return null
-      const typed = typedOn(bench.scene(), found.opening, field, value)
+      const typed = typedOn(bench.scene(), found.opening, { field, value })
       if (typeof typed === 'string') return typed
       const problem = keep(typed[0] as Opening)
       if (!problem) this.abandon()
@@ -112,5 +118,15 @@ export const openingTool: MakeTool = (bench) => {
     finish() {},
     back: () => false,
     changed() {},
+    /** As long as the opening that was just placed is selected, what was a question for it is answered too. */
+    chosen() {
+      const { project } = bench.scene()
+      const opening = placed !== null && bench.selected().includes(placed) ? find(project.elements, placed) : undefined
+      const choice = bench.choices().opening
+      if (opening?.type !== 'opening' || opening.kind !== choice.kind) return
+      const answered = SIZES.filter((field) => resolve(project, opening[field]) === undefined && resolve(project, choice[field]) !== undefined)
+      if (answered.length === 0) return
+      bench.put(`Compléter ${theElement(opening)}`, [{ ...opening, ...Object.fromEntries(answered.map((field) => [field, choice[field]])) }])
+    },
   }
 }

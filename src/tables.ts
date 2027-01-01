@@ -1,6 +1,6 @@
-import { capital, nounOf } from './core/french'
-import type { Element, Id, Opening, Param, Project, Room } from './core/types'
-import { clean, find, resolve } from './core/values'
+import type { Id, Project, Room } from './core/types'
+import { find, inHundredths } from './core/values'
+import { openingLines } from './openings-table'
 import { projectRooms } from './plan'
 
 /** Null is a value that is not known yet. An empty text means that there is nothing to say. */
@@ -9,46 +9,49 @@ export type Cell = string | number | null
 export interface Table {
   /** In French, ready to display. */
   headings: string[]
-  /** `id` is the element that the row describes. */
-  rows: Array<{ id: Id; cells: Cell[] }>
+  /** `of` is the element that the row describes, when several rows describe one: a roof has the windows of its slopes. */
+  rows: Array<{ id: Id; of?: Id; cells: Cell[] }>
 }
+
+const USES: Record<Room['use'], string> = { interior: 'Intérieur', terrace: 'Terrasse', void: 'Vide' }
 
 /** The rooms and the openings of the building, storey by storey. */
 export function tables(project: Project): { rooms: Table; openings: Table } {
   const shapes = projectRooms(project)
-  const elements = Object.values(project.elements).sort(inReadingOrder(project))
-  const storeyOf = ({ storey }: Element) => find(project.storeys, storey)?.name ?? ''
-  const metresOf = (param: Param) => rounded(resolve(project, param))
+  const order = inReadingOrder(project)
+  const storeyOf = ({ storey }: { storey: Id }) => find(project.storeys, storey)?.name ?? ''
 
   return {
     rooms: {
       headings: ['Étage', 'Pièce', 'Usage', 'Surface (m²)', 'Surface écrite (m²)'],
-      rows: elements.filter((element): element is Room => element.type === 'room').map((room) => ({
+      rows: Object.values(project.elements).filter((element): element is Room => element.type === 'room').sort(order).map((room) => ({
         id: room.id,
         cells: [
-          storeyOf(room), room.name ?? '', room.use === 'terrace' ? 'Terrasse' : 'Intérieur',
-          rounded(shapes.get(room.id)?.area), room.printedArea?.value ?? '',
+          storeyOf(room), room.name ?? '', USES[room.use],
+          room.use === 'void' ? '' : areaOf(shapes.get(room.id)?.area), room.printedArea?.value ?? '',
         ],
       })),
     },
     openings: {
       headings: ['Étage', 'Repère', 'Type', 'Largeur (m)', 'Hauteur (m)', 'Allège (m)'],
-      rows: elements.filter((element): element is Opening => element.type === 'opening').map((opening) => ({
-        id: opening.id,
-        cells: [
-          storeyOf(opening), opening.name ?? '', capital(nounOf(opening).one),
-          metresOf(opening.width), metresOf(opening.height), metresOf(opening.sill),
-        ],
+      rows: openingLines(project).sort(order).map((line) => ({
+        id: line.id, ...(line.of !== line.id && { of: line.of }), cells: [storeyOf(line), line.name, line.type, line.width, line.height, line.sill],
       })),
     },
   }
 }
 
-const rounded = (value: number | null | undefined) => (value === null || value === undefined ? null : clean(value))
+const areaOf = (value: number | null | undefined) => (value === null || value === undefined ? null : inHundredths(value))
+
+interface Listed {
+  id: Id
+  storey: Id
+  name?: string
+}
 
 /** By storey, then by name: F0.2 comes before F0.10. */
-function inReadingOrder(project: Project): (a: Element, b: Element) => number {
+function inReadingOrder(project: Project): (a: Listed, b: Listed) => number {
   const names = new Intl.Collator('fr', { numeric: true })
-  const order = (element: Element) => find(project.storeys, element.storey)?.order ?? 0
+  const order = ({ storey }: Listed) => find(project.storeys, storey)?.order ?? 0
   return (a, b) => order(a) - order(b) || names.compare(a.name ?? '', b.name ?? '') || (a.id < b.id ? -1 : 1)
 }

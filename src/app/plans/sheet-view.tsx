@@ -12,9 +12,10 @@ export function SheetView({ sheet, url }: Loaded) {
   const frame = useRef<HTMLDivElement>(null)
   const image = useRef<HTMLImageElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const buttons = useRef<HTMLDivElement>(null)
   const paper = useRef<Paper>(null)
   useEffect(() => {
-    paper.current = createPaper(frame.current!, image.current!, canvas.current!)
+    paper.current = createPaper(frame.current!, image.current!, canvas.current!, buttons.current!)
     return () => paper.current?.dispose()
   }, [])
   const { id, width, height } = sheet
@@ -37,7 +38,7 @@ export function SheetView({ sheet, url }: Loaded) {
         <img ref={image} alt={sheet.title} />
         <canvas ref={canvas} aria-hidden="true" />
       </div>
-      <div className="zoom" role="group" aria-label="Zoom">
+      <div ref={buttons} className="zoom" role="group" aria-label="Zoom">
         <button type="button" className="icon-button" aria-label="Agrandir" onClick={() => paper.current?.zoom(ZOOM)}><Icon name="plus" /></button>
         <button type="button" className="icon-button" aria-label="Réduire" onClick={() => paper.current?.zoom(1 / ZOOM)}><Icon name="minus" /></button>
         <button type="button" className="icon-button" aria-label="Voir la feuille entière" onClick={() => paper.current?.fit()}><Icon name="fit" /></button>

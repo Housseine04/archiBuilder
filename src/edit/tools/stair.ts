@@ -3,6 +3,7 @@ import { capital, metres } from '../../core/french'
 import { flightsOf } from '../../core/stairs'
 import type { Id, Point, Stair } from '../../core/types'
 import { ghostsOf } from '../ghost'
+import { halfWidth } from '../scene'
 import type { MakeTool, View } from '../tool'
 import { createTrace } from '../trace'
 
@@ -10,7 +11,7 @@ const NO_CHOICE = "Choisissez d'abord le départ et l'arrivée de l'escalier."
 
 /** A stair by its centre line, from the first riser to the arrival. */
 export const stairTool: MakeTool = (bench) => {
-  const trace = createTrace(bench, { least: null, stroke: 'line' })
+  const trace = createTrace(bench, { least: null, stroke: 'line', beside: () => halfWidth(bench.scene().project, bench.choices().stair) })
 
   function make(points: readonly Point[], id: Id): Stair | null {
     const choice = bench.choices().stair
@@ -33,11 +34,11 @@ export const stairTool: MakeTool = (bench) => {
   /** Its risers and its going, for information. */
   function figures(stair: Stair): string {
     const { project } = bench.scene()
-    const [risers, width] = [resolve(project, stair.risers), resolve(project, stair.width)]
+    const risers = resolve(project, stair.risers)
     const [from, to] = [heightOf(project, stair.from), heightOf(project, stair.to)]
     if (risers === undefined) return 'Le nombre de contremarches reste à préciser.'
     const rise = from === undefined || to === undefined ? '' : ` de ${metres(clean((to - from) / risers))}`
-    const shared = risers < 2 ? undefined : flightsOf(stair, width ?? 0, risers)
+    const shared = flightsOf(project, stair)
     const going = shared === undefined ? '' : 'reason' in shared ? `, mais ${shared.reason}` : `, giron de ${metres(shared.going)}`
     return `${risers} contremarches${rise}${going}.`
   }

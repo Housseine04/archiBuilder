@@ -43,4 +43,9 @@ export const RAILING = {
   bay: 1.5,
   glass: 0.018,
   solid: 0.06,
+  /** A railing that follows a stair is over its steps as far as this outside of them: it can be fixed on their side. */
+  beside: 0.1,
 }
+
+/** The steps and the landings of a stair whose thickness is unknown. */
+export const SHEET = 0.01

@@ -35,5 +35,5 @@ export function sectionCommands(project: Project, line: SectionLine): Command[] 
 }
 
 const changes = (collection: 'elements' | 'sections', before: { id: Id }, after: { id: Id }): Command[] =>
-  Object.entries(after).flatMap(([field, to]): Command[] =>
+  Object.entries({ ...Object.fromEntries(Object.keys(before).map((field) => [field, null])), ...after }).flatMap(([field, to]): Command[] =>
     (isSame((before as Record<string, unknown>)[field], to) ? [] : [{ do: 'set', in: collection, id: after.id, field: [field], to }]))

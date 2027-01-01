@@ -1,9 +1,10 @@
 import type { Id, Project } from '../core/types'
 import { find } from '../core/values'
-import { copy, nudge, removal, reversal, rotation, type Act } from './acts'
+import { closing, copy, nudge, removal, reversal, rotation, type Act } from './acts'
 import { commandsFor, createIds } from './change'
 import { NO_CHOICES, offered, stillValid } from './first-choices'
 import { contourOf } from './ghost'
+import { holeAt, holeContour } from './holes'
 import { sceneOf } from './scene'
 import type { Bench, Tool } from './tool'
 import { makeTool } from './tools'
@@ -20,6 +21,7 @@ export const createBoard: CreateBoard = (first, run) => {
   let toolId: ToolId = 'select'
   let choices = NO_CHOICES
   let selected: readonly Id[] = []
+  let hole: number | null = null
   /** Why the last gesture did nothing. */
   let refusal: string | null = null
   /** Worked out once after each change. */
@@ -37,12 +39,17 @@ export const createBoard: CreateBoard = (first, run) => {
     scene,
     choices: () => choices,
     choose(change) {
-      choices = { ...choices, ...change }
+      choices = stillValid(project, { ...choices, ...change })
     },
     selected: () => selected,
     select(ids) {
       const next = [...new Set(ids)].filter(isThere)
+      hole = null
       if (!isSame(next, selected)) selected = next
+    },
+    hole: () => hole,
+    chooseHole(index) {
+      hole = index
     },
     id: (kind) => idOf(project, kind),
     run(label, commands) {
@@ -92,16 +99,17 @@ export const createBoard: CreateBoard = (first, run) => {
 
   function takeTool(next: ToolId) {
     toolId = next
+    hole = null
     tool = makeTool(next, bench)
   }
 
   function look(): BoardState {
-    if (storey === null) return { storey, tool: toolId, choices, selected, hovered: null, isDrawing: false, overlay: [], entries: [], hint: { text: NO_STOREY, isRefusal: false } }
+    if (storey === null) return { storey, tool: toolId, choices, selected, hole, hovered: null, isDrawing: false, overlay: [], entries: [], hint: { text: NO_STOREY, isRefusal: false } }
     const { overlay, entries, hint, hovered = null, isDrawing, refusal: unfit } = tool.view()
     const problem = refusal ?? unfit
     return {
-      storey, tool: toolId, choices, selected, hovered, isDrawing, entries,
-      overlay: [...selected.flatMap((id) => contourOf(scene(), id, 'selected')), ...overlay],
+      storey, tool: toolId, choices, selected, hole, hovered, isDrawing, entries,
+      overlay: [...(hole === null ? selected.flatMap((id) => contourOf(scene(), id, 'selected')) : holeContour(scene(), selected, hole)), ...overlay],
       hint: { text: problem ?? hint, isRefusal: problem !== undefined },
     }
   }
@@ -130,6 +138,7 @@ export const createBoard: CreateBoard = (first, run) => {
     choose: (change) => act(() => {
       refusal = null
       bench.choose(change)
+      if (storey !== null) tool.chosen?.()
     }),
     select: (ids) => act(() => {
       refusal = null
@@ -147,16 +156,21 @@ export const createBoard: CreateBoard = (first, run) => {
     tap: (touch) => onStorey(() => {
       if (tool.view().isDrawing) return
       refusal = null
+      const ring = holeAt(scene(), selected, touch)
+      if (ring !== null && ring !== hole) return bench.chooseHole(ring)
       const found = chosenAt(scene(), selected, touch)
       bench.select(isSame(found, selected) ? nextUnder(scene(), selected, touch) : found)
     }),
 
-    type: (field, value) => act(() => {
+    preview: (typed) => act(() => {
+      if (storey !== null) tool.preview?.(typed)
+    }),
+    type: (field, value, stays) => act(() => {
       if (storey === null) return NO_STOREY
       refusal = null
       // The figure may be gone since the architect began to type it.
       if (!tool.view().entries.some((entry) => entry.field === field)) return null
-      return tool.type(field, value) ?? refusal
+      return tool.type(field, value, stays) ?? refusal
     }),
     finish: () => onStorey(() => {
       refusal = null
@@ -170,7 +184,7 @@ export const createBoard: CreateBoard = (first, run) => {
       else selected = []
     }),
 
-    remove: () => step((on) => removal(on, selected)),
+    remove: () => step((on) => (hole === null ? removal(on, selected) : closing(on, selected, hole))),
     duplicate: () => step((on) => copy(on, selected, bench.id)),
     nudge: (by) => step((on) => nudge(on, selected, by)),
     turn: (degrees) => step((on) => rotation(on, selected, degrees)),
@@ -182,6 +196,7 @@ export const createBoard: CreateBoard = (first, run) => {
         if (storey !== null && !find(project.storeys, storey)) storey = null
         choices = stillValid(project, choices)
         if (!selected.every(isThere)) selected = selected.filter(isThere)
+        hole = null
         if (storey === null) takeTool(toolId)
         else tool.changed()
       })

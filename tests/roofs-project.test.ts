@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { outputs, questions } from '../src/core'
-import type { Project, Roof } from '../src/core'
+import type { Project, Roof, Value } from '../src/core'
 import { makeRoof, roofOf } from '../src/roofs'
 import { add, after, given, refusal, set, unknown } from './core-sample'
 import { at, box, element, extent, isClosed, path, pieces, project, volume } from './shapes-building'
@@ -66,6 +66,12 @@ describe('what is unknown stays unknown', () => {
       + 'la hauteur du changement de pente du côté 3, la seconde pente du côté 3 et la hauteur de la partie plate.'])
   })
 
+  test('so does the slope under a second one or over a gable, on a side that has none', () => {
+    for (const own of [{ upper: { height: given(1), slope: given(30) } }, { gable: given(1) }]) {
+      expect(shapeOf({ sides: { 1: own } }).incomplete).toEqual(["Le toit « Maison » n'a pas encore de volume : il manque la pente du côté 2."])
+    }
+  })
+
   test('an opening without a size is left out of a roof that is drawn', () => {
     const shape = shapeOf({ openings: [{ ...window, width: unknown }, { ...dormer, slopes: { front: unknown } }] })
     expect(shape.pieces.length).toBe(2)
@@ -77,10 +83,16 @@ describe('what is unknown stays unknown', () => {
   test('each value becomes a question', () => {
     const one = withRoof({ slopes: { 0: given(45), 2: unknown }, sides: { 0: { overhang: unknown } }, openings: [{ ...window, length: unknown }] })
     expect(questions(one).map(({ text }) => text)).toEqual(expect.arrayContaining([
-      'Quelle est la pente du toit « Maison », en degrés ?',
+      'Quelle est la pente du côté 3 du toit « Maison », en degrés ?',
       'Quel est le débord du côté 1 du toit « Maison », en mètres ?',
       'Quelle est la longueur de la fenêtre de toit « Bain » du toit « Maison », en mètres ?',
     ]))
+  })
+
+  test('the question about the slope says which sides wait for it, unless all of them do', () => {
+    const asked = (slopes: Record<number, Value>) => questions(withRoof({ slopes })).map(({ text }) => text).filter((text) => text.includes('pente'))
+    expect(asked({ 0: unknown, 2: unknown })).toEqual(['Quelle est la pente du toit « Maison », en degrés ?'])
+    expect(asked({ 0: unknown, 1: given(60), 2: unknown })).toEqual(['Quelle est la pente des côtés 1 et 3 du toit « Maison », en degrés ?'])
   })
 })
 

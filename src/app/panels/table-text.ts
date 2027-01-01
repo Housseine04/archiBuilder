@@ -1,12 +1,9 @@
 import { decimal } from '../../core/french'
 import { storeysOf } from '../../core/storeys'
 import type { Id, Project } from '../../core/types'
-import { clean, groupBy } from '../../core/values'
+import { clean, groupBy, inHundredths } from '../../core/values'
 import type { RoomShape } from '../../plan'
 import type { Cell, Table } from '../../tables'
-
-/** As it is written beside the name of a room, so that the sums agree with the figures that one reads. */
-const inHundredths = (area: number) => Math.round(area * 100) / 100
 
 /** A figure as a French spreadsheet reads it: with a comma, and the sign of the keyboard. */
 function cellText(cell: Cell, heading: string): string {
@@ -29,7 +26,7 @@ export function asHtml(table: Table): string {
   return `<table>${line(table.headings, 'th')}${linesOf(table).map((cells) => line(cells, 'td')).join('')}</table>`
 }
 
-/** The areas of the rooms, added for each storey and for the building. Null as soon as one of them is not known. */
+/** The areas of the rooms as they are written beside their names, added for each storey and for the building. Null as soon as one of them is not known. */
 export function areasOf(project: Project, shapes: ReadonlyMap<Id, RoomShape>): Table {
   const rooms = Object.values(project.elements).filter((element) => element.type === 'room')
   const sum = (own: typeof rooms) => own.reduce<number | null>((total, { id }) => {

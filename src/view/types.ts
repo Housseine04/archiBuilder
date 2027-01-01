@@ -1,4 +1,5 @@
 import type { Finish, Id } from '../core/types'
+import type { Land } from '../ground/types'
 import type { Texture, TextureOf } from '../library/types'
 import type { Shape } from '../shapes/types'
 
@@ -44,6 +45,8 @@ export interface Viewer {
   /** Replaces only the shapes given. A null shape is removed. */
   setShapes(shapes: ReadonlyMap<Id, Shape | null>): void
   setScene(scene: Scene): void
+  /** The ground that the landscaper of src/ground made, or null for a flat one just below level 0,00. */
+  setLand(land: Land | null): void
   setDisplay(change: Partial<Display>): void
   readonly display: Display
   goTo(view: StandardView, options?: { instant?: boolean }): void

@@ -5,9 +5,10 @@ import { useDesk, useStage, useWorkshop } from '../context'
 import { Dialog } from '../parts/dialog'
 import { Switch } from '../parts/switch'
 import { groupsOf } from '../plans/sheets'
+import { contentsOf, useMade, type Contents } from './contents'
 import { fileOf } from './deliver'
 import { sheetPng } from './png'
-import { useExport } from './working'
+import { Left, useExport } from './working'
 
 /** Pixels per millimetre of a 3D view on a sheet: 150 per inch, which is enough for a picture. */
 const PICTURE = 150 / 25.4
@@ -22,14 +23,16 @@ export function SetDialog({ onClose }: { onClose(): void }) {
   const project = useDesk((state) => state.project)
   const saved = useDesk((state) => state.views)
   const isReady = useStage((state) => state.picture === 'shown')
+  const hasVolume = useStage((state) => state.extent !== null)
   const [hasImages, setHasImages] = useState(false)
   const { run, view } = useExport(onClose)
   const groups = groupsOf(project)
-  const views = [...STANDARD, ...saved.map((one) => ({ title: one.name, view: one }))]
+  const views = hasVolume ? [...STANDARD, ...saved.map((one) => ({ title: one.name, view: one }))] : []
+  const made = useMade(groups)
+  const contents = made && contentsOf(groups, made, views.length, hasVolume)
   const { sheetFormat, style } = project.settings
 
-  async function make() {
-    const drawings = groups.flatMap(({ ids }) => ids)
+  async function make({ drawings }: Contents) {
     await run('Export de tout le projet', async ({ progress, signal }) => {
       const [across, up] = sheetFormat && missingForSheets(project.settings).length === 0 ? space(sheetFormat, style?.block?.place) : [0, 0]
       const order = { width: Math.round(across * PICTURE), height: Math.round(up * PICTURE), soft: false, signal }
@@ -45,21 +48,21 @@ export function SetDialog({ onClose }: { onClose(): void }) {
         }
       }
       signal.throwIfAborted()
-      const { pdf, left } = await desk.ask('pdf', { drawings, pictures })
+      const { pdf } = await desk.ask('pdf', { drawings, pictures })
       if (pdf) files.unshift(fileOf(project.name, 'Dossier', 'pdf', pdf as Uint8Array<ArrayBuffer>))
-      return { files, left: left.map(({ title, missing }) => `${title} : ${missing.join(' ')}`) }
+      return { files }
     })
   }
 
-  const count = (ids: number, one: string, many: string) => `${ids} ${ids > 1 ? many : one}`
-  const parts = [...groups.map(({ name, ids }) => count(ids.length, name.toLowerCase().replace(/s$/, ''), name.toLowerCase())), count(views.length, 'vue 3D', 'vues 3D')]
   return view ?? (
     <Dialog title="Tout exporter" onClose={onClose}>
-      <p>Un PDF{sheetFormat ? ` en ${sheetFormat}` : ''} : {parts.join(', ')}.</p>
+      {!contents && <p role="status">Dessins en cours</p>}
+      {contents && <p>{contents.words === '' ? "Rien ne peut encore être exporté." : `Un PDF${sheetFormat ? ` en\u00a0${sheetFormat}` : ''}\u00a0: ${contents.words.replace(/(?<!,) /g, '\u00a0')}.`}</p>}
+      {contents && contents.left.length > 0 && <Left title="Absent du PDF :" texts={contents.left} />}
       <Switch label="Aussi en images PNG" isOn={hasImages} onChange={setHasImages} />
       <div className="dialog-buttons">
         <button type="button" className="button" onClick={onClose}>Fermer</button>
-        <button type="button" className="button is-main" disabled={!isReady} onClick={() => void make()}>Exporter</button>
+        <button type="button" className="button is-main" disabled={!isReady || !contents?.words} onClick={() => void make(contents!)}>Exporter</button>
       </div>
     </Dialog>
   )

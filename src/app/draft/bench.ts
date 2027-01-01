@@ -28,7 +28,8 @@ export function useBench(): Bench {
 
 export function useBoard<R>(pick: (state: BoardState) => R): R {
   const { board } = useBench()
-  return useSyncExternalStore(board.subscribe, () => pick(board.state()))
+  const read = () => pick(board.state())
+  return useSyncExternalStore(board.subscribe, read, read)
 }
 
 interface Table {

@@ -7,6 +7,9 @@ import { ringsOf } from './region'
 import { strokesOf, type Stroke } from './outline'
 import type { Ink } from './types'
 
+/** A straight line in front of or behind the building: across, height and depth of both ends. */
+export type Line3 = readonly [from: Edge['a'], to: Edge['b']]
+
 /** What can be seen of a building in one direction. */
 export interface Sight {
   strokes: Stroke[]
@@ -42,13 +45,13 @@ export function groundUnder(bodies: readonly Body[]): { from: number; to: number
   }
 }
 
-/** Removes what is hidden. `screens` stand in front of the building, and nothing nearer than `from` is there. */
-export function sightOf(bodies: readonly Body[], screens: { fronts: Front[]; edges: Edge[] }, from = -Infinity): Sight {
+/** Removes what is hidden. `screens` hide the building and have no lines of their own, and nothing nearer than `from` is there. */
+export function sightOf(bodies: readonly Body[], screens: { fronts: Front[]; edges: readonly Line3[] }, from = -Infinity): Sight {
   const behind = bodies.filter(({ points }) => points.some((value, i) => i % 3 === 2 && value > from))
   const seen = new Map(behind.filter(({ isClear }) => !isClear).map((body) => [body, facesOf(body)]))
   const picture = pictureOf([...screens.fronts, ...[...seen.values()].flatMap(({ fronts }) => fronts)], from)
   const visible = (edges: readonly Edge[]) => edges.flatMap((edge) => picture.visible(edge))
-  const lines = visible([...screens.edges, ...[...seen.values()].flatMap(({ edges }) => edges)])
+  const lines = visible([...screens.edges.map(([a, b]) => ({ body: SCREEN, a, b })), ...[...seen.values()].flatMap(({ edges }) => edges)])
   // Where two volumes pass through each other, their meeting line is an edge of neither.
   const meetings = [...picture.pierced].flatMap(([one, through]) => [...through].flatMap((two) =>
     (seen.get(one)?.fronts ?? []).flatMap((front) => (seen.get(two)?.fronts ?? []).flatMap((other) => meetingOf(front, other) ?? []))))
@@ -70,7 +73,8 @@ export function ownerOf({ left, right }: Stroke): Body | null {
 
 export function inkOf({ left, right }: Stroke, owner: Body): Ink {
   if (owner.look.role === 'furniture') return 'furniture'
-  if (owner.look.role === 'rail') return 'far-edge'
+  // One sees far between the two leaves of a door, and their joint is still a thin line.
+  if (owner.look.role === 'rail' || owner.look.role === 'leaf') return 'far-edge'
   return !left || !right || Math.abs(left.depth - right.depth) > STEP ? 'edge' : 'far-edge'
 }
 

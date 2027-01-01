@@ -2,6 +2,9 @@ import { expect, test } from 'vitest'
 import { projectRooms } from '../src/plan'
 import { tables } from '../src/tables'
 import { areasOf, asHtml, asText } from '../src/app/panels/table-text'
+import { squareMetres } from '../src/core/french'
+import { planDrawing } from '../src/draw'
+import { sampleVilla } from '../src/samples/villa'
 import { after, building as bare, set, unknown } from './core-sample'
 
 /** Areas are measured between the finished faces. */
@@ -25,6 +28,24 @@ test('a total with an area that is not known is not known either', () => {
   const project = after(building(2), [set('partition', ['value'], unknown, 'globals')])
   const [ground, , total] = areasOf(project, projectRooms(project)).rows
   expect([ground!.cells[1], total!.cells[1]]).toEqual([null, null])
+})
+
+test('a room has one area: in the table, on its plan and in the sum', () => {
+  // Half a hundredth goes up, with or without the noise of the calculation.
+  expect([41.315, 41.31499999999999, 14.455].map(squareMetres)).toEqual(['41,32 m²', '41,32 m²', '14,46 m²'])
+  const project = sampleVilla()
+  const areas = tables(project).rooms.rows.map(({ cells }) => ({ storey: cells[0], name: cells[1], area: cells[3] as number }))
+  for (const { id, name } of Object.values(project.storeys)) {
+    const drawing = planDrawing(project, id)
+    if (!('marks' in drawing)) throw new Error('no drawing')
+    const onPlan = drawing.marks.flatMap((mark) => (mark.kind === 'text' && mark.text.endsWith(' m²') ? [mark.text] : []))
+    const inTable = areas.filter(({ storey }) => storey === name).map(({ area }) => squareMetres(area))
+    expect(onPlan.sort()).toEqual(inTable.sort())
+  }
+  // The total is what one finds by adding the list, in whole hundredths.
+  const added = Math.round(areas.reduce((total, { area }) => total + area * 100, 0)) / 100
+  const [, inside, terraces] = areasOf(project, projectRooms(project)).rows.at(-1)!.cells as [string, number, number]
+  expect(Math.round((inside + terraces) * 100) / 100).toBe(added)
 })
 
 test('nothing is measured while the architect has not said between which faces', () => {

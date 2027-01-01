@@ -8,13 +8,23 @@ const STRIDE = 0.08
 /** How far ahead there must be a floor. */
 const EDGE = 0.12
 const TALL = EYE_HEIGHT + VISITOR.head
+/** Over every land. */
+const HIGH = 10_000
 /** Directions tried when the way is closed, so that the visitor slides along edges and out of corners. */
 const DEVIATIONS = [0, 20, -20, 40, -40, 60, -60, 80, -80].map((angle) => (angle * Math.PI) / 180)
 
 export type Floor = ReturnType<typeof createFloor>
 
-/** The building as a visitor meets it: what one stands on, and what one bumps into. */
-export function createFloor(solids: () => Iterable<Solid>) {
+/**
+ * The building and the land as a visitor meets them: what one stands on, and what one bumps into. Without `land`, the ground is flat and
+ * goes on everywhere.
+ */
+export function createFloor(building: () => Iterable<Solid>, land: () => readonly Solid[] = () => []) {
+  const solids = function* () {
+    yield* building()
+    yield* land()
+  }
+  const isFlat = () => land().length === 0
   const from = new Vector3()
   const down = new Vector3(0, 0, -1)
   const slab = new Box3()
@@ -24,8 +34,14 @@ export function createFloor(solids: () => Iterable<Solid>) {
   function floorAt(x: number, y: number, z: number, reach: number = VISITOR.step): number | null {
     from.set(x, y, z + reach)
     const hit = firstHit(solids(), from, down, { far: 2 * reach, index: 'body', side: FrontSide })
-    if (hit && hit.point.z >= GROUND) return hit.normal.z > 0.6 ? hit.point.z : null
-    return Math.abs(GROUND - z) <= reach ? GROUND : null
+    if (hit && (hit.point.z >= GROUND || !isFlat())) return hit.normal.z > 0.6 ? hit.point.z : null
+    return isFlat() && Math.abs(GROUND - z) <= reach ? GROUND : null
+  }
+
+  /** The ground outside, whatever stands over it. */
+  function groundAt(x: number, y: number): number | null {
+    if (isFlat()) return GROUND
+    return firstHit(land(), from.set(x, y, HIGH), down, { index: 'body', side: FrontSide })?.point.z ?? null
   }
 
   /** Moves a standing visitor out of what is too near. Returns null when there is no room. `room` is wanted around the shoulders. */
@@ -71,7 +87,7 @@ export function createFloor(solids: () => Iterable<Solid>) {
   /** How far a place is from the nearest part of the building. */
   function away(x: number, y: number): number {
     let least = Infinity
-    for (const { box } of solids()) {
+    for (const { box } of building()) {
       if (!box.isEmpty()) least = Math.min(least, Math.hypot(Math.max(box.min.x - x, 0, x - box.max.x), Math.max(box.min.y - y, 0, y - box.max.y)))
     }
     return least
@@ -125,7 +141,8 @@ export function createFloor(solids: () => Iterable<Solid>) {
     lastPlace([x, y]: Spot3, end: Spot3): Spot3 {
       const [dx, dy] = [end[0] - x, end[1] - y]
       for (let part = 1; part > 0; part -= 0.02) {
-        if (away(x + dx * part, y + dy * part) <= VISITOR.roam) return part === 1 ? end : [x + dx * part, y + dy * part, GROUND]
+        const spot = [x + dx * part, y + dy * part] as const
+        if (away(...spot) <= VISITOR.roam) return part === 1 ? end : [...spot, groundAt(...spot) ?? end[2]]
       }
       return end
     },

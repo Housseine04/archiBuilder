@@ -1,4 +1,4 @@
-import { inflateSync } from 'node:zlib'
+import { lettersIn, streamAt } from '../checks/pdf-letters'
 import type { Id, Project, Settings } from '../src/core/types'
 import type { Drawing, Ink, Mark, NotYet, Page } from '../src/draw'
 import type { Shape } from '../src/shapes/types'
@@ -60,13 +60,8 @@ const pairs = (text: string): Dot[] => {
 export function readPdf(bytes: Uint8Array): { pages: string[]; sizes: Dot[] } {
   const file = Buffer.from(bytes)
   const text = file.toString('latin1')
-  const pages: string[] = []
-  for (const { index, 0: head } of text.matchAll(/stream\r?\n/g)) {
-    if (text.slice(index - 3, index) === 'end') continue
-    const start = index + head.length
-    const content = inflateSync(file.subarray(start, text.indexOf('endstream', start))).toString('latin1')
-    if (/\bre\b|\bl\b|Tj/.test(content)) pages.push(content)
-  }
+  const readable = lettersIn(file)
+  const pages = [...text.matchAll(/\/Contents (\d+) 0 R/g)].map(([, id]) => readable(streamAt(file, text, text.search(new RegExp(`\\n${id} 0 obj\\b`)))))
   const sizes = [...text.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].map(([, w, h]): Dot => [mm(Number(w)), mm(Number(h))])
   return { pages, sizes }
 }

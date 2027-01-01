@@ -1,6 +1,7 @@
+import { isObject } from '../../core/check'
 import type { Command, Project, Settings } from '../../core/types'
 import { known } from '../../core/values'
-import { read, tooLarge } from '../number'
+import { DOUBT, read, tooLarge } from '../number'
 import { Choice } from '../parts/choice'
 import { Dial } from '../parts/dial'
 import { NumberField } from '../parts/number-field'
@@ -28,6 +29,12 @@ export const draftOf = ({ sheetFormat, scales, planCut, areaRule, titleBlock, no
 })
 
 const degrees = (value: number) => String(value).replace('.', ',')
+
+/** What was changed in the form since it opened, and what the project says now everywhere else: another tab can change it meanwhile. */
+export function merged<T>(opened: T, mine: T, now: T): T {
+  if (!isObject(opened) || !isObject(mine) || !isObject(now)) return mine === opened ? now : mine
+  return Object.fromEntries(Object.keys(mine).map((field) => [field, merged<unknown>(opened[field], mine[field], now[field])])) as T
+}
 
 /** The settings as the project keeps them, or the reason in French why they are refused. */
 export function settingsOf(draft: SettingsDraft, before: Pick<Settings, 'north'>): Omit<Settings, 'tolerance'> | string {
@@ -96,7 +103,7 @@ export function SheetFields({ value, onChange }: FieldsProps) {
           </label>
         )
       })}
-      <NumberField label="Hauteur de coupe des plans" note="Au-dessus du sol de l'étage" value={planCut} unit="m" isPlain empty={LATER} onClear={() => (onChange({ planCut: null }), null)} onChange={(next) => (next > 0 ? (onChange({ planCut: next }), null) : 'Il faut une valeur supérieure à zéro.')} />
+      <NumberField label="Hauteur de coupe des plans" note="Au-dessus du sol de l'étage" value={planCut} unit="m" doubtful={DOUBT.size} isPlain empty={LATER} onClear={() => (onChange({ planCut: null }), null)} onChange={(next) => (next > 0 ? (onChange({ planCut: next }), null) : 'Il faut une valeur supérieure à zéro.')} />
       <h3>Cartouche</h3>
       {BLOCK.map(([name, label]) => (
         <label key={name} className="field"><span>{label}</span><input type="text" autoComplete="off" value={block[name]} onChange={(event) => onChange({ block: { ...block, [name]: event.target.value } })} /></label>

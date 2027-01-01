@@ -132,7 +132,12 @@ describe('contradictions between written values', () => {
       kind: 'contradiction', importance: 1, difference: 0.07,
       text: 'La hauteur entre « RDC » et « R+1 » est écrite avec des valeurs différentes : 3,05 m et 3,12 m (écart de 0,07 m). Les niveaux donnent 3,05 m. Quelle hauteur retenir ?',
     })
-    expect(question?.candidates.map(({ value, origin }) => [value, origin.kind])).toEqual([[3.05, 'written'], [3.12, 'written'], [3.05, 'calculated']])
+    expect(question?.candidates.map(({ value, origin }) => [value, origin.kind])).toEqual([[3.05, 'written'], [3.12, 'written'], [3.12, 'written']])
+    expect(question?.candidates.map(({ label }) => label)).toEqual([
+      '3,05 m, écrit sur la feuille « Coupe A » : rien ne bouge',
+      '3,12 m, écrit sur la feuille « Coupe A » : le niveau « R+1 » monte de 7 cm',
+      '3,12 m, écrit sur la feuille « Coupe A » : le niveau « R+1 » et tous ceux du dessus montent de 7 cm',
+    ])
   })
 
   test('a difference of exactly 1 cm is accepted, 1,1 cm is not', () => {
@@ -287,4 +292,15 @@ test('an unfinished project with nothing but written heights asks for its levels
   // A height between two levels does not say which one is above. Here nothing else does.
   expect(questions(placed)).toMatchObject([{ id: 'missing:levels:L1', candidates: [{ value: -2.95 }, { value: 2.95 }] }])
   expect(refusal(project, [set('L0', ['elevation'], written(0, 'nothing'), 'levels')])).toContain("n'existe pas")
+})
+
+test('a question that is answered is asked no more, also when two are answered at once', () => {
+  const project = after(building(2), [set('L1', ['elevation'], unknown, 'levels'), set('L2', ['elevation'], unknown, 'levels')])
+  const asked = (one: Project) => questions(one).filter(({ id }) => id.startsWith('missing:levels:')).map(({ id }) => id)
+  expect(asked(project)).toHaveLength(2)
+  const [one, other] = asked(project) as [string, string]
+  expect(asked(after(project, [{ do: 'answer', question: one, value: 3 }]))).toEqual([other])
+  const both: Command[] = [{ do: 'answer', question: one, value: 3 }, { do: 'answer', question: other, value: 3 }]
+  expect(asked(after(project, both))).toEqual([])
+  expect(refusal(project, [both[0]!, both[0]!])).toContain("n'existe plus")
 })

@@ -1,15 +1,16 @@
 import { resolve } from '../../core/values'
-import type { Element, Item, Opening, Point } from '../../core/types'
+import type { Element, Item, Opening, Point, Wall } from '../../core/types'
 import { given } from '../change'
 import { measure } from '../ghost'
-import { MOST_SIDES } from '../limits'
+import { FINEST, MOST_SIDES } from '../limits'
 import { freeAround, openingProblem } from '../openings'
-import { from as going, gap, plus, times, towards, wholeTurn } from '../plane'
+import { dot, from as going, gap, minus, plus, times, towards, wholeTurn } from '../plane'
 import { pointOn, sidesOfWall, type Scene } from '../scene'
-import type { Entry, Overlay } from '../types'
-import { clearancesOf } from './items'
+import { sidesSeen } from '../seen'
+import type { Entry, Overlay, Typed } from '../types'
+import { clearancesOf, spacesBeside } from './items'
 import { isClosed, rectangleOf, ringsOf, withRing, withSide, type Shaped } from './rings'
-import { stretch, wallProblem, withOpenings } from './walls'
+import { pullSides, stopsAt, stretch, wallProblem, withOpenings } from './walls'
 
 /** What is written beside an element, and what can be typed for it. */
 export interface Figures {
@@ -19,12 +20,13 @@ export interface Figures {
 
 const NONE: Figures = { marks: [], entries: [] }
 const NEGATIVE = 'Il faut une distance positive.'
+const STOPPED = "Ce mur s'arrête contre un autre mur. Déplacez cet autre mur pour l'allonger."
 const ZERO = 'Il faut une longueur supérieure à zéro.'
 
-/** The figures of an element as it is, or as it will be. */
-export function figuresOf(scene: Scene, element: Element): Figures {
+/** The figures of an element as it is, or as it will be with others that change with it. */
+export function figuresOf(scene: Scene, element: Element, changed: readonly Element[] = [element]): Figures {
   switch (element.type) {
-    case 'wall': return lengths(sidesOfWall(element), 'Longueur du mur')
+    case 'wall': return wallFigures(scene, element, changed.filter((one) => one.type === 'wall'))
     case 'opening': return openingFigures(scene, element)
     case 'item': return itemFigures(scene, element)
     case 'room': return NONE
@@ -33,13 +35,13 @@ export function figuresOf(scene: Scene, element: Element): Figures {
 }
 
 /** The same element once a figure is typed, with all that changes with it, or the reason why it cannot be. */
-export function typedOn(scene: Scene, element: Element, field: string, value: number): Element[] | string {
+export function typedOn(scene: Scene, element: Element, { field, value, stays }: Typed): Element[] | string {
   const index = Number(field.split('-')[1] ?? 0)
   switch (element.type) {
     case 'wall': {
       if (value <= 0) return ZERO
-      const walls = stretch(scene, sidesOfWall(element)[index]!, value)
-      return wallProblem(scene, walls, true) ?? withOpenings(scene, walls)
+      const walls = field.startsWith('aside') ? wallAside(scene, element, index, value) : wallOfLength(scene, element, index, value, stays)
+      return typeof walls === 'string' ? walls : wallProblem(scene, walls, true) ?? withOpenings(scene, walls)
     }
     case 'opening': return typedOpening(scene, element, field, value)
     case 'item': {
@@ -60,6 +62,49 @@ function lengths(sides: ReadonlyArray<{ from: Point; to: Point }>, label: string
     marks: sides.map(({ from, to }, i) => measure(from, to, fieldOf(i))),
     entries: sides.map(({ from, to }, i) => ({ field: fieldOf(i), label: sides.length === 1 ? label : `Côté ${i + 1}`, unit: 'm', value: gap(from, to) })),
   }
+}
+
+function wallFigures(scene: Scene, wall: Wall, changed: readonly Wall[]): Figures {
+  const sides = sidesSeen(scene, wall, changed)
+  const { marks, entries } = lengths(sides, 'Longueur du mur')
+  const beside = asideFigures(scene, wall)
+  return {
+    marks: [...marks, ...beside.marks],
+    entries: [...entries.map((entry, i): Entry => ({ ...entry, ends: [sideOf(times(sides[i]!.direction, -1)), sideOf(sides[i]!.direction)] })), ...beside.entries],
+  }
+}
+
+/** How far a wall is from those that it faces. */
+export function asideFigures(scene: Scene, wall: Wall): Figures {
+  const beside = spacesBeside(scene, wall)
+  const fieldOf = (i: number) => `aside-${i}`
+  return {
+    marks: beside.map(({ from, to, value }, i) => measure(from, to, fieldOf(i), value)),
+    entries: beside.map(({ direction, value }, i): Entry => ({ field: fieldOf(i), label: `Jusqu'au mur ${sideOf(direction)}`, unit: 'm', value })),
+  }
+}
+
+/** The end of a wall that does not move while its length is typed. */
+export function endThatStays(scene: Scene, element: Element, { field, stays }: Typed): Point | null {
+  if (element.type !== 'wall' || !field.startsWith('length')) return null
+  const side = sidesSeen(scene, element)[Number(field.split('-')[1] ?? 0)]
+  return side ? (stays === 'end' ? side.to : side.from) : null
+}
+
+function wallOfLength(scene: Scene, wall: Wall, index: number, value: number, stays: Typed['stays']): Wall[] | string {
+  const [side, seen] = [sidesOfWall(wall)[index]!, sidesSeen(scene, wall)[index]!]
+  const [length, hidden] = [gap(seen.from, seen.to), { start: dot(minus(seen.from, side.from), side.direction), end: dot(minus(side.to, seen.to), side.direction) }]
+  const isStopped = stopsAt(scene, side, stays === 'end' ? 'start' : 'end')
+  if (isStopped && value > length + FINEST) return STOPPED
+  // The end that leaves the wall against which it stood takes nothing of it along.
+  return stretch(scene, side, value + (isStopped ? hidden[stays ?? 'start'] : hidden.start + hidden.end), stays)
+}
+
+/** The same wall, further from the one that it faces or closer to it. Under the hand, it may already be aside from its place. */
+function wallAside(scene: Scene, wall: Wall, index: number, value: number): Wall[] {
+  const { direction, value: now } = spacesBeside(scene, wall)[index]!
+  const [side, home] = [sidesOfWall(wall)[0]!, sidesOfWall(scene.walls.get(wall.id)!.wall)[0]!]
+  return pullSides(scene, [home])(times(direction, dot(minus(side.from, home.from), direction) + now - value))
 }
 
 function shapeFigures(element: Shaped): Figures {
@@ -102,7 +147,12 @@ function typedOpening(scene: Scene, opening: Opening, field: string, value: numb
   const [from, width] = [resolve(scene.project, opening.position) ?? 0, resolve(scene.project, opening.width) ?? 0]
   if (value < 0) return NEGATIVE
   const free = freeAround(scene, place, from, from + width, opening.id)
-  const next: Opening = { ...opening, position: given(field === 'before' ? free.from + value : field === 'after' ? free.to - width - value : value) }
+  const { anchor: _, ...placed } = opening
+  const next: Opening = {
+    ...placed, position: given(field === 'before' ? free.from + value : field === 'after' ? free.to - width - value : value),
+    // As long as the width is a question, the jamb that the figure leads to is the one that stays.
+    ...(field === 'after' && resolve(scene.project, opening.width) === undefined && { anchor: 'end' }),
+  }
   return openingProblem(scene, place, next) ?? [next]
 }
 

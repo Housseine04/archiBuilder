@@ -70,7 +70,7 @@ function Sight({ project, towards, isChosen, onChange }: { project: Project; tow
 
 /** Which rooms serve the others: their names say it, and the architect can say otherwise. */
 function Roles({ project, choices, onChange }: Omit<LookProps, 'sheet'>) {
-  const rooms = Object.values(project.elements).filter((element) => element.type === 'room' && element.use !== 'terrace')
+  const rooms = Object.values(project.elements).filter((element) => element.type === 'room' && element.use === 'interior')
   const open = rooms.filter(({ id }) => roleOf({ project, choices }, id) === 'unknown').length
   return (
     <Fold label="Pièces servies et servantes" summary={open > 0 ? `${open} à dire` : undefined}>

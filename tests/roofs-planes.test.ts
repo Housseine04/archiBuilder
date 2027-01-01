@@ -96,6 +96,14 @@ describe('wings', () => {
     expect([lengths(roof, 'hip'), lengths(roof, 'valley')]).toEqual([[5.196, 5.196, 5.196, 5.196], [5.196, 5.196, 5.196, 5.196]])
   })
 
+  test('around a courtyard of 1 m that the overhangs cover: they stop upright against each other', () => {
+    const overhangs = [0, 0.25, 0.25, 0.75, 0.25, 0, 0.75, 0.5]
+    const roof = build([[0, 0], [9, 0], [9, 9], [0, 9]], overhangs.map((overhang) => ({ slope: 45, overhang })), { holes: [[[5, 5], [5, 6], [6, 6], [6, 5]]], layers: [0.3] })
+    // 0.25 + 0.75 m from the two sides across: nothing is left open. In all (0.75 + 9 + 0.25) × (9 + 0.25) m².
+    expect(volume(roof.layers[0]!)).toBeCloseTo(92.5 * 0.3 * Math.SQRT2, 3)
+    expect([isClosed(roof.layers[0]!), lengths(roof, 'step').length > 0]).toEqual([true, true])
+  })
+
   test('with an oblique end: the hips follow the angles in plan', () => {
     const points: Point[] = [[0, 0], [13, 0], [10, 6], [0, 6]]
     const roof = build(points, [45, 45, 45, null])
@@ -143,13 +151,6 @@ describe('layers', () => {
   })
 })
 
-test('two roofs at different heights on one line leave an upright step', () => {
-  const points: Point[] = [[0, 0], [5, 0], [10, 0], [10, 6], [0, 6]]
-  const roof = build(points, [30, 60, null, null, null], { layers: [0.2] })
-  expect(lengths(roof, 'step').length).toBe(2)
-  expect(roof.layers.every(isClosed)).toBe(true)
-})
-
 test('what cannot be built says why', () => {
   const reason = (...own: Parameters<typeof form>) => {
     const answer = buildRoof(form(...own))
@@ -159,6 +160,9 @@ test('what cannot be built says why', () => {
   // Both slopes rise from the end of one wing, so nothing covers the other one.
   expect(reason(L, [null, 45, 45, null, null, null])).toBe("une partie de sa surface n'est couverte par aucune pente")
   expect(reason(L, [45, null, 45, null, null, null], { layers: [0.2], eaves: 'square' })).toBe("un pignon touche un angle rentrant, où des égouts ne peuvent pas être coupés d'équerre")
+  // At 45° and 30°, the ends of a layer of 0.20 m are 0.141 and 0.100 m behind the edge.
+  expect(reason([[0, 0], [5, 0], [10, 0], [10, 6], [0, 6]], [45, 30, null, 45, null], { layers: [0.2], eaves: 'square' }))
+    .toBe("sur une même façade, des pentes différentes ne peuvent pas avoir des égouts coupés d'équerre")
   // Under 0.5 m, the corner cut off over 7 cm is not there any more.
   const cut: Point[] = [[0, 0], [10, 0], [10.05, 0.05], [10.05, 8], [0, 8]]
   expect(reason(cut, [45, 45, 45, 45, 45], { layers: [0.5], eaves: 'square' })).toBe("un de ses côtés est trop court pour des égouts coupés d'équerre")

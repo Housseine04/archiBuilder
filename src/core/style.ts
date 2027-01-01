@@ -1,4 +1,4 @@
-import { between, choice, filled, list, object, text } from './check'
+import { between, choice, filled, flag, list, object, text } from './check'
 import type { Check } from './check'
 import { fieldName } from './french'
 
@@ -29,5 +29,6 @@ export const style: Check = object({}, {
   cut: object({ look: choice('layers', 'solid', 'empty') }, { colour: matches(/^#[\da-f]{6}$/i, 'il faut une couleur comme #3d3d3d') }),
   dimensions: object({}, { ends: choice('tick', 'arrow', 'dot'), unit: choice('cm', 'm'), show: choice('all', 'outside', 'none') }),
   hides: list(choice('furniture', 'areas', 'room-names', 'levels', 'finishes', 'doors', 'north', 'scale-bar', 'section-marks')),
+  presentation: flag,
   block: object({}, { place: choice('corner', 'bottom', 'right'), logo, lines: blockLines }),
 })

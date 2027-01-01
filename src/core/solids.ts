@@ -1,5 +1,6 @@
-import { areaOf } from './geometry'
+import { areaOf, distanceTo } from './geometry'
 import { thicknessOf, type Joins, type WallEnd } from './joins'
+import { sizesOf } from './opening'
 import { flatten } from './path'
 import type { Element, Item, Opening, Path, Point, Project, Roof, Slab, Stair, Wall } from './types'
 import { find, heightOf, layersOf, resolve, wallHeight } from './values'
@@ -27,7 +28,7 @@ const ARC_GAP = 0.005
 /** How far a sharp corner stands from the end of the paths, compared with the thickness beside them. */
 const SHARPEST = 4
 
-export type Upright = Exclude<Element, Wall | Opening | Item | { type: 'room' }>
+export type Upright = Exclude<Element, Wall | Opening | Item | { type: 'room' | 'limit' }>
 
 export function solidOf(project: Project, element: Upright): Solid {
   const [height, value] = [heightOf.bind(null, project), resolve.bind(null, project)]
@@ -35,14 +36,17 @@ export function solidOf(project: Project, element: Upright): Solid {
   switch (element.type) {
     case 'slab': case 'roof': {
       const [top, thickness] = [height(element.top), depthOf(project, element)]
-      const isFlat = element.type === 'slab' || Object.keys(element.slopes).length === 0
+      const isFlat = element.type === 'slab' || (Object.keys(element.slopes).length === 0 && !element.sides)
       return between(around(element.outline), minus(top, thickness), isFlat ? top : undefined)
     }
     case 'footing': return between(around(element.outline), minus(height(element.top), value(element.depth)), height(element.top))
     case 'pillar': case 'lift': return between(around(element.outline), height(element.base), height(element.top))
     case 'railing': {
       const [base, tall] = [height(element.base), value(element.height)]
-      return between(along(flatten(element.path, false, ARC_GAP)), base, base === undefined || tall === undefined ? undefined : base + tall)
+      const stair = element.stair === undefined ? undefined : find(project.elements, element.stair)
+      const ends = [base, ...(stair?.type === 'stair' ? [height(stair.from), height(stair.to)] : [])]
+      const [low, high] = ends.every((end) => end !== undefined) ? [Math.min(...ends), Math.max(...ends)] : []
+      return between(along(flatten(element.path, false, ARC_GAP)), low, high === undefined || tall === undefined ? undefined : high + tall)
     }
     case 'stair': {
       const width = value(element.width)
@@ -72,6 +76,20 @@ export function ceilingsOf(project: Project, floors: ReadonlyArray<Slab | Roof>)
     top > low + 1e-6 && isInside(at, faces) && !holes.some((hole) => isInside(at, hole)))?.under ?? Infinity
 }
 
+/** What an item stands on: the highest floor of its storey under its middle, or the level of the storey where none is known. */
+export function floorUnder(project: Project, { storey, at }: Pick<Item, 'storey' | 'at'>): number | undefined {
+  const floors = Object.values(project.elements).flatMap((element) => {
+    if (element.type !== 'slab' || element.storey !== storey) return []
+    if (!isInside(at, around(element.outline)) || element.holes.some((hole) => isInside(at, around(hole)))) return []
+    return heightOf(project, element.top) ?? []
+  })
+  const level = find(project.storeys, storey)?.level
+  return floors.length > 0 ? Math.max(...floors) : level === undefined ? undefined : heightOf(project, { level })
+}
+
+/** Whether a closed path goes around a place. */
+export const encloses = (outline: Path, at: Point): boolean => isInside(at, around(outline))
+
 function isInside([x, y]: Point, faces: Solid['faces']): boolean {
   let inside = false
   for (const [a, b] of faces) {
@@ -80,8 +98,8 @@ function isInside([x, y]: Point, faces: Solid['faces']): boolean {
   return inside
 }
 
-/** The thickness of a floor or a roof. Undefined as long as one layer is unknown. */
-export function depthOf(project: Project, { assembly }: Slab | Roof): number | undefined {
+/** The thickness of a floor, a roof or a wall. Undefined as long as one layer is unknown. */
+export function depthOf(project: Project, { assembly }: Pick<Slab, 'assembly'>): number | undefined {
   return layersOf(project, find(project.assemblies, assembly)).reduce<number | undefined>(
     (sum, { thickness }) => (sum === undefined || thickness === undefined ? undefined : sum + thickness), 0)
 }
@@ -146,7 +164,7 @@ function armAt(project: Project, { wall, side }: WallEnd): Arm {
 }
 
 /** The faces to the left of the path. An unknown layer counts for nothing: the wall is at least that thick. */
-function offsetsOf(project: Project, wall: Wall): [left: number, right: number] {
+export function offsetsOf(project: Project, wall: Wall): [left: number, right: number] {
   const thickness = thicknessOf(project, wall)
   const left = wall.line === 'left' ? 0 : wall.line === 'right' ? thickness : thickness / 2
   return [left, left - thickness]
@@ -164,8 +182,39 @@ function partnerOf(project: Project, end: WallEnd): WallEnd | undefined {
   return first!.one === end ? second!.one : second!.one === end ? first!.one : undefined
 }
 
+/** Where a face of a wall ends: at the corner that it forms with another wall, against the wall where it stops, or at the end of its path. */
+export function faceEnd(project: Project, end: WallEnd, face: 'left' | 'right', walls: readonly Wall[]): Point {
+  const arm = armAt(project, end)
+  const isLeft = (face === 'left') === (end.side === 'start')
+  const offset = isLeft ? arm.left : arm.right
+  const partner = partnerOf(project, end)
+  if (partner) return on(arm, offset, cornerOf(arm, armAt(project, partner))[isLeft ? 0 : 1])
+  const start = on(arm, offset, 0)
+  if (!end.isOnWall) return start
+  // Of the faces that it meets, the first one seen from the wall.
+  const distances = walls.flatMap((wall) => {
+    if (wall === end.wall || distanceTo(wall.path, end.at) > thicknessOf(project, wall)) return []
+    const points = flatten(wall.path, false, ARC_GAP)
+    return points.slice(1).flatMap((to, i) => {
+      const [left, right] = offsetsOf(project, wall)
+      const other = armOf(points[i]!, to, left, right)
+      const turn = arm.out[0] * other.out[1] - arm.out[1] * other.out[0]
+      return Math.abs(turn) < 1e-2 ? [] : [other.left, other.right].map((side) => {
+        const [x, y] = on(other, side, 0)
+        return ((x - start[0]) * other.out[1] - (y - start[1]) * other.out[0]) / turn
+      })
+    })
+  })
+  return on(arm, offset, Math.max(0, ...distances))
+}
+
+/** How far the cap of a wall and the sills of its openings come out of its faces. */
+export function outOf(project: Project, { cap }: Wall, openings: Opening[]): number {
+  return Math.max(0, ...[cap?.left, cap?.right, ...openings.map(({ ledge }) => ledge?.out)].map((out) => (out && resolve(project, out)) ?? 0))
+}
+
 /** A wall as it is seen, and what it hides. Only the façade walls hide something, and glass counts as opaque. */
-export function wallSolid(project: Project, wall: Wall, { ends }: Joins, voids: Opening[]): Solid & { screens: Screen[] } {
+export function wallSolid(project: Project, wall: Wall, { ends }: Joins, openings: Opening[]): Solid & { screens: Screen[] } {
   const [low, high] = [heightOf(project, wall.base), heightOf(project, wall.top)]
   const [left, right] = offsetsOf(project, wall)
   const points = flatten(wall.path, false, ARC_GAP)
@@ -186,36 +235,53 @@ export function wallSolid(project: Project, wall: Wall, { ends }: Joins, voids: 
   }
   const [first, last] = ends
 
-  // Seen as long as it may be.
+  // Seen as long and as thick as it may be.
   const longest = spansOf(cut(first, first?.with ?? []), cut(last, last?.with ?? []))
+  const out = outOf(project, wall, openings)
   const faces = parts.flatMap(({ forth }, i): Solid['faces'] => {
     const span = longest[i]!
-    return [[on(forth, left, span.left[0]), on(forth, left, span.left[1])], [on(forth, right, span.right[0]), on(forth, right, span.right[1])]]
+    return [
+      [on(forth, left + out, span.left[0] - out), on(forth, left + out, span.left[1] + out)],
+      [on(forth, right - out, span.right[0] - out), on(forth, right - out, span.right[1] + out)],
+    ]
   })
   faces.push([faces[0]![0], faces[1]![0]], [faces.at(-2)![1], faces.at(-1)![1]])
 
   // Hiding only what it hides for certain.
-  const gaps = voids.map((opening) => [opening.position, opening.width, opening.sill, opening.height].map((param) => resolve(project, param)))
+  const gaps = openings.filter(({ kind }) => kind === 'void').map((opening) => gapOf(project, opening))
   const screens: Screen[] = []
-  if (wall.external && low !== undefined && high !== undefined && gaps.every((gap) => !gap.includes(undefined))) {
+  if (wall.external && low !== undefined && high !== undefined && gaps.every((gap) => gap !== undefined)) {
     const [a, b] = [first && partnerOf(project, first), last && partnerOf(project, last)]
     const surest = spansOf(cut(first, a ? [a] : []), cut(last, b ? [b] : []))
     let distance = 0
     parts.forEach(({ forth, length }, i) => {
-      const holes = (gaps as number[][]).map(([position, width, sill, height]) => ({
-        from: position! - distance, to: position! + width! - distance, low: low + sill!, high: low + sill! + height!,
+      const holesAt = (offset: number) => gaps.map(({ from, to, sill, height }) => ({
+        from: from(offset) - distance, to: to(offset) - distance, low: low + sill, high: low + sill + height,
       }))
       const { left: [a, b], right: [c, d] } = surest[i]!
-      for (const { from, to, low: bottom, high: top } of without(holes, { from: a, to: b, low, high })) {
+      for (const { from, to, low: bottom, high: top } of without(holesAt(left), { from: a, to: b, low, high })) {
         screens.push({ from: on(forth, left, from), to: on(forth, left, to), low: bottom, high: top })
       }
-      for (const { from, to, low: bottom, high: top } of without(holes, { from: c, to: d, low, high })) {
+      for (const { from, to, low: bottom, high: top } of without(holesAt(right), { from: c, to: d, low, high })) {
         screens.push({ from: on(forth, right, to), to: on(forth, right, from), low: bottom, high: top })
       }
       distance += length
     })
   }
   return { faces, ...spanOf(low, high), screens }
+}
+
+/** A free opening: where its jambs stand along the path, at an offset to the left of it, and its heights. Undefined while a value is unknown. */
+function gapOf(project: Project, opening: Opening) {
+  const { position, width, jambs } = opening
+  const [start, wide, { sill, height }] = [resolve(project, position), resolve(project, width), sizesOf(project, opening)]
+  const leans = [jambs?.start, jambs?.end].map((angle) => {
+    const degrees = angle ? resolve(project, angle) : 90
+    return degrees === undefined ? undefined : 1 / Math.tan((degrees * Math.PI) / 180)
+  })
+  const [first, last] = leans
+  if (start === undefined || wide === undefined || sill === undefined || height === undefined || first === undefined || last === undefined) return undefined
+  return { from: (offset: number) => start + offset * first, to: (offset: number) => start + wide + offset * last, sill, height }
 }
 
 interface Panel { from: number; to: number; low: number; high: number }

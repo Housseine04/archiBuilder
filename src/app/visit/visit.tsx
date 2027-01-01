@@ -18,6 +18,12 @@ export function Visit() {
   const room = visitor?.room ? find(elements, visitor.room) : undefined
   const storey = visitor?.storey ? find(storeys, visitor.storey) : undefined
   const hasMoved = useHasMoved(visitor?.at)
+  const way = useRef<HTMLButtonElement>(null)
+  // The keyboard is on the way out, then again on the tab that led inside: the bar is back before this runs.
+  useEffect(() => {
+    way.current?.focus({ preventScroll: true })
+    return () => document.getElementById('tab-visit')?.focus({ preventScroll: true })
+  }, [])
   useEffect(() => {
     const listen = (event: KeyboardEvent) => { if (event.key === 'Escape') stage.leave() }
     window.addEventListener('keydown', listen)
@@ -25,7 +31,7 @@ export function Visit() {
   }, [stage])
   return (
     <div className="visit">
-      <button type="button" className="visit-leave" onClick={stage.leave}><Icon name="back" />Quitter la visite</button>
+      <button ref={way} type="button" className="visit-leave" onClick={stage.leave}><Icon name="back" />Quitter la visite</button>
       <p className="visit-place" role="status">{room?.name ?? 'Dehors'}{storey && <span>{storey.name}</span>}</p>
       {storey && <SmallPlan storey={storey.id} />}
       <Pad />

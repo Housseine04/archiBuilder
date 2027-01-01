@@ -1,6 +1,6 @@
 import type { Point } from '../core/types'
 import { area, contains, type Polygon } from '../plan/polygon'
-import { leftOf, moved, unit } from './net'
+import { dot, leftOf, moved, SAME, unit } from './net'
 import { polygonsOf, within } from './rings'
 import { cosOf, sinOf, slopesOf, type Line, type Slope } from './slopes'
 import type { RoofForm, Surface } from './types'
@@ -24,7 +24,7 @@ export function slopeFrame(form: RoofForm, side: number): SlopeFrame | null {
   if (!own || own.slope === null || starts.length !== 1) return null
   const [start, end] = starts[0]!
   const along = unit(start, end)
-  const line: Line = { at: start, along, side, form: own, inwards: 0 }
+  const line: Line = { at: start, along, drawn: [{ side, from: dot(start, along), to: dot(end, along) }], form: own, front: null, inwards: 0 }
   const bend = own.upper ? own.upper.from / sinOf(own.slope) : Infinity
   return {
     at: (place, inwards) => moved(moved(start, along, place), leftOf(along), inwards),
@@ -38,17 +38,17 @@ export function slopeFrame(form: RoofForm, side: number): SlopeFrame | null {
 export const rectangle = (frame: SlopeFrame, [left, right]: readonly [number, number], [low, high]: readonly [number, number]): Point[] =>
   [frame.at(left, low), frame.at(right, low), frame.at(right, high), frame.at(left, high)]
 
-/** The plane of a surface that holds a shape completely, and that is on a given slope. */
-export function holder(surface: Surface, { plane }: Slope, loops: ReadonlyArray<readonly Point[]>): number {
+/** The plane of a surface that is on a given slope and that holds some shapes completely. Those in `touching` may go as far as its edge. */
+export function holder(surface: Surface, { plane }: Slope, loops: ReadonlyArray<readonly Point[]>, touching: ReadonlyArray<readonly Point[]> = []): number {
   return surface.findIndex((one) => Math.hypot(one.rise[0] - plane.rise[0], one.rise[1] - plane.rise[1]) < 1e-9 && Math.abs(one.level - plane.level) < 1e-6
-    && loops.every((loop) => holds(one.polygon, loop)))
+    && loops.every((loop) => holds(one.polygon, loop, EDGE)) && touching.every((loop) => holds(one.polygon, loop, -SAME)))
 }
 
 /** In metres: an opening that is closer to the edge of its slope has nothing around it. */
 const EDGE = 1e-3
 
-const holds = (polygon: Polygon, loop: readonly Point[]) => loop.every((point) => contains(polygon, point, -EDGE))
-  && ![polygon.outer, ...polygon.holes].flat().some((point) => contains({ outer: [...loop], holes: [] }, point, EDGE))
+const holds = (polygon: Polygon, loop: readonly Point[], gap: number) => loop.every((point) => contains(polygon, point, -gap))
+  && ![polygon.outer, ...polygon.holes].flat().some((point) => contains({ outer: [...loop], holes: [] }, point, gap))
 
 /** The lines around a convex shape that runs anticlockwise. */
 export const limitsOf = (shape: readonly Point[]) => shape.map((at, i) => ({ at, inwards: leftOf(unit(at, shape[(i + 1) % shape.length]!)) }))

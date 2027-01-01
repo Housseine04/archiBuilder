@@ -1,16 +1,20 @@
 import { around } from './around'
 import {
-  anything, between, bySide, choice, figure, filled, flag, height, identifier, isObject, LIMITS, line, list, number, object, orNull,
-  outline, param, pixel, point, positive, printedArea, ref, seen, text, value, variant,
+  anything, BEARABLE, between, bySide, choice, figure, filled, flag, height, identifier, isObject, LIMITS, line, list, newExcess, number, object, orNull,
+  outline, over, param, pixel, point, positive, printedArea, ref, seen, text, value, variant,
 } from './check'
 import type { Check, Found } from './check'
 import { croquis } from './croquis'
 import { fieldName, grouped } from './french'
+import { ground } from './ground'
+import { dividedOnce, heightOr, levels, panes } from './opening'
 import { roofParts } from './roof'
 import { style } from './style'
+import { tie } from './tie'
 import type { Collection, ElementType, GlobalValue, Path, Point } from './types'
 
-const order = number((v) => Number.isInteger(v) && Math.abs(v) <= LIMITS.count, `il faut un nombre entier entre −${LIMITS.count} et ${LIMITS.count}`)
+const order = number(Number.isInteger, 'il faut un nombre entier', (v) =>
+  over(Math.abs(v), LIMITS.count, `il faut un nombre entier entre −${LIMITS.count} et ${LIMITS.count}`, BEARABLE.count))
 const voids = list(outline, 0, '', LIMITS.holes)
 
 const element = (required: Record<string, Check>, optional: Record<string, Check> = {}): Check =>
@@ -24,43 +28,61 @@ const roof: Check = (data, at, found) => {
   }, roofParts(sides))(data, at, found)
 }
 
-const ELEMENTS: Record<ElementType, Check> = {
-  wall: element(
-    { path: line, assembly: ref('assemblies'), line: choice('left', 'centre', 'right'), base: height, top: height, external: flag },
-    { finish: ref('finishes') },
-  ),
-  opening: element(
+const opening: Check = (data, at, found) => {
+  const { sillAt, headAt } = isObject(data) ? data : {}
+  return dividedOnce(element(
     {
       wall: ref('elements', 'wall'),
       kind: choice('window', 'door', 'glazed', 'void'),
       position: param('distance'),
       width: param('size'),
-      sill: param('distance'),
-      height: param('size'),
+      sill: heightOr(param('distance'), sillAt),
+      height: heightOr(param('size'), headAt),
     },
     {
+      anchor: choice('middle', 'end'),
+      ...levels,
+      ...panes,
       leaf: object({ hinge: choice('start', 'end'), side: choice('left', 'right') }, { double: flag }),
-      panels: figure('count'),
+      jambs: object({}, { start: param('angle'), end: param('angle') }),
+      ledge: object(
+        { side: choice('left', 'right'), out: param('size'), thickness: param('size') },
+        { beside: param('size'), finish: ref('finishes') },
+      ),
+    },
+  ))(data, at, found)
+}
+
+const whichPart = choice('left', 'centre', 'right')
+
+const ELEMENTS: Record<ElementType, Check> = {
+  wall: element(
+    { path: line, assembly: ref('assemblies'), line: whichPart, base: height, top: height, external: flag },
+    {
       finish: ref('finishes'),
+      cap: object({ thickness: param('size') }, { left: param('size'), right: param('size'), finish: ref('finishes') }),
+      upper: object({ from: height, assembly: ref('assemblies'), flush: whichPart }),
     },
   ),
-  slab: element({ outline, holes: voids, assembly: ref('assemblies'), top: height }),
+  opening,
+  slab: element({ outline, holes: voids, assembly: ref('assemblies'), top: height }, { edge: ref('finishes') }),
   roof,
   stair: element(
     { path: line, width: param('size'), risers: param('count'), from: height, to: height, thickness: param('size') },
-    { corners: choice('steps', 'landing') },
+    { corners: choice('steps', 'landing'), landings: list(object({ at: param('size'), length: param('size') }), 0, '', LIMITS.count) },
   ),
   pillar: element({ outline, base: height, top: height }, { finish: ref('finishes') }),
   railing: element(
     { path: line, base: height, height: param('size'), style: choice('bars', 'glass', 'solid') },
-    { finish: ref('finishes') },
+    { finish: ref('finishes'), stair: ref('elements', 'stair') },
   ),
   lift: element({ outline, base: height, top: height }),
-  footing: element({ outline, top: height, depth: param('size') }),
+  footing: element({ outline, top: height, depth: param('size') }, { holes: voids, extent: choice('unknown') }),
   room: element(
-    { at: point, use: choice('interior', 'terrace') },
+    { at: point, use: choice('interior', 'terrace', 'void') },
     { finishes: object({}, { floor: ref('finishes'), walls: ref('finishes'), ceiling: ref('finishes') }), printedArea },
   ),
+  limit: element({ path: line }),
   item: element(
     { model: identifier, at: point, rotation: number() },
     { scale: list(positive(LIMITS.enlarged), 3), colour: filled, variant: filled },
@@ -105,7 +127,7 @@ const ENTRIES: Record<Collection, Check> = {
     name: filled,
     layers: list(
       object(
-        { name: filled, role: choice('structure', 'insulation', 'cavity', 'finish'), thickness: param('thickness') },
+        { name: filled, role: choice('structure', 'insulation', 'cavity', 'finish', 'unknown'), thickness: param('thickness') },
         { material: ref('finishes') },
       ),
       1,
@@ -140,8 +162,8 @@ const ENTRIES: Record<Collection, Check> = {
     value: positive(LIMITS.distance),
     measures: variant('kind', {
       levels: distinctEnds(object({ kind: anything, from: ref('levels'), to: ref('levels') })),
-      chain: object({ kind: anything, parts: list(ref('dimensions'), 1, 'il faut au moins une cote', LIMITS.points) }),
-      length: object({ kind: anything, label: filled }),
+      chain: object({ kind: anything, parts: list(ref('dimensions'), 1, 'il faut au moins une cote', LIMITS.points) }, { between: tie }),
+      length: object({ kind: anything, label: filled }, { between: tie }),
     }),
   }, { at: exactly(2, pixel), seen }),
   sections: distinctEnds(object({ id: identifier, name: filled, from: point, to: point })),
@@ -150,11 +172,11 @@ const ENTRIES: Record<Collection, Check> = {
 
 /** At a larger scale a whole building no longer fits on a sheet, and its hatches have no end. */
 const SCALES = { least: 10, most: 10_000 } as const
-const scale: Check = orNull((data, at, found) =>
-  positive(SCALES.most)(data, at, found) ?? (Number(data) < SCALES.least ? `${fieldName(at)} : il faut 1:${SCALES.least} ou plus petit` : undefined))
+const scale = orNull(number((v) => v > 0, 'il faut une valeur supérieure à zéro', (v) =>
+  over(-v, -SCALES.least, `il faut 1:${SCALES.least} ou plus petit`) ?? over(v, SCALES.most, `il faut 1:${grouped(SCALES.most)} ou plus grand`)))
 const limit = number((v) => v >= 0, 'il faut une valeur positive')
 
-const SETTINGS = object({
+const ALWAYS: Record<string, Check> = {
   north: value('direction'),
   location: orNull(
     object(
@@ -171,7 +193,13 @@ const SETTINGS = object({
   planCut: orNull(figure('size')),
   titleBlock: orNull(object({ project: text, client: text, author: text })),
   tolerance: object({ length: limit, ratio: limit, uncertain: limit, area: limit }),
-}, { style, croquis, around, headroom: value('size') })
+}
+
+const SOMETIMES: Record<string, Check> = {
+  style, croquis, around, ground, groundLevel: value('distance'), headroom: value('size'), roomStep: value('size'), stairsInRooms: flag,
+}
+
+const SETTINGS = object(ALWAYS, SOMETIMES)
 
 const field = list(
   (data, at) => (typeof data === 'string' || Number.isInteger(data) ? undefined : `${at.join('.')} : champ non valable`),
@@ -188,24 +216,34 @@ const COMMAND = variant('do', {
   'copy-storey': object({ do: anything, from: identifier, to: identifier, ids: (data) => (isObject(data) ? undefined : 'il faut la liste des nouveaux identifiants') }),
   settings: object({ do: anything, field }, { to: anything }),
   rename: object({ do: anything, name: filled }),
-  answer: object({ do: anything, question: filled, value: (data, at, found) => (data === 'keep' ? undefined : number()(data, at, found)) }),
+  answer: object(
+    { do: anything, question: filled, value: (data, at, found) => (data === 'keep' || data === 'later' ? undefined : number()(data, at, found)) },
+    { moves: list(identifier), way: number(Number.isInteger, 'il faut un nombre entier') },
+  ),
   accept: object({ do: anything, values: list(object({ in: collection, id: identifier, field })) }),
   review: object({ do: anything, in: collection, id: identifier, keep: flag }),
 })
 
 export interface Inspection extends Found {
+  /** Why it cannot be read at all. What only goes too far is in `excesses`. */
   problem: string | undefined
 }
 
 function inspect(check: Check, data: unknown): Inspection {
-  const found: Found = { refs: [], values: [], claims: [] }
+  const found: Found = { refs: [], values: [], claims: [], excesses: [] }
   const problem = check(data, [], found)
   return { problem, ...found }
 }
 
-export const commandProblem = (command: unknown) => inspect(COMMAND, command).problem
+/** Why data cannot be written. What was there before it may be beyond the limits, and stay so. */
+export const refusalOf = ({ problem, excesses }: Inspection, before?: Inspection): string | undefined => problem ?? newExcess(before?.excesses ?? [], excesses)
+
+export const commandProblem = (command: unknown) => refusalOf(inspect(COMMAND, command))
 
 export const inspectSettings = (settings: unknown) => inspect(SETTINGS, settings)
+
+/** What one setting refers to, such as the levels at the bottom of what is dug. */
+export const refsOfSetting = (name: string, setting: unknown): Found['refs'] => inspect(ALWAYS[name] ?? SOMETIMES[name] ?? anything, setting).refs
 
 /** Checks data that may become an entry. */
 export const inspectData = (collection: Collection, data: unknown) => inspect(ENTRIES[collection], data)

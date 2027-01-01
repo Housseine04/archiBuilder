@@ -1,9 +1,9 @@
-import { elementName, quoted } from '../../core/french'
+import { elementName, nounOf, quoted, the, type Noun } from '../../core/french'
 import { contentsOf } from '../../core/shape'
 import type { Rule } from '../../core/check'
 import { levelAbove } from '../../core/storeys'
 import type { Command, Element, Field, Height, Id, Opening, Project, Storey, Wall } from '../../core/types'
-import { find } from '../../core/values'
+import { find, groupBy } from '../../core/values'
 import { commandsFor } from '../../edit/change'
 import { reversed } from '../../edit/openings'
 import { setAll, type Some } from './common'
@@ -30,15 +30,14 @@ export function toKind(openings: readonly Opening[], kind: Opening['kind']): Com
     ...setAll('elements', [opening], ['kind'], kind),
     ...(kind === 'door' ? [] : setAll('elements', [opening], ['leaf'], null)),
     ...(kind === 'door' || kind === 'void' ? setAll('elements', [opening], ['panels'], null) : []),
+    ...(kind === 'void' ? (['mullions', 'transoms'] as const).flatMap((field) => setAll('elements', [opening], [field], null)) : []),
   ])
 }
 
 /** The same wall, at the same place, with its layers the other way round: what was inside looks outside. */
 export function turnRound(project: Project, wall: Wall): Command[] {
   const openings = Object.values(project.elements).filter((element): element is Opening => element.type === 'opening' && element.wall === wall.id)
-  const [turned, ...moved] = reversed(project, wall, openings)
-  const line = { left: 'right', centre: 'centre', right: 'left' } as const
-  return commandsFor(project, [{ ...turned, line: line[wall.line] }, ...moved])
+  return commandsFor(project, reversed(project, wall, openings))
 }
 
 /** Takes elements to another storey: what stood on the floor stands on the new one, what reached the next storey reaches the one above. */
@@ -73,6 +72,16 @@ export function removeAll(elements: readonly Element[]): Command[] {
   const ids = new Set(elements.map(({ id }) => id))
   // The core takes the openings of a wall away with it.
   return elements.flatMap((element): Command[] => (element.type === 'opening' && ids.has(element.wall) ? [] : [{ do: 'remove', from: 'elements', id: element.id }]))
+}
+
+const OUTER: Noun = { one: 'mur extérieur', many: 'murs extérieurs' }
+const INNER: Noun = { one: 'mur intérieur', many: 'murs intérieurs' }
+
+/** What a selection is made of, when it has several kinds of things: one goes on with one of them. External walls are told from the others. */
+export function kindsIn(elements: Some<Element>): Array<{ name: string; ids: Id[] }> {
+  const kindOf = (element: Element) => (element.type === 'wall' ? (element.external ? OUTER : INNER) : nounOf(element))
+  const kinds = [...groupBy(elements, kindOf)]
+  return kinds.length < 2 ? [] : kinds.map(([noun, own]) => ({ name: own.length > 1 ? `les ${own.length} ${noun.many}` : the(noun), ids: own.map(({ id }) => id) }))
 }
 
 /** The elements of the same kind, on the storeys of these ones or everywhere, these ones first. */

@@ -1,7 +1,7 @@
 import type { Point } from '../../core/types'
 import type { Box } from '../../plan/polygon'
 import { scaledAt, type View } from '../parts/motion'
-import { EDGE, SCALE } from './constants'
+import { BESIDE, EDGE, SCALE } from './constants'
 
 export type { View }
 export type Spot = readonly [x: number, y: number]
@@ -26,11 +26,12 @@ export function carried(view: View, from: Spot, to: Spot, factor: number): View 
   return { ...next, x: next.x + to[0] - from[0], y: next.y + to[1] - from[1] }
 }
 
-/** The whole of a part of the plan, in the middle. */
+/** The whole of a part of the plan, in the middle of what the buttons leave free. */
 export function whole({ minX, minY, maxX, maxY }: Box, { width, height }: Size): View {
   const edge = Math.min(EDGE, width / 10, height / 10)
-  const scale = within(Math.min((width - 2 * edge) / Math.max(maxX - minX, 0.01), (height - 2 * edge) / Math.max(maxY - minY, 0.01)))
-  return { scale, x: width / 2 - ((minX + maxX) / 2) * scale, y: height / 2 + ((minY + maxY) / 2) * scale }
+  const right = width > height ? Math.max(edge, BESIDE) : edge
+  const scale = within(Math.min((width - edge - right) / Math.max(maxX - minX, 0.01), (height - 2 * edge) / Math.max(maxY - minY, 0.01)))
+  return { scale, x: (width + edge - right) / 2 - ((minX + maxX) / 2) * scale, y: height / 2 + ((minY + maxY) / 2) * scale }
 }
 
 /** Brings a part of the plan into sight, no closer than now. The same view when it is in sight already. */
@@ -40,7 +41,8 @@ export function revealed(view: View, box: Box, size: Size): View {
   const edge = Math.min(EDGE, size.width / 10, size.height / 10)
   if (left >= edge && top >= edge && right <= size.width - edge && bottom <= size.height - edge) return view
   const around = whole(box, size)
-  const scale = Math.min(view.scale, around.scale)
+  if (around.scale <= view.scale) return around
+  const { scale } = view
   return { scale, x: size.width / 2 - ((box.minX + box.maxX) / 2) * scale, y: size.height / 2 + ((box.minY + box.maxY) / 2) * scale }
 }
 

@@ -1,7 +1,7 @@
-import { inOneRow, LINE, leastHeight, northArrow, notesMarks, scaleBar, SIZE, writerIn, type Letters, type Named } from './block-parts'
+import { inOneRow, LINE, leastHeight, northArrow, notesMarks, READABLE, scaleBar, SIZE, sizeOf, writerIn, type Letters, type Named } from './block-parts'
 import { line, type Box } from './paper'
 import { sizeWithin, wrap } from './text'
-import type { Logo, Mark, Spot } from './types'
+import type { Logo, Mark, Note, Spot } from './types'
 
 /** What a title block says, with letters that can be printed. */
 export interface Block {
@@ -14,7 +14,7 @@ export interface Block {
   title: string
   /** Under the title: the scale and the format. */
   subtitle: string
-  notes: readonly string[]
+  notes: readonly Note[]
   /** 50 for a scale bar at 1:50. Null: no bar. */
   bar: number | null
   /** In degrees from the horizontal of the sheet. Null: no arrow. */
@@ -42,14 +42,16 @@ const NOTE = 62
 
 type Try = Laid & { fits: boolean }
 
-/** The largest letters, up to those that are wanted, with which everything has its place. */
+/** The largest letters, up to those that are wanted, with which everything has its place. Only what has none otherwise gets too small to be read. */
 function fitted(letters: Letters, lay: (letters: Letters) => Try): Laid {
-  let { by } = letters
-  for (;;) {
-    const { fits, ...laid } = lay({ ...letters, by })
-    if (fits || by * SMALLER < SMALLEST) return laid
-    by *= SMALLER
+  let laid: Try | undefined
+  for (const least of [READABLE * Math.min(1, letters.by), 0]) {
+    for (let { by } = letters; by >= SMALLEST; by *= SMALLER) {
+      laid = lay({ ...letters, by, least })
+      if (laid.fits) return laid
+    }
   }
+  return laid ?? lay(letters)
 }
 
 /** A logo at the top left of a box, and the height that it takes. */
@@ -70,8 +72,8 @@ export const columnBlock = (block: Block, box: Box, letters: Letters): Laid => f
   head.pairs(block.lines)
   head.gap(5)
 
-  const titleSize = sizeWithin(block.title, SIZE.title * by, width, { strong: true, font })
-  const titleTop = box.minY + titleSize * LINE * wrap(block.title, titleSize, width, { strong: true, font }).length + (SIZE.scale + 6) * by
+  const titleSize = sizeWithin(block.title, sizeOf(SIZE.title, own), width, { strong: true, font })
+  const titleTop = box.minY + titleSize * LINE * wrap(block.title, titleSize, width, { strong: true, font }).length + sizeOf(SIZE.scale, own) + 6 * by
   const foot = writerIn({ ...box, maxY: titleTop }, own)
   foot.marks.push(line('dimension', [[box.minX, titleTop], [box.maxX, titleTop]]))
   foot.gap(4)
@@ -83,7 +85,7 @@ export const columnBlock = (block: Block, box: Box, letters: Letters): Laid => f
   let bottom = titleTop + 4
   if (block.bar !== null) {
     marks.push(...scaleBar(block.bar, [box.minX, titleTop + 6], width, own))
-    bottom = titleTop + 15.7 + SIZE.caption * by
+    bottom = titleTop + 15.7 + sizeOf(SIZE.caption, own)
   }
   if (block.north !== null) {
     const radius = Math.min(11, width / 5)
@@ -163,7 +165,7 @@ export function cornerBlock(block: Block, box: Box, letters: Letters): Laid & { 
     writer.gap(1.5)
     writer.write('text', block.subtitle, inOneRow(block.subtitle, SIZE.scale, width, own))
     const radius = block.north === null ? 0 : 7.5
-    const barHigh = block.bar === null ? 0 : 3 + SIZE.caption * by
+    const barHigh = block.bar === null ? 0 : 3 + sizeOf(SIZE.caption, own)
     if (radius > 0 || barHigh > 0) {
       writer.gap(3)
       const tall = Math.max(barHigh, radius > 0 ? 2 * radius + 2 + 4 * by : 0)

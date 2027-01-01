@@ -11,3 +11,8 @@ export function namesOf(project: Project, ids: readonly Id[]): string {
 }
 
 export const theElement = (element: Element): string => the(nounOf(element))
+
+/** What is said of a hole that is chosen: through a floor it is the place of a stair. */
+export const holeWords = (type: Element['type'] | undefined) => (type === 'footing'
+  ? { remove: 'Supprimer le trou', isChosen: 'Le trou est choisi : « Supprimer » ne retire que lui.', choose: 'touchez un trou pour le choisir' }
+  : { remove: 'Supprimer la trémie', isChosen: "La trémie est choisie : « Supprimer » ne retire qu'elle.", choose: 'touchez une trémie pour la choisir' })

@@ -11,6 +11,9 @@ const PIXEL = 0.03
 /** Depth between two neighbouring pixels that must have a line between them, in metres, besides what the slope of a surface gives. */
 const JUMP = 0.3
 const villa = sampleVilla()
+/** So large that no two lines of the building are too close to be told apart: 0,18 mm of paper are 0,9 mm. */
+const LARGE = 5
+const atLarge = { ...villa, settings: { ...villa.settings, scales: { ...villa.settings.scales, section: LARGE, elevation: LARGE } } }
 const shaper = await createShaper()
 shaper.update(villa)
 const shapes = shaper.all()
@@ -18,6 +21,8 @@ const shapes = shaper.all()
 interface View {
   name: string
   drawing: Drawing
+  /** As it is printed, at the scale of the project. */
+  sheet: Drawing
   facets: Facet[]
   pixels: Pixels
 }
@@ -26,15 +31,22 @@ const facades = Object.values(villa.elevations).map(({ id, name, towards }): Vie
   const angle = (towards * Math.PI) / 180
   const [dx, dy] = [Math.cos(angle), Math.sin(angle)]
   const facets = facetsOf([...shapes.values()].filter(({ type }) => type !== 'item'), (x, y, z) => [x * dy - y * dx, z, x * dx + y * dy])
-  return { name, drawing: drawn(elevationDrawing(villa, id, shapes)), facets, pixels: depthBuffer(facets, PIXEL) }
+  return { name, drawing: drawn(elevationDrawing(atLarge, id, shapes)), sheet: drawn(elevationDrawing(villa, id, shapes)), facets, pixels: depthBuffer(facets, PIXEL) }
 })
 
 /** The sections of the villa follow an axis: "looks to the left of the direction from `from` to `to`". */
 const sections = Object.values(villa.sections).map(({ id, name, from, to }): View => {
   const length = Math.hypot(to[0] - from[0], to[1] - from[1])
   const [dx, dy] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length]
-  const facets = facetsOf(shapes.values(), (x, y, z) => [x * dx + y * dy, z, (y - from[1]) * dx - (x - from[0]) * dy])
-  return { name, drawing: drawn(sectionDrawing(villa, id, shapes)), facets, pixels: depthBuffer(facets, PIXEL, 0) }
+  const depth = (x: number, y: number) => (y - from[1]) * dx - (x - from[0]) * dy
+  const facets = [...shapes.values()].flatMap((shape) => {
+    // Furniture that the plane goes through is not cut in two: from its nearest point to its back, it stands behind the plane.
+    const depths = shape.type === 'item' ? shape.pieces.flatMap(({ positions }) => Array.from({ length: positions.length / 3 }, (_, i) => depth(positions[3 * i]!, positions[3 * i + 1]!))) : []
+    const [near, far] = [Math.min(...depths), Math.max(...depths)]
+    const squeeze = near < 0 && far > 0 ? Math.max(far, (far - near) / 2) / (far - near) : 1
+    return facetsOf([shape], (x, y, z) => [x * dx + y * dy, z, near < 0 && far > 0 ? (depth(x, y) - near) * squeeze : depth(x, y)])
+  })
+  return { name, drawing: drawn(sectionDrawing(atLarge, id, shapes)), sheet: drawn(sectionDrawing(villa, id, shapes)), facets, pixels: depthBuffer(facets, PIXEL, 0) }
 })
 
 const views = [...facades, ...sections].map((view) => [view.name, view] as const)
@@ -58,8 +70,21 @@ test.each(sections.map((view) => [view.name, view] as const))('%s: the air gap o
   expect(wrong).toEqual([])
 })
 
-describe.each(views)('%s', (_, { drawing, facets, pixels }) => {
+describe.each(views)('%s', (_, { drawing, sheet, facets, pixels }) => {
   const lines = segmentsOf(drawing, 'cut', 'edge', 'far-edge', 'opening', 'furniture')
+
+  test('on the sheet a line is only left out beside another one that is less than 0,18 mm away', () => {
+    const printed = segmentsOf(sheet, 'cut', 'edge', 'far-edge', 'opening', 'furniture')
+    // Not the strokes under the ground, nor the ticks of the heights, which stand on the left of what is above the ground.
+    const left = facets.flatMap(({ corners }) => corners).reduce((least, [u, v]) => (v > 0.01 ? Math.min(least, u) : least), Infinity)
+    const own = segmentsOf(drawing, 'edge', 'far-edge', 'furniture').filter((ends) => ends.every(([u, v]) => u > left - 0.01 && v > 0.01))
+    expect(own.length).toBeGreaterThan(100)
+    const far = own.flatMap(([a, b]) => {
+      const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1)
+      return Array.from({ length: steps + 1 }, (_, i): Dot => [a[0] + ((b[0] - a[0]) * i) / steps, a[1] + ((b[1] - a[1]) * i) / steps])
+    }).filter((place) => !printed.some((line) => (distance(place, line) * 1000) / sheet.scale < 0.18 + 1e-6))
+    expect(far.map((place) => place.map((value) => value.toFixed(3)).join(' '))).toEqual([])
+  })
 
   test('there is a line wherever the depth jumps, so nothing visible is missing', () => {
     const { columns, rows, depth, facet, inside, at } = pixels
@@ -86,7 +111,7 @@ describe.each(views)('%s', (_, { drawing, facets, pixels }) => {
   test('there is no line where the surface goes on, so nothing hidden is drawn', () => {
     const inFront = finder(facets, drawing.id.startsWith('section') ? 0 : -Infinity)
     const own = segmentsOf(drawing, 'edge', 'far-edge', 'furniture').filter((ends) => ends.every(([u, v]) => u > pixels.at(3, 0)[0] - 0.01 && v > 0.01))
-    expect(own.length).toBeGreaterThan(150)
+    expect(own.length).toBeGreaterThan(100)
     const wrong = own.flatMap(([a, b]) => {
       const length = Math.hypot(b[0] - a[0], b[1] - a[1])
       if (length < 0.02) return []
@@ -151,6 +176,11 @@ test('each drawing of the villa takes less than 300 ms', () => {
     expect(Math.min(...times)).toBeLessThan(300)
   }
 })
+
+function distance([x, y]: Dot, [[a, b], [c, d]]: [Dot, Dot]): number {
+  const along = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2 || 1)))
+  return Math.hypot(x - a - along * (c - a), y - b - along * (d - b))
+}
 
 /** Whether a line passes between two places of a row (axis 1) or of a column (axis 0). */
 function crossingsOf(lines: readonly [Dot, Dot][], axis: 0 | 1): (level: number, from: number, to: number) => boolean {

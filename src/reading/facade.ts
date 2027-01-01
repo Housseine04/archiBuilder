@@ -3,7 +3,7 @@ import { find, heightOf, known } from '../core/values'
 import { dot, ofAngle } from '../edit/plane'
 import { pointAt } from '../plan'
 import type { Note, Of, Step, Thing } from './types'
-import { measured, written, type Source } from './values'
+import { measured, said, withFound, written, type Said, type Source } from './values'
 import type { Upright } from './upright'
 
 /** How far apart the middle of an opening may be on a plan and on a façade, in metres. */
@@ -17,16 +17,18 @@ interface Seen {
   opening: Opening
   /** From left to right for who looks at the façade. */
   along: number
+  /** Of its wall, which can go through several storeys. Without a known top, up to the next level. */
   base: number
+  top: number
 }
 
-/** The sills and heights that the openings of the plans still miss, from a façade. Nothing that is known changes. */
+/** The sills and heights of the openings of the plans, from a façade. Nothing that is known changes: another figure is kept beside it. */
 export function facadeSteps(project: Project, source: Source, upright: Upright, towards: number, things: readonly Thing[]): { steps: Step[]; notes: Note[] } {
   const drawn = things.flatMap((thing) => (thing.kind === 'opening' && !thing.wall ? [placed(thing, upright)] : []))
   if (drawn.length === 0) return { steps: [], notes: [] }
   const seen = facing(project, towards)
   const isAt = (one: Seen, other: typeof drawn[number], shift: number) =>
-    Math.abs(one.along - other.along - shift) <= SAME && other.bottom >= one.base - SAME && other.bottom < one.base + storeyHeight(project, one.opening)
+    Math.abs(one.along - other.along - shift) <= SAME && other.bottom >= one.base - SAME && other.bottom < one.top
   const shifts = drawn.flatMap((other) => seen.map((one) => one.along - other.along))
   const matches = (shift: number) => drawn.flatMap((other) => {
     const one = seen.filter((each) => isAt(each, other, shift)).sort((a, b) => Math.abs(a.along - other.along - shift) - Math.abs(b.along - other.along - shift))[0]
@@ -39,14 +41,15 @@ export function facadeSteps(project: Project, source: Source, upright: Upright, 
   return {
     notes: [],
     steps: best.flatMap(({ one: { opening, base }, other: { thing, top, bottom } }) => {
-      const set = (field: 'height' | 'sill', text: string | undefined, drawnLength: number): Command[] => {
+      const set = (field: 'height' | 'sill', figure: Said, drawnLength: number): Command[] => {
         const param = opening[field]
-        if (!('status' in param) || param.status !== 'unknown' || drawnLength < -source.place.precision) return []
+        // Where it follows a level, its own figure does not count.
+        if (!('status' in param) || opening[field === 'sill' ? 'sillAt' : 'headAt'] || drawnLength < -source.place.precision) return []
         const length = Math.max(0, drawnLength)
-        const to = text ? written(source, text, thing.at, thing.certainty, length) : measured(source, length, thing.at, thing.certainty)
-        return known(to) === undefined ? [] : [{ do: 'set', in: 'elements', id: opening.id, field: [field], to }]
+        const to = withFound(param, figure.text ? written(source, figure, thing.at, thing.certainty, length) : measured(source, length, thing.at, thing.certainty), source)
+        return to ? [{ do: 'set', in: 'elements', id: opening.id, field: [field], to }] : []
       }
-      const commands = [...set('height', thing.height, top - bottom), ...set('sill', thing.sill, bottom - base)]
+      const commands = [...set('height', said(thing, 'height'), top - bottom), ...set('sill', said(thing, 'sill'), bottom - base)]
       return commands.length > 0 ? [{ thing: thing.id, commands }] : []
     }),
   }
@@ -71,13 +74,9 @@ function facing(project: Project, towards: number): Seen[] {
     const { at, direction } = pointAt(wall.path, position + width / 2)
     // Façades go round with the inside on their left.
     const outside: Point = [direction[1], -direction[0]]
-    return -dot(outside, sight) > FACING ? [{ opening: element, along: dot(at, right), base }] : []
+    return -dot(outside, sight) > FACING ? [{ opening: element, along: dot(at, right), base, top: heightOf(project, wall.top) ?? levelOver(project, base) }] : []
   })
 }
 
-function storeyHeight(project: Project, { storey }: Opening): number {
-  const own = find(project.storeys, storey)
-  const from = own && heightOf(project, { level: own.level })
-  const above = Object.values(project.levels).flatMap(({ elevation }) => { const height = known(elevation); return height !== undefined && from !== undefined && height > from ? [height - from] : [] })
-  return Math.min(...above)
-}
+const levelOver = (project: Project, base: number) =>
+  Math.min(...Object.values(project.levels).flatMap(({ id }) => heightOf(project, { level: id }) ?? []).filter((height) => height > base + SAME))

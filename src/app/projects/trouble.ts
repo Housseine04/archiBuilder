@@ -9,9 +9,10 @@ import { VERSION, type Kept } from '../keep'
 /** Why a project cannot be opened. It then stays exactly as it is. */
 export type Trouble = 'newer' | 'damaged'
 
-export const TROUBLES: Record<Trouble, string> = {
+export const TROUBLES: Record<Trouble | 'removed', string> = {
   newer: "Ce projet vient d'une version plus récente d'archiBuilder. Rechargez la page, puis ouvrez-le à nouveau.",
   damaged: 'Ce projet est endommagé et ne peut pas être ouvert.',
+  removed: 'Ce projet a été supprimé dans un autre onglet.',
 }
 
 const FORMAT: Project['format'] = 1

@@ -5,6 +5,9 @@ export function find<T>(record: Record<Id, T>, id: Id): T | undefined {
   return Object.hasOwn(record, id) ? record[id] : undefined
 }
 
+/** What the architect says. */
+export const given = (value: number): Value => ({ status: 'confirmed', value, origin: { kind: 'architect' } })
+
 export function known(value: Value | undefined): number | undefined {
   return value === undefined || value.status === 'unknown' ? undefined : value.value
 }
@@ -41,6 +44,9 @@ export function layersOf(
 export function clean(value: number): number {
   return Math.round(value * 1e6) / 1e6
 }
+
+/** An area as it is written everywhere. Half a hundredth goes up, whatever noise the calculation left: 41.315 and 41.31499999999999 are both 41.32. */
+export const inHundredths = (area: number) => Math.round(clean(area * 100)) / 100
 
 /** Whether two lengths differ by more than a limit. A difference equal to the limit is accepted. */
 export function differ(a: number, b: number, limit: number): boolean {

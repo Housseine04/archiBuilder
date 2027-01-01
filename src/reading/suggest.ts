@@ -1,5 +1,5 @@
 import { metres } from '../core/french'
-import type { Project, Sheet } from '../core/types'
+import type { Project, Sheet, Storey } from '../core/types'
 import { find, known } from '../core/values'
 import { figureOf, metres as inMetres } from './figures'
 import { elevationOf } from './levels'
@@ -40,11 +40,13 @@ export function suggestionsFor(project: Project, sheet: Sheet, kept: KeptReading
   })
   const marks = reading.things.flatMap((thing) => (thing.kind === 'level' ? elevationOf(thing, reading) : []))
   const storeys = Object.values(project.storeys).sort((a, b) => a.order - b.order)
+  // « Plan demi-niveau garage »: the whole name of a storey says more than its number.
+  const named = longestOf(storeys.filter(({ name }) => plain(title).includes(plain(name))))
   const found = storeys.map((storey) => {
     const level = known(find(project.levels, storey.level)?.elevation)
     const mark = marks.find(({ value }) => level !== undefined && Math.abs(value - level) <= SAME.level)
     const clues: Array<readonly [keyof typeof SAYS, string]> = [
-      ...(order === storey.order ? [['title', `le titre dit « ${(reading.shows?.name ?? sheet.name).trim()} »`] as const] : []),
+      ...((named.length > 0 ? named.includes(storey) : order === storey.order) ? [['title', `le titre dit « ${(reading.shows?.name ?? sheet.name).trim()} »`] as const] : []),
       ...(mark ? [['level', `le niveau « ${mark.thing.text} » y est écrit`] as const] : []),
       ...(steps && steps[0] === firstStep(project, storey.order) ? [['steps', `les marches y vont de ${steps[0]} à ${steps[1]}`] as const] : []),
       ...(sameWidth.length > 0 ? [['width', `même largeur que ${sameWidth[0]} : ${metres(width!)}`] as const] : []),
@@ -56,6 +58,11 @@ export function suggestionsFor(project: Project, sheet: Sheet, kept: KeptReading
   }
   return found.sort((a, b) => b.certainty - a.certainty)
 }
+
+const plain = (text: string) => ` ${text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9+]+/g, ' ').trim()} `
+
+/** « Salon haut » is meant where « Salon » is written in it too. */
+const longestOf = (storeys: readonly Storey[]) => storeys.filter(({ name }) => !storeys.some((other) => other.name !== name && plain(other.name).includes(plain(name))))
 
 const said = (kind: Suggestion['shows']['kind'], id: string | null, name: string, clues: Array<keyof typeof SAYS>, reasons: string[]): Suggestion =>
   ({ shows: { kind, id, name }, reasons, certainty: Math.round((1 - clues.reduce((doubt, clue) => doubt * (1 - SAYS[clue]), 1)) * 100) / 100 })

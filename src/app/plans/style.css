@@ -66,4 +66,8 @@
   .style-ready { grid-auto-columns: 136px; margin: 0 -16px; padding-inline: 16px; }
   .style-sheet > .choice { margin-top: 8px; }
   .style-sheet .zoom { display: none; }
+  /* The drawing needs the place, and the settings are one step back. */
+  .style-sheet .too-large { padding: 4px 16px; font-size: 13px; }
+  .style-sheet .too-large p { padding: 0; line-height: 1.25; }
+  .style-sheet .too-large button { display: none; }
 }

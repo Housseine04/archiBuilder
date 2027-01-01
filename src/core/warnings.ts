@@ -1,9 +1,18 @@
-import { uncertainHeights } from './contradictions'
-import { capital, elementName, metres, of, quoted } from './french'
+import { RULES } from './check'
+import { slantedLengths, uncertainLengths } from './contradictions'
+import { uncertainFigure } from './found'
+import { capital, elementName, entryName, fieldName, metres, of, quoted } from './french'
 import { lengthOf } from './geometry'
-import { flightsOf } from './stairs'
-import type { Element, Height, Id, Opening, Project, Stair, Wall, Warning } from './types'
-import { byId, clean, groupBy, heightOf, resolve } from './values'
+import { COLLECTIONS, usersOf } from './links'
+import { sizesOf } from './opening'
+import { contentsOf } from './shape'
+import { flightsOf, goingOf } from './stairs'
+import type { Collection, Element, Field, Height, Id, Opening, Project, Stair, Wall, Warning } from './types'
+import { byId, clean, differ, groupBy, heightOf, resolve } from './values'
+import { wantedValues } from './wanted'
+
+/** Steps whose lengths differ by less than this feel the same, in metres. */
+const SAME_STEP = 0.005
 
 /** What cannot work together in the building. Nothing is corrected, and what is unknown is not judged. */
 export function warnings(project: Project): Warning[] {
@@ -11,12 +20,46 @@ export function warnings(project: Project): Warning[] {
   const openings = groupBy(elements.filter((element) => element.type === 'opening'), (opening) => opening.wall)
   return [
     ...storeyOrder(project),
-    ...uncertainHeights(project),
+    ...uncertainLengths(project),
+    ...slantedLengths(project),
+    ...uncertainValues(project),
     ...elements.flatMap((element) => upsideDown(project, element)),
     ...elements.flatMap((element) => (element.type === 'stair' ? crampedLandings(project, element) : [])),
     ...elements.flatMap((element) =>
       element.type === 'wall' ? openingsOnWall(project, element, openings.get(element.id) ?? []) : []),
+    ...beyondLimits(project),
   ]
+}
+
+/** An older app let them be written, such as 16 m for a wall of 16 cm. */
+function beyondLimits(project: Project): Warning[] {
+  return COLLECTIONS.flatMap((collection) => Object.values<{ id: Id }>(project[collection]).flatMap((entry) => {
+    const first = excessOf(project, collection, entry)
+    return first ? [{ id: entry.id, first }] : []
+  }).sort(byId).map(({ id, first }) => ({
+    id: `limit:${collection}:${id}`,
+    text: `${capital(entryName(project, collection, id))} dépasse les limites (${fieldName(first.at)}) : ${first.problem}.`,
+    concerns: [id, ...usersOf(project, collection, id).map((user) => user.id)],
+  })))
+}
+
+/** The first figure of an entry that goes too far: one of its own, or a value of the building that it follows. */
+function excessOf(project: Project, collection: Collection, entry: { id: Id }): { at: Field; problem: string } | undefined {
+  const { excesses: [own], values } = contentsOf(collection, entry)
+  if (own) return own
+  for (const { at, param, rule } of values) {
+    const figure = 'global' in param ? resolve(project, param) : undefined
+    const excess = figure === undefined ? undefined : RULES[rule].reach(figure)
+    if (excess) return { at, problem: excess.problem }
+  }
+  return undefined
+}
+
+function uncertainValues(project: Project): Warning[] {
+  return wantedValues(project).flatMap((wanted) => {
+    const text = uncertainFigure(project, wanted)
+    return text === undefined ? [] : [{ id: `uncertain:${wanted.id}`, text, concerns: wanted.places.flatMap((place) => ('in' in place ? [place.id] : [])) }]
+  })
 }
 
 function storeyOrder(project: Project): Warning[] {
@@ -54,16 +97,21 @@ function upsideDown(project: Project, element: Element): Warning[] {
   }
 }
 
-/** Landings that leave no room for the steps around them. */
+/** Landings that leave no room for the steps around them, or that make them unequal. */
 function crampedLandings(project: Project, stair: Stair): Warning[] {
-  const [width, risers] = [resolve(project, stair.width), resolve(project, stair.risers)]
-  if (stair.corners !== 'landing' || width === undefined || risers === undefined || risers < 2) return []
   const warn = (kind: string, text: string): Warning => ({ id: `${kind}:${stair.id}`, text: `${capital(elementName(project, stair))} ${text}.`, concerns: [stair.id] })
-  const shared = flightsOf(stair, width, risers)
+  const shared = flightsOf(project, stair)
+  if (!shared) return []
   if ('reason' in shared) return [warn('no-landing', `n'a pas la place de ses paliers : ${shared.reason}`)]
   const [gap] = shared.tight
-  return gap === undefined ? [] : [warn('one-landing',
-    `n'a pas la place d'une marche entre deux angles : il y reste ${metres(gap)}, pour un giron de ${metres(shared.going)}. Un seul palier les réunit`)]
+  const goings = shared.flights.filter(({ risers }) => risers > 1).map(goingOf)
+  const [least, most] = [Math.min(...goings), Math.max(...goings)]
+  return [
+    ...(gap === undefined ? [] : [warn('one-landing',
+      `n'a pas la place d'une marche entre deux angles : il y reste ${metres(gap)}, pour un giron de ${metres(shared.going)}. Un seul palier les réunit`)]),
+    ...(differ(least, most, SAME_STEP)
+      ? [warn('unequal-steps', `n'a pas le même giron partout : ${metres(least)} et ${metres(most)}, à cause de la place de ses paliers`)] : []),
+  ]
 }
 
 type Span = [from: number, to: number]
@@ -78,7 +126,8 @@ function openingsOnWall(project: Project, wall: Wall, openings: Opening[]): Warn
   const warn = (kind: string, concerns: Id[], text: string) => found.push({ id: `${kind}:${concerns.join(':')}`, text: `${capital(text)}.`, concerns })
 
   const placed = openings.map((opening) => {
-    const [position, width, sill, height] = [opening.position, opening.width, opening.sill, opening.height].map((p) => resolve(project, p))
+    const [position, width] = [resolve(project, opening.position), resolve(project, opening.width)]
+    const { sill, height } = sizesOf(project, opening)
     const along: Span | undefined = position === undefined || width === undefined ? undefined : [position, position + width]
     const upwards: Span | undefined = sill === undefined || height === undefined ? undefined : [sill, sill + height]
     const name = elementName(project, opening)

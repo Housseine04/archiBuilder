@@ -58,6 +58,14 @@ describe('a dormer', () => {
     expect(made!.face.map(([x, , z]) => [x, Number(z.toFixed(6))])).toEqual([[4, 4], [6, 4], [6, 5.3], [4, 5.3]])
   })
 
+  test('whose front is in line with the edge of the roof is the same one, a metre further out', () => {
+    const [back, edge] = [Math.SQRT2, 0].map((up) => roof({ dormers: [{ ...dormer, up }] }))
+    expect(edge!.left).toEqual([])
+    const volumes = ({ layers, dormers: [made] }: ReturnType<typeof roof>) => [...layers, made!.front, made!.cheeks, ...made!.layers].map((solid) => volume(solid))
+    expect(volumes(edge!)).toEqual(volumes(back!).map((value) => expect.closeTo(value, 4)))
+    expect([extent(edge!.dormers[0]!.front).y, [...edge!.layers, edge!.dormers[0]!.front, edge!.dormers[0]!.cheeks].every(isClosed)]).toEqual([[0, 0.15], true])
+  })
+
   test('with two slopes: its ridge goes back to the slope of the roof', () => {
     const { dormers: [made], layers } = roof({ dormers: [{ ...dormer, sides: 30 }] })
     // The edge of its roof is 2.5 m above the edge of the other, its ridge 1 × tan 30° higher, and as far back.

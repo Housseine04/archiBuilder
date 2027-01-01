@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { find } from '../../core/values'
+import { boxOf } from '../../plan/polygon'
 import { Begin } from '../begin'
 import { useDesk, useWorkshop } from '../context'
+import { signsOn } from '../land/on-plan'
 import { Icon } from '../parts/icons'
-import { BenchContext, tableOf, useBoard, type Bench } from './bench'
+import { BenchContext, tableOf, useBench, useBoard, type Bench } from './bench'
 import { ChoiceBar } from './choices'
 import { firstStorey } from './choosing'
 import { ZOOM_STEP } from './constants'
@@ -135,15 +137,22 @@ function Sheet({ easel, showsBelow }: { easel: Easel; showsBelow: boolean }) {
     // A new storey is drawn over the one that carries it.
     box: picture.box ?? boxOfMarks(below),
   }), [picture, below, project, storey, tool])
-  useEffect(() => easel.show(whole, below), [easel, whole, below])
+  const land = useMemo(() => signsOn(project, storey ?? ''), [project, storey])
+  useEffect(() => easel.show(whole, below, land), [easel, whole, below, land])
   return null
 }
 
 function PlacedPad({ easel, asked, onClose }: { easel: Easel; asked: Asked; onClose(): void }) {
+  const { board } = useBench()
   // The side is chosen once: figures that jump cannot be typed.
   const [isLeft] = useState(() => {
     const { tip, size } = easel.state.get()
     return tip !== null && tip[0] > size.width / 2
   })
-  return <Pad asked={asked} isLeft={isLeft} onClose={onClose} />
+  /** A typed length can end out of sight. */
+  const follow = useCallback((field: string) => {
+    const length = board.state().overlay.find((one) => one.kind === 'measure' && one.field === field)
+    if (length?.kind === 'measure') easel.reveal(boxOf([length.from, length.to]))
+  }, [board, easel])
+  return <Pad asked={asked} isLeft={isLeft} onGiven={follow} onClose={onClose} />
 }

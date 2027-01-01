@@ -16,7 +16,7 @@ const lookAt = (project: Project) => ({ project, ...analyse(project) })
 export function createBench(id: Id, start: Project, views: SavedView[]): Bench {
   const shapes = new Map<Id, Shape>()
   let listener: Parameters<Desk['onShapes']>[0] | null = null
-  const state = createStore<DeskState>({ id, example: null, views, ...lookAt(start), canUndo: false, canRedo: false, isStopped: false })
+  const state = createStore<DeskState>({ id, example: null, views, ...lookAt(start), land: null, canUndo: false, canRedo: false, isStopped: false })
 
   const engine = createEngine({
     shapes(made) {
@@ -26,6 +26,7 @@ export function createBench(id: Id, start: Project, views: SavedView[]): Bench {
       }
       listener?.(made)
     },
+    land: (land) => state.set({ land }),
     stopped: () => state.set({ isStopped: true }),
   })
   engine.update(start)

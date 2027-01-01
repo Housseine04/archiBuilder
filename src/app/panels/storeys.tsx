@@ -10,6 +10,7 @@ import { AddStorey } from './add-storey'
 import { usePanel } from './pages'
 import { StoreyPage } from './storey'
 import { type NewStorey } from './storey-commands'
+import { isCutAway } from './view-commands'
 
 /** The most room that can be put between two storeys, in metres. */
 const MOST_APART = 5
@@ -17,7 +18,7 @@ const MOST_APART = 5
 export function StoreysPanel() {
   const { selection, stage } = useWorkshop()
   const project = useDesk((state) => state.project)
-  const { storey, apart } = useStage((state) => state.display)
+  const { storey, apart, cut } = useStage((state) => state.display)
   const drawn = useSelection((state) => state.storey)
   const { open, hasPicture, hasPlan } = usePanel()
   const floors = storeysOf(project).reverse()
@@ -25,7 +26,9 @@ export function StoreysPanel() {
   const [adding, setAdding] = useState<NewStorey['side'] | null>(floors.length === 0 ? 'above' : null)
   function goTo(id: Id) {
     if (hasPlan) selection.goTo(id)
-    if (hasPicture) stage.show({ storey: id })
+    if (!hasPicture) return
+    const floor = known(project.levels[project.storeys[id]!.level]?.elevation)
+    stage.show({ storey: id, ...(isCutAway(cut, floor) && { cut: null }) })
   }
   return (
     <>

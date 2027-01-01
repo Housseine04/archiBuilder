@@ -4,12 +4,13 @@ import { createStudio, CROQUIS, wholeSvg } from '../src/croquis'
 import { moved, noted } from '../src/croquis/choices'
 import { toCroquis, toSheet } from '../src/croquis/spots'
 import { pagesPdf } from '../src/draw'
+import { createDigger } from '../src/ground'
 import { createShaper } from '../src/shapes'
 import { after, building, set, unknown } from './core-sample'
 import { withChoices } from './croquis-house'
 
 const shaper = await createShaper()
-const studio = createStudio(() => shaper.all())
+const studio = createStudio(() => shaper.all(), await createDigger())
 const onSheets = (project: Project, sheetFormat: 'A4' | 'A3' | 'A2'): Project =>
   ({ ...project, settings: { ...project.settings, sheetFormat, titleBlock: { project: 'Maison du verger', client: 'Client', author: 'Architecte' } } })
 const house = onSheets(building(2), 'A3')

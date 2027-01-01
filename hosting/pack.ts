@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { extname, join, relative, sep } from 'node:path'
+import { brotliCompressSync, constants } from 'node:zlib'
 
 /** Puts the built app and the program that serves it in .site, ready for `wrangler deploy`. */
 
@@ -29,9 +30,13 @@ const files = readdirSync(from, { recursive: true, withFileTypes: true })
 const lines = files.map((file, i) => {
   const type = TYPES[extname(file)]
   if (!type) throw new Error(`No type is known for ${file}`)
-  copyFileSync(file, join(to, `${i}.bin`))
-  const tag = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 32)
-  return `  [${JSON.stringify(`/${relative(from, file).split(sep).join('/')}`)}, { body: file${i}, type: ${JSON.stringify(type)}, tag: '${tag}' }],`
+  const plain = readFileSync(file)
+  // The free plan takes 3 MB, compressed: Brotli leaves more room in it than the gzip of Cloudflare.
+  const small = brotliCompressSync(plain, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: plain.length } })
+  const isPacked = small.length < plain.length * 0.95
+  writeFileSync(join(to, `${i}.bin`), isPacked ? small : plain)
+  const tag = createHash('sha256').update(plain).digest('hex').slice(0, 32)
+  return `  [${JSON.stringify(`/${relative(from, file).split(sep).join('/')}`)}, { body: file${i}, type: ${JSON.stringify(type)}, tag: '${tag}'${isPacked ? ', isPacked: true' : ''} }],`
 })
 writeFileSync(join(to, 'index.ts'), `import { siteOf } from '../hosting/site.ts'
 import { appOf } from '../server'

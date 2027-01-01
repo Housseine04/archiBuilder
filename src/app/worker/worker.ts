@@ -1,6 +1,9 @@
 /// <reference lib="webworker" />
 import { differences } from '../../core/outputs'
 import type { Id, Project } from '../../core/types'
+import { loadForFiles } from '../../draw'
+import { createLandscaper } from '../../ground/land'
+import type { Land } from '../../ground/types'
 import { textureOf } from '../../library'
 import { createShaper, type Shape } from '../../shapes'
 import { createDrawings } from './drawings'
@@ -11,6 +14,7 @@ import { keepSame } from './same'
 /** Volumes, drawings and textures are calculated here, away from the page that shows them. */
 const page = self as unknown as DedicatedWorkerGlobalScope
 const starting = createShaper()
+const landscaping = createLandscaper()
 let project: Project | null = null
 
 const reply = (message: FromWorker, transfer: Transferable[] = []) => page.postMessage(message, transfer)
@@ -25,8 +29,10 @@ async function handle(message: ToWorker): Promise<void> {
     drawings.forget(changed)
     const shapes = copied(shaper.update(project, changed ?? undefined))
     reply({ kind: 'shapes', shapes }, buffersOf(shapes))
+    const land = (await landscaping)(project, changed ?? undefined)
+    if (land !== undefined) reply({ kind: 'land', land }, land ? buffersIn(land) : [])
     // What an export needs is there before the connection can be lost.
-    void import('jspdf').catch(() => undefined)
+    void loadForFiles(project.settings.style).catch(() => undefined)
     return
   }
   try {
@@ -63,6 +69,9 @@ function copied(shapes: ReadonlyMap<Id, Shape | null>): Map<Id, Shape | null> {
 
 const buffersOf = (shapes: ReadonlyMap<Id, Shape | null>) =>
   [...shapes.values()].flatMap((shape) => shape?.pieces.flatMap(({ positions, indices }) => [positions.buffer as ArrayBuffer, indices.buffer as ArrayBuffer]) ?? [])
+
+const buffersIn = ({ earth, beyond, walls }: Land) =>
+  [earth, beyond, ...walls].flatMap((volume) => (volume ? [volume.positions.buffer as ArrayBuffer, volume.indices.buffer as ArrayBuffer] : []))
 
 const texels = ({ colour, normal }: Asks['texture']['answer']) => [colour.buffer as ArrayBuffer, ...(normal ? [normal.buffer as ArrayBuffer] : [])]
 

@@ -177,20 +177,25 @@ function layerLine(piece: Piece, offset: number): Line | null {
   return { points: [...back.reverse(), ...forth.slice(1)], closed: false }
 }
 
-/** The part of a piece between two distances along its strip, cut square to the path. Null cuts nothing at that side. */
-export function spanOf(piece: Piece, offsets: readonly number[], from: number | null, to: number | null): Polygon | null {
+/** How far each jamb of an opening goes along the path for every metre to the left of it. Zero when it is square to the wall. */
+export type Lean = readonly [start: number, end: number]
+
+/** The part of a piece between two distances along its strip, where the jambs cross the path. Null cuts nothing at that side. */
+export function spanOf(piece: Piece, offsets: readonly number[], from: number | null, to: number | null, lean: Lean): Polygon | null {
   const { strip } = piece
   const left = offsets[0]!
   const right = offsets.at(-1)!
-  const jambs = [from, to].flatMap((distance): Line[] => {
+  const jambs = ([[from, lean[0]], [to, lean[1]]] as const).flatMap(([distance, slant]): Line[] => {
     if (distance === null) return []
-    const a = pointIn(strip, distance, left)
-    const b = pointIn(strip, distance, right)
+    const [p, q] = [pointIn(strip, distance, left), pointIn(strip, distance, right)]
+    const [x, y] = [(slant * (p[0] - q[0])) / (left - right), (slant * (p[1] - q[1])) / (left - right)]
+    const [a, b]: [Point, Point] = [[p[0] + y * left, p[1] - x * left], [q[0] + y * right, q[1] - x * right]]
     const past = MARGIN / (left - right)
     const longer = (p: Point, q: Point): Point => [p[0] + (p[0] - q[0]) * past, p[1] + (p[1] - q[1]) * past]
     return [{ points: [longer(a, b), longer(b, a)], closed: false }]
   })
-  const sample = sampleIn(piece, from ?? 0, to ?? strip.length, (left + right) / 2)
+  const middle = (left + right) / 2
+  const sample = sampleIn(piece, from === null ? 0 : from + lean[0] * middle, to === null ? strip.length : to + lean[1] * middle, middle)
   return sample ? cutAlong(piece.polygon, jambs)(sample.at) : null
 }
 

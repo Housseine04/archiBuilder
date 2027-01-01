@@ -1,82 +1,64 @@
-import { WIDTHS } from './font-widths'
+import { FURTHER, LETTERS, WIDTHS } from './font-widths'
+import type { FontName } from './fonts'
 import type { Font } from './look'
 
-/**
- * Widths of Helvetica, in thousandths of the letter size, from the space to the tilde. The PDF uses this very font and the
- * SVG a font with the same widths, so the place that a text takes is known without a browser.
- */
-const REGULAR = widths(
-  '278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 278 278 584 584 584 556 '
-  + '1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 667 778 722 667 611 722 667 944 667 667 611 278 278 278 469 556 '
-  + '333 556 556 500 556 556 278 556 556 222 222 500 222 833 556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584')
-const STRONG = widths(
-  '278 333 474 556 556 889 722 238 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 333 333 584 584 584 611 '
-  + '975 722 722 722 722 667 611 778 722 278 556 722 611 833 722 778 667 778 722 667 611 722 667 944 667 667 611 333 278 333 584 556 '
-  + '333 556 611 556 611 556 333 611 611 278 278 556 278 889 611 611 611 611 389 556 333 611 556 778 556 556 500 389 280 389 584')
-const OTHERS: Record<string, number> = { '²': 333, '³': 333, Ø: 778, ø: 611, '±': 584, '×': 584, '°': 400, '·': 278, '’': 222, '–': 556, '—': 1000, œ: 944, Œ: 1000, '…': 1000 }
-
-const OWN = {
-  serif: { regular: widths(WIDTHS.serif.regular), strong: widths(WIDTHS.serif.strong) },
-  narrow: { regular: widths(WIDTHS.narrow.regular), strong: widths(WIDTHS.narrow.strong) },
-  hand: { regular: widths(WIDTHS.hand.regular), strong: widths(WIDTHS.hand.strong) },
-}
+const WIDE = Object.fromEntries(Object.entries(WIDTHS).map(([font, { regular, strong }]) => [font, { regular: widths(regular), strong: widths(strong) }])) as
+  Record<FontName, { regular: number[]; strong: number[] }>
 
 function widths(list: string): number[] {
   return list.split(' ').map(Number)
 }
 
-/** How a text is written. Without a font: Helvetica, that every reader of PDF files has. */
+/** Where a letter stands in the tables of widths. A letter of both lists counts as one that every font has. */
+const PLACES = new Map([...LETTERS, ...FURTHER].map((letter, i) => [letter, i] as const).reverse())
+const isCommon = (letter: string) => (PLACES.get(letter) ?? Infinity) < LETTERS.length
+
+/** How a text is written. Without a font: with the usual one, which is as wide as Helvetica and Arial. */
 export interface Lettering {
   strong?: boolean | undefined
   font?: Font | undefined
 }
 
+/** The font that a text is written with: the one that is wanted, or the usual one when it lacks a letter. */
+export const fontFor = (text: string, font: Font | undefined): Font | undefined =>
+  (font && [...text].every(isCommon) ? font : undefined)
+
+/** What cannot be printed will be a « ? ». */
+const UNKNOWN = PLACES.get('?')!
+
 export function textWidth(text: string, size: number, { strong, font }: Lettering = {}): number {
-  if (font) {
-    const table = OWN[font][strong ? 'strong' : 'regular']
-    return ([...text].reduce((total, letter) => total + (table[placeOf(letter)] ?? 0), 0) * size) / 1000
-  }
-  const table = strong ? STRONG : REGULAR
+  const table = WIDE[fontFor(text, font) ?? 'sans'][strong ? 'strong' : 'regular']
   let total = 0
-  for (const letter of text) {
-    // An accented letter is as wide as the letter without its accent.
-    total += OTHERS[letter] ?? table[letter.normalize('NFD').charCodeAt(0) - 32] ?? 556
-  }
+  for (const letter of text) total += table[PLACES.get(letter) ?? UNKNOWN]!
   return (total * size) / 1000
 }
 
-/** Letters that the fonts of every PDF reader have beyond the Latin alphabet of Western Europe. */
-const MORE = [...'€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ']
-/** What is written for the letters and signs that these fonts do not have, when it is more than taking an accent away. */
+/** Signs that every font writes in the same way as another one. */
+const SAME: Record<string, string> = { μ: 'µ', '\u2212': '–', '\u2010': '-', '\u2011': '-', '\u2044': '/', '′': "'", '″': '"', '∅': 'Ø', '⌀': 'Ø' }
+/** What is written for the letters and signs that a font does not have, when it is more than taking an accent away. */
 const INSTEAD: Record<string, string> = {
-  Ł: 'L', ł: 'l', Đ: 'D', đ: 'd', Ħ: 'H', ħ: 'h', Ŧ: 'T', ŧ: 't', ı: 'i', Ŋ: 'N', ŋ: 'n', ẞ: 'SS', μ: 'µ',
-  '\u2212': '–', '\u2010': '-', '\u2011': '-', '\u2044': '/', '′': "'", '″': '"', '≥': '>=', '≤': '<=', '≈': '~', '→': '->', '←': '<-', '∅': 'Ø', '⌀': 'Ø',
+  Ł: 'L', ł: 'l', Đ: 'D', đ: 'd', Ħ: 'H', ħ: 'h', Ŧ: 'T', ŧ: 't', ı: 'i', Ŋ: 'N', ŋ: 'n', ẞ: 'SS', '≥': '>=', '≤': '<=', '≈': '~', '→': '->', '←': '<-',
 }
 
-/** A text with the letters that both the PDF and the screen can show. The others become « ? », and the text is not complete. */
-export function printable(text: string): { text: string; isComplete: boolean } {
+/** A text with the letters that both the PDF and the screen can show. The others lose their accent or become « ? », and the text is not complete. */
+export const printable = (text: string): { text: string; isComplete: boolean } => spelled(text, (letter) => PLACES.has(letter))
+
+/** A text for a hand that only knows the letters of Western Europe. */
+export const plain = (text: string): string => spelled(text, isCommon).text
+
+function spelled(text: string, hasLetter: (letter: string) => boolean): { text: string; isComplete: boolean } {
   let isComplete = true
   const letters = [...text.normalize('NFC')].map((letter) => {
     if (/\s/.test(letter)) return ' '
-    if (hasLetter(letter)) return letter
+    const own = SAME[letter] ?? letter
+    if (hasLetter(own)) return own
     // Marks that no letter carries and signs without width are not seen on the screen either.
     if (/[\p{M}\p{C}]/u.test(letter)) return ''
-    const instead = [...letter.normalize('NFKD').replace(/\p{M}/gu, '')].map((part) => INSTEAD[part] ?? part)
-    if (instead.length > 0 && instead.every((part) => [...part].every(hasLetter))) return instead.join('')
     isComplete = false
-    return '?'
+    const instead = [...letter.normalize('NFKD').replace(/\p{M}/gu, '')].map((part) => INSTEAD[part] ?? part)
+    return instead.length > 0 && instead.every((part) => [...part].every(hasLetter)) ? instead.join('') : '?'
   })
   return { text: letters.join(''), isComplete }
-}
-
-const hasLetter = (letter: string) => placeOf(letter) >= 0
-
-/** Where a letter stands in the tables of `WIDTHS`, or -1. */
-function placeOf(letter: string): number {
-  if (letter >= ' ' && letter <= '~') return letter.charCodeAt(0) - 32
-  if (letter >= '\u00a1' && letter <= '\u00ff') return letter.charCodeAt(0) - 66
-  const more = MORE.indexOf(letter)
-  return more < 0 ? -1 : 190 + more
 }
 
 /** The spaces that a line never breaks at: inside « », before ; : ! ? and between a figure and its unit. */

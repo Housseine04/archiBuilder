@@ -1,4 +1,4 @@
-import type { Command, Id, Point, Surroundings, Value } from '../core/types'
+import type { Command, Id, Point, Settings, Surroundings, Value } from '../core/types'
 import { toLocal, type Globe } from './frame'
 import { creditsOf } from './credits'
 import type { Extract } from './types'
@@ -44,4 +44,6 @@ export const hide = (ids: readonly Id[]): Command[] => ids.map((id) => set(['cor
 export const correct = (id: Id, height: number): Command[] => [set(['corrections', id], { height })]
 /** As the map gives it again. */
 export const restore = (ids: readonly Id[]): Command[] => ids.map((id) => set(['corrections', id], undefined))
-export const removeSurroundings = (): Command[] => [set([], undefined)]
+/** The land of the project keeps the height of level 0,00 that was given with them. */
+export const removeSurroundings = ({ around, ground }: Pick<Settings, 'around' | 'ground'> = {}): Command[] =>
+  [...(ground && around && around.zero.status !== 'unknown' ? [{ do: 'settings' as const, field: ['ground', 'zero'], to: around.zero }] : []), set([], undefined)]

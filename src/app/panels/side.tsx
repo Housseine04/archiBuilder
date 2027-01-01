@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Element, Id, Project } from '../../core/types'
 import { find } from '../../core/values'
+import { Answers } from '../answers/answers'
+import { toShow } from '../answers/elements'
 import { useDesk, useSelection, useWorkshop } from '../context'
 import { Icon, type IconName } from '../parts/icons'
 import { assembliesPage } from './assemblies'
@@ -8,9 +10,9 @@ import type { Some } from './common'
 import { CutPanel } from './cut'
 import { DisplayPanel } from './display'
 import { ElementPanel, headingOf } from './element'
+import { LandFields } from './land'
 import { PanelContext, type Page, type PanelActions } from './pages'
 import './panels.css'
-import { QuestionsPanel } from './questions'
 import { SectionFields } from './section'
 import { StoreysPanel } from './storeys'
 import { SunPanel } from './sun'
@@ -18,10 +20,10 @@ import { TablesPanel } from './tables'
 import { ValuesPanel } from './values'
 import { ViewsPanel } from './views'
 
-export type PanelId = 'views' | 'storeys' | 'cut' | 'sun' | 'display' | 'values' | 'tables' | 'questions'
+export type PanelId = 'views' | 'storeys' | 'land' | 'cut' | 'sun' | 'display' | 'values' | 'tables' | 'questions'
 
 const PANELS: Array<{ id: PanelId & IconName; name: string }> = [
-  { id: 'views', name: 'Vues' }, { id: 'storeys', name: 'Étages' }, { id: 'cut', name: 'Coupe' }, { id: 'sun', name: 'Soleil' },
+  { id: 'views', name: 'Vues' }, { id: 'storeys', name: 'Étages' }, { id: 'land', name: 'Terrain' }, { id: 'cut', name: 'Coupe' }, { id: 'sun', name: 'Soleil' },
   { id: 'display', name: 'Affichage' }, { id: 'values', name: 'Valeurs' }, { id: 'tables', name: 'Tableaux' }, { id: 'questions', name: 'Questions' },
 ]
 
@@ -39,7 +41,8 @@ interface RailProps {
 
 /** The names of the panels, always in reach of the thumb. */
 export function Rail({ open, hasPicture, both, onOpen }: RailProps) {
-  const questions = useDesk((state) => state.questions.length)
+  // What the architect put off does not call any more. It stays in the list.
+  const questions = useDesk((state) => state.questions.filter(({ isLater }) => !isLater).length)
   const warnings = useDesk((state) => state.warnings.length)
   const count = questions + warnings
   const about = ['Questions', ...(questions > 0 ? [`${questions} à répondre`] : []), ...(warnings > 0 ? [`${warnings} à vérifier`] : [])].join(', ')
@@ -60,15 +63,21 @@ interface SidePanelProps {
   id: PanelId
   /** Opens the compositions at once, for who needs one to draw with. */
   isForAssembly: boolean
+  /** The part of the land that its panel shows first. */
+  landPart: Id | null
   hasPicture: boolean
   hasPlan: boolean
   onClose(): void
   onExport(): void
   /** Chooses elements and brings them in front of the eyes, on the screen that is in use. */
   onShow(ids: readonly Id[]): void
+  /** Opens one element on the plan, where its contour is drawn. */
+  onDraw(id: Id): void
+  /** Opens the plan on which the land is drawn, with one of its parts chosen. */
+  onDrawLand(part: Id | null): void
 }
 
-export function SidePanel({ id, isForAssembly, hasPicture, hasPlan, onClose, onExport, onShow }: SidePanelProps) {
+export function SidePanel({ id, isForAssembly, landPart, hasPicture, hasPlan, onClose, onExport, onShow, onDraw, onDrawLand }: SidePanelProps) {
   const { selection } = useWorkshop()
   const ids = useSelection((state) => state.ids)
   const { elements, sections, id: projectId } = useDesk((state) => state.project)
@@ -91,13 +100,26 @@ export function SidePanel({ id, isForAssembly, hasPicture, hasPlan, onClose, onE
     >
       {id === 'views' && <ViewsPanel onExport={onExport} />}
       {id === 'storeys' && <StoreysPanel />}
+      {id === 'land' && <LandFields part={landPart} onDraw={onDrawLand} />}
       {id === 'cut' && <CutPanel />}
       {id === 'sun' && <SunPanel />}
       {id === 'display' && <DisplayPanel />}
       {id === 'values' && (!hasChosen ? <ValuesPanel /> : section ? <SectionFields id={section.id} /> : <ElementPanel elements={chosen as unknown as Some<Element>} />)}
       {id === 'tables' && <TablesPanel />}
-      {id === 'questions' && <QuestionsPanel />}
+      {id === 'questions' && <Asked onShow={select} onDraw={onDraw} />}
     </Panel>
+  )
+}
+
+/** The questions and what to check. Each one that opens shows its place behind the panel. */
+function Asked({ onShow, onDraw }: Pick<SidePanelProps, 'onShow' | 'onDraw'>) {
+  const { desk } = useWorkshop()
+  const [project, questions, warnings, rooms] = [useDesk((state) => state.project), useDesk((state) => state.questions), useDesk((state) => state.warnings), useDesk((state) => state.rooms)]
+  return (
+    <Answers
+      project={project} questions={questions} warnings={warnings} rooms={rooms} run={desk.run} onUndo={desk.undo} onShow={onShow}
+      onDraw={(question) => { const [first] = toShow(project, question); if (first !== undefined) onDraw(first) }}
+    />
   )
 }
 

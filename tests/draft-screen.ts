@@ -19,8 +19,14 @@ class Box extends EventTarget {
   getBoundingClientRect() { return { left: 0, top: 0, right: SIZE.width, bottom: SIZE.height, ...SIZE } }
   setPointerCapture() {}
   focus() {}
-  contains() { return true }
-  closest() { return null }
+  /** The element around it, when it stands beside the plan. */
+  within: string | null
+  constructor(within: string | null = null) {
+    super()
+    this.within = within
+  }
+  contains(other: unknown) { return !(other instanceof Box) || other.within === null }
+  closest(selector: string) { return selector === this.within ? this : null }
   /** Nothing is looked at here: every pen stroke is accepted. */
   getContext() {
     return new Proxy({}, { get: (_, name) => (name === 'measureText' ? () => ({ width: 40 }) : () => {}), set: () => true })
@@ -63,8 +69,9 @@ export function createScreen(board: Board, before: Place | null = null) {
   if (!before) easel.state.set({ view: START })
   listenKeys({ root: frame as unknown as HTMLElement, board, easel, ask: (one) => asked.push(one) })
 
-  function send(target: EventTarget, type: string, fields: object) {
+  function send(target: EventTarget, type: string, fields: object, on?: EventTarget) {
     const event = Object.assign(new Event(type, { cancelable: true }), fields)
+    if (on) Object.defineProperty(event, 'target', { value: on })
     Object.defineProperty(event, 'timeStamp', { value: clock })
     target.dispatchEvent(event)
   }
@@ -136,8 +143,9 @@ export function createScreen(board: Board, before: Place | null = null) {
     finger: (id = 1) => pointer('touch', id),
     mouse: (button = 0) => pointer('mouse', 90, button),
     wheel: ([clientX, clientY]: Spot, deltaY: number) => send(frame, 'wheel', { clientX, clientY, deltaY, deltaMode: 0, ctrlKey: false }),
-    press(key: string, fields: object = {}) {
-      send(page, 'keydown', { key, code: '', ...fields })
+    /** `within` is where the keyboard is, when it is not on the plan. */
+    press(key: string, fields: object = {}, within?: string) {
+      send(page, 'keydown', { key, code: '', ...fields }, within === undefined ? undefined : new Box(within))
       draw()
     },
     release: (key: string) => send(page, 'keyup', { key }),

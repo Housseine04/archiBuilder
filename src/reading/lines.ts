@@ -2,7 +2,7 @@ import { LIMITS, RULES } from '../core/check'
 import { models } from '../library'
 import type { Point } from '../core/types'
 import { figureOf, metres } from './figures'
-import type { KeptReading, Kind, Part, Problem, Reading, Thing, Unit } from './types'
+import { VOID, type Drawn, type Figured, type KeptReading, type Kind, type Part, type Problem, type Reading, type Thing, type Unit } from './types'
 
 /** What Claude does not say about its certainty. */
 const UNSAID = 0.8
@@ -11,7 +11,7 @@ const MOST_TEXT = 80
 /** How far beyond the edge of a picture a point may be, in its pixels: a hand that points at the edge. */
 const EDGE = 3
 
-type Body<T> = T extends Thing ? Omit<T, 'id' | 'at' | 'certainty'> & { at?: Point; id?: string } : never
+type Body<T> = T extends Thing ? Omit<T, 'id' | 'at' | 'certainty' | 'others'> & { at?: Point; id?: string } : never
 
 /** Reads the lines of Claude. A line that is not understood is left out and said, and the others stay. */
 export function readLines({ lines, parts }: Pick<KeptReading, 'lines' | 'parts'>): { reading: Reading; problems: Problem[] } {
@@ -38,7 +38,7 @@ export function readLines({ lines, parts }: Pick<KeptReading, 'lines' | 'parts'>
       const { id = `${body.kind}${nth}`, at = placeOf(body), ...rest } = body
       if (reading.things.some((thing) => thing.id === id)) refuse(`« ${id} » est écrit deux fois`)
       if (rest.kind === 'opening' && rest.wall && !reading.things.some((thing) => thing.id === rest.wall)) refuse(`le mur « ${rest.wall} » n'est pas écrit plus haut`)
-      reading.things.push({ id, at, certainty, ...rest } as Thing)
+      reading.things.push({ id, at, certainty, ...rest, ...(Object.keys(words.others).length > 0 && { others: words.others }) } as Thing)
     } catch (error) {
       if (!(error instanceof Unreadable)) throw error
       problems.push({ line: index, text: error.message })
@@ -70,6 +70,8 @@ function written(lines: string): Array<readonly [number, string]> {
 }
 
 const QUOTED = /"[^"]*"/g
+/** The fewest points that go around something. */
+const OUTLINE = 3
 const SHOWS = { plan: 'plan', coupe: 'section', facade: 'elevation' } as const
 const UNITS: Record<string, Unit> = { m: 'm', cm: 'cm', mm: 'mm' }
 const ROLES = { ext: 'external', porteur: 'bearing', cloison: 'partition' } as const
@@ -85,22 +87,31 @@ const opening = (type: 'door' | 'window' | 'glazed' | 'void') => (words: Words):
 }
 const room = (use: 'interior' | 'terrace') => (words: Words): Body<Thing> =>
   ({ kind: 'room', use, at: words.point(), name: words.text() ?? refuse('il faut un nom entre guillemets'), ...optional('area', words.text()) })
+/** A cross on a plan often has no name. */
+const open = (words: Words): Body<Thing> => ({ kind: 'room', use: 'void', at: words.point(), name: words.text() ?? VOID })
 
 /** One line for each thing, as `guide.ts` explains them to Claude. */
 const THINGS: Record<string, (words: Words) => Body<Thing>> = {
-  cote: (words) => ({ kind: 'figure', ends: words.ends(), text: words.figure() }),
-  niveau: (words) => ({ kind: 'level', at: words.point(), text: words.figure(), ...optional('name', words.text()) }),
+  cote: (words) => ({ kind: 'figure', ends: words.ends(), text: words.figure('text') }),
+  niveau: (words) => ({ kind: 'level', at: words.point(), text: words.figure('text'), ...optional('name', words.text()) }),
   mur: (words) => ({
-    kind: 'wall', id: words.name(), role: words.one(ROLES), points: words.points(2), ...words.figures({ ep: 'thickness' }),
+    kind: 'wall', id: words.name(), role: words.one(ROLES), ...words.line(2), ...words.figures({ ep: 'thickness' }),
   }),
   porte: opening('door'), fenetre: opening('window'), baie: opening('glazed'), passage: opening('void'),
-  piece: room('interior'), terrasse: room('terrace'),
+  piece: room('interior'), terrasse: room('terrace'), vide: open,
+  limite: (words) => ({ kind: 'limit', ...words.line(2) }),
   escalier: (words) => ({
-    kind: 'stair', points: words.points(2), ...counted(words.figures({ l: 'width', n: 'risers' })), ...optional('steps', words.after('marches', () => [words.count(), words.count()] as const)),
+    kind: 'stair', ...words.line(2), ...counted(words.figures({ l: 'width', n: 'risers' })), ...optional('steps', words.after('marches', () => [words.count(), words.count()] as const)),
   }),
   poteau: (words) => ({ kind: 'block', type: 'pillar', ends: words.ends() }),
   ascenseur: (words) => ({ kind: 'block', type: 'lift', ends: words.ends() }),
-  garde: (words) => ({ kind: 'railing', points: words.points(2), ...words.figures({ h: 'height' }) }),
+  garde: (words) => ({ kind: 'railing', ...words.line(2), ...words.figures({ h: 'height' }) }),
+  plancher: (words) => ({ kind: 'slab', ...words.outline() }),
+  tremie: (words) => ({ kind: 'hole', ...words.outline() }),
+  toit: (words) => {
+    const outline = words.outline()
+    return { kind: 'roof', ...outline, ...optional('slopes', words.after('pentes', () => outline.points.map(() => words.slope()))) }
+  },
   dalle: (words) => ({ kind: 'floor', ends: words.ends(), ...words.figures({ ep: 'thickness' }) }),
   coupe: (words) => ({ kind: 'section', ends: words.ends(), name: words.text() ?? refuse('il faut un nom entre guillemets') }),
   meuble: (words) => ({ kind: 'item', at: words.point(), model: words.one(MODELS), rotation: words.number() }),
@@ -133,6 +144,8 @@ function placeOf(body: Body<Thing>): Point {
 class Words {
   private readonly words: string[]
   private readonly parts: readonly Part[]
+  /** The second readings met on the line, each with the figure that it belongs to. */
+  readonly others: { [field in Figured]?: string } = {}
 
   constructor(line: string, parts: readonly Part[]) {
     this.words = line.match(/"[^"]*"|[^\s"]+/g) ?? []
@@ -173,20 +186,33 @@ class Words {
     return text.length > MOST_TEXT ? refuse('un texte est trop long') : text || undefined
   }
 
-  /** A figure as it is written. */
-  figure(): string {
+  /** A figure as it is written. After `ou`, what else it may say. */
+  figure(of: Figured): string {
+    const text = this.digits()
+    const other = this.after('ou', () => this.digits())
+    if (other !== undefined && other !== text) this.others[of] = other
+    return text
+  }
+
+  private digits(): string {
     const text = this.text() ?? refuse('il faut un chiffre entre guillemets')
     const figure = figureOf(text)
     if (figure && Math.abs(metres(figure, 'mm')) > LIMITS.distance) refuse(`« ${text} » est trop grand`)
     return /\d/.test(text) ? text : refuse(`« ${text} » n'est pas un chiffre`)
   }
 
+  /** The slope that rises from a side: a figure, `?` when it is not written, or `-` for a gable. */
+  slope(): string | null {
+    for (const [sign, slope] of [['?', ''], ['-', null]] as const) if (this.after(sign, () => true)) return slope
+    return this.words[0]?.startsWith('"') ? this.digits() : refuse('il faut pour chaque côté une pente, ? ou -')
+  }
+
   /** Figures that each follow their word, in any order. */
-  figures<K extends string>(names: Readonly<Record<string, K>>): { [key in K]?: string } {
+  figures<K extends Figured>(names: Readonly<Record<string, K>>): { [key in K]?: string } {
     const found: { [key in K]?: string } = {}
     while (Object.hasOwn(names, this.words[0] ?? '')) {
       const key = names[this.words.shift()!]!
-      found[key] = this.figure()
+      found[key] = this.figure(key)
     }
     return found
   }
@@ -217,12 +243,30 @@ class Words {
     return apart(...ends) ? ends : refuse('les deux points sont au même endroit')
   }
 
-  points(least: number): Point[] {
+  /** Points that follow each other. `arc` comes before a point of the curve that goes from the point before it to the next one. */
+  line(least: number): Drawn {
     const points: Point[] = []
-    while (/^\d+:/.test(this.words[0] ?? '')) points.push(this.point())
+    const arcs: Record<number, Point> = {}
+    for (;;) {
+      if (/^\d+:/.test(this.words[0] ?? '')) points.push(this.point())
+      else {
+        const through = this.after('arc', () => this.point())
+        if (!through) break
+        if (points.length === 0 || arcs[points.length - 1]) refuse('un arc va entre deux points')
+        arcs[points.length - 1] = through
+      }
+    }
     if (points.length < least) refuse(`il faut au moins ${least} points`)
     if (points.some((point, i) => i > 0 && !apart(points[i - 1]!, point))) refuse('deux points de suite sont au même endroit')
-    return points
+    const isOpen = least < OUTLINE
+    if (isOpen && arcs[points.length - 1]) refuse('un arc va entre deux points')
+    return { points, ...(Object.keys(arcs).length > 0 && { arcs }) }
+  }
+
+  /** Points that go around something. The last one is joined to the first one, which need not be written twice. */
+  outline(): Drawn {
+    const drawn = this.line(OUTLINE)
+    return drawn.points.length > OUTLINE && !apart(drawn.points[0]!, drawn.points.at(-1)!) ? { ...drawn, points: drawn.points.slice(0, -1) } : drawn
   }
 
   certainty(): number {

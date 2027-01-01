@@ -1,5 +1,6 @@
 import { quoted } from '../core/french'
 import type { Item, Point, Project } from '../core/types'
+import { floorUnder } from '../core/solids'
 import { find } from '../core/values'
 import { modelOf, sizeOf, type LibraryPiece, type Model } from '../library'
 import { flat, missingValues, readingOf, shapeOf } from './reading'
@@ -20,7 +21,7 @@ export function makeItem(project: Project, item: Item): Shape {
   const model = modelOf(item.model)
   if (!model) return flat(project, item, `le modèle ${quoted(item.model)} n'existe pas dans la bibliothèque`, null, Number.NaN)
   const read = readingOf(project)
-  const floor = read.height({ level: find(project.storeys, item.storey)!.level }, '')
+  const floor = floorUnder(project, item) ?? read.height({ level: find(project.storeys, item.storey)!.level }, '')
   const angle = (item.rotation * Math.PI) / 180
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
   const [wide, deep, tall] = item.scale ?? [1, 1, 1]

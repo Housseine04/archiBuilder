@@ -3,7 +3,7 @@ import { quoted } from '../../core/french'
 import type { Id } from '../../core/types'
 import { find } from '../../core/values'
 import { useDesk } from '../context'
-import { typeset } from '../number'
+import { DOUBT, typeset } from '../number'
 import { AddDialog } from '../parts/add-dialog'
 import { NumberField } from '../parts/number-field'
 import { TextField } from '../parts/text-field'
@@ -35,7 +35,7 @@ export function AddLevel({ onClose }: { onClose(): void }) {
   return (
     <AddDialog title="Ajouter un niveau" label="Nom" onClose={onClose} onAdd={(name) => run(`Niveau ${quoted(name)}`, [addLevel(newId(), name, elevation)])}>
       <NumberField
-        label="Hauteur" note={elevation === null ? 'Vide : demandée plus tard' : 'Depuis le niveau 0,00'} value={elevation} unit="m" isPlain
+        label="Hauteur" note={elevation === null ? 'Vide : demandée plus tard' : 'Depuis le niveau 0,00'} value={elevation} unit="m" doubtful={DOUBT.level} isPlain
         onClear={() => (setElevation(null), null)} onChange={(value) => (setElevation(value), null)}
       />
     </AddDialog>

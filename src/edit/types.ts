@@ -6,15 +6,24 @@ import type { Command, Finish, Id, Item, Opening, Param, Point, Project, Railing
  */
 
 export type ToolId =
-  | 'select' | 'wall' | 'opening' | 'slab' | 'roof' | 'stair' | 'railing' | 'pillar' | 'lift' | 'footing' | 'room' | 'item' | 'section'
+  | 'select' | 'wall' | 'opening' | 'slab' | 'roof' | 'stair' | 'railing' | 'pillar' | 'lift' | 'footing' | 'room' | 'limit' | 'item' | 'section'
 
 /** What the next element will be. Kept while the architect goes on drawing. A value that was not given stays unknown and becomes a question. */
 export interface Choices {
   wall: Pick<Wall, 'assembly' | 'line' | 'external' | 'base' | 'top'> | null
   opening: Pick<Opening, 'kind' | 'width' | 'height' | 'sill' | 'leaf' | 'panels'>
-  /** Slabs, flat roofs: their composition and the level of their top. */
+  /** Slabs and roofs: their composition and the level of their top, along the edges of a sloped roof. */
   slab: { assembly: Id; level: Id } | null
-  roof: { assembly: Id; level: Id } | null
+  roof: {
+    assembly: Id
+    level: Id
+    /** Which sides get a slope: none when absent, the longest one, those along it, or all. */
+    form?: 'flat' | 'one' | 'two' | 'all'
+    /** The slope that the architect gave last. */
+    slope?: Value
+    /** What is drawn inside the roof that is selected: a hole through it when absent, a roof window or a dormer. */
+    draws?: 'hole' | 'window' | 'dormer'
+  } | null
   stair: Pick<Stair, 'width' | 'risers' | 'thickness' | 'from' | 'to'> & { corners: 'steps' | 'landing' } | null
   railing: Pick<Railing, 'height' | 'style'>
   /** Sides of a rectangular pillar. */
@@ -42,6 +51,8 @@ export type Overlay =
   | { kind: 'line'; points: Point[]; closed: boolean; look: 'axis' | 'guide' | 'selected' | 'hovered' }
   /** The point that will be taken, and why. */
   | { kind: 'snap'; at: Point; to: 'end' | 'wall' | 'middle' | 'crossing' | 'alignment' | 'angle' | 'close' }
+  /** Where walls that should meet leave something open. */
+  | { kind: 'fault'; at: Point }
   /** A figure beside what it measures. `field` tells which one a typed number replaces. */
   | { kind: 'measure'; from: Point; to: Point; value: number; field: string | null }
   /** Something to pull. */
@@ -54,6 +65,15 @@ export interface Entry {
   label: string
   unit: 'm' | 'deg' | 'count'
   value: number | null
+  /** Where its two ends are on the sheet, when the architect can choose the one that stays. */
+  ends?: readonly [start: string, end: string]
+}
+
+/** A figure given for an entry. `stays` is the end that does not move, the start unless it is said. */
+export interface Typed {
+  field: string
+  value: number
+  stays?: 'start' | 'end'
 }
 
 export interface BoardState {
@@ -61,6 +81,8 @@ export interface BoardState {
   tool: ToolId
   choices: Choices
   selected: readonly Id[]
+  /** Which hole of the selected floor or roof is chosen: it is then what « Supprimer » takes away. */
+  hole: number | null
   hovered: Id | null
   /** Something is started and not finished: a wall whose next point is awaited, an outline that is not closed. */
   isDrawing: boolean
@@ -89,7 +111,9 @@ export interface Board {
   tap(touch: Touch): void
 
   /** A figure typed for one of the `entries`. It wins over the hand. Gives the reason in French when it is refused. */
-  type(field: string, value: number): string | null
+  type(field: string, value: number, stays?: Typed['stays']): string | null
+  /** Shows what a figure would change while it is typed. Null when there is no figure any more. */
+  preview(typed: Typed | null): void
   /** Ends what is being drawn: Enter, or the last point touched again. */
   finish(): void
   /** Takes back the last point, or leaves the tool, or forgets the selection: Escape. */

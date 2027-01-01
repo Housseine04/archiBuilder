@@ -1,5 +1,8 @@
 import type { Command, ElevationView, Id, Point, Project, SectionLine } from '../../core/types'
 import { clean, known } from '../../core/values'
+import { facadeFacing } from '../../edit'
+import type { Display } from '../../view/types'
+import { levelText } from '../number'
 import type { PlanLines } from '../parts/plan-picture'
 
 const RAD = Math.PI / 180
@@ -58,13 +61,11 @@ export const turnSection = ({ id, from, to }: SectionLine): Command[] => [
   { do: 'set', in: 'sections', id, field: ['from'], to },
 ]
 
-const COMPASS = ['est', 'nord-est', 'nord', 'nord-ouest', 'ouest', 'sud-ouest', 'sud', 'sud-est']
-
-/** "Façade sud" when the north is known: a façade has the name of the side that it faces. Otherwise its number. */
+/** The side that it faces when the north is known, otherwise its number. */
 export function elevationName(project: Project, towards: number): string {
   const north = known(project.settings.north)
   const taken = new Set(Object.values(project.elevations).map(({ name }) => name))
-  const faces = north === undefined ? null : `Façade ${COMPASS[Math.round(whole(towards + 180 - north + 90) / 45) % 8]}`
+  const faces = north === undefined ? null : facadeFacing(towards, north)
   if (faces && !taken.has(faces)) return faces
   for (let i = taken.size + 1; ; i++) if (!taken.has(`Façade ${i}`)) return `Façade ${i}`
 }
@@ -77,3 +78,8 @@ export function newElevation(project: Project, id: Id): Command {
 }
 
 export const turnElevation = ({ id }: ElevationView, towards: number): Command[] => [{ do: 'set', in: 'elevations', id, field: ['towards'], to: whole(towards) }]
+
+export const cutText = (cut: NonNullable<Display['cut']>) => (cut.kind === 'horizontal' ? `Coupe à ${levelText(cut.height)}` : 'Coupe verticale')
+
+/** Whether a cut leaves nothing of a storey whose floor is at this height. */
+export const isCutAway = (cut: Display['cut'], floor: number | undefined) => cut?.kind === 'horizontal' && floor !== undefined && cut.height <= floor

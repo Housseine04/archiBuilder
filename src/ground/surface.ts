@@ -1,5 +1,6 @@
 import type { Point } from '../core/types'
 import type { Polygon } from '../plan/polygon'
+import { FAR } from './constants'
 import { heightOn, planeOf } from './plane'
 import { triangulate } from './triangles'
 import type { Place, Surface } from './types'
@@ -51,14 +52,14 @@ export function surfaceThrough(places: readonly Place[], lines: ReadonlyArray<re
   return { points, triangles: all, given: triangles.length }
 }
 
-/** Further than every place, on every side. */
+/** Further than every place and than the ground is shown, on every side. */
 function reachOf(points: readonly Point[]): number {
   const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)]
-  return 2 * Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + 1
+  return 2 * Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + FAR
 }
 
 /** The height of the land at a place. Undefined beyond the last triangles. */
-export function landAt({ points, triangles }: Surface, [x, y]: Point): number | undefined {
+export function landAt({ points, triangles }: { points: readonly Place[]; triangles: Surface['triangles'] }, [x, y]: Point): number | undefined {
   for (const [a, b, c] of triangles) {
     const corners = [points[a]!, points[b]!, points[c]!] as const
     const isInside = corners.every(([ax, ay], i) => {
@@ -100,11 +101,11 @@ export function landAlong({ points, triangles, given }: Surface, from: Point, to
   return stretches
 }
 
-/** Where a line goes through a triangle, its edges included. */
-function spanIn(corners: readonly [Place, Place, Place], [x, y]: Point, [dx, dy]: Point, length: number): [number, number] | null {
+/** Where a line goes through a convex ring that turns anticlockwise, its edges included. */
+export function spanIn(ring: ReadonlyArray<Place | Point>, [x, y]: Point, [dx, dy]: Point, length: number): [number, number] | null {
   let [start, end] = [0, length]
-  for (let i = 0; i < 3; i++) {
-    const [[ax, ay], [bx, by]] = [corners[i]!, corners[(i + 1) % 3]!]
+  for (let i = 0; i < ring.length; i++) {
+    const [[ax, ay], [bx, by]] = [ring[i]!, ring[(i + 1) % ring.length]!]
     const size = Math.hypot(bx - ax, by - ay)
     const gap = ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / size
     const gain = ((bx - ax) * dy - (by - ay) * dx) / size

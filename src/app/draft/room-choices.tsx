@@ -3,7 +3,9 @@ import { ROOM_USES } from '../options'
 import { ToggleSlot, Slot } from './fields'
 
 /** Names that need no keyboard. Any other one can be written. */
-const NAMES = ['Entrée', 'Séjour', 'Salle à manger', 'Cuisine', 'Chambre', 'Salle de bains', 'WC', 'Bureau', 'Dégagement', 'Cellier']
+const NAMES = ['Entrée', 'Séjour', 'Salle à manger', 'Cuisine', 'Chambre', 'Salle de bains', 'WC', 'Bureau', 'Dégagement', 'Cellier', 'Cave']
+/** The open part of a double height, and a duct. */
+const VOIDS = ['Double hauteur', 'Gaine']
 
 export function RoomChoices({ room, onChange }: { room: Choices['room']; onChange(room: Choices['room']): void }) {
   return (
@@ -17,7 +19,7 @@ export function RoomChoices({ room, onChange }: { room: Choices['room']; onChang
       </Slot>
       <ToggleSlot label="Usage" options={ROOM_USES} value={room.use} onChange={(use) => onChange({ ...room, use })} />
       <div className="draft-names" role="group" aria-label="Noms usuels">
-        {NAMES.map((name) => <button key={name} type="button" aria-pressed={name === room.name} onClick={() => onChange({ ...room, name })}>{name}</button>)}
+        {(room.use === 'void' ? VOIDS : NAMES).map((name) => <button key={name} type="button" aria-pressed={name === room.name} onClick={() => onChange({ ...room, name })}>{name}</button>)}
       </div>
     </>
   )
