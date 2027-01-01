@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useDesk, useStage, useWorkshop } from '../context'
 import { Dialog } from '../parts/dialog'
 import { Switch } from '../parts/switch'
-import { credited } from './credit'
 import { fileOf } from './deliver'
 import { useExport } from './working'
 
@@ -23,7 +22,7 @@ export function ImageDialog({ onClose }: { onClose(): void }) {
   async function make() {
     await run("Calcul de l'image", async ({ progress, signal }) => {
       const image = await stage.image({ width: size.width, height: size.height, soft: isSoft, progress, signal })
-      return { files: [fileOf(name, 'Vue 3D', 'png', await credited(image, desk.state.get().project))] }
+      return { files: [fileOf(name, 'Vue 3D', 'png', image)] }
     })
   }
 

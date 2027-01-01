@@ -32,6 +32,8 @@ export interface Lightbox {
   zoom(factor: number): void
   /** Brings a place of the view to the middle. */
   centre(x: number, y: number): void
+  /** The same from near, also before the table has its size. */
+  find(x: number, y: number): void
   slide(dx: number, dy: number): void
   dispose(): void
 }
@@ -40,6 +42,8 @@ export interface Lightbox {
 const GLASS = { radius: 68, away: 118, closer: 3 }
 const REST = 160
 const FINEST = 3
+/** How much larger than the whole sheet a place is shown when it is looked for. */
+const NEAR = 3
 /** White space around the whole sheet, in pixels. */
 const EDGE = 20
 
@@ -56,6 +60,8 @@ export function createLightbox(frame: HTMLElement, canvas: HTMLCanvasElement, gu
   let [asked, timer] = [0, 0]
   const motion = createMotion()
   let held: { view: View; at: Spot } | null = null
+  /** To be found once the table has its size. */
+  let sought: Spot | null = null
   const viewNow = () => state.get().view
 
   function draw() {
@@ -108,6 +114,15 @@ export function createLightbox(frame: HTMLElement, canvas: HTMLCanvasElement, gu
     ask()
     settle()
   }
+  function centre(x: number, y: number, scale = viewNow().scale) {
+    const { size } = state.get()
+    show({ scale, x: size.width / 2 - x * scale, y: size.height / 2 + y * scale })
+  }
+  function find(x: number, y: number) {
+    const { view, size } = state.get()
+    sought = size.width > 0 ? null : [x, y]
+    if (!sought) centre(x, y, Math.max(view.scale, whole(guest.box(), size).scale * NEAR))
+  }
   const slide = (dx: number, dy: number) => show({ ...viewNow(), x: viewNow().x + dx, y: viewNow().y + dy })
   const fit = () => {
     motion.stop()
@@ -151,6 +166,7 @@ export function createLightbox(frame: HTMLElement, canvas: HTMLCanvasElement, gu
     const view = viewNow()
     state.set({ size: after })
     show(isWhole ? whole(guest.box(), after) : recentred(view, before, after), isWhole)
+    if (sought) find(...sought)
     // At once: a canvas that changes its size is empty.
     draw()
   })
@@ -177,11 +193,7 @@ export function createLightbox(frame: HTMLElement, canvas: HTMLCanvasElement, gu
     repaint: ask,
     fit,
     zoom,
-    centre(x, y) {
-      const { view, size } = state.get()
-      show({ ...view, x: size.width / 2 - x * view.scale, y: size.height / 2 + y * view.scale })
-    },
-    slide,
+    centre, find, slide,
     dispose() {
       hands.dispose()
       motion.stop()

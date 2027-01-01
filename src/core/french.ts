@@ -41,7 +41,12 @@ const ELEMENTS: Record<Exclude<Element['type'], 'opening'>, Noun> = {
   item: noun('objet', 'objets'),
 }
 
+const PERSON = noun('personne', 'personnes', true)
+/** The models of the people of the library start so. */
+const PEOPLE = 'person-'
+
 export function nounOf(element: Element): Noun {
+  if (element.type === 'item' && element.model.startsWith(PEOPLE)) return PERSON
   return element.type === 'opening' ? OPENINGS[element.kind] : ELEMENTS[element.type]
 }
 

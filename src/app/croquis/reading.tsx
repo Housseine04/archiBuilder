@@ -11,7 +11,7 @@ import { NotesPanel } from './notes-panel'
 import { SheetTable } from './sheet-table'
 import type { Loaded } from './use-croquis'
 
-interface ReadingProps extends Omit<CroquisProps, 'run'> {
+interface ReadingProps extends Omit<CroquisProps, 'run' | 'neighbours'> {
   id: CroquisId
   loaded: Loaded | undefined
   choices: CroquisChoices

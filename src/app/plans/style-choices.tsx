@@ -51,7 +51,7 @@ interface ChoicesProps {
 /** Every choice of a style, one under the other. */
 export function StyleChoices({ style, onChange }: ChoicesProps) {
   const { lines, texts, font, cut, dimensions: { ends } } = mannerOf(style)
-  const { dimensions, hides = [], block } = style
+  const { dimensions, hides = [], people = false, block } = style
   const { unit = 'm', show = 'all' } = dimensions ?? {}
   const measure = (change: Partial<Dimensions>) => void onChange({ dimensions: { ...dimensions, ...change } })
   return (
@@ -84,6 +84,7 @@ export function StyleChoices({ style, onChange }: ChoicesProps) {
       {PARTS.map(([part, name]) => (
         <Switch key={part} label={name} isOn={!hides.includes(part)} onChange={(isOn) => void onChange({ hides: isOn ? hides.filter((one) => one !== part) : [...hides, part] })} />
       ))}
+      <Switch label="Personnes" isOn={people} onChange={(isOn) => void onChange({ people: isOn })} />
 
       <h3>Cartouche</h3>
       <BlockChoices block={block ?? {}} onChange={(change) => onChange({ block: { ...block, ...change } })} />

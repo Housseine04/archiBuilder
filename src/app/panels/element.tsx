@@ -2,12 +2,15 @@ import { capital, elementNames, fieldName, nounOf } from '../../core/french'
 import { storeysOf } from '../../core/storeys'
 import type { Element, Item, Opening, Room, Stair, Wall } from '../../core/types'
 import { find } from '../../core/values'
+import { isPerson } from '../../library'
 import { useDesk, useWorkshop } from '../context'
 import { typeset } from '../number'
 import { Fold } from '../parts/fold'
 import { useRefusal } from '../parts/refusal'
 import { SelectField } from '../parts/select-field'
 import { TextField } from '../parts/text-field'
+import { PeopleFields } from '../people/item-fields'
+import { Sources } from '../sheets/sources'
 import { titleOf } from '../titles'
 import { common, setAll, type Some } from './common'
 import { alike, ENDS, goesWith, heightAt, placesOf, removeAll, sharedValues, toStorey } from './element-commands'
@@ -51,7 +54,7 @@ export function ElementPanel({ elements }: { elements: Some<Element> }) {
       {isOne && stage.incomplete(element.id).map((text) => <p key={text} className="incomplete">{typeset(text)}</p>)}
       {openings && <OpeningFields openings={openings} />}
       {rooms && <RoomFields rooms={rooms} />}
-      {items && <ItemFields items={items} />}
+      {items && (items.every(({ model }) => isPerson(model)) ? <PeopleFields items={items} /> : <ItemFields items={items} />)}
       {elements.every((one) => 'assembly' in one) && <MadeOf elements={elements as Parameters<typeof MadeOf>[0]['elements']} />}
       {railings && <RailingFields railings={railings as Parameters<typeof RailingFields>[0]['railings']} />}
       {values.length > 0 && <section>{values.map(({ at, rule }) => <ParamField key={at.join('.')} places={placesOf(elements)} field={at} rule={rule} label={LABELS[`${element.type} ${at[0]}`] ?? capital(fieldName(at))} />)}</section>}
@@ -61,6 +64,7 @@ export function ElementPanel({ elements }: { elements: Some<Element> }) {
       {pillars && <PillarFinish pillars={pillars} />}
       {walls && <WallFinish walls={walls} />}
       {ends.map((end) => <EndFields key={end} elements={elements} end={end} isOnly={ends.length === 1} />)}
+      {isOne && <Sources places={[{ in: 'elements', id: element.id }]} />}
       <Fold label="Autres réglages">
         {isOne && !rooms && <NameField element={element} />}
         {openings && <ParamField places={placesOf(openings)} field={['position']} rule="distance" label={LABELS['opening position']!} />}

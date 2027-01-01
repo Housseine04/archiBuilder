@@ -33,6 +33,9 @@ export const NEW_STROKE = 4
 /** An item this close to a wall goes with its back against it. */
 export const BACKED = 0.25
 
+/** Someone this close to a seat sits down on it. */
+export const SEATED = 0.35
+
 /** How far a copy stands from what it copies, so that both are seen. */
 export const COPY = 0.5
 

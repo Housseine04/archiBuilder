@@ -9,7 +9,6 @@
 .sheets label.button input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .sheets label.button:focus-within, .sheets-foot label.button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sheets-foot label.button input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.sheets-foot .is-off { opacity: .32; }
 .sheets.is-empty .sheets-ways { grid-template-columns: 1fr 1fr; }
 
 /* List */
@@ -21,7 +20,11 @@
 .sheets-row[aria-current='true'] { color: var(--accent); }
 .sheets-small { display: grid; place-items: center; flex: none; width: 92px; height: 66px; border: 1px solid var(--rule); background: #fff; }
 .sheets-small img { max-width: 100%; max-height: 64px; }
+.sheets-small.is-empty { background: none; font-size: 12px; color: var(--quiet); }
 .sheets-row[aria-current='true'] .sheets-small { border-color: var(--accent); outline: 1px solid var(--accent); }
+
+.sheets-unused li { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.sheets-unused span:first-child { min-width: 0; overflow-wrap: anywhere; }
 
 /* One sheet */
 
@@ -34,6 +37,11 @@
 .sheets-header .button { padding-inline: 24px; }
 .sheets-back { display: none; }
 .sheets-finger { display: flex; align-items: center; gap: 8px; flex: none; min-height: var(--touch); padding: 0 8px; font-size: 14px; color: var(--quiet); }
+/* A mouse draws as the Pencil does, and has no camera. */
+@media not (any-pointer: coarse) {
+  .sheets-finger, .sheets-ways .button:has([capture]) { display: none; }
+  .sheets.is-empty .sheets-ways { grid-template-columns: minmax(0, 1fr); }
+}
 .sheets-finger[aria-checked='true'] { color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
 
 .sheets-desk { display: grid; grid-template-columns: minmax(0, 1fr) 340px; flex: 1; min-height: 0; }
@@ -43,6 +51,8 @@
 .sheets-zoom { position: absolute; right: 16px; bottom: calc(16px + var(--bottom)); display: grid; background: var(--paper); }
 .sheets-zoom button + button { border-top: 1px solid var(--rule); }
 .sheets-state { place-self: center; margin: auto; width: min(360px, calc(100% - 48px)); padding: 24px 0; text-align: center; color: var(--quiet); }
+.sheets-state .refusal { padding-top: 12px; }
+.sheets-state .button { position: relative; display: grid; place-items: center; margin-top: 14px; cursor: pointer; }
 .sheets-table .sheets-state { position: absolute; inset: 0; height: fit-content; padding: 16px 20px; background: var(--paper); color: var(--ink); }
 
 .sheets-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px calc(20px + var(--right)) calc(28px + var(--bottom)) 20px; border-left: 1px solid var(--rule); touch-action: pan-y; }
@@ -104,6 +114,7 @@
 .sheets-card .field input, .sheets-card .field select { width: 66%; }
 .sheets-foot { display: flex; align-items: center; gap: 12px; flex: none; padding: 12px calc(20px + var(--right)) calc(12px + var(--bottom)) 24px; border-top: 1px solid var(--rule); }
 .sheets-foot p:not(.refusal) { flex: 1; font-size: 14px; color: var(--quiet); }
+.sheets-foot .progress { flex: none; width: 160px; margin: 0; }
 
 /* Corners */
 
@@ -113,8 +124,6 @@
 .sheets-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 8px; }
 .sheets-turn { width: 100%; margin: 10px 0 20px; }
 .sheets-panel .incomplete { margin-top: 12px; }
-
-.sheets-underlay { width: 260px; }
 
 @media (max-width: 1100px) {
   .sheets { grid-template-columns: 212px minmax(0, 1fr); }

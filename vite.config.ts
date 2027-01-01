@@ -10,7 +10,7 @@ function contentPolicy(): Plugin {
     name: 'content-policy',
     transformIndexHtml: (_, { server }) => {
       // While developing, the server writes scripts and styles in the page and talks to it.
-      const policy = server ? { ...POLICY, 'script-src': "'self' 'unsafe-inline' 'wasm-unsafe-eval'", 'style-src': "'self' 'unsafe-inline'", 'connect-src': "'self' ws:" } : POLICY
+      const policy = server ? { ...POLICY, 'script-src': "'self' 'unsafe-inline' 'wasm-unsafe-eval'", 'style-src': "'self' 'unsafe-inline'", 'connect-src': `${POLICY['connect-src']} ws:` } : POLICY
       return [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: written(policy) }, injectTo: 'head-prepend' }]
     },
   }

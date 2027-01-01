@@ -47,6 +47,9 @@ describe('the lines of Claude', () => {
 
   test('can come in a list or in a block of code, with French quotation marks', () => {
     expect(things('```\n- cote 1:10,10 1:200,10 « 3,20 »\n* piece 1:50,50 “Séjour”\n```')).toMatchObject([{ text: '3,20' }, { name: 'Séjour' }])
+    // What Claude says around its block is for the architect, and a line that it forgot inside is still read.
+    const talked = readLines({ lines: 'Voici la feuille :\n```\ncote 1:10,10 1:200,10 "3,20"\nbalcon 1:3,4\n```\npiece 1:50,50 "Séjour"\nBonne journée.', parts: [OVERVIEW] })
+    expect([talked.reading.things.length, talked.problems.map(({ line }) => line)]).toEqual([2, [4]])
   })
 
   test('need the code of each picture that they use', () => {

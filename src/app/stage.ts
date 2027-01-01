@@ -119,7 +119,7 @@ export function createStage(desk: Desk, selection: Selection): Stage {
     viewer?.setShapes(made)
     look()
     // As the 3D view measures it, because a cut is placed from its middle.
-    const extent = joined([...boxes.values()].filter(({ max }) => max[2] > GROUND))
+    const extent = joined([...boxes].flatMap(([id, box]) => (box.max[2] > GROUND && !shapes.get(id)!.isPerson ? [box] : [])))
     const volumes = new Map([...boxes].filter(([id]) => shapes.get(id)!.pieces.length > 0))
     stands = standsOf(desk.state.get().project, scene!, volumes)
     state.set({ extent, canVisit: extent !== null && stands.length > 0 })
@@ -222,7 +222,7 @@ export function createStage(desk: Desk, selection: Selection): Stage {
       const holder = element.type === 'opening' ? project.elements[element.wall] : element
       const isOutside = (holder?.type === 'wall' && holder.external) || ['roof', 'railing', 'pillar'].includes(element.type)
       const storeys = new Set(found.map((id) => project.elements[id]?.storey))
-      show({ cut: null, apart: 0, storey: isOutside || storeys.size > 1 ? null : element.storey })
+      show({ cut: null, apart: 0, storey: isOutside || storeys.size > 1 ? null : element.storey, ...(found.some((id) => shapes.get(id)?.isPerson) && { people: true }) })
       const camera: SavedCamera = frameOf(around, state.get().extent ?? around, isOutside)
       viewer?.setCamera(camera)
     },
@@ -250,10 +250,11 @@ export function createStage(desk: Desk, selection: Selection): Stage {
     async pictures(views, order, progress) {
       const before = { ...ready().camera() }
       const { display } = state.get()
+      const { people } = display
       const images: Blob[] = []
       try {
         for (const [i, view] of views.entries()) {
-          show({ storey: null, apart: 0, cut: null, sun: null, selected: [], labels: false, furniture: true })
+          show({ storey: null, apart: 0, cut: null, sun: null, selected: [], labels: false, furniture: true, people })
           if (typeof view === 'object' && 'camera' in view) {
             show(displayOf(view.display))
             ready().setCamera(view.camera, { instant: true })

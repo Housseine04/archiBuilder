@@ -6,6 +6,7 @@ import { typeset, type Unit } from '../number'
 import { NumberField } from '../parts/number-field'
 import { useRefusal } from '../parts/refusal'
 import { followers } from '../sharing'
+import { Sources } from '../sheets/sources'
 import { usePanel } from './pages'
 
 export function QuestionsPanel() {
@@ -57,6 +58,7 @@ function QuestionItem({ question }: { question: Question }) {
           </>
         )}
       {refusal}
+      <Sources places={question.concerns} />
       <div className="question-links">
         <Show ids={elementsOf(project, question)} />
         {kind === 'contradiction' && <button type="button" className="link" onClick={() => tell(answer('keep'))}>Laisser tel quel</button>}

@@ -189,7 +189,8 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
   }
 
   /** What stands between the eye and the building goes down. During a visit everything stands. */
-  const clearView = (now: number, view: View) => stand.clearView(now, mode === 'visit' ? null : { eye: eyeOf(view), hero: { centre: building.centre(), reach: building.reach() } })
+  const hero = () => ({ centre: building.centre(), reach: building.reach() })
+  const clearView = (now: number, view: View) => stand.clearView(now, mode === 'visit' ? null : { eye: eyeOf(view), hero: hero() })
 
   function draw(now: number): boolean {
     const { width, height } = size()
@@ -199,7 +200,7 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
     shared.uPixel.value.set(2 / width, 2 / height)
     renderer.info.reset()
     const pace = moving ? 'moving' : 'still'
-    const more = [light.update(building.casters, shadowCorners(), pace), stand.update(building.casters, pace)].includes(true)
+    const more = [light.update(building.casters, shadowCorners(), pace, stand.foreground(hero())), stand.update(building.casters, pace)].includes(true)
     corners.measure(building.casters, camera, canvas.width, canvas.height)
     renderer.render(building.world, camera)
     calls = renderer.info.render.calls
@@ -431,7 +432,7 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
     aim({ ...view, field: (2 * Math.atan(Math.tan((view.field / 2) * RAD) * wider)) / RAD }, full.width / full.height)
     const css = size().height * wider
     if (sample !== null) for (const each of [light, stand]) each.sample(sample)
-    light.update(building.casters, shadowCorners(), 'whole')
+    light.update(building.casters, shadowCorners(), 'whole', stand.foreground(hero()))
     stand.update(building.casters, 'whole')
     // Each sample looks from a slightly different place in the pixel, which makes the edges smooth.
     const [dx, dy] = sample === null ? [0, 0] : [((sample * 0.7549) % 1) - 0.5, ((sample * 0.5698) % 1) - 0.5]
@@ -478,7 +479,7 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
       const known = display.sun !== null && north !== null && location !== null
       const to = known ? sunDirection(sunPosition(display.sun!.date, location.latitude, location.longitude), north) : null
       for (const each of [light, stand]) each.setSun(to)
-      if (display.storey !== before.storey || display.apart !== before.apart || display.cut !== before.cut || display.furniture !== before.furniture) show()
+      if (display.storey !== before.storey || display.apart !== before.apart || display.cut !== before.cut || display.furniture !== before.furniture || display.people !== before.people) show()
       if (display.apart !== before.apart) fitAgain(false)
       if (display.surroundings !== before.surroundings) {
         stand.show(display.surroundings)
@@ -550,7 +551,7 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
       cancelAnimationFrame(asked)
       asked = 0
     },
-    glb: (names = new Map()) => makeGlb([...building.solids.values()].map((solid) => solid.shape), names, scene, texture),
+    glb: (names = new Map()) => makeGlb([...building.solids.values()].flatMap(({ shape }) => (shape.isPerson && !display.people ? [] : shape)), names, scene, texture),
     stats: () => ({ triangles, drawCalls: calls, frameTime, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries }),
     dispose() {
       stop.abort()

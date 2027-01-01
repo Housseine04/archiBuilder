@@ -1,15 +1,17 @@
 import type { Point } from '../../core/types'
 import { known } from '../../core/values'
-import { boxOf } from '../../plan/polygon'
+import { boxesMeet, boxOf } from '../../plan/polygon'
 import { fromProject, toProject } from '../frame'
 import { isHidden, standingOf, treeStanding } from '../heights'
-import { OWNER, type AroundModel, type Extract, type HeightFrom, type ModelOrder } from '../types'
+import { OWNER, type AroundModel, type Beside, type Extract, type HeightFrom, type ModelOrder } from '../types'
 import { heightsOf, reliefMesh } from './ground'
 import { groundPicture } from './picture'
 import { createVolumes, laid } from './volumes'
 
 /** A tree is a ball on a pin, as in a model of cardboard: this part of its height, and never wider than this. */
 const CROWN = { share: 0.34, widest: 5 }
+/** What a drawing of the building and its neighbours can show, in metres from the building. */
+const BESIDE = 60
 /** Radius and sides of the ring that marks a tree without a height. */
 const RING = { radius: 1.2, sides: 10 }
 
@@ -26,6 +28,8 @@ export function makeModel({ relief, neighbours, trees, grounds: areas, radius }:
   const standing: number[] = []
   const balls: number[] = []
   const ballOwners: number[] = []
+  const beside: Beside[] = []
+  const building = boxOf(footprint.length > 0 ? footprint.flatMap(({ outer }) => outer) : [[0, 0]])
   const counts: AroundModel['counts'] = { measured: 0, architect: 0, storeys: 0, rule: 0, unknown: 0 }
 
   const stand = (at: Point, wide: number, base: number, top: number, from: HeightFrom) =>
@@ -45,10 +49,10 @@ export function makeModel({ relief, neighbours, trees, grounds: areas, radius }:
     const wide = Math.hypot(maxX - minX, maxY - minY) / 2
     const grounds = spots.map(ground)
     const [low, mean] = [Math.min(...grounds), grounds.reduce((sum, v) => sum + v, 0) / spots.length]
-    if (one.volume) {
-      const lowest = one.volume.points.reduce((least, v, i) => (i % 3 === 2 ? Math.min(least, v) : least), Infinity) - zero
-      volumes.solid(one, stand(middle, wide, low, lowest + top, from), place, zero, ground, one.height ? top / one.height : 1)
-    } else if (from === 'unknown') volumes.outline(outlines, stand(middle, wide, low, low, from), ground)
+    const foot = one.volume ? one.volume.points.reduce((least, v, i) => (i % 3 === 2 ? Math.min(least, v) : least), Infinity) - zero : mean
+    if (outlines.length > 0 && boxesMeet(building, { minX, minY, maxX, maxY }, BESIDE)) beside.push({ footprint: outlines, height: from === 'unknown' ? null : foot + top })
+    if (one.volume) volumes.solid(one, stand(middle, wide, low, foot + top, from), place, zero, ground, one.height ? top / one.height : 1)
+    else if (from === 'unknown') volumes.outline(outlines, stand(middle, wide, low, low, from), ground)
     else volumes.block(outlines, stand(middle, wide, low, mean + top, from), ground, bottom > 0 ? mean + bottom : null, mean + top)
   }
 
@@ -86,6 +90,6 @@ export function makeModel({ relief, neighbours, trees, grounds: areas, radius }:
     relief: shown,
     levels: { across: relief.across, heights: Float32Array.from(relief.heights, (height) => height - zero) },
     ground: groundPicture(areas, relief.reach, back), footprint,
-    centre: place([0, 0]), radius, low, high, counts,
+    centre: place([0, 0]), radius, low, high, counts, beside,
   }
 }

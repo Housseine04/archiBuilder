@@ -166,6 +166,8 @@ export const LIVE = { ping: 'ping', pong: 'pong', signedOut: 4401, gone: 4404 } 
 
 /** What the content is, whatever the name of the file says. */
 export type FileType = 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp' | 'image/heic'
+  /** What the maps gave of the surroundings: see src/around/file.ts. */
+  | 'application/vnd.archibuilder.surroundings'
 
 export interface StoredFile {
   id: Id
@@ -241,9 +243,12 @@ export interface Api extends ReadingApi {
   'POST /api/register': { takes: Ticket & { name: string; response: RegistrationResponseJSON }; gives: Registered }
   /** Open to whoever has the token. A wrong, ended or revoked link gives the same `missing`. */
   'GET /api/shared': { takes: null; gives: Shared }
+  /** The file of the surroundings, when the link shows them. */
+  'GET /api/shared/surroundings': { takes: null; gives: Blob }
 
   'POST /api/sign-out': { takes: null; gives: null }
-  'GET /api/devices': { takes: null; gives: { devices: Device[]; sessions: SignedIn[] } }
+  /** `handover`: until when the invitation of a new owner can be used, or null without one. */
+  'GET /api/devices': { takes: null; gives: { devices: Device[]; sessions: SignedIn[]; handover: number | null } }
   /** Also ends its sessions. Both end the connections of Claude that were let in from there, and every invitation that was not used yet. Signing out does not. */
   'DELETE /api/devices/:device': { takes: null; gives: null }
   'DELETE /api/sessions/:session': { takes: null; gives: null }

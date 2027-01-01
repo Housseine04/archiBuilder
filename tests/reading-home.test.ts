@@ -53,7 +53,7 @@ describe('without the connector, on this device', () => {
     await home.prepare('plan0', [OVERVIEW])
     await home.prepare('coupe', [OVERVIEW])
     await home.paste('plan0', groundLines())
-    const readings = createReadings(home)
+    const readings = createReadings(home, null)
     await readings.refresh()
     expect([...readings.state.get().sheets!.values()].map(({ sheet, reading }) => [sheet, reading !== null])).toEqual([['coupe', false], ['plan0', true]])
     await home.paste('coupe', sectionLines())

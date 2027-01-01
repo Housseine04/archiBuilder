@@ -54,7 +54,8 @@ export function createDrawings(shapes: () => ReadonlyMap<Id, Shape>) {
     },
     sheet: (project: Project, id: Drawing['id']) => get(project, id).sheet,
 
-    async pdf(project: Project, { drawings, pictures }: Asks['pdf']['ask']): Promise<Asks['pdf']['answer']> {
+    /** The croquis come last. */
+    async pdf(project: Project, { drawings, pictures }: Asks['pdf']['ask'], croquis: readonly Page[] = []): Promise<Asks['pdf']['answer']> {
       const all = drawings.map((id) => get(project, id).page)
       const pages = all.filter((page): page is Page => !('missing' in page))
       const notes = analyse(project).questions.map(({ text }) => text)
@@ -62,6 +63,7 @@ export function createDrawings(shapes: () => ReadonlyMap<Id, Shape>) {
         const page = picturePage(project, { title, notes, ...(await jpegOf(image)) })
         if (page) pages.push(page)
       }
+      pages.push(...croquis)
       return { pdf: pages.length > 0 ? await pagesPdf(pages) : null, left: all.filter((page): page is NotYet => 'missing' in page) }
     },
   }

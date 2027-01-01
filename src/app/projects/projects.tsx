@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { Id, Project } from '../../core/types'
 import type { Online } from '../../online/online'
 import type { Site } from '../../online/site'
+import { hasPictures } from '../../sheets/packing'
 import { useStore } from '../store'
 import { blank, type Desk } from '../desk'
 import { EXAMPLES, type ExampleId } from '../examples'
@@ -17,6 +18,7 @@ import { NameDialog } from '../parts/name-dialog'
 import { KEEPING_DAYS, type Shelf } from '../shelf'
 import { duplicate, nameOf, readFile, rename, saveCopy } from './actions'
 import { Card } from './card'
+import { CopyKept } from './copy-dialog'
 import { NewProject } from './new-project'
 import { troubleOf, TROUBLES, type Trouble } from './trouble'
 
@@ -50,6 +52,8 @@ export function Projects({ shelf, desk, online, site, trouble, onTrouble, onOpen
   const [search, setSearch] = useState('')
   const [asked, setAsked] = useState<Asked | null>(null)
   const [refusal, setRefusal] = useState<string | null>(null)
+  /** Projects whose sheets have pictures: what goes into their files is said first. */
+  const [copied, setCopied] = useState<Kept[] | null>(null)
   const [isStarting, setIsStarting] = useState(false)
   const [isInstalling, setIsInstalling] = useState(false)
   const file = useRef<HTMLInputElement>(null)
@@ -65,6 +69,8 @@ export function Projects({ shelf, desk, online, site, trouble, onTrouble, onOpen
   const examples = (Object.keys(EXAMPLES) as ExampleId[]).map((id) => all.get(id) ?? blank(id, id, null)).filter((kept) => isListed(kept, site))
   const broken = trouble && all.get(trouble.id)
 
+  const copy = (...kept: Kept[]) => (kept.some(({ project }) => hasPictures(project?.sheets ?? {})) ? setCopied(kept) : void saveCopy(shelf, ...kept))
+
   async function take(chosen: File | undefined) {
     if (!chosen) return
     const copy = await readFile(chosen)
@@ -79,7 +85,7 @@ export function Projects({ shelf, desk, online, site, trouble, onTrouble, onOpen
     return [
       ...(is ? [] : [{ name: 'Renommer', onChoose: () => setAsked({ what: 'rename', kept }) }, { name: 'Dupliquer', onChoose: () => void duplicate(shelf, kept) }]),
       ...(isIn && !isLost && canGoOnline(kept) ? [{ name: 'Mettre en ligne', onChoose: () => onBring(kept) }] : []),
-      { name: 'Enregistrer une copie', onChoose: () => void saveCopy(shelf, kept) },
+      { name: 'Enregistrer une copie', onChoose: () => copy(kept) },
       { name: 'Supprimer', onChoose: () => setAsked({ what: 'remove', kept }) },
     ]
   }
@@ -142,7 +148,8 @@ export function Projects({ shelf, desk, online, site, trouble, onTrouble, onOpen
         )}
       </div>
 
-      {isInstalling && <HomeScreen left={keptHere(all.values()).length} onSave={() => void saveCopy(shelf, ...keptHere(all.values()).filter((kept) => !troubleOf(kept)))} onClose={() => setIsInstalling(false)} />}
+      {isInstalling && <HomeScreen left={keptHere(all.values()).length} onSave={() => copy(...keptHere(all.values()).filter((kept) => !troubleOf(kept)))} onClose={() => setIsInstalling(false)} />}
+      {copied && <CopyKept shelf={shelf} all={copied} onClose={() => setCopied(null)} />}
       {asked?.what === 'rename' && (
         <NameDialog title="Renommer le projet" label="Nom du projet" name={nameOf(asked.kept)} onName={(name) => rename(shelf, desk, asked.kept, name)} onClose={() => setAsked(null)} />
       )}

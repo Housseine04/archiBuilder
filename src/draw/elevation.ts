@@ -50,10 +50,10 @@ export function elevationDrawing(project: Project, elevationId: Id, shapes: Read
     const onSheet = rings.map((ring) => ring.map(onPaper))
     return [{ kind: 'area', ink: 'finish', rings: onSheet, colour: toneOf(own, finish) }, ...(finish?.pattern === 'brick' ? courses(onSheet, mm) : [])]
   })
-  const building = [...tones, ...seenMarks(seen, isWaiting, mm)]
-  const box = boxOf(building)
+  const lines = seenMarks(seen, isWaiting, mm)
+  const box = boxOf([...tones, ...lines])
   const people = look.hides.has('people') ? [] : peopleMarks(project, shapes, elevation, { view: viewTowards(elevation.towards), screens: earth, from: NEAREST }, mm)
-  const marks = [...building, ...people, ...groundMarks(box, null, look), ...heightMarks(project, box, highestPoint(project), mm, look)]
+  const marks = [...tones, ...people, ...lines, ...groundMarks(box, null, look), ...heightMarks(project, box, highestPoint(project), mm, look)]
   const notes = notesFor(project, everything([...seen.shown, ...lacking.map((one) => one.id)]), lacking)
   return remakable(drawingOf({ id, title, scale, notes }, marks), project, 'elevation', (other) => elevationDrawing(other, elevationId, shapes))
 }

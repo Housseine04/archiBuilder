@@ -1,0 +1,5 @@
+.sources { margin: 4px 0 8px; }
+.sources li { border-bottom: 1px solid var(--rule); }
+.sources button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--touch); padding: 6px 0; font-size: 14px; line-height: 1.3; text-align: left; }
+.sources .icon { flex: none; width: 20px; height: 20px; color: var(--accent); }
+.sources button:active { background: var(--accent-wash); }

@@ -6,7 +6,7 @@ import { createSelection } from '../selection'
 import { createStage } from '../stage'
 import { WorkshopContext, type Workshop } from '../context'
 import { createGuestDesk } from './desk'
-import { GuestProject } from './guest-project'
+import { GuestProject, WHOLE } from './guest-project'
 import './online.css'
 
 /** Shows what a link gives instead of the app. `token` is the secret of the address. */
@@ -29,13 +29,15 @@ function Guest({ token }: { token: string }) {
       if (isGone) return
       document.title = shared.title
       const desk = createGuestDesk(shared)
+      const stage = createStage(desk, createSelection(desk))
+      stage.show(WHOLE)
       // Without a shelf: a client keeps nothing, and no screen of this page asks for it.
-      setAnswer({ is: 'here', workshop: { desk, stage: createStage(desk, createSelection(desk)), leave: () => undefined } as unknown as Workshop })
+      setAnswer({ is: 'here', workshop: { desk, stage, leave: () => undefined } as unknown as Workshop })
     }, (error: unknown) => { if (!isGone) setAnswer({ is: isRefused(error, 'missing') ? 'ended' : 'lost' }) })
     return () => { isGone = true }
   }, [token, attempt])
 
-  if (answer.is === 'here') return <WorkshopContext value={answer.workshop}><GuestProject /></WorkshopContext>
+  if (answer.is === 'here') return <WorkshopContext value={answer.workshop}><GuestProject whole={WHOLE} readSurroundings={() => ask('GET /api/shared/surroundings', { token })} /></WorkshopContext>
   if (answer.is === 'waiting') return <p className="loading" role="status">Chargement du projet</p>
   return (
     <div className="loading" role="alert">

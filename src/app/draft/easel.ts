@@ -37,6 +37,8 @@ export interface EaselState {
 export interface Easel {
   state: Store<EaselState>
   show(picture: Picture, below: readonly Mark[]): void
+  /** What lies under the plan changed. */
+  repaint(): void
   aid(change: Partial<Aids>): void
   zoom(factor: number): void
   fit(): void
@@ -62,7 +64,7 @@ const FINEST = 3
 const HERE: Point = [0, 0]
 const NOWHERE: Box = { minX: -EMPTY / 2, minY: -EMPTY / 2, maxX: EMPTY / 2, maxY: EMPTY / 2 }
 
-export function createEasel({ frame, plan, over }: Sheets, board: Board, before: Place | null, onFigure: (field: string) => void): Easel {
+export function createEasel({ frame, plan, over }: Sheets, board: Board, before: Place | null, onFigure: (field: string) => void, paintUnder?: (pen: CanvasRenderingContext2D, view: View, ratio: number) => void): Easel {
   const state = createStore<EaselState>({ view: before?.view ?? { x: 0, y: 0, scale: 1 }, size: { width: 0, height: 0 }, tip: null, pressed: null, isBusy: false, figures: [] })
   const aids: Aids = { isFree: false, isStraight: false, isSliding: false, hasMagnet: true, fingerDraws: false }
   const [planPen, overPen] = [plan.getContext('2d')!, over.getContext('2d')!]
@@ -120,6 +122,7 @@ export function createEasel({ frame, plan, over }: Sheets, board: Board, before:
       planPen.fillStyle = COLOUR.sheet
       planPen.fillRect(0, 0, size.width, size.height)
       paintGrid(planPen, view, size)
+      paintUnder?.(planPen, view, ratio)
       if (drawing) {
         paintBatches(planPen, drawing.below, view, ratio, { fill: COLOUR.below })
         paintBatches(planPen, drawing.batches, view, ratio)
@@ -279,7 +282,11 @@ export function createEasel({ frame, plan, over }: Sheets, board: Board, before:
       const { size } = state.get()
       if (isFirst && isWhole && size.width > 0) state.set({ view: whole(extent(), size) })
       // What is drawn on an empty sheet does not move it under the hand.
-      if (!isFirst && wasEmpty) isWhole = false
+      if (!isFirst && wasEmpty && box) isWhole = false
+      ask()
+    },
+    repaint() {
+      isPlanOld = true
       ask()
     },
     aid(change) {

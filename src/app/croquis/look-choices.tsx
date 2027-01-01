@@ -48,7 +48,7 @@ export function LookChoices({ project, sheet: { id, towards }, choices, onChange
       {id === 'plans' && <Roles project={project} choices={choices} onChange={onChange} />}
       <h3>Sur les croquis</h3>
       <Switch label="Ce que dit le projet" isOn={!choices.hides?.includes('facts')} onChange={(isOn) => onChange('Notes des croquis', (all) => withFacts(all, isOn))} />
-      {PEOPLED.includes(id) && <Switch label="Personnages" isOn={choices.people ?? false} onChange={(isOn) => onChange('Personnages des croquis', (all) => withPeople(all, isOn))} />}
+      {PEOPLED.includes(id) && <Switch label="Personnages, pour l'échelle" isOn={choices.people ?? false} onChange={(isOn) => onChange('Personnages des croquis', (all) => withPeople(all, isOn))} />}
     </>
   )
 }

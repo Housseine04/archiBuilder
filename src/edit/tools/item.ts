@@ -1,5 +1,5 @@
 import type { Item } from '../../core/types'
-import { modelOf } from '../../library'
+import { isPerson, modelOf } from '../../library'
 import { ghostsOf } from '../ghost'
 import { figuresOf, typedOn } from '../moving/figures'
 import { standing } from '../moving/items'
@@ -23,7 +23,7 @@ export const itemTool: MakeTool = (bench) => {
 
   function keep(item: Item) {
     const id = bench.id('item')
-    if (bench.put('Placer un meuble', [{ ...item, id }])) bench.select([id])
+    if (bench.put(isPerson(item.model) ? 'Placer une personne' : 'Placer un meuble', [{ ...item, id }])) bench.select([id])
   }
 
   return {
@@ -32,7 +32,7 @@ export const itemTool: MakeTool = (bench) => {
       if (!choice) return { isDrawing: false, overlay: [], entries: [], hint: NO_MODEL }
       const name = modelOf(choice.model)?.name
       const item = next()
-      const hint = `${isPressed ? 'Relâchez' : 'Touchez'} pour poser${name ? ` : ${name.toLowerCase()}` : ''}.`
+      const hint = `${isPressed ? 'Relâchez' : 'Touchez'} pour poser${isPerson(choice.model) ? ' une personne' : ''}${name ? ` : ${name.toLowerCase()}` : ''}.`
       if (!item) return { isDrawing: false, overlay: [], entries: [], hint }
       const { marks, entries } = figuresOf(bench.scene(), item)
       return { isDrawing: false, overlay: [...ghostsOf(bench.scene(), [item]), ...marks], entries, hint }

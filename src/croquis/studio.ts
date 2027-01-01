@@ -44,7 +44,7 @@ const NONE: readonly Neighbour[] = []
 /** `shapes` are those of the project that is asked for. `neighbours` has to give the same list until they change. */
 export function createStudio(shapes: () => ReadonlyMap<Id, Shape>, neighbours: () => readonly Neighbour[] = () => NONE): Studio {
   let drawn: { key: readonly unknown[]; subject: Subject; sketches: Map<CroquisId, Sketch> } | null = null
-  const made = new Map<CroquisId, { project: Project; croquis: Croquis; page: CroquisPage }>()
+  const made = new Map<CroquisId, { project: Project; beside: readonly Neighbour[]; croquis: Croquis; page: CroquisPage }>()
 
   function sketched(project: Project, id: CroquisId): { subject: Subject; sketch: Sketch } {
     const key = seenIn(project, neighbours())
@@ -56,10 +56,11 @@ export function createStudio(shapes: () => ReadonlyMap<Id, Shape>, neighbours: (
 
   function make(project: Project, id: CroquisId) {
     const known = made.get(id)
-    if (known?.project === project) return known
+    const beside = neighbours()
+    if (known?.project === project && known.beside === beside) return known
     const { subject, sketch } = sketched(project, id)
     const croquis = annotated(subject, id, sketch)
-    const one = { project, croquis, page: croquisPage(project, croquis, analyse(project).questions.map(({ text }) => text)) }
+    const one = { project, beside, croquis, page: croquisPage(project, croquis, analyse(project).questions.map(({ text }) => text)) }
     made.set(id, one)
     return one
   }
@@ -84,5 +85,5 @@ export function createStudio(shapes: () => ReadonlyMap<Id, Shape>, neighbours: (
 /** Everything that the drawing shows. What is written on it is added later. */
 function seenIn({ elements, globals, levels, storeys, assemblies, sections, elevations, settings }: Project, neighbours: readonly Neighbour[]): unknown[] {
   const { notes: _notes, facts: _facts, ...look } = settings.croquis ?? {}
-  return [elements, globals, levels, storeys, assemblies, sections, elevations, settings.north, settings.location, neighbours, JSON.stringify(look)]
+  return [elements, globals, levels, storeys, assemblies, sections, elevations, settings.north, settings.location, settings.around?.credits, neighbours, JSON.stringify(look)]
 }

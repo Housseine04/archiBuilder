@@ -1,14 +1,14 @@
 import { apply } from '../core'
 import type { Command, Id, Point, Project, Sheet } from '../core/types'
 import { metres as metresText } from '../core/french'
-import { find } from '../core/values'
+import { clean, find } from '../core/values'
 import { cornersOf, moveOnto } from './align'
 import { dimensionSteps } from './dimensions'
 import { facadeSteps } from './facade'
 import { elementId } from './ids'
 import { levelSteps } from './levels'
 import { readLines } from './lines'
-import { eyeOf, placingOf, shifted } from './place'
+import { eyeOf, isLaid, placingOf, shifted } from './place'
 import { planSteps } from './plan'
 import type { KeptReading, Note, Place, Reading, Step } from './types'
 import { uprightOf } from './upright'
@@ -109,7 +109,7 @@ export function wallsOf(project: Project, storey: Id, { sheet, used }: KeptReadi
 
 /** Lays a plan on the others. The first one starts at the bottom left corner of its façades. */
 export function laidOut(project: Project, sheet: Sheet, storey: Id, reading: Reading, place: Place): { place: Place; notes: Note[] } {
-  if (sheet.placed) return { place, notes: [] }
+  if (sheet.placed && sheet.placed.rotation !== 0) return { place, notes: [] }
   const walls = drawnWalls(reading.things, place, reading.unit)
   const corners: Point[] = [
     ...walls.flatMap(({ points }) => points),
@@ -117,10 +117,13 @@ export function laidOut(project: Project, sheet: Sheet, storey: Id, reading: Rea
   ]
   const order = find(project.storeys, storey)!.order
   const others = Object.values(project.storeys).sort((a, b) => Math.abs(a.order - order) - Math.abs(b.order - order)).map(({ id }) => cornersOf(project, id)).filter((found) => found.length > 0)
-  for (const other of others) {
-    const move = moveOnto(corners, other)
-    if (move) return { place: shifted(place, move), notes: [] }
+  const moves = others.map((other) => moveOnto(corners, other)).filter((move) => move !== null)
+  if (isLaid(sheet)) {
+    // The architect lays a sheet down by eye: its walls still meet those that are there.
+    const near = moves.find(([x, y]) => Math.hypot(x, y) <= place.precision)
+    return { place: near ? shifted(place, near) : place, notes: [] }
   }
+  if (moves[0]) return { place: shifted(place, moves[0]), notes: [] }
   if (corners.length === 0) return { place, notes: [] }
   const facades = walls.filter(({ thing }) => thing.role === 'external').flatMap(({ points }) => points)
   const from = facades.length > 0 ? facades : corners
@@ -129,4 +132,18 @@ export function laidOut(project: Project, sheet: Sheet, storey: Id, reading: Rea
     place: shifted(place, move),
     notes: others.length > 0 ? [{ sheet: sheet.id, at: null, text: "Ce plan n'a pas assez de murs en commun avec les autres étages : vérifiez sa position." }] : [],
   }
+}
+
+/** Where a plan lies in the building, as its own figures and walls say. Null for the other sheets, and when nothing gives a scale. */
+export function layingOf(project: Project, kept: KeptReading): NonNullable<Sheet['placed']> | null {
+  const sheet = find(project.sheets, kept.sheet)
+  const storey = sheet?.shows.kind === 'plan' ? find(project.storeys, sheet.shows.storey) : undefined
+  const { reading } = readLines(kept)
+  const placing = sheet && placingOf(reading, kept.parts, sheet)
+  if (!sheet?.size || !storey || !placing) return null
+  const { place: { measured, metresPerPixel } } = laidOut(project, sheet, storey.id, reading, placing.place)
+  // The figures do not all give the same scale to the hair: the middle of the sheet is where that shows the least.
+  const middle: Point = [sheet.size[0] / 2, sheet.size[1] / 2]
+  const [x, y] = measured(middle)
+  return { at: [clean(x - middle[0] * metresPerPixel), clean(y - middle[1] * metresPerPixel)], rotation: 0, metresPerPixel }
 }

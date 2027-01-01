@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { beneath } from '../../around/building'
 import { correct, hide, restore, standAt } from '../../around/commands'
 import { isHidden, standingOf, treeStanding } from '../../around/heights'
@@ -6,6 +6,7 @@ import type { Extract, HeightFrom } from '../../around/types'
 import type { Command, Id, Surroundings } from '../../core/types'
 import { known } from '../../core/values'
 import type { Polygon } from '../../plan/polygon'
+import { useDesk, useWorkshop } from '../context'
 import { typeset } from '../number'
 import { Icon } from '../parts/icons'
 import { NumberField } from '../parts/number-field'
@@ -44,6 +45,10 @@ interface PlanProps extends SitePlanProps {
 }
 
 function Plan({ bench, extract, around, footprint, north, onClose }: PlanProps) {
+  const { desk } = useWorkshop()
+  const canUndo = useDesk((state) => state.canUndo)
+  const canRedo = useDesk((state) => state.canRedo)
+  const dialog = useRef<HTMLDialogElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const board = useRef<ReturnType<typeof createSiteBoard> | null>(null)
@@ -66,6 +71,11 @@ function Plan({ bench, extract, around, footprint, north, onClose }: PlanProps) 
   const doPut = useRef(put)
   doPut.current = put
 
+  useLayoutEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
   useEffect(() => {
     const made = createSiteBoard(frame.current!, canvas.current!, shown, { place: (next) => void doPut.current(next), select: setSelected, placing: setPlacing })
     board.current = made
@@ -78,10 +88,14 @@ function Plan({ bench, extract, around, footprint, north, onClose }: PlanProps) 
   const slide = (by: readonly [number, number]) => put({ grip: 'move', to: { ...placement, at: [placement.at[0] + by[0], placement.at[1] + by[1]] }, moved: 0, turned: 0, along: null })
 
   return (
-    <section className="around-site" aria-label="Plan du site">
+    <dialog ref={dialog} className="around-site" aria-label="Plan du site" onCancel={(event) => { event.preventDefault(); onClose() }} onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation() }}>
       <header>
         <h2>Plan du site</h2>
         <p>Faites glisser le bâtiment pour le déplacer, son anneau pour le tourner. Touchez un voisin pour le corriger.</p>
+        <div>
+          <button type="button" className="icon-button" aria-label="Annuler" disabled={!canUndo} onClick={desk.undo}><Icon name="undo" /></button>
+          <button type="button" className="icon-button" aria-label="Rétablir" disabled={!canRedo} onClick={desk.redo}><Icon name="redo" /></button>
+        </div>
         <button type="button" className="icon-button" aria-label="Fermer le plan du site" onClick={onClose}><Icon name="close" /></button>
       </header>
       <div className="around-stage">
@@ -124,7 +138,7 @@ function Plan({ bench, extract, around, footprint, north, onClose }: PlanProps) 
           </>
         )}
       </div>
-    </section>
+    </dialog>
   )
 }
 

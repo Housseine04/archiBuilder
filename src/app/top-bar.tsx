@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
+import { hasPictures } from '../sheets/packing'
 import { useDesk, useShelf, useStage, useWorkshop } from './context'
 import { EXAMPLES } from './examples'
 import { useNavigation } from './navigation'
@@ -7,6 +8,7 @@ import { PARTS } from './part-list'
 import { Icon } from './parts/icons'
 import { NameDialog } from './parts/name-dialog'
 import { needsCopy, saveCopy, saveCopyOf, uncopiedText } from './projects/actions'
+import { CopyKept, CopyOpen } from './projects/copy-dialog'
 import { ResetDialog } from './projects/projects'
 import { SettingsDialog } from './projects/settings-form'
 import { useStore } from './store'
@@ -75,7 +77,7 @@ function ProjectMenu() {
   const id = useDesk((state) => state.id)
   const name = useDesk((state) => state.project.name)
   const kept = useShelf((state) => (line ? undefined : state.all.get(id)))
-  const [asked, setAsked] = useState<'settings' | 'rename' | 'reset' | null>(null)
+  const [asked, setAsked] = useState<'settings' | 'rename' | 'copy' | 'reset' | null>(null)
   const [entry, setEntry] = useState<PartEntry | null>(null)
   const isDue = kept !== undefined && needsCopy(kept)
   const close = () => document.getElementById('project-menu')?.hidePopover()
@@ -96,11 +98,11 @@ function ProjectMenu() {
         <button type="button" onClick={choose(() => setAsked('settings'))}>Réglages du projet</button>
         {!example && <button type="button" onClick={choose(() => setAsked('rename'))}>Renommer</button>}
         {kept && (
-          <button type="button" onClick={choose(() => void saveCopy(shelf, kept))}>
+          <button type="button" onClick={choose(() => (hasPictures(kept.project?.sheets ?? {}) ? setAsked('copy') : void saveCopy(shelf, kept)))}>
             <span>Enregistrer une copie{isDue && <small>{uncopiedText(kept.uncopied)}</small>}</span>
           </button>
         )}
-        {line && <button type="button" onClick={choose(() => void saveCopyOf(desk.state.get()))}>Enregistrer une copie</button>}
+        {line && <button type="button" onClick={choose(() => (hasPictures(desk.state.get().project.sheets) ? setAsked('copy') : void saveCopyOf(desk.state.get())))}>Enregistrer une copie</button>}
         {ENTRIES.filter(({ isFor }) => isFor(workshop)).map((entry) => (
           <button key={entry.name} type="button" onClick={choose(() => (typeof entry.opens === 'string' ? openPanel(entry.opens) : setEntry(entry)))}>{entry.name}</button>
         ))}
@@ -108,6 +110,7 @@ function ProjectMenu() {
       </div>
       {asked === 'settings' && <SettingsDialog onClose={() => setAsked(null)} />}
       {asked === 'rename' && <NameDialog title="Renommer le projet" label="Nom du projet" name={name} onName={(next) => desk.run('Nom du projet', [{ do: 'rename', name: next }])} onClose={() => setAsked(null)} />}
+      {asked === 'copy' && (kept ? <CopyKept shelf={shelf} all={[kept]} onClose={() => setAsked(null)} /> : <CopyOpen onClose={() => setAsked(null)} />)}
       {asked === 'reset' && <ResetDialog onClose={() => setAsked(null)} onReset={desk.reset} />}
       {entry && typeof entry.opens !== 'string' && <Suspense><entry.opens onClose={() => setEntry(null)} /></Suspense>}
     </>

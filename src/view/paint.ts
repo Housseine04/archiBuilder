@@ -8,12 +8,12 @@ import { skinOf, type Skin } from './crease'
 import { HATCHED, type Looks } from './looks'
 
 /** What is drawn together. `glass` also holds the outlines that wait for a height: neither they nor the linings throw a shadow. */
-export type Kind = 'body' | 'item' | 'glass' | 'lining'
-export const KINDS: readonly Kind[] = ['body', 'item', 'glass', 'lining']
+export type Kind = 'body' | 'item' | 'person' | 'glass' | 'lining'
+export const KINDS: readonly Kind[] = ['body', 'item', 'person', 'glass', 'lining']
 
 /** The pieces of a shape with their colours, and the looks taken for them. `level` is the floor of its storey. */
 export function paintShape(shape: Shape, level: number, finishes: ReadonlyMap<Id, Finish>, looks: Looks): { sorted: Record<Kind, Painted[]>; used: number[] } {
-  const sorted: Record<Kind, Painted[]> = { body: [], item: [], glass: [], lining: [] }
+  const sorted: Record<Kind, Painted[]> = { body: [], item: [], person: [], glass: [], lining: [] }
   const used: number[] = []
 
   function paintOf(piece: Piece, finish: Finish | undefined): Painted['paint'] {
@@ -29,8 +29,8 @@ export function paintShape(shape: Shape, level: number, finishes: ReadonlyMap<Id
   const top = coping && lowest(coping)
   for (const piece of shape.pieces) {
     const finish = piece.finish === null ? undefined : finishes.get(piece.finish)
-    const kind = shape.type === 'item' ? 'item' : piece.role === 'lining' ? 'lining' : piece.role === 'glass' || finish?.pattern === 'glass' ? 'glass' : 'body'
-    const skin = skinOf(piece.positions, piece.indices)
+    const kind = shape.isPerson ? 'person' : shape.type === 'item' ? 'item' : piece.role === 'lining' ? 'lining' : piece.role === 'glass' || finish?.pattern === 'glass' ? 'glass' : 'body'
+    const skin = skinOf(piece.positions, piece.indices, shape.isPerson)
     sorted[kind].push({ ...skin, ...(top !== undefined && piece !== coping && { edges: without(skin.edges, top) }), paint: paintOf(piece, finish) })
   }
   if (shape.outline) sorted.glass.push({ ...flatSkin(shape.outline.polygon, shape.outline.z ?? level), paint: [0, 0, 0, HATCHED] })

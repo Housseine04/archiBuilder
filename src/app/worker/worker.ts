@@ -42,6 +42,7 @@ async function handle(message: ToWorker): Promise<void> {
 let shown: ReadonlyMap<Id, Shape> = new Map()
 void starting.then((shaper) => { shown = shaper.all() }, () => undefined)
 const drawings = createDrawings(() => shown)
+const croquis = createCroquis(() => current(), () => shown)
 
 const current = (): Project => {
   if (!project) throw new Error('No project yet')
@@ -52,8 +53,8 @@ const ANSWERS: { [K in About]: (what: Asks[K]['ask']) => Asks[K]['answer'] | Pro
   texture: ({ finish, pixels }) => textureOf(finish, pixels),
   sheet: ({ id }) => drawings.sheet(current(), id),
   map: ({ storey }) => storeyMap(current(), storey),
-  pdf: (what) => drawings.pdf(current(), what),
-  ...createCroquis(current, () => shown),
+  pdf: async (what) => drawings.pdf(current(), what, what.croquis ? await croquis.pages(what.croquis) : []),
+  croquis: croquis.sheet,
 }
 
 /** The volumes stay here for the sections and façades, so the page gets copies. */

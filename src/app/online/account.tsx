@@ -1,20 +1,24 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { invitationAddress } from '../../online/address'
 import type { Online } from '../../online/online'
-import type { Device, Invitation, SignedIn } from '../../online/types'
+import type { Api, Invitation } from '../../online/types'
 import { typeset } from '../number'
 import { Dialog } from '../parts/dialog'
+import { later } from '../parts/later'
+import { createGate, type Ask } from '../reading/gate'
 import { useStore } from '../store'
 import { NewCodes } from './codes'
 import { SendAddress } from './send-address'
 import { gone, useTask } from './use-task'
 import { onDay, until } from './when'
 
+const ClaudeSetup = later(() => import('../reading/claude-setup').then((made) => made.ClaudeSetup))
+
 /** Below this number of codes, one is reminded to make new ones. */
 const FEW = 3
 
 type Shown =
-  | { is: 'list' }
+  | { is: 'list' | 'claude' }
   /** `after`: what was just removed, and may have been in other hands. */
   | { is: 'codes'; after: string | null }
   | { is: 'invitation' | 'handover'; invitation: Invitation }
@@ -27,8 +31,9 @@ type Shown =
 export function AccountDialog({ online, onClose }: { online: Online; onClose(): void }) {
   const { client: { ask }, account } = online
   const me = useStore(account.state, (state) => state.me)
-  const [known, setKnown] = useState<{ devices: Device[]; sessions: SignedIn[] } | null>(null)
+  const [known, setKnown] = useState<Api['GET /api/devices']['gives'] | null>(null)
   const [shown, setShown] = useState<Shown>({ is: 'list' })
+  const [gate] = useState(() => createGate(ask as Ask))
   const { run, useReading, isBusy, refusal } = useTask()
 
   const read = async () => setKnown(await ask('GET /api/devices'))
@@ -45,8 +50,15 @@ export function AccountDialog({ online, onClose }: { online: Online; onClose(): 
     setShown({ is, invitation })
   })
 
+  const keepApp = () => run(async () => {
+    await ask('DELETE /api/handover')
+    setShown({ is: 'list' })
+    await read()
+  })
+
   const askToSignOut = () => run(async () => setShown({ is: 'signing-out', waiting: await online.countWaiting() }))
 
+  if (shown.is === 'claude') return <Suspense><ClaudeSetup gate={gate} onClose={list} /></Suspense>
   if (shown.is === 'codes') {
     const { after } = shown
     return (
@@ -69,7 +81,7 @@ export function AccountDialog({ online, onClose }: { online: Online; onClose(): 
         <p className="note is-quiet">Valable {until(ends)}, une seule fois.</p>
         {refusal}
         <div className="dialog-buttons">
-          {isHandover && <button type="button" className="button" disabled={isBusy} onClick={() => void run(async () => { await ask('DELETE /api/handover'); setShown({ is: 'list' }) })}>Ne plus transmettre</button>}
+          {isHandover && <button type="button" className="button" disabled={isBusy} onClick={() => void keepApp()}>Ne plus transmettre</button>}
           <button type="button" className="button" onClick={list}>Terminé</button>
         </div>
       </Dialog>
@@ -150,12 +162,23 @@ export function AccountDialog({ online, onClose }: { online: Online; onClose(): 
         ))}
       </ul>
 
+      <h3>Claude</h3>
+      <button type="button" className="link" disabled={isBusy} onClick={() => setShown({ is: 'claude' })}>Votre compte Claude</button>
+
       <h3>Codes de secours<span className="figure">{codesLeft === 1 ? 'il en reste 1' : `il en reste ${codesLeft}`}</span></h3>
       {codesLeft < FEW && <p className="incomplete">Faites de nouveaux codes : sans eux, perdre vos appareils ferme votre compte.</p>}
       <button type="button" className="link" disabled={isBusy} onClick={() => setShown({ is: 'codes', after: null })}>Faire de nouveaux codes</button>
+
+      <h3>Un autre architecte</h3>
+      {typeof known?.handover === 'number' && (
+        <>
+          <p className="incomplete">L'adresse pour transmettre l'app peut servir {until(known.handover)}.</p>
+          <button type="button" className="link" disabled={isBusy} onClick={() => void keepApp()}>Ne plus transmettre</button>
+        </>
+      )}
+      <button type="button" className="link" disabled={isBusy} onClick={() => setShown({ is: 'handing-over' })}>Transmettre l'app</button>
       {refusal}
       <div className="dialog-buttons">
-        <button type="button" className="button" disabled={isBusy} onClick={() => setShown({ is: 'handing-over' })}>Transmettre l'app</button>
         <button type="button" className="button" disabled={isBusy} onClick={() => void askToSignOut()}>Se déconnecter</button>
         <button type="button" className="button is-main" onClick={onClose}>Fermer</button>
       </div>

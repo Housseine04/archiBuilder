@@ -123,6 +123,15 @@ export interface AroundModel {
   high: number
   /** How many neighbours are shown by each kind of height, for the legend. */
   counts: Record<HeightFrom, number>
+  /** Those near the building, for the croquis. */
+  beside: Beside[]
+}
+
+/** A neighbour as a drawing needs it, in project axes. */
+export interface Beside {
+  footprint: Polygon[]
+  /** Of its top, from level 0.00. Null when only its outline is known. */
+  height: number | null
 }
 
 /** What a model is made from. */

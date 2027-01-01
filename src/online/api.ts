@@ -46,7 +46,7 @@ export function createClient(fetch: (address: string, init: RequestInit) => Prom
   return {
     async ask(what, ...[given]) {
       const { at, body, query, token, signal } = (given ?? {}) as { at?: Record<string, string>; body?: unknown; query?: Record<string, string>; token?: string; signal?: AbortSignal }
-      const isBytes = body instanceof Blob || /\/(copy|files\/:file)$/.test(what)
+      const isBytes = body instanceof Blob || /\/(copy|surroundings|files\/:file)$/.test(what)
       const patience = AbortSignal.timeout(isBytes ? PATIENCE.bytes : PATIENCE.words)
       const address = addressOf(what, at) + (query ? `?${new URLSearchParams(query)}` : '')
       const headers = { ...(body !== undefined && !isBytes && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) }

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { garmentsOf, withColour, withLook, withPosture } from '../src/app/people/choice'
 import { enliven } from '../src/app/people/enliven'
-import { shapesShown, withoutPeople } from '../src/app/people/shown'
 import { createSession } from '../src/core/session'
 import type { Element, Id, Item, Opening, Point, Project } from '../src/core/types'
 import { isPerson, modelOf, sizeOf } from '../src/library'
@@ -36,12 +35,12 @@ describe('« Animer la scène » in the villa', () => {
   const inRoom = (room: string) => people.filter(({ id }) => id.startsWith(`${room}-person-`))
 
   test('someone comes in, people sit and talk in the living room and at the table, and the terrace is lived in', () => {
-    expect(inRoom('ground-hall').map(({ model }) => model)).toEqual(['person-bag'])
+    expect(inRoom('ground-hall').map(({ model }) => model)).toEqual(['person-bag', 'person-walking'])
     expect(inRoom('ground-living-room').map(({ model }) => model)).toEqual(['person-sofa', 'person-talking'])
     expect(inRoom('ground-dining-room').map(({ model }) => model)).toEqual(['person-table', 'person-table'])
     expect(inRoom('second-terrace')).toHaveLength(2)
-    // A few people give the scale: 1 + 2 living rooms of 2 + 2 at the table + 2 outdoor places of 2.
-    expect(people).toHaveLength(11)
+    // A few people give the scale: 2 at the front door + 2 living rooms of 2 + 2 at the table + 2 outdoor places of 2.
+    expect(people).toHaveLength(12)
   })
 
   test('who comes in has the front door behind, and the one who talks looks at the one who sits', () => {
@@ -96,7 +95,7 @@ describe('« Animer la scène » in the villa', () => {
     const result = session.run(scene.commands, { author: 'architect', label: scene.label })
     expect(result.ok).toBe(true)
     expect(session.history()).toHaveLength(1)
-    expect(Object.values(session.project.elements).filter((one) => one.type === 'item' && isPerson(one.model))).toHaveLength(11)
+    expect(Object.values(session.project.elements).filter((one) => one.type === 'item' && isPerson(one.model))).toHaveLength(12)
     session.undo()
     expect(session.project.elements).toEqual(villa.elements)
   })
@@ -134,9 +133,20 @@ describe('« Animer la scène » in one room', () => {
 
   test('an entrance needs a door to the outside', () => {
     const hall = building(roomWith('hall', 'Entrée', box(3, 4), [['door', 1, 1, 0.9]]))
-    expect(added(hall).map(({ model }) => model)).toEqual(['person-bag'])
+    const [visitor, next] = added(hall) as [Item, Item]
+    // The door is in the south wall, from 1.00 to 1.90 m. Who walks to it outside looks to the north as well, at 180 degrees.
+    expect([visitor.model, next.model]).toEqual(['person-bag', 'person-walking'])
+    expect(visitor.at[1]).toBeGreaterThan(0)
+    expect(next.at).toEqual([1.45, -2.4])
+    expect([visitor.rotation, next.rotation]).toEqual([180, 180])
     const inside = { ...hall, elements: Object.fromEntries(Object.entries(hall.elements).map(([id, one]) => [id, one.type === 'wall' ? { ...one, external: false } : one])) }
     expect(enliven(inside)).toBeNull()
+  })
+
+  test('nobody stands in the air before a door that is not at the level of the ground', () => {
+    const hall = building(roomWith('hall', 'Entrée', box(3, 4), [['door', 1, 1, 0.9]]))
+    const raised = { ...hall, levels: { ...hall.levels, level: { ...hall.levels.level!, elevation: known(1.2) } } }
+    expect(added(raised).map(({ model }) => model)).toEqual(['person-bag'])
   })
 
   test('sits on the sofa of the living room, or talks when there is none', () => {
@@ -192,27 +202,6 @@ describe('choosing a person', () => {
     const shape = makeItem(villa, { ...item('someone', red.model, [2, 2]), ...red })
     expect(shape.pieces.filter(({ colour }) => colour === '#aa3355')).toHaveLength(1)
     expect(withColour(red, 'first', undefined)).toEqual(walker)
-  })
-})
-
-describe('while the people are hidden', () => {
-  const project = withItems(building(roomWith('living', 'Séjour', box(5, 4.5), [])), item('sofa', 'sofa', [2.5, 4]), item('someone', 'person-standing', [2, 2]))
-
-  test('the maquette gets no volume for them, and everything else', async () => {
-    const shaper = await createShaper()
-    const shapes = shaper.update(project)
-    expect(shapes.get('someone')!.pieces.length).toBeGreaterThan(0)
-    const hidden = shapesShown(project, shapes, false)
-    expect(hidden.get('someone')).toBeNull()
-    expect([...hidden].filter(([, shape]) => shape === null)).toHaveLength(1)
-    expect(hidden.get('sofa')).toBe(shapes.get('sofa'))
-    expect(shapesShown(project, shapes, true)).toBe(shapes)
-    shaper.dispose()
-  })
-
-  test('the drawings are made from a building with nobody in it', () => {
-    expect(Object.keys(project.elements).filter((id) => !withoutPeople(project).elements[id])).toEqual(['someone'])
-    expect(withoutPeople(project)).toBe(withoutPeople(project))
   })
 })
 

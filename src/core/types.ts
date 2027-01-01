@@ -283,6 +283,8 @@ export interface Sheet {
   shows: { kind: 'plan'; storey: Id } | { kind: 'section'; section: Id } | { kind: 'elevation'; side: Id } | { kind: 'unknown' }
   /** Size of the straightened picture in pixels. The picture itself is kept beside the project, never in it. */
   size?: readonly [width: number, height: number]
+  /** The original file, kept beside the project. The pages of a PDF share it. */
+  file?: { id: Id; name: string }
   /** How the picture lies in what it shows, once its scale is set: `at` is its bottom left corner, in metres. For a plan, project axes. */
   placed?: { at: Point; rotation: number; metresPerPixel: number }
   /**

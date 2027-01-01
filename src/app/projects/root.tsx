@@ -13,6 +13,7 @@ import { VERSION, type Kept, type SavedView } from '../keep'
 import { typeset } from '../number'
 import { AccountDialog } from '../online/account'
 import { BringDialog } from '../online/bring'
+import { NewCodes } from '../online/codes'
 import { createOnlineDesk } from '../online/desk'
 import { OnlineFrame } from '../online/frame'
 import { SignIn } from '../online/sign-in'
@@ -49,12 +50,13 @@ const isOpen = (workshop: Workshop | null, { where, id }: Spot) =>
   workshop !== null && workshop.desk.state.get().id === id && (workshop.line ? 'online' : 'here') === where
 
 /** The way in, one project, or the list of all of them in front of it. */
-export function Root({ shelf, online, site, update, first, invitation, entrance }: RootProps) {
+export function Root({ shelf, online, site, update, first, invitation: invited, entrance }: RootProps) {
+  const [invitation, setInvitation] = useState(invited)
   const [workshop, setWorkshop] = useState<Workshop | null>(null)
   const [isListing, setIsListing] = useState(first === 'list')
   const [isSigningIn, setIsSigningIn] = useState(first === 'sign-in')
   const [isOpening, setIsOpening] = useState(false)
-  const [asked, setAsked] = useState<'account' | { bring: readonly Kept[] } | null>(null)
+  const [asked, setAsked] = useState<'account' | 'codes' | { bring: readonly Kept[] } | null>(null)
   const [query, setQuery] = useState(entrance)
   const [trouble, setTrouble] = useState<{ id: Id; is: Trouble } | null>(null)
   /** What went wrong on the way to the server. */
@@ -63,6 +65,7 @@ export function Root({ shelf, online, site, update, first, invitation, entrance 
   const turn = useRef(0)
   const current = useRef<Workshop | null>(null)
   const isIn = useStore(online.account.state, ({ me }) => me?.isSignedIn === true)
+  const isTakenOut = useStore(online.state, (state) => state.isTakenOut)
   const open = workshop && !workshop.line ? workshop.desk.state.get().id : undefined
   /** Another tab may have deleted it, or be the one of a newer app. */
   const isGone = useStore(shelf.state, ({ all }) => {
@@ -138,7 +141,10 @@ export function Root({ shelf, online, site, update, first, invitation, entrance 
 
   function signedIn(isNewDevice: boolean) {
     setIsSigningIn(false)
+    // It serves once.
+    setInvitation(null)
     if (!workshop) setIsListing(true)
+    if (areCodesDue()) return setAsked('codes')
     const able = toBring(shelf.state.get().all.values(), isNewDevice ? [] : recall('staying') ?? [])
     if (able.length === 0 || query) return
     remember('staying', able.map(({ id }) => id))
@@ -150,6 +156,9 @@ export function Root({ shelf, online, site, update, first, invitation, entrance 
     const now = shelf.state.get().all.get(id)
     if (now?.revision === revision) shelf.put({ ...now, removed: Date.now() })
   }
+
+  /** Nobody said that the last ones were kept: the page closed too early, or the connection was lost while they came. */
+  const areCodesDue = () => recall('codes') !== null && !online.connection.state.get().isLost
 
   function leaveAccount() {
     setAsked(null)
@@ -164,11 +173,18 @@ export function Root({ shelf, online, site, update, first, invitation, entrance 
 
   useEffect(() => {
     if (typeof first === 'object') show(first)
+    if (isIn && areCodesDue()) setAsked('codes')
     // A project opens at once, also when the connection is lost in the meantime.
     void loadApp().catch(() => undefined)
   }, [])
 
   useEffect(() => { if (isGone) drop() }, [isGone])
+
+  useEffect(() => {
+    if (!isTakenOut) return
+    leaveAccount()
+    setProblem({ title: 'Connexion fermée', text: 'La connexion de cet appareil a été fermée depuis un autre. Les copies de vos projets en ligne ne sont plus ici. Les projets gardés seulement sur cet appareil y sont toujours.' })
+  }, [isTakenOut])
 
   // Behind the list, a project that was deleted makes room without a word. In front, the frame says it.
   useEffect(() => { if (isListing && end === 'gone') drop() }, [isListing, end])
@@ -197,7 +213,13 @@ export function Root({ shelf, online, site, update, first, invitation, entrance 
         />
       )}
       {asked === 'account' && <AccountDialog online={online} onClose={leaveAccount} />}
-      {asked !== null && asked !== 'account' && <BringDialog bring={bring} projects={asked.bring} onBrought={takeAway} onClose={() => setAsked(null)} />}
+      {asked === 'codes' && (
+        <NewCodes
+          online={online} title="Vos codes de secours" no="Plus tard" onNo={() => setAsked(null)} onClose={() => setAsked(null)}
+          why="Ceux qui ont été faits sur cet appareil n'ont peut-être pas été gardés, et ne peuvent plus être montrés. Ils ouvrent votre compte si vous perdez vos appareils."
+        />
+      )}
+      {asked !== null && typeof asked === 'object' && <BringDialog bring={bring} projects={asked.bring} onBrought={takeAway} onClose={() => setAsked(null)} />}
       {query && isIn && !isSigningIn && (
         <Entrance query={query} ask={(what, order) => online.account.confirmed(() => online.client.ask(what, order as never))} onClose={() => setQuery(null)} />
       )}

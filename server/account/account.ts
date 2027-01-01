@@ -1,4 +1,4 @@
-import type { Device, Invitation, Me, Registered, SignedIn } from '../../src/online/types'
+import type { Api, Device, Invitation, Me, Registered } from '../../src/online/types'
 import { fields, json, name } from '../given'
 import { DEVICE_INVITATION, HANDOVER_INVITATION, MINUTE, PROVED, SESSION_IDLE } from '../limits'
 import { invalid, missing, Refusal } from '../refusal'
@@ -267,10 +267,11 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
     signOut: (print: string): string | null =>
       store.all<{ id: string }>('DELETE FROM sessions WHERE print = ? RETURNING id', print)[0]?.id ?? null,
 
-    devices: (print: string): { devices: Device[]; sessions: SignedIn[] } => ({
+    devices: (print: string): Api['GET /api/devices']['gives'] => ({
       devices: store.all<DeviceRow>('SELECT * FROM passkeys ORDER BY added').map(({ id, name, host, added, used }) => ({ id, name, host, added, used })),
       sessions: store.all<SessionRow>('SELECT * FROM sessions WHERE seen > ? ORDER BY seen DESC', now() - SESSION_IDLE)
         .map(({ id, device, since, seen, print: own }) => ({ id, device, since, seen, isThis: own === print })),
+      handover: store.all<{ ends: number }>("SELECT ends FROM invitations WHERE grants = 'owner' AND ends > ?", now())[0]?.ends ?? null,
     }),
 
     /** Gives the sessions that ended with it. */

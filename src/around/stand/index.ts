@@ -14,7 +14,7 @@ import { MARGIN } from '../constants'
 import { hiding, type Hero } from '../model/hiding'
 import { landOf, type Land } from '../model/land'
 import { OWNER, type AroundModel, type Mesh as Shape } from '../types'
-import { LINES, MELTS, TONES } from './looks'
+import { FOREGROUND, LINES, MELTS, TONES } from './looks'
 import * as shaders from './shaders'
 
 /** The neighbourhood in the viewer. It takes four draws in a picture, whatever its size. */
@@ -32,6 +32,8 @@ export interface Stand extends Land {
    * True while something still moves. `now` is in milliseconds, Infinity for a picture that waits for nothing.
    */
   clearView(now: number, view: { eye: Spot3; hero: Hero } | null): boolean
+  /** The ground around the building where the shadows of the neighbours are seen from nearby: they get the fine map. */
+  foreground(hero: Hero): Spot3[]
   /** How far the last thing is from a place. */
   farFrom(eye: Spot3): number
   setSun: Light['setSun']
@@ -198,6 +200,10 @@ export function createStand(renderer: WebGLRenderer, shared: Shared): Stand {
       }
       if (hasMoved) things!.needsUpdate = true
       return isMoving
+    },
+    foreground({ centre: [x, y], reach }) {
+      const far = reach * FOREGROUND
+      return isShown() ? [[-far, -far], [far, -far], [far, far], [-far, far]].map(([dx, dy]): Spot3 => [x + dx!, y + dy!, land!.ground(x + dx!, y + dy!)]) : []
     },
     farFrom([x, y, z]) {
       return Math.max(0, ...corners.map((corner) => new Vector3(...corner).distanceTo(new Vector3(x, y, z))))

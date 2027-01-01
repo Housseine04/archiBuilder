@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { isRefused, reasonOf } from '../../online/api'
+import { isRefused, Lost, reasonOf } from '../../online/api'
 import type { Online } from '../../online/online'
 import { typeset } from '../number'
 
@@ -8,15 +8,15 @@ export function useTask() {
   const [reason, setReason] = useState<string | null>(null)
   const [isBusy, setIsBusy] = useState(false)
 
-  /** Gives true once it is done. */
-  async function run(job: () => Promise<unknown>): Promise<boolean> {
+  /** Gives true once it is done. `lost`: what to say when nobody knows whether it is. */
+  async function run(job: () => Promise<unknown>, lost?: string): Promise<boolean> {
     setReason(null)
     setIsBusy(true)
     try {
       await job()
       return true
     } catch (error) {
-      setReason(reasonOf(error))
+      setReason(lost !== undefined && error instanceof Lost ? lost : reasonOf(error))
       return false
     } finally {
       setIsBusy(false)

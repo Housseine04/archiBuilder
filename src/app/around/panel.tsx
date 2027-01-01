@@ -7,34 +7,31 @@ import type { Extract } from '../../around/types'
 import type { Command, Surroundings } from '../../core/types'
 import { known } from '../../core/values'
 import type { Polygon } from '../../plan/polygon'
+import { useStage, useWorkshop } from '../context'
 import { typeset } from '../number'
 import { Fold } from '../parts/fold'
 import { NumberField } from '../parts/number-field'
 import { useRefusal } from '../parts/refusal'
 import { Switch } from '../parts/switch'
 import { useStore } from '../store'
-import type { AroundBench } from './bench'
 import { Legend } from './legend'
+import { useAround } from './own'
 import { PlaceDialog } from './place'
 import { middleAt, standing } from './placing'
+import { SitePlan } from './site'
 import './around.css'
-
-interface AroundPanelProps {
-  bench: AroundBench
-  /** Whether the 3D view shows them: `display.surroundings`. */
-  isShown: boolean
-  onShow(isShown: boolean): void
-  /** Opens the plan of the site over the whole window. */
-  onSite(): void
-}
 
 type Run = (label: string, commands: Command[]) => string | null
 
 /** Everything about the surroundings of a project: their place, what they still need, their sources, and their end. */
-export function AroundPanel({ bench, isShown, onShow, onSite }: AroundPanelProps) {
+export function AroundPanel() {
+  const bench = useAround()
+  const { stage } = useWorkshop()
+  const isShown = useStage(({ display }) => display.surroundings)
   const { settings } = useStore(bench.desk.state, ({ project }) => project)
   const { extract, footprint, model, isWorking, trouble } = useStore(bench.state, (state) => state)
   const [isPlacing, setIsPlacing] = useState(false)
+  const [isOnSite, setIsOnSite] = useState(false)
   const { tell, refusal } = useRefusal()
   const { around } = settings
   const north = known(settings.north)
@@ -57,15 +54,20 @@ export function AroundPanel({ bench, isShown, onShow, onSite }: AroundPanelProps
 
   return (
     <>
-      <Switch label="Afficher les alentours" isOn={isShown} onChange={onShow} />
-      {trouble && <p className="refusal" role="alert">{typeset(trouble)}</p>}
+      <Switch label="Afficher les alentours" isOn={isShown} onChange={(surroundings) => stage.show({ surroundings })} />
+      {trouble && (
+        <div role="alert">
+          <p className="refusal">{typeset(trouble)}</p>
+          <button type="button" className="button" onClick={bench.retry}>Réessayer</button>
+        </div>
+      )}
       {isWorking && <p className="note is-quiet" role="status">Calcul des alentours…</p>}
       {refusal}
       {extract && (
         <>
           <Under extract={extract} around={around} north={north} footprint={footprint} run={run} />
           {north === undefined && <p className="incomplete">{typeset('La direction du nord manque : sans elle, les alentours ne se placent pas. Tournez le bâtiment sur le plan du site.')}</p>}
-          <button type="button" className="button around-wide" onClick={onSite}>Placer le bâtiment sur le plan du site</button>
+          <button type="button" className="button around-wide" onClick={() => setIsOnSite(true)}>Placer le bâtiment sur le plan du site</button>
           <Zero extract={extract} around={around} north={north} footprint={footprint} run={run} />
           <Heights extract={extract} around={around} run={run} />
           {model && extract.neighbours.length > 0 && <Legend extract={extract} around={around} />}
@@ -82,6 +84,7 @@ export function AroundPanel({ bench, isShown, onShow, onSite }: AroundPanelProps
       <button type="button" className="link" onClick={() => setIsPlacing(true)}>Choisir un autre lieu ou mettre à jour</button>
       <button type="button" className="link" onClick={() => run('Alentours retirés', removeSurroundings())}>Retirer les alentours</button>
       {dialog}
+      {isOnSite && <SitePlan bench={bench} onClose={() => setIsOnSite(false)} />}
     </>
   )
 }

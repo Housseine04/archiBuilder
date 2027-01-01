@@ -1,0 +1,18 @@
+.under-plan { position: absolute; top: 12px; left: 12px; border: 1px solid var(--rule); background: var(--paper); }
+.under-plan-name { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--touch); padding: 0 14px 0 10px; font-size: 14px; color: var(--quiet); }
+.under-plan-name.is-on { color: var(--accent); }
+.under-plan-name .icon:last-child:not(:first-child) { margin-left: auto; color: var(--quiet); }
+.under-plan.is-open { width: 272px; }
+.under-plan-body { padding: 0 14px 8px; }
+.under-plan-body > div + div { border-top: 1px solid var(--rule); }
+
+@container draft (max-width: 640px) {
+  .under-plan { top: 8px; left: 8px; }
+  .under-plan:not(.is-open) .under-plan-name { padding: 0 10px; }
+  .under-plan:not(.is-open) .under-plan-name span { position: absolute; opacity: 0; }
+  .under-plan.is-open { width: 236px; }
+}
+
+@container draft (max-width: 640px) and (max-height: 460px) {
+  .under-plan { display: none; }
+}

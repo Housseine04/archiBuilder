@@ -24,6 +24,8 @@ interface OnlineProjectsProps {
   onAccount(): void
 }
 
+const PERHAPS = "La connexion a été perdue en route. La liste montrera si c'est fait : regardez-la avant de recommencer."
+
 type Asked = { what: 'rename' | 'remove'; card: ProjectCard } | { what: 'links'; card: ProjectCard; project: Project } | { what: 'undo'; card: ProjectCard; opened: Opened }
 
 /** The part of the list that is online: the same on every device of the architect. */
@@ -34,6 +36,8 @@ export function OnlineProjects({ online, isFound, onOpen, onSignIn, onAccount }:
   const [asked, setAsked] = useState<Asked | null>(null)
   const { run, refusal } = useTask()
   useEffect(() => { void online.refresh() }, [online])
+  /** What the list shows once it is done. */
+  const act = (job: () => Promise<void>) => void run(job, PERHAPS)
 
   if (!me?.isSignedIn) {
     return (
@@ -65,10 +69,10 @@ export function OnlineProjects({ online, isFound, onOpen, onSignIn, onAccount }:
   const actionsOf = (card: ProjectCard) => (isLost ? [] : [
     { name: 'Liens pour vos clients', onChoose: () => void showLinks(card) },
     { name: 'Renommer', onChoose: () => setAsked({ what: 'rename', card }) },
-    { name: 'Dupliquer', onChoose: () => void run(() => online.duplicate(card.id, `${card.name} (copie)`)) },
+    { name: 'Dupliquer', onChoose: () => act(() => online.duplicate(card.id, `${card.name} (copie)`)) },
     { name: 'Annuler la dernière étape', onChoose: () => void showLastStep(card) },
-    { name: 'Télécharger une copie complète', onChoose: () => download(card.id) },
-    { name: card.isArchived ? 'Sortir des archives' : 'Archiver', onChoose: () => void run(() => online.change(card.id, { isArchived: !card.isArchived })) },
+    { name: 'Télécharger une copie complète', onChoose: () => void run(() => download(online, card.id)) },
+    { name: card.isArchived ? 'Sortir des archives' : 'Archiver', onChoose: () => act(() => online.change(card.id, { isArchived: !card.isArchived })) },
     { name: 'Supprimer', onChoose: () => setAsked({ what: 'remove', card }) },
   ])
   const list = (some: ProjectCard[], label: string) => (
@@ -101,7 +105,7 @@ export function OnlineProjects({ online, isFound, onOpen, onSignIn, onAccount }:
             {removed.map((card) => (
               <li key={card.id}>
                 <span className="removed-name">{card.name}<small>{`effacé pour de bon ${onDay(card.removed!.ends)}`}</small></span>
-                <button type="button" className="button" disabled={isLost} onClick={() => void run(() => online.takeBack(card.id))}>Reprendre</button>
+                <button type="button" className="button" disabled={isLost} onClick={() => act(() => online.takeBack(card.id))}>Reprendre</button>
               </li>
             ))}
           </ul>
@@ -113,14 +117,14 @@ export function OnlineProjects({ online, isFound, onOpen, onSignIn, onAccount }:
       {asked?.what === 'undo' && (
         <UndoDialog
           name={asked.card.name} opened={asked.opened} onClose={() => setAsked(null)}
-          onUndo={() => { setAsked(null); void run(() => online.undo(asked.card.id, asked.opened.version)) }}
+          onUndo={() => { setAsked(null); act(() => online.undo(asked.card.id, asked.opened.version)) }}
         />
       )}
       {asked?.what === 'rename' && (
         <NameDialog
           title="Renommer le projet" label="Nom du projet" name={asked.card.name} onClose={() => setAsked(null)}
           onName={(name) => {
-            void run(() => online.change(asked.card.id, { name }))
+            act(() => online.change(asked.card.id, { name }))
             return null
           }}
         />
@@ -130,7 +134,7 @@ export function OnlineProjects({ online, isFound, onOpen, onSignIn, onAccount }:
           <p>{typeset("Ses liens ne s'ouvriront plus. Vous pourrez le reprendre pendant 30 jours, dans « Supprimés récemment ».")}</p>
           <div className="dialog-buttons">
             <button type="button" className="button" onClick={() => setAsked(null)}>Garder</button>
-            <button type="button" className="button is-main" onClick={() => { setAsked(null); void run(() => online.remove(asked.card.id)) }}>Supprimer</button>
+            <button type="button" className="button is-main" onClick={() => { setAsked(null); act(() => online.remove(asked.card.id)) }}>Supprimer</button>
           </div>
         </Dialog>
       )}
@@ -139,7 +143,9 @@ export function OnlineProjects({ online, isFound, onOpen, onSignIn, onAccount }:
 }
 
 /** The server makes the file while it is sent, so the browser saves it without going through the page. */
-function download(id: Id) {
+async function download(online: Online, id: Id) {
+  // The browser would save a refusal as a file, without a word: what would stop it is asked first.
+  await online.client.ask('GET /api/projects/:id', { at: { id } })
   const link = document.createElement('a')
   link.href = addressOf('GET /api/projects/:id/copy', { id })
   link.download = ''

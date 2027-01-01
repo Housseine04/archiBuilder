@@ -25,13 +25,13 @@ export const hasManner = (style: DrawingStyle | undefined, manner: Manner): bool
 /** Only what differs from the drawings of the app. Without any choice left, there is no style. */
 export function tidied(style: DrawingStyle): DrawingStyle | undefined {
   const { lines, texts, font, cut, dimensions: { ends } } = mannerOf(style)
-  const { dimensions: { unit = 'm', show = 'all' } = {}, hides = [], block: { place = 'right', logo, lines: more = [] } = {} } = style
+  const { dimensions: { unit = 'm', show = 'all' } = {}, hides = [], people = false, block: { place = 'right', logo, lines: more = [] } = {} } = style
   const dimensions = { ...(ends !== 'tick' && { ends }), ...(unit !== 'm' && { unit }), ...(show !== 'all' && { show }) }
   const block = { ...(place !== 'right' && { place }), ...(logo && { logo }), ...(more.length > 0 && { lines: more }) }
   const next: DrawingStyle = {
     ...(lines !== 1 && { lines }), ...(texts !== 1 && { texts }), ...(font !== 'sans' && { font }),
     ...((cut.look !== 'layers' || cut.colour) && { cut }),
-    ...(Object.keys(dimensions).length > 0 && { dimensions }), ...(hides.length > 0 && { hides }), ...(Object.keys(block).length > 0 && { block }),
+    ...(Object.keys(dimensions).length > 0 && { dimensions }), ...(hides.length > 0 && { hides }), ...(people && { people }), ...(Object.keys(block).length > 0 && { block }),
   }
   return Object.keys(next).length > 0 ? next : undefined
 }

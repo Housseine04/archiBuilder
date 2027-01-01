@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import type { CroquisChoices, CroquisNote } from '../src/core/types'
 import { createSession } from '../src/project'
 import { CROQUIS } from '../src/croquis'
-import { croquisCommand, hidden, hungOn, moved, noted, removed, rewritten, withHand, withPart, withServing, withView } from '../src/croquis/choices'
+import { croquisCommand, hidden, hungOn, moved, noted, removed, rewritten, withFacts, withHand, withPeople, withServing, withView } from '../src/croquis/choices'
 import { sampleVilla } from '../src/samples/villa'
 import { after, building, given, set } from './core-sample'
 import { croquisOf, textsOf, withChoices } from './croquis-house'
@@ -111,7 +111,10 @@ describe('choices', () => {
     expect(moved(moved({}, { id: 'site.print', kind: 'fact' }, [5, 5]), { id: 'site.print', kind: 'fact' }, null)).toEqual({})
     expect(hungOn(own, 'light', 'angle', { element: 'door0' }).notes!.light).toEqual({ croquis: 'angle', on: { element: 'door0' }, text: 'La lumière du matin' })
     expect(removed(own, 'light')).toEqual({})
-    expect(withPart(withPart({}, 'people', false), 'people', true)).toEqual({})
+    // The facts are shown and the people are not, as long as nobody says otherwise.
+    expect(withFacts(withFacts({}, false), true)).toEqual({})
+    expect(withPeople({}, true)).toEqual({ people: true })
+    expect(withPeople(withPeople({}, true), false)).toEqual({})
     expect(withServing(withServing({}, 'bedroom0', true), 'bedroom0', null)).toEqual({})
     expect(withView(withView({}, { towards: 40, eye: 'above' }), { towards: undefined })).toEqual({ eye: 'above' })
   })

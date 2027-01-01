@@ -1,4 +1,4 @@
-import { elementName, quoted } from '../../core/french'
+import { elementName, nounOf, quoted } from '../../core/french'
 import { contentsOf } from '../../core/shape'
 import type { Rule } from '../../core/check'
 import { levelAbove } from '../../core/storeys'
@@ -77,7 +77,7 @@ export function removeAll(elements: readonly Element[]): Command[] {
 
 /** The elements of the same kind, on the storeys of these ones or everywhere, these ones first. */
 export function alike(project: Project, elements: Some<Element>, where: 'storey' | 'all'): Id[] {
-  const kindOf = (element: Element) => (element.type === 'opening' ? element.kind : element.type)
+  const kindOf = (element: Element) => nounOf(element).one
   const own = elements.map(({ id }) => id)
   const kinds = new Set(elements.map(kindOf))
   const storeys = new Set(elements.map(({ storey }) => storey))

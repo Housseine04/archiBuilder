@@ -34,20 +34,14 @@ export function notesOn(project: Project, sheet: Id): Note[] {
     })
   }
 
-  function collect({ claims, values }: Inspection, name: string, placeOf: (field: Field) => Note['place']) {
-    for (const { at: field, data } of claims) {
-      const origin = from(data.origin, sheet)
+  function collect(found: Inspection, name: string, placeOf: (field: Field) => Note['place']) {
+    for (const { field, origin, text, isArea } of readingsOf(found)) {
       // A shape that was seen has no figure.
-      const { value } = data as { value?: number }
-      if (!origin || value === undefined) continue
-      const isArea = field.at(-1) === 'printedArea'
-      const rule = values.find(({ at }) => at === field)?.rule
+      if (origin.sheet !== sheet || text === null) continue
       const place = placeOf(field)
       notes.push({
-        id: [place.in, 'id' in place ? place.id : '', ...field].join('/'), kind: isArea ? 'area' : 'value', at: origin.at ? [origin.at] : null,
-        text: isArea ? squareMetres(value) : rule === 'direction' || rule === 'slope' ? `${decimal(value)}°` : rule === 'count' ? String(value) : metres(value),
-        about: isArea ? name : place.in === 'settings' ? 'Direction du nord' : `${name}, ${fieldName(field)}`,
-        isMeasured: origin.kind === 'measured', place,
+        id: [place.in, 'id' in place ? place.id : '', ...field].join('/'), kind: isArea ? 'area' : 'value', at: origin.at ? [origin.at] : null, text,
+        about: isArea ? name : place.in === 'settings' ? 'Direction du nord' : `${name}, ${fieldName(field)}`, isMeasured: origin.kind === 'measured', place,
       })
     }
   }
@@ -60,8 +54,46 @@ export function notesOn(project: Project, sheet: Id): Note[] {
   return notes.sort((a, b) => (a.at?.[0]?.[1] ?? Infinity) - (b.at?.[0]?.[1] ?? Infinity))
 }
 
-const from = (origin: Origin | undefined, sheet: Id) =>
-  (origin && (origin.kind === 'written' || origin.kind === 'measured') && origin.sheet === sheet ? origin : null)
+type FromSheet = Extract<Origin, { sheet: Id }>
+
+/** Each claim of an entry that came from a sheet. Without text, its shape or its name was seen there. */
+function readingsOf({ claims, values }: Inspection): Array<{ field: Field; origin: FromSheet; text: string | null; isArea: boolean }> {
+  return claims.flatMap(({ at: field, data }) => {
+    const { origin, value } = data as { origin?: Origin; value?: number }
+    if (!origin || !('sheet' in origin)) return []
+    const isArea = field.at(-1) === 'printedArea'
+    const rule = values.find(({ at }) => at === field)?.rule
+    const text = value === undefined ? null
+      : isArea ? squareMetres(value) : rule === 'direction' || rule === 'slope' ? `${decimal(value)}°` : rule === 'count' ? String(value) : metres(value)
+    return [{ field, origin, text, isArea }]
+  })
+}
+
+/** A place on a sheet, and what one entry of the project took there: « Largeur 1,20 m, hauteur 2,15 m ». */
+export interface Source {
+  sheet: Id
+  at: Point | null
+  text: string
+}
+
+/** Where on the sheets an entry, or one field of it, comes from. */
+export function sourcesOf(project: Project, place: Place & { field?: Field }): Source[] {
+  if (place.in === 'dimensions') {
+    const dimension = find(project.dimensions, place.id)
+    return dimension ? [{ sheet: dimension.sheet, at: dimension.at?.[0] ?? null, text: `${capital(meaningOf(project, dimension))} ${metres(dimension.value)}` }] : []
+  }
+  const entry = find<{ id: Id }>(project[place.in], place.id)
+  if (!entry) return []
+  const sources = new Map<string, Source>()
+  for (const { field, origin, text, isArea } of readingsOf(contentsOf(place.in, entry))) {
+    if (place.field && place.field.join('/') !== field.join('/')) continue
+    const what = text === null ? 'forme' : `${isArea ? 'surface écrite' : fieldName(field)} ${text}`
+    const key = `${origin.sheet} ${origin.at}`
+    const before = sources.get(key)
+    sources.set(key, { sheet: origin.sheet, at: origin.at ?? null, text: before ? `${before.text}, ${what}` : capital(what) })
+  }
+  return [...sources.values()]
+}
 
 /** Both ends at the same place: only the figure itself was shown. */
 const spotsOf = ([a, b]: readonly [Point, Point]): readonly Point[] => (a[0] === b[0] && a[1] === b[1] ? [a] : [a, b])

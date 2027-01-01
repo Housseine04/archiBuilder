@@ -40,6 +40,9 @@ test('what is chosen as the app does it is no choice, and the last one that goes
   expect(tidied({ lines: 1, hides: [] })).toBeUndefined()
   // A colour of the structure is a choice, even with the layers.
   expect(tidied({ cut: { look: 'layers', colour: '#1f5a47' } })).toEqual({ cut: { look: 'layers', colour: '#1f5a47' } })
+  // People are hidden unless someone asks for them.
+  expect(tidied({ people: true })).toEqual({ people: true })
+  expect(tidied({ people: false })).toBeUndefined()
 })
 
 describe('a kept style', () => {

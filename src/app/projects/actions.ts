@@ -1,12 +1,14 @@
 import { apply } from '../../core'
 import type { Id, Project } from '../../core/types'
+import { openCabinet } from '../../sheets/cabinet'
+import { unpack } from '../../sheets/packing'
 import { blank, contentOf, type Desk } from '../desk'
 import { EXAMPLES } from '../examples'
 import { deliver } from '../export/deliver'
 import type { Kept, SavedView } from '../keep'
 import { PARTS } from '../part-list'
 import type { Shelf } from '../shelf'
-import { copyOf, readCopy } from './file'
+import { copyOf, parted, readCopy, type Copy } from './file'
 
 /** Changes since the last copy that are worth a reminder. A copy in a file is the only one outside of this device. */
 const MANY = 50
@@ -47,9 +49,17 @@ export function rename(shelf: Shelf, desk: Desk | null, kept: Kept, name: string
   return null
 }
 
-/** One file for each. */
+/** What a file is made of, and the name that it gets. */
+export type Named = Copy & { name: string }
+export const copiesOf = (all: readonly Kept[]): Named[] => all.map((kept) => ({ name: nameOf(kept), project: contentOf(kept), views: kept.views }))
+
+/** One file for each, without the pictures of their sheets. */
 export async function saveCopy(shelf: Shelf, ...all: Kept[]): Promise<void> {
-  if (await deliver(all.map((kept) => copyOf(nameOf(kept), { project: contentOf(kept), views: kept.views }))) !== 'done') return
+  if (await deliver(copiesOf(all).map((copy) => copyOf(copy.name, copy))) === 'done') noteCopied(shelf, all)
+}
+
+/** Their files are kept somewhere else now. */
+export function noteCopied(shelf: Shelf, all: readonly Kept[]): void {
   for (const kept of all) {
     // What was changed in the meantime is not in the file.
     const now = shelf.state.get().all.get(kept.id) ?? kept
@@ -60,5 +70,13 @@ export async function saveCopy(shelf: Shelf, ...all: Kept[]): Promise<void> {
 /** Of the open project, wherever it is. */
 export const saveCopyOf = ({ project, views }: { project: Project; views: SavedView[] }) => deliver([copyOf(project.name, { project, views })])
 
-/** Gives the project of a file, or the reason in French why it is refused. */
-export const readFile = async (file: File) => readCopy(file.size > LARGEST ? '' : await file.text().catch(() => ''))
+/** Gives the project of a file, or the reason in French why it is refused. The pictures of its sheets are then on this device. */
+export async function readFile(file: File, cabinet = openCabinet()): Promise<Copy | string> {
+  const { line, rest } = await parted(file).catch(() => ({ line: new Blob(), rest: new Blob() }))
+  const copy = readCopy(line.size > LARGEST ? '' : await line.text())
+  if (typeof copy === 'string') return copy
+  const { project, views, files = [] } = copy
+  // Without room for them the project still opens, and its sheets say what is missing.
+  await unpack(project.sheets, files, rest, cabinet).catch(() => undefined)
+  return { project, views }
+}

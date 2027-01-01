@@ -4,7 +4,7 @@ import { createBrowser, createServer, DAY, INVITATION, MINUTE, put, signedIn } f
 import { createPasskey, type Options } from './server-passkey'
 import { emptyProject } from '../src/project'
 
-type Devices = { devices: Device[]; sessions: SignedIn[] }
+type Devices = { devices: Device[]; sessions: SignedIn[]; handover: number | null }
 
 test('the first registration needs the invitation, and gives ten recovery codes', async () => {
   const server = createServer()
@@ -268,8 +268,10 @@ test('after a handover, the devices of the former owner are told to forget', asy
 
 test('a handover that is taken back changes nothing', async () => {
   const { server, iPad } = await signedIn()
-  const { code } = await iPad.ask<Invitation>('POST /api/handover')
+  const { code, ends } = await iPad.ask<Invitation>('POST /api/handover')
+  expect((await iPad.ask<Devices>('GET /api/devices')).handover).toBe(ends)
   await iPad.send('DELETE /api/handover')
+  expect((await iPad.ask<Devices>('GET /api/devices')).handover).toBeNull()
   expect((await createBrowser(server).register({ invitation: code })).code).toBe('refused')
   expect((await iPad.send('GET /api/projects')).status).toBe(200)
 })

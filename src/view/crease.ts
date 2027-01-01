@@ -1,5 +1,6 @@
-/** Faces that meet at a smaller angle than this are one curved surface. */
+/** Faces that meet at a smaller angle than this are one curved surface. People have few faces, and not one corner of them is sharp. */
 const SHARP = Math.cos((32 * Math.PI) / 180)
+const SHARP_ON_PEOPLE = Math.cos((50 * Math.PI) / 180)
 
 export interface Skin {
   positions: Float32Array
@@ -11,7 +12,8 @@ export interface Skin {
 }
 
 /** Prepares a closed volume for display: flat faces keep sharp corners, round ones become smooth. */
-export function skinOf(positions: Float32Array, indices: Uint32Array): Skin {
+export function skinOf(positions: Float32Array, indices: Uint32Array, isPerson = false): Skin {
+  const limit = isPerson ? SHARP_ON_PEOPLE : SHARP
   const faces = indices.length / 3
   const count = positions.length / 3
 
@@ -38,7 +40,7 @@ export function skinOf(positions: Float32Array, indices: Uint32Array): Skin {
   for (let i = 0; i < indices.length; i++) around[next[indices[i]!]!++] = (i / 3) | 0
 
   const smooth = (f: number, g: number) =>
-    unit[f * 3]! * unit[g * 3]! + unit[f * 3 + 1]! * unit[g * 3 + 1]! + unit[f * 3 + 2]! * unit[g * 3 + 2]! > SHARP
+    unit[f * 3]! * unit[g * 3]! + unit[f * 3 + 1]! * unit[g * 3 + 1]! + unit[f * 3 + 2]! * unit[g * 3 + 2]! > limit
 
   const outPositions: number[] = []
   const outNormals: number[] = []

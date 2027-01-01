@@ -13,10 +13,16 @@ export interface Files {
   finish(project: Id): Promise<StoredFile[]>
   /** From this device when it has it, which also works without a connection. */
   read(project: Id, file: Pick<StoredFile, 'id'>): Promise<Blob>
+  /** Only what this device has of it. */
+  here(project: Id, file: Id): Promise<Blob | null>
+  /** Something made from the files, such as the straight picture of a sheet. It is not sent, and leaves with the project. */
+  keepHere(project: Id, name: Id, made: Blob): Promise<void>
   remove(project: Id, file: Id): Promise<void>
 }
 
 export interface SendOptions {
+  /** The name that it has in the project. Otherwise it gets a new one. */
+  id?: Id
   progress?(share: number): void
   signal?: AbortSignal
 }
@@ -56,14 +62,20 @@ export function createFiles({ ask }: Client, copies: Pick<Copies, 'file' | 'keep
     }
   }
 
+  async function here(project: Id, id: Id) {
+    const kept = await copies.file(project, id).catch(() => undefined)
+    return kept ? new Blob([kept.bytes], { type: kept.type }) : null
+  }
+
   async function drop(project: Id, file: Id) {
     await copies.forgetFile(project, file).catch(() => undefined)
   }
 
   return {
+    here,
+    keepHere: async (project, name, made) => copies.keepFile(project, name, { bytes: await made.arrayBuffer(), type: made.type }),
     list: async (project) => (await ask('GET /api/projects/:id/files', { at: { id: project } })).files,
-    async send(project, file, options = {}) {
-      const id = crypto.randomUUID()
+    async send(project, file, { id = crypto.randomUUID(), ...options } = {}) {
       // Kept first: it can then be finished even after the app was closed.
       await copies.keepFile(project, id, { bytes: await file.arrayBuffer(), type: file.type }).catch(() => undefined)
       try {
@@ -85,8 +97,8 @@ export function createFiles({ ask }: Client, copies: Pick<Copies, 'file' | 'keep
       return done
     },
     async read(project, { id }) {
-      const kept = await copies.file(project, id).catch(() => undefined)
-      if (kept) return new Blob([kept.bytes], { type: kept.type })
+      const kept = await here(project, id)
+      if (kept) return kept
       const blob = await ask('GET /api/projects/:id/files/:file', { at: { id: project, file: id } })
       await copies.keepFile(project, id, { bytes: await blob.arrayBuffer(), type: blob.type }).catch(() => undefined)
       return blob

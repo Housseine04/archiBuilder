@@ -64,11 +64,21 @@ export function codesProblem({ lines, parts }: Pick<KeptReading, 'lines' | 'part
 
 /** The lines that hold something, with their numbers. Lists and blocks of code are dressings that Claude likes to add. */
 function written(lines: string): Array<readonly [number, string]> {
-  return lines.split(/\r?\n/).slice(0, MOST_LINES).flatMap((line, i) => {
+  const all = lines.split(/\r?\n/).slice(0, MOST_LINES)
+  const isFence = (line: string) => line.trimStart().startsWith('```')
+  /** Around a block, Claude talks to the architect. */
+  let isTalk = all.some(isFence)
+  return all.flatMap((line, i) => {
+    if (isFence(line)) {
+      isTalk = !isTalk
+      return []
+    }
     const text = line.replace(/[“”«»]/g, '"').replace(/^\s*[-*•]\s+/, '').trim()
-    return text === '' || text.startsWith('```') ? [] : [[i + 1, text] as const]
+    return text === '' || (isTalk && !isWord(text.split(/\s/, 1)[0]!)) ? [] : [[i + 1, text] as const]
   })
 }
+
+const isWord = (word: string) => word === 'vu' || word === 'feuille' || Object.hasOwn(THINGS, word)
 
 const QUOTED = /"[^"]*"/g
 const SHOWS = { plan: 'plan', coupe: 'section', facade: 'elevation' } as const

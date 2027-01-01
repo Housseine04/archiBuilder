@@ -1,6 +1,6 @@
 import type { Id } from '../../core/types'
 import type { ClaudeAccount, ReadingApi } from '../../reading/exchange'
-import { createStore, type Store } from '../store'
+import { createStore, useStore, type Store } from '../store'
 
 /** `client.ask` of src/online, for the addresses of Claude alone. */
 export type Ask = <K extends keyof ReadingApi>(what: K, order: { at: Record<string, string>; body?: ReadingApi[K]['takes'] }) => Promise<ReadingApi[K]['gives']>
@@ -25,3 +25,8 @@ export function createGate(ask: Ask): Gate {
     },
   }
 }
+
+const CLOSED: Gate['state'] = createStore({ account: null })
+
+/** Null until it is known, and where Claude cannot reach the project. */
+export const useAccount = (gate: Gate | null) => useStore(gate?.state ?? CLOSED, ({ account }) => account)

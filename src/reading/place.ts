@@ -54,6 +54,9 @@ function wallSpans({ things, unit }: Reading, spans: readonly Span[], axis: 'acr
   })
 }
 
+/** Whether the architect laid the sheet down in the building. At 0, 0 and straight, only its scale was given. */
+export const isLaid = ({ placed }: Sheet): boolean => placed !== undefined && (placed.rotation !== 0 || placed.at[0] !== 0 || placed.at[1] !== 0)
+
 /** Lays a sheet out with its own figures. Null when nothing gives its scale. */
 export function placingOf(reading: Reading, parts: readonly Part[], sheet: Sheet): Placing | null {
   const scale = scaleOf(reading, sheet)

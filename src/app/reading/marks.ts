@@ -1,6 +1,6 @@
-import type { Point } from '../../core/types'
+import type { Point, Project } from '../../core/types'
+import { readLines, type Difference, type Finding, type KeptReading, type Thing } from '../../reading'
 import { elementId } from '../../reading/ids'
-import type { Difference, Finding, Thing } from '../../reading'
 
 /** What Claude read, drawn over the sheet. Places are in pixels of the sheet. */
 export interface Mark {
@@ -38,6 +38,17 @@ export function marksOf(sheet: string, things: readonly Thing[], findings: reado
   }))
   const different = differences.map(({ id, line, at }): Mark => ({ of: id, lines: line.length > 0 ? [line] : [], at, text: '', state: 'uncertain', isFigure: false }))
   return [...read, ...others, ...different]
+}
+
+/** In pixels of the sheet: within it, two readings of the same figure put it at the same place. */
+const SAME_PLACE = 15
+
+/** Whether the figures that were read lie elsewhere on the sheet now: with other corners, its picture is another one. */
+export function isElsewhere(project: Project, reading: KeptReading): boolean {
+  const ends = readLines(reading).reading.things.flatMap((thing) => (thing.kind === 'figure' ? [thing.ends[0]] : []))
+  const now = Object.values(project.dimensions).flatMap(({ id, at }) => (at && id.startsWith(elementId(reading.sheet, '')) ? [at[0]] : []))
+  const stayed = now.filter(([x, y]) => ends.some((end) => Math.hypot(end[0] - x, end[1] - y) <= SAME_PLACE))
+  return stayed.length * 2 < now.length
 }
 
 const stateOf = (finding: Finding | undefined): Mark['state'] => (!finding ? 'done' : isUncertain(finding) ? 'uncertain' : 'waiting')
