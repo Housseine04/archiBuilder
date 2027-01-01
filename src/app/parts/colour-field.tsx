@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useReducer, useRef } from 'react'
+import { createResting, type Resting } from './resting'
 
 interface ColourFieldProps {
   label: string
@@ -6,23 +7,38 @@ interface ColourFieldProps {
   value: string | null
   /** What is said in place of a colour. */
   none?: string
-  /** Told once, when the colour is chosen, and not of every colour passed on the way. */
+  /** Told once the colour is chosen, and not of every colour passed on the way. */
   onChange(colour: string): void
 }
 
 /** What the field of the browser shows while there is no colour. */
 const NONE = '#ffffff'
+/** In milliseconds. */
+const REST = 300
 
 export function ColourField({ label, value, none, onChange }: ColourFieldProps) {
   const input = useRef<HTMLInputElement>(null)
   const chosen = useRef(onChange)
   chosen.current = onChange
-  // The browser says « change » at the end. React would answer to each « input ».
+  const resting = useRef<Resting<string>>(null)
+  const [told, tell] = useReducer((count: number) => count + 1, 0)
+  // React would answer to each « input ». Safari says « change » at every colour too, as long as its picker is open.
   useEffect(() => {
     const element = input.current!
-    const change = () => chosen.current(element.value)
+    const colours = createResting<string>(REST, tell)
+    resting.current = colours
+    const change = () => colours.pass(element.value, chosen.current)
     element.addEventListener('change', change)
-    return () => element.removeEventListener('change', change)
-  }, [value])
-  return <label className="field"><span>{label}{value === null && none && <small>{none}</small>}</span><input ref={input} key={value} type="color" className={value === null ? 'is-none' : undefined} defaultValue={value ?? NONE} /></label>
+    element.addEventListener('blur', colours.settle)
+    return () => {
+      element.removeEventListener('change', change)
+      element.removeEventListener('blur', colours.settle)
+      colours.settle()
+    }
+  }, [])
+  // The field is never made again, which would close its picker: it takes the colour of the project, except while one is on its way.
+  useEffect(() => {
+    if (!resting.current?.isWaiting) input.current!.value = value ?? NONE
+  }, [value, told])
+  return <label className="field"><span>{label}{value === null && none && <small>{none}</small>}</span><input ref={input} type="color" className={value === null ? 'is-none' : undefined} defaultValue={value ?? NONE} /></label>
 }
