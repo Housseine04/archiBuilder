@@ -1,5 +1,5 @@
 import { contentsOf } from '../core/shape'
-import type { Element, Height, Id, Param, Project, Storey, Value } from '../core/types'
+import type { Element, Height, Id, Param, Project, Value } from '../core/types'
 import { find, heightOf, resolve } from '../core/values'
 
 /** The height of something above a level. Known even when the level itself is not, if both are measured from it. */
@@ -26,11 +26,4 @@ function hasValue(project: Project, element: Element, status: Value['status']): 
   return values.some(({ param }) => has(param)) || refs.some((ref) =>
     ref.in === 'levels' ? find(project.levels, ref.id)?.elevation.status === status
       : ref.in === 'assemblies' && (find(project.assemblies, ref.id)?.layers ?? []).some(({ thickness }) => has(thickness)))
-}
-
-/** The storey just above or below another one, by their order. */
-export function neighbour(project: Project, storey: Storey, direction: 1 | -1): Storey | undefined {
-  return Object.values(project.storeys)
-    .filter(({ order }) => (order - storey.order) * direction > 0)
-    .sort((a, b) => (a.order - b.order) * direction)[0]
 }

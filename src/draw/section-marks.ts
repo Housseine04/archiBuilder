@@ -1,7 +1,7 @@
 import type { Project } from '../core/types'
 import { byId } from '../core/values'
+import type { Look } from './look'
 import { line, words, type Box } from './paper'
-import { TEXT } from './pens'
 import type { Mark, Spot } from './types'
 
 /** Sizes on paper, in millimetres. */
@@ -9,11 +9,14 @@ const STROKE = 9
 const ARROW = { length: 4, width: 3.4 }
 const AIR = 4
 
+/** How far those marks go out of a drawing. */
+export const reachOf = ({ size, hides }: Look): number => (hides.has('section-marks') ? 0 : AIR + STROKE + 0.9 + size.mark)
+
 /**
  * Where the sections cut a plan: a bold stroke at both ends, an arrow towards what the section shows, and its name.
  * Ends drawn outside the building are moved out of the dimensions, along the line of the cut.
  */
-export function sectionMarks(project: Project, mm: number, building: Box, drawn: Box): Mark[] {
+export function sectionMarks(project: Project, mm: number, building: Box, drawn: Box, { font, size }: Look): Mark[] {
   return Object.values(project.sections).sort(byId).flatMap(({ name, from, to }) => {
     const length = Math.hypot(to[0] - from[0], to[1] - from[1])
     const [dx, dy] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length]
@@ -27,7 +30,7 @@ export function sectionMarks(project: Project, mm: number, building: Box, drawn:
       return [
         line('mark', [at(-STROKE / 2, 0), at(STROKE / 2, 0)]),
         { kind: 'area', ink: 'mark', rings: [[at(STROKE / 2, 0), at(STROKE / 2 - ARROW.width, 0), at(STROKE / 2 - ARROW.width / 2, ARROW.length)]] } satisfies Mark,
-        words('mark', centred(at(STROKE / 2 + 3, 0), TEXT.mark), text, TEXT.mark, { strong: true }),
+        words('mark', centred(at(STROKE / 2 + 0.9 + size.mark / 2, 0), size.mark), text, size.mark, { strong: true, font }),
       ]
     })
   })

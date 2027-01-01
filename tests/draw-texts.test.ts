@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest'
 import type { Project } from '../src/core/types'
-import { elevationDrawing, planDrawing, sectionDrawing, type Drawing, type Ink, type Mark } from '../src/draw'
-import { ringsOf } from '../src/draw/paper'
+import { elevationDrawing, planDrawing, sectionDrawing, type Drawing } from '../src/draw'
 import { incompleteVilla, sampleVilla } from '../src/samples/villa'
 import { createShaper } from '../src/shapes'
 import { after, set } from './core-sample'
+import { collisions } from './draw-collisions'
 import { drawn, extent, textsOf, withSettings, type Dot } from './draw-reading'
 import { assembly, known, loop, room, storey } from './plan-building'
 
@@ -13,8 +13,6 @@ const SLOW = { timeout: 60_000 }
 
 /** Names, areas and dimensions: where they stand, and whether they can be read. */
 
-/** Length of the slanted tick of a dimension, in millimetres of paper. */
-const TICK = Math.hypot(1.1, 1.1) / 0.75
 const villa = sampleVilla()
 
 async function drawingsAt(project: Project, scale: number): Promise<Drawing[]> {
@@ -108,40 +106,3 @@ describe('the ground in a section', () => {
     expect(Math.min(left!.length, right!.length)).toBeGreaterThan(8)
   })
 })
-
-/** Texts that overlap, texts that a cut wall crosses, and figures that the strokes of their own chain cross. */
-function collisions({ marks }: Drawing): string[] {
-  const texts = marks.flatMap((mark) => (mark.kind === 'text' ? [{ text: mark.text, corners: inner(mark) }] : []))
-  const sidesOf = (...inks: Ink[]) => marks.flatMap((mark) => (mark.kind === 'line' && inks.includes(mark.ink)
-    ? mark.points.map((from, i) => [from, mark.points[(i + 1) % mark.points.length]!]).slice(0, mark.closed ? undefined : -1) : []))
-  const cut = sidesOf('cut')
-  // The slanted ticks are 1.1 mm wide and high.
-  const ticks = sidesOf('edge').filter(([a, b]) => Math.abs(Math.hypot(b![0] - a![0], b![1] - a![1]) - TICK) < 0.01)
-  return texts.flatMap(({ text, corners }, i) => [
-    ...texts.slice(i + 1).filter((other) => overlap(corners, other.corners)).map((other) => `${text} / ${other.text}`),
-    ...cut.filter((side) => overlap(corners, side)).map(() => `${text} / wall`),
-    ...ticks.filter((side) => overlap(corners, side)).map(() => `${text} / tick`),
-  ])
-}
-
-/** The four corners of a text, a tenth of a millimetre inside. */
-function inner(mark: Extract<Mark, { kind: 'text' }>): Dot[] {
-  const { points } = ringsOf(mark)[0]!
-  const [x, y] = [0, 1].map((axis) => points.reduce((total, point) => total + point[axis]!, 0) / points.length) as [number, number]
-  return points.map((point): Dot => {
-    const distance = Math.hypot(point[0] - x, point[1] - y)
-    return [x + ((point[0] - x) * (distance - 0.1)) / distance, y + ((point[1] - y) * (distance - 0.1)) / distance]
-  })
-}
-
-/** Two convex shapes are apart when a line along one of their sides separates them. */
-function overlap(a: readonly Dot[], b: readonly Dot[]): boolean {
-  const sides = [a, b].flatMap((shape) => shape.map((from, i): Dot => {
-    const to = shape[(i + 1) % shape.length]!
-    return [from[1] - to[1], to[0] - from[0]]
-  }))
-  return sides.every(([nx, ny]) => {
-    const [p, q] = [a, b].map((shape) => shape.map(([x, y]) => x * nx + y * ny)) as [number[], number[]]
-    return Math.min(...p) < Math.max(...q) && Math.min(...q) < Math.max(...p)
-  })
-}

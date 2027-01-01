@@ -1,0 +1,77 @@
+import { describe, expect, test } from 'vitest'
+import { paintOverlay } from '../src/app/draft/overlay'
+import { atFoot, barAt, boxAround, overlap } from '../src/app/draft/where'
+import type { Entry, Overlay } from '../src/edit/types'
+import { sampleVilla } from '../src/samples/villa'
+
+const SIZE = { width: 1000, height: 800 }
+const BAR = { width: 300, height: 54 }
+
+describe('the bar of the selection', () => {
+  test('stands above it, in its middle', () => {
+    // Middle at (400 + 600) / 2 = 500, minus half of the bar: 350. 400 − 26 − 54 = 320.
+    expect(barAt({ left: 400, top: 400, right: 600, bottom: 500 }, BAR, SIZE, [500, 450])).toEqual([350, 320])
+  })
+
+  test('goes under it when there is no room above, except where the hand is', () => {
+    const around = { left: 400, top: 40, right: 600, bottom: 100 }
+    expect(barAt(around, BAR, SIZE, null)).toEqual([350, 126])
+    expect(barAt(around, BAR, SIZE, [500, 70])).toEqual([350, 8])
+    expect(barAt(around, BAR, SIZE, [900, 70])).toEqual([350, 126])
+  })
+
+  test('leaves the figures beside it readable', () => {
+    const around = { left: 400, top: 400, right: 600, bottom: 500 }
+    // Without the figure the bar ends at 400 − 26 = 374, over a figure that goes from 360 to 384: 360 − 6 − 54 = 300.
+    expect(barAt(around, BAR, SIZE, null, [{ left: 480, right: 530, top: 360, bottom: 384 }])).toEqual([350, 300])
+    // A figure beside the bar changes nothing.
+    expect(barAt(around, BAR, SIZE, null, [{ left: 700, right: 750, top: 360, bottom: 384 }])).toEqual([350, 320])
+  })
+
+  test('stays on the plan beside its edges', () => {
+    expect(barAt({ left: -50, top: 400, right: 20, bottom: 420 }, BAR, SIZE, null)).toEqual([8, 320])
+    expect(barAt({ left: 980, top: 400, right: 1100, bottom: 420 }, BAR, SIZE, null)).toEqual([692, 320])
+    // What is selected is further down than what is seen.
+    expect(barAt({ left: 400, top: 2000, right: 600, bottom: 2100 }, BAR, SIZE, null)).toEqual([350, 738])
+  })
+
+  test('waits at the foot of the plan while a tool is in hand', () => {
+    // (1000 − 300) / 2 = 350 and 800 − 54 − 8 = 738.
+    expect(atFoot(BAR, SIZE)).toEqual([350, 738])
+    // On a narrow plan it begins at the edge.
+    expect(atFoot(BAR, { width: 310, height: 800 })).toEqual([8, 738])
+  })
+})
+
+describe('the place of the selection', () => {
+  test('a section line has one, and nothing has none', () => {
+    const villa = sampleVilla()
+    const [line] = Object.values(villa.sections)
+    const box = boxAround(villa, [line!.id])!
+    expect(box.minX).toBe(Math.min(line!.from[0], line!.to[0]))
+    expect(box.maxY).toBe(Math.max(line!.from[1], line!.to[1]))
+    expect(boxAround(villa, [])).toBeNull()
+  })
+
+  test('a door takes the room that its leaf sweeps', () => {
+    const villa = sampleVilla()
+    const door = Object.values(villa.elements).find((one) => one.type === 'opening' && one.leaf && !one.leaf.double)!
+    const { minX, minY, maxX, maxY } = boxAround(villa, [door.id])!
+    // As deep as it is wide, whatever the direction of its wall.
+    expect(maxX - minX).toBeCloseTo(maxY - minY, 6)
+  })
+})
+
+test('the figures of a stair with three sides are all readable', () => {
+  // Two flights of 1.73 m, 1.30 m apart, at 80 px for one metre: their figures, 60 px wide, want the same place.
+  const sides = [[[0, 0], [0, 1.73]], [[0, 1.73], [1.3, 1.73]], [[1.3, 0], [1.3, 1.73]]] as const
+  const overlay = sides.flatMap(([from, to], i): Overlay[] => [
+    { kind: 'measure', from, to, value: 1.73, field: `side-${i}` },
+    { kind: 'handle', at: from, id: `point-${i}`, shape: 'point' },
+  ])
+  const entries = sides.map((_, i): Entry => ({ field: `side-${i}`, label: 'Côté', unit: 'm', value: 1.73 }))
+  const pen = new Proxy({}, { get: (_, name) => (name === 'measureText' ? () => ({ width: 46 }) : () => {}), set: () => true }) as CanvasRenderingContext2D
+  const figures = paintOverlay(pen, { overlay, entries }, { x: 300, y: 300, scale: 80 }, null, [])
+  expect(figures.map(({ field }) => field)).toEqual(['side-0', 'side-1', 'side-2'])
+  expect(figures.flatMap((a, i) => figures.slice(i + 1).filter((b) => overlap(a, b)))).toEqual([])
+})

@@ -1,12 +1,13 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, PlaneGeometry, Scene as World, Vector3, Vector4, type Material } from 'three'
 import type { Finish, Id } from '../core/types'
+import { groupBy } from '../core/values'
 import type { Shape } from '../shapes/types'
 import { createBatch, linesGeometry, type Batch } from './batch'
 import { GROUND, MUTED, STOREY_TIME } from './constants'
 import { skinOf } from './crease'
 import type { Spot3 } from './frame'
 import type { Looks } from './looks'
-import { capMaterial, selectionMaterials, setCut, storeyMaterials, type Shared, type StoreyMaterials } from './materials'
+import { capMaterial, setCut, storeyMaterials, type Shared, type StoreyMaterials } from './materials'
 import { KINDS, paintShape, type Kind } from './paint'
 import { createSolid, type Sight, type Solid } from './solids'
 import type { Display, Scene } from './types'
@@ -34,6 +35,8 @@ const UP = new Vector3(0, 0, 1)
 interface Placed {
   shape: Shape
   floor: Floor
+  /** Every floor that has a part of it: a slab takes away the linings that it carries. */
+  floors: Floor[]
   looks: number[]
 }
 
@@ -46,9 +49,9 @@ export function createBuilding(shared: Shared, looks: Looks) {
   const solids = new Map<Id, Solid>()
   const caps = { body: capMaterial(false), item: capMaterial(true) }
   const plane = new PlaneGeometry(1, 1)
-  const selection = selectionMaterials(shared)
-  let highlight: { group: Group; floor: Floor } | null = null
-  let selected: Id | null = null
+  /** The accent over what is chosen, in the storey where it stands. */
+  const marked = new Map<Id, Group>()
+  let chosen: readonly Id[] = []
   let finishes = new Map<Id, Finish>()
   let storeys: Scene['storeys'] = []
   let shown: Pick<Display, 'storey' | 'apart' | 'cut' | 'furniture'> = { storey: null, apart: 0, cut: null, furniture: true }
@@ -73,7 +76,8 @@ export function createBuilding(shared: Shared, looks: Looks) {
     const known = floor.parts[kind]
     if (known) return known
     const { materials } = floor
-    const batch = createBatch(kind === 'body', () => attach(part))
+    const isSolid = kind === 'body' || kind === 'item'
+    const batch = createBatch(kind === 'body' || kind === 'lining', () => attach(part))
     const add = (group: Group, material: Material, order: number) => {
       const mesh = new Mesh(batch.faces, material)
       mesh.renderOrder = order
@@ -81,8 +85,8 @@ export function createBuilding(shared: Shared, looks: Looks) {
       group.add(mesh)
       return mesh
     }
-    const part: Part = { batch, meshes: { faces: add(floor.shown, kind === 'glass' ? materials.glass : materials.solid, kind === 'glass' ? 20 : 0) } }
-    if (kind !== 'glass') {
+    const part: Part = { batch, meshes: { faces: add(floor.shown, isSolid ? materials.solid : materials[kind], kind === 'glass' ? 20 : 0) } }
+    if (isSolid) {
       const order = floor.order + (kind === 'item' ? 5 : 0)
       part.meshes.caster = add(floor.casting, materials.caster, 0)
       part.meshes.backs = add(floor.shown, materials.backs, order)
@@ -90,7 +94,7 @@ export function createBuilding(shared: Shared, looks: Looks) {
       const cap = (part.meshes.cap = add(floor.shown, caps[kind], order + 2))
       cap.geometry = plane
     }
-    if (batch.lines) part.meshes.lines = add(floor.shown, materials.lines, 10)
+    if (batch.lines) part.meshes.lines = add(floor.shown, kind === 'lining' ? materials.liningLines : materials.lines, 10)
     floor.parts[kind] = part
     return part
   }
@@ -134,10 +138,13 @@ export function createBuilding(shared: Shared, looks: Looks) {
         for (const mesh of [backs, fronts, cap]) if (mesh) mesh.visible = on && cut !== null
         if (cap && cut) placeCap(cap, cut, materials.uCut.value, middle)
       }
-      setCut([materials.solid, materials.glass, materials.lines, materials.caster, materials.backs, materials.fronts], cut !== null)
+      const { solid, glass, lining, lines, liningLines, caster, backs, fronts, chosen, chosenLines } = materials
+      setCut([solid, glass, lining, lines, liningLines, caster, backs, fronts, chosen, chosenLines], cut !== null)
+      // Beside a cut it would stand out in front of the cut face.
+      lining.polygonOffset = cut !== null
     }
     for (const [id, { shape, floor }] of placed) if (shape.type === 'lift') floor.parts.body?.batch.hide(id, hides(shape))
-    setCut([selection.faces, selection.lines], shown.cut !== null)
+    for (const [id, group] of marked) showMark(id, group)
     follow()
   }
 
@@ -159,11 +166,6 @@ export function createBuilding(shared: Shared, looks: Looks) {
     for (const floor of floors.values()) {
       if (shown.cut?.kind === 'horizontal') floor.materials.uCut.value.set(0, 0, 1, shown.cut.height + floor.shown.position.z)
     }
-    if (highlight) {
-      highlight.group.position.z = highlight.floor.shown.position.z
-      highlight.group.visible = highlight.floor.shown.visible && (shown.furniture || placed.get(selected!)?.shape.type !== 'item')
-      selection.uCut.value.copy(highlight.floor.materials.uCut.value)
-    }
   }
 
   // ---------------------------------------------------------------- shapes
@@ -171,7 +173,7 @@ export function createBuilding(shared: Shared, looks: Looks) {
   function remove(id: Id) {
     const old = placed.get(id)
     if (!old) return
-    for (const kind of KINDS) old.floor.parts[kind]?.batch.remove(id)
+    for (const floor of old.floors) for (const kind of KINDS) floor.parts[kind]?.batch.remove(id)
     for (const look of old.looks) looks.release(look)
     placed.delete(id)
     solids.delete(id)
@@ -179,47 +181,57 @@ export function createBuilding(shared: Shared, looks: Looks) {
 
   function put(shape: Shape) {
     const { id } = shape
-    const floor = floorOf(shape.storey, shape.type === 'roof')
+    const own = floorOf(shape.storey, shape.type === 'roof')
     const old = placed.get(id)
-    if (old && old.floor !== floor) remove(id)
     const level = storeys.find((storey) => storey.id === shape.storey)?.elevation ?? 0
-    const { sorted, used } = paintShape(shape, level, finishes, looks)
-    for (const kind of KINDS) {
-      if (sorted[kind].length > 0) partOf(floor, kind).batch.put(id, sorted[kind])
-      else floor.parts[kind]?.batch.remove(id)
+    const pieces = new Map([[own, []], ...groupBy(shape.pieces, ({ carrier }) => (carrier ? floorOf(carrier.storey, carrier.isRoof) : own))])
+    const taken: number[] = []
+    for (const [floor, carried] of pieces) {
+      const { outline, ...rest } = shape
+      const { sorted, used } = paintShape({ ...rest, pieces: carried, ...(outline && floor === own && { outline }) }, level, finishes, looks)
+      taken.push(...used)
+      for (const kind of KINDS) {
+        if (sorted[kind].length > 0) partOf(floor, kind).batch.put(id, sorted[kind])
+        else floor.parts[kind]?.batch.remove(id)
+      }
     }
+    for (const floor of old?.floors ?? []) if (!pieces.has(floor)) for (const kind of KINDS) floor.parts[kind]?.batch.remove(id)
     // The old looks are given back last, so that a look used again keeps its texture.
     if (old) for (const look of old.looks) looks.release(look)
-    placed.set(id, { shape, floor, looks: used })
+    placed.set(id, { shape, floor: own, floors: [...pieces.keys()], looks: taken })
     solids.set(id, createSolid(shape))
   }
 
   // ---------------------------------------------------------------- selection
 
-  function mark(id: Id | null) {
-    selected = id
-    if (highlight) {
-      world.remove(highlight.group)
-      for (const child of highlight.group.children) (child as Mesh).geometry.dispose()
-      highlight = null
-    }
-    const found = id === null ? undefined : placed.get(id)
-    if (!found) return
+  function unmark(id: Id) {
+    const group = marked.get(id)
+    if (!group) return
+    group.removeFromParent()
+    for (const child of group.children) (child as Mesh).geometry.dispose()
+    marked.delete(id)
+  }
+
+  const showMark = (id: Id, group: Group) => { group.visible = shown.furniture || placed.get(id)?.shape.type !== 'item' }
+
+  function mark(id: Id) {
+    const found = placed.get(id)
+    if (!found || marked.has(id)) return
+    const { shown: on, materials } = found.floor
     const group = new Group()
-    for (const { positions, indices } of found.shape.pieces) {
+    for (const { positions, indices } of solids.get(id)!.pieces) {
       const faces = new BufferGeometry()
       faces.setAttribute('position', new BufferAttribute(positions, 3))
       faces.setIndex(new BufferAttribute(indices, 1))
-      group.add(new Mesh(faces, selection.faces))
-      group.add(new Mesh(linesGeometry(skinOf(positions, indices).edges), selection.lines))
+      group.add(new Mesh(faces, materials.chosen), new Mesh(linesGeometry(skinOf(positions, indices).edges), materials.chosenLines))
     }
     for (const child of group.children) {
       child.renderOrder = 30
       child.frustumCulled = false
     }
-    world.add(group)
-    highlight = { group, floor: found.floor }
-    follow()
+    on.add(group)
+    marked.set(id, group)
+    showMark(id, group)
   }
 
   // ---------------------------------------------------------------- measures
@@ -265,9 +277,12 @@ export function createBuilding(shared: Shared, looks: Looks) {
         if (shape) put(shape)
         else remove(id)
       }
+      for (const id of chosen) {
+        if (shapes.has(id)) unmark(id)
+        mark(id)
+      }
       known = null
       arrange()
-      if (selected !== null && shapes.has(selected)) mark(selected)
     },
 
     setScene(scene: Scene) {
@@ -302,7 +317,11 @@ export function createBuilding(shared: Shared, looks: Looks) {
       return true
     },
 
-    mark,
+    choose(ids: readonly Id[]) {
+      for (const id of chosen) if (!ids.includes(id)) unmark(id)
+      chosen = ids
+      for (const id of ids) mark(id)
+    },
 
     /** How a line of sight meets each solid, with what is hidden, raised or cut away. */
     sight(origin: Vector3, direction: Vector3, furniture = true): (solid: Solid) => Sight | null {
@@ -329,12 +348,12 @@ export function createBuilding(shared: Shared, looks: Looks) {
     },
 
     dispose() {
-      mark(null)
+      for (const id of [...marked.keys()]) unmark(id)
       for (const { parts, materials } of floors.values()) {
         for (const part of Object.values(parts)) part.batch.dispose()
         for (const value of Object.values(materials)) if ('dispose' in value) value.dispose()
       }
-      for (const material of [caps.body, caps.item, selection.faces, selection.lines]) material.dispose()
+      for (const material of [caps.body, caps.item]) material.dispose()
       plane.dispose()
     },
   }

@@ -1,3 +1,6 @@
+import { WIDTHS } from './font-widths'
+import type { Font } from './look'
+
 /**
  * Widths of Helvetica, in thousandths of the letter size, from the space to the tilde. The PDF uses this very font and the
  * SVG a font with the same widths, so the place that a text takes is known without a browser.
@@ -12,11 +15,27 @@ const STRONG = widths(
   + '333 556 611 556 611 556 333 611 611 278 278 556 278 889 611 611 611 611 389 556 333 611 556 778 556 556 500 389 280 389 584')
 const OTHERS: Record<string, number> = { '²': 333, '³': 333, Ø: 778, ø: 611, '±': 584, '×': 584, '°': 400, '·': 278, '’': 222, '–': 556, '—': 1000, œ: 944, Œ: 1000, '…': 1000 }
 
+const OWN = {
+  serif: { regular: widths(WIDTHS.serif.regular), strong: widths(WIDTHS.serif.strong) },
+  narrow: { regular: widths(WIDTHS.narrow.regular), strong: widths(WIDTHS.narrow.strong) },
+  hand: { regular: widths(WIDTHS.hand.regular), strong: widths(WIDTHS.hand.strong) },
+}
+
 function widths(list: string): number[] {
   return list.split(' ').map(Number)
 }
 
-export function textWidth(text: string, size: number, strong = false): number {
+/** How a text is written. Without a font: Helvetica, that every reader of PDF files has. */
+export interface Lettering {
+  strong?: boolean | undefined
+  font?: Font | undefined
+}
+
+export function textWidth(text: string, size: number, { strong, font }: Lettering = {}): number {
+  if (font) {
+    const table = OWN[font][strong ? 'strong' : 'regular']
+    return ([...text].reduce((total, letter) => total + (table[placeOf(letter)] ?? 0), 0) * size) / 1000
+  }
   const table = strong ? STRONG : REGULAR
   let total = 0
   for (const letter of text) {
@@ -27,7 +46,7 @@ export function textWidth(text: string, size: number, strong = false): number {
 }
 
 /** Letters that the fonts of every PDF reader have beyond the Latin alphabet of Western Europe. */
-const MORE = new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ')
+const MORE = [...'€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ']
 /** What is written for the letters and signs that these fonts do not have, when it is more than taking an accent away. */
 const INSTEAD: Record<string, string> = {
   Ł: 'L', ł: 'l', Đ: 'D', đ: 'd', Ħ: 'H', ħ: 'h', Ŧ: 'T', ŧ: 't', ı: 'i', Ŋ: 'N', ŋ: 'n', ẞ: 'SS', μ: 'µ',
@@ -50,7 +69,15 @@ export function printable(text: string): { text: string; isComplete: boolean } {
   return { text: letters.join(''), isComplete }
 }
 
-const hasLetter = (letter: string) => (letter >= ' ' && letter <= '~') || (letter >= '\u00a1' && letter <= '\u00ff') || MORE.has(letter)
+const hasLetter = (letter: string) => placeOf(letter) >= 0
+
+/** Where a letter stands in the tables of `WIDTHS`, or -1. */
+function placeOf(letter: string): number {
+  if (letter >= ' ' && letter <= '~') return letter.charCodeAt(0) - 32
+  if (letter >= '\u00a1' && letter <= '\u00ff') return letter.charCodeAt(0) - 66
+  const more = MORE.indexOf(letter)
+  return more < 0 ? -1 : 190 + more
+}
 
 /** The spaces that a line never breaks at: inside « », before ; : ! ? and between a figure and its unit. */
 const TIED = /(?<=«) | (?=[»;:!?])|(?<=\d) (?=(?:m[²³]?|mm|cm)(?![\p{L}\d]))/gu
@@ -61,26 +88,26 @@ const partsOf = (text: string): string[] => text.replace(TIED, '\u00a0').match(/
 const joined = (parts: readonly string[]) => parts.join('').trim().replaceAll('\u00a0', ' ')
 
 /** Lines no wider than a width. A word that is too long keeps its own line. */
-export function wrap(text: string, size: number, width: number, strong = false): string[] {
+export function wrap(text: string, size: number, width: number, how: Lettering = {}): string[] {
   const lines: string[][] = [[]]
   for (const part of partsOf(text)) {
     const line = lines.at(-1)!
-    if (line.length > 0 && textWidth(joined([...line, part]), size, strong) > width) lines.push([part])
+    if (line.length > 0 && textWidth(joined([...line, part]), size, how) > width) lines.push([part])
     else line.push(part)
   }
   return lines.map(joined).filter((line) => line !== '')
 }
 
 /** The largest size, up to the one that is wanted, at which no word is wider than a width. */
-export function sizeWithin(text: string, size: number, width: number, strong = false): number {
-  const widest = Math.max(0, ...partsOf(text).map((part) => textWidth(joined([part]), size, strong)))
+export function sizeWithin(text: string, size: number, width: number, how: Lettering = {}): number {
+  const widest = Math.max(0, ...partsOf(text).map((part) => textWidth(joined([part]), size, how)))
   return widest > width ? (size * width) / widest : size
 }
 
 /** A text on two lines that are as short as possible, or null when it is a single word. */
-export function inTwo(text: string, size: number, strong = false): [string, string] | null {
+export function inTwo(text: string, size: number, how: Lettering = {}): [string, string] | null {
   const parts = partsOf(text)
-  const width = (lines: readonly string[]) => Math.max(...lines.map((line) => textWidth(line, size, strong)))
+  const width = (lines: readonly string[]) => Math.max(...lines.map((line) => textWidth(line, size, how)))
   const breaks = parts.slice(1).map((_, i): [string, string] => [joined(parts.slice(0, i + 1)), joined(parts.slice(i + 1))])
   return breaks.sort((a, b) => width(a) - width(b))[0] ?? null
 }

@@ -1,0 +1,116 @@
+import type { Id } from '../../src/core/types'
+import { newCode } from '../../src/reading/codes'
+import type { Connection, SheetState } from '../../src/reading/exchange'
+import type { KeptReading, Part } from '../../src/reading/types'
+import { DAY } from '../limits'
+import type { Store } from '../store'
+
+/** What the connector of Claude keeps beside the projects: who was let in, the lines given to Claude, the prepared pictures and the readings. */
+
+/** How long a line that the architect copied can be used. A reading stopped by the limit of a plan goes on later. */
+const WORK_LASTS = 14 * DAY
+const CODE_LENGTH = 6
+/** `used` is written once in this time at most. */
+const USED_EVERY = 60 * 60_000
+
+/** What a line lets Claude do. A line for reading changes nothing else, whatever a sheet says. */
+export interface Errand {
+  code: string
+  project: Id
+  kind: 'read' | 'change'
+  /** In the order in which Claude counts them, from 1. */
+  sheets: Id[]
+  ends: number
+}
+
+interface SheetRow { sheet: Id; parts: string; lines: string | null; at: number | null; used: string }
+
+export function createKeeping(store: Store, now: () => number) {
+  store.all('CREATE TABLE IF NOT EXISTS connections (id TEXT PRIMARY KEY, owner INTEGER, name TEXT, since INTEGER, used INTEGER) WITHOUT ROWID')
+  store.all('CREATE TABLE IF NOT EXISTS errands (code TEXT PRIMARY KEY, project TEXT, kind TEXT, sheets TEXT, ends INTEGER) WITHOUT ROWID')
+  store.all('CREATE TABLE IF NOT EXISTS requests (code TEXT, text TEXT, id TEXT, PRIMARY KEY (code, text)) WITHOUT ROWID')
+  store.all('CREATE TABLE IF NOT EXISTS sheets (project TEXT, sheet TEXT, parts TEXT, lines TEXT, at INTEGER, used TEXT, PRIMARY KEY (project, sheet)) WITHOUT ROWID')
+  store.all('CREATE TABLE IF NOT EXISTS pictures (project TEXT, sheet TEXT, n INTEGER, bytes BLOB, PRIMARY KEY (project, sheet, n))')
+
+  const readingOf = ({ sheet, parts, lines, at, used }: SheetRow): KeptReading | null =>
+    (lines === null ? null : { sheet, lines, parts: JSON.parse(parts) as Part[], at: at!, used: JSON.parse(used) as Id[] })
+  const stateOf = (project: Id, row: SheetRow): SheetState => {
+    const parts = JSON.parse(row.parts) as Part[]
+    const here = new Set(store.all<{ n: number }>('SELECT n FROM pictures WHERE project = ? AND sheet = ?', project, row.sheet).map(({ n }) => n))
+    return { sheet: row.sheet, parts, missing: parts.flatMap((_, n) => (here.has(n) ? [] : [n])), reading: readingOf(row) }
+  }
+
+  return {
+    connections: {
+      add(id: Id, owner: number, name: string) { store.all('INSERT INTO connections VALUES (?, ?, ?, ?, NULL)', id, owner, name, now()) },
+      all: (owner: number): Connection[] => store.all<Connection>('SELECT id, name, since, used FROM connections WHERE owner = ? ORDER BY since', owner),
+      /** False once the architect ended it, or when the app went to another owner. */
+      use(id: Id, owner: number): boolean {
+        const [found] = store.all<Connection>('SELECT id, name, since, used FROM connections WHERE id = ? AND owner = ?', id, owner)
+        if (found && now() - (found.used ?? 0) > USED_EVERY) store.all('UPDATE connections SET used = ? WHERE id = ?', now(), id)
+        return found !== undefined
+      },
+      end: (id: Id): boolean => store.all('DELETE FROM connections WHERE id = ? RETURNING id', id).length > 0,
+    },
+
+    errands: {
+      add(project: Id, kind: Errand['kind'], sheets: Id[]): Errand {
+        store.all('DELETE FROM requests WHERE code IN (SELECT code FROM errands WHERE ends < ?)', now())
+        store.all('DELETE FROM errands WHERE ends < ?', now())
+        const errand = { code: newCode(CODE_LENGTH), project, kind, sheets, ends: now() + WORK_LASTS }
+        store.all('INSERT INTO errands VALUES (?, ?, ?, ?, ?)', errand.code, project, kind, JSON.stringify(sheets), errand.ends)
+        return errand
+      },
+      find(code: string): Errand | null {
+        const [row] = store.all<Omit<Errand, 'sheets'> & { sheets: string }>('SELECT * FROM errands WHERE code = ? AND ends > ?', code, now())
+        return row ? { ...row, sheets: JSON.parse(row.sheets) as Id[] } : null
+      },
+      /** What was asked in the same words in one conversation is one step to undo. */
+      request(code: string, text: string): Id {
+        store.all('INSERT OR IGNORE INTO requests VALUES (?, ?, ?)', code, text, crypto.randomUUID())
+        return store.all<{ id: Id }>('SELECT id FROM requests WHERE code = ? AND text = ?', code, text)[0]!.id
+      },
+    },
+
+    sheets: {
+      all: (project: Id): SheetState[] => store.all<SheetRow>('SELECT * FROM sheets WHERE project = ? ORDER BY sheet', project).map((row) => stateOf(project, row)),
+      find(project: Id, sheet: Id): SheetState | null {
+        const [row] = store.all<SheetRow>('SELECT * FROM sheets WHERE project = ? AND sheet = ?', project, sheet)
+        return row ? stateOf(project, row) : null
+      },
+      /** The sheet will be read, or read again: the pictures have new codes. */
+      prepare(project: Id, sheet: Id, parts: Part[]) {
+        store.together(() => {
+          store.all('DELETE FROM pictures WHERE project = ? AND sheet = ?', project, sheet)
+          store.all("INSERT OR REPLACE INTO sheets VALUES (?, ?, ?, NULL, NULL, '[]')", project, sheet, JSON.stringify(parts))
+        })
+      },
+      read(project: Id, sheet: Id, lines: string) { store.all('UPDATE sheets SET lines = ?, at = ? WHERE project = ? AND sheet = ?', lines, now(), project, sheet) },
+      use(project: Id, used: Record<Id, Id[]>) {
+        for (const [sheet, things] of Object.entries(used)) {
+          const [row] = store.all<SheetRow>('SELECT * FROM sheets WHERE project = ? AND sheet = ?', project, sheet)
+          if (row) store.all('UPDATE sheets SET used = ? WHERE project = ? AND sheet = ?', JSON.stringify([...new Set([...JSON.parse(row.used) as Id[], ...things])]), project, sheet)
+        }
+      },
+      forget(project: Id, sheet: Id) {
+        for (const table of ['pictures', 'sheets']) store.all(`DELETE FROM ${table} WHERE project = ? AND sheet = ?`, project, sheet)
+      },
+    },
+
+    pictures: {
+      put(project: Id, sheet: Id, n: number, bytes: ArrayBuffer) { store.all('INSERT OR REPLACE INTO pictures VALUES (?, ?, ?, ?)', project, sheet, n, bytes) },
+      read: (project: Id, sheet: Id, n: number): Uint8Array | null => {
+        const [row] = store.all<{ bytes: ArrayBuffer }>('SELECT bytes FROM pictures WHERE project = ? AND sheet = ? AND n = ?', project, sheet, n)
+        return row ? new Uint8Array(row.bytes) : null
+      },
+    },
+
+    /** The project is gone for good. */
+    forget(project: Id) {
+      store.all('DELETE FROM requests WHERE code IN (SELECT code FROM errands WHERE project = ?)', project)
+      for (const table of ['errands', 'pictures', 'sheets']) store.all(`DELETE FROM ${table} WHERE project = ?`, project)
+    },
+  }
+}
+
+export type Keeping = ReturnType<typeof createKeeping>

@@ -1,0 +1,139 @@
+import type { Point } from '../core/types'
+import { boxOf, contains, type Polygon } from '../plan/polygon'
+
+/** Side of the squares on which one walks, in metres. */
+const CELL = 0.12
+/** One walks this far from the walls when there is room, in metres, and how much one wants to. */
+const SHY = { reach: 0.6, weight: 3 }
+/** How often the way is pulled straight, and the cells that it then keeps from the walls. */
+const PULL = { times: 400, clear: 2.5 }
+/** Of the places of a way, one in this many is kept. */
+const KEPT = 6
+
+/** The ways of someone who walks through rooms and doors. */
+export interface Walk {
+  /** Null when one cannot go there. */
+  to(goal: Point): Point[] | null
+}
+
+/** Every way that begins at a place. `open` are the rooms and the doors. */
+export function walkFrom(start: Point, open: readonly Polygon[]): Walk {
+  const box = boxOf(open.flatMap(({ outer }) => outer))
+  const [columns, rows] = [Math.ceil((box.maxX - box.minX) / CELL) + 1, Math.ceil((box.maxY - box.minY) / CELL) + 1]
+  const centre = (cell: number): Point => [box.minX + (cell % columns) * CELL, box.minY + Math.floor(cell / columns) * CELL]
+  const free = new Uint8Array(columns * rows)
+  for (const polygon of open) {
+    const own = boxOf(polygon.outer)
+    for (let row = Math.floor((own.minY - box.minY) / CELL); row <= Math.ceil((own.maxY - box.minY) / CELL); row++) {
+      for (let column = Math.floor((own.minX - box.minX) / CELL); column <= Math.ceil((own.maxX - box.minX) / CELL); column++) {
+        if (column < 0 || row < 0 || column >= columns || row >= rows) continue
+        const cell = row * columns + column
+        if (!free[cell] && contains(polygon, centre(cell), 0.02)) free[cell] = 1
+      }
+    }
+  }
+  const walls = distances(free, columns, rows)
+  const nearest = ([x, y]: Point): number => {
+    let [best, least] = [-1, 1]
+    for (let cell = 0; cell < free.length; cell++) {
+      if (!free[cell]) continue
+      const [cx, cy] = centre(cell)
+      const distance = Math.hypot(cx - x, cy - y)
+      if (distance < least) [best, least] = [cell, distance]
+    }
+    return best
+  }
+
+  const [cost, before] = [new Float64Array(free.length).fill(Infinity), new Int32Array(free.length).fill(-1)]
+  const from = nearest(start)
+  if (from >= 0) {
+    cost[from] = 0
+    const waiting = queue()
+    waiting.add(from, 0)
+    for (let next = waiting.take(); next; next = waiting.take()) {
+      if (next.cost > cost[next.cell]!) continue
+      const column = next.cell % columns
+      for (const [dx, dy] of AROUND) {
+        const cell = next.cell + dy * columns + dx
+        if (column + dx < 0 || column + dx >= columns || cell < 0 || cell >= free.length || !free[cell]) continue
+        const shy = Math.max(0, 1 - (walls[cell]! * CELL) / SHY.reach)
+        const total = next.cost + Math.hypot(dx, dy) * (1 + SHY.weight * shy)
+        if (total >= cost[cell]!) continue
+        cost[cell] = total
+        before[cell] = next.cell
+        waiting.add(cell, total)
+      }
+    }
+  }
+  return {
+    to(goal) {
+      const end = nearest(goal)
+      if (end < 0 || cost[end] === Infinity) return null
+      const cells: number[] = []
+      for (let cell = end; cell >= 0; cell = before[cell]!) cells.push(cell)
+      return pulled([start, ...cells.reverse().slice(1, -1).map(centre), goal])
+    },
+  }
+
+  /** As someone walks: straight where nothing is in the way, and in one curve around the corners. */
+  function pulled(points: Point[]): Point[] {
+    const clear = ([x, y]: Point) => walls[Math.round((y - box.minY) / CELL) * columns + Math.round((x - box.minX) / CELL)] ?? 0
+    const least = points.map((point) => Math.min(PULL.clear, clear(point)))
+    for (let time = 0; time < PULL.times; time++) {
+      for (let i = 1; i < points.length - 1; i++) {
+        const [[ax, ay], [bx, by]] = [points[i - 1]!, points[i + 1]!]
+        const middle: Point = [(ax + bx) / 2, (ay + by) / 2]
+        if (clear(middle) >= least[i]!) points[i] = middle
+      }
+    }
+    return points.filter((_, i) => i % KEPT === 0 || i === points.length - 1)
+  }
+}
+
+const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const
+
+/** How many cells to the nearest closed one, along rows and columns. */
+function distances(free: Uint8Array, columns: number, rows: number): Float32Array {
+  const far = new Float32Array(free.length)
+  const at = (column: number, row: number) => (column < 0 || row < 0 || column >= columns || row >= rows ? 0 : far[row * columns + column]!)
+  for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
+    const cell = row * columns + column
+    far[cell] = free[cell] ? Math.min(at(column - 1, row), at(column, row - 1), at(column - 1, row - 1) + 0.4) + 1 : 0
+  }
+  for (let row = rows - 1; row >= 0; row--) for (let column = columns - 1; column >= 0; column--) {
+    const cell = row * columns + column
+    far[cell] = Math.min(far[cell]!, at(column + 1, row) + 1, at(column, row + 1) + 1, at(column + 1, row + 1) + 1.4)
+  }
+  return far
+}
+
+/** The cheapest place first. */
+function queue() {
+  const heap: { cell: number; cost: number }[] = []
+  return {
+    add(cell: number, cost: number) {
+      let i = heap.push({ cell, cost }) - 1
+      while (i > 0 && heap[(i - 1) >> 1]!.cost > cost) {
+        heap[i] = heap[(i - 1) >> 1]!
+        i = (i - 1) >> 1
+      }
+      heap[i] = { cell, cost }
+    },
+    take() {
+      const first = heap[0]
+      const last = heap.pop()
+      if (!first || !last || heap.length === 0) return first
+      let i = 0
+      for (;;) {
+        let child = 2 * i + 1
+        if (child >= heap.length) break
+        if (child + 1 < heap.length && heap[child + 1]!.cost < heap[child]!.cost) child++
+        if (heap[child]!.cost >= last.cost) break
+        heap[i] = heap[child]!
+        i = child
+      }
+      heap[i] = last
+      return first
+    },
+  }
+}

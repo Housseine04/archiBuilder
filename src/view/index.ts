@@ -58,7 +58,7 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
   let scene: Scene = { storeys: [], finishes: [], rooms: [], north: null, location: null }
-  let display: Display = { furniture: true, labels: false, storey: null, apart: 0, cut: null, sun: null, selected: null }
+  let display: Display = { furniture: true, labels: false, storey: null, apart: 0, cut: null, sun: null, selected: [] }
   let mode: Mode = 'maquette'
   let outside: View | null = null
   let framed = false
@@ -260,7 +260,7 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
   }
 
   /** A visitor looks at rooms, not at what is being changed. */
-  const markSelected = () => building.mark(mode === 'visit' ? null : display.selected)
+  const markSelected = () => building.choose(mode === 'visit' ? [] : display.selected)
 
   const visitDisplay = (): Display => (mode === 'visit' ? { ...display, storey: null, apart: 0, cut: null } : display)
 
@@ -306,8 +306,9 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
   }
 
   function select(id: Id | null) {
-    if (display.selected === id) return
-    display = { ...display, selected: id }
+    const before = display.selected
+    if (id === null ? before.length === 0 : before.length === 1 && before[0] === id) return
+    display = { ...display, selected: id === null ? [] : [id] }
     markSelected()
     wake()
     emit('select', id)
@@ -508,7 +509,7 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
       cancelAnimationFrame(asked)
       asked = 0
     },
-    glb: () => makeGlb([...building.solids.values()].map((solid) => solid.shape), scene, texture),
+    glb: (names = new Map()) => makeGlb([...building.solids.values()].map((solid) => solid.shape), names, scene, texture),
     stats: () => ({ triangles, drawCalls: calls, frameTime, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries }),
     dispose() {
       stop.abort()

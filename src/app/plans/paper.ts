@@ -1,21 +1,11 @@
 import { listen } from '../../view/gestures'
+import { createMotion, scaledAt, type View } from '../parts/motion'
 
 /** Display choices: the white space around a sheet in pixels, and the largest view in pixels per millimetre. */
 const EDGE = 20
 const CLOSEST = 24
 /** The sharp picture is drawn once the hands rest this long. */
 const REST = 110
-const MOVE_TIME = 260
-/** Time in which a sheet let go loses most of its speed. */
-const GLIDE = 160
-
-interface View {
-  /** Place of the top left corner of the sheet, in pixels. */
-  x: number
-  y: number
-  /** Pixels per millimetre. */
-  scale: number
-}
 
 export interface Paper {
   /** Shows a sheet, whole when its size or its drawing is another one. */
@@ -30,12 +20,13 @@ export interface Paper {
 export function createPaper(frame: HTMLElement, image: HTMLImageElement, canvas: HTMLCanvasElement): Paper {
   let size = { width: 1, height: 1 }
   let id = ''
+  /** From the top left corner of the sheet, and in pixels for one millimetre. */
   let view: View = { x: 0, y: 0, scale: 1 }
+  const motion = createMotion()
   /** The whole sheet is in view, and stays so when the window changes. */
   let isWhole = true
   let base = 1
   let timer = 0
-  let asked = 0
   let held: { view: View; at: readonly [number, number] } | null = null
 
   const room = () => ({ width: frame.clientWidth, height: frame.clientHeight })
@@ -77,64 +68,31 @@ export function createPaper(frame: HTMLElement, image: HTMLImageElement, canvas:
     canvas.style.visibility = 'visible'
   }
 
-  function stop() {
-    cancelAnimationFrame(asked)
-    asked = 0
-  }
-
-  function goTo(goal: View) {
-    stop()
-    const [from, to, since] = [view, within(goal), performance.now()]
-    const step = (now: number) => {
-      const t = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : Math.min(1, Math.max(0, (now - since) / MOVE_TIME))
-      const eased = 1 - (1 - t) ** 3
-      const mix = (a: number, b: number) => a + (b - a) * eased
-      show({ x: mix(from.x, to.x), y: mix(from.y, to.y), scale: mix(from.scale, to.scale) })
-      asked = t < 1 ? requestAnimationFrame(step) : 0
-    }
-    asked = requestAnimationFrame(step)
-  }
+  const goTo = (goal: View) => motion.goTo(view, within(goal), show)
+  const slide = (dx: number, dy: number) => show({ ...view, x: view.x + dx, y: view.y + dy })
 
   /** What is under `at` stays there. */
-  const around = ({ x, y, scale }: View, [ax, ay]: readonly [number, number], factor: number): View => {
-    const next = Math.min(CLOSEST, Math.max(whole().scale, scale * factor))
-    return { scale: next, x: ax - ((ax - x) * next) / scale, y: ay - ((ay - y) * next) / scale }
-  }
+  const around = (view: View, at: readonly [number, number], factor: number): View =>
+    scaledAt(view, at, Math.min(CLOSEST, Math.max(whole().scale, view.scale * factor)))
   const middle = () => [room().width / 2, room().height / 2] as const
 
-  function glide(speed: readonly [number, number]) {
-    let [vx, vy] = speed
-    let before = performance.now()
-    const step = (now: number) => {
-      const time = Math.min(50, now - before)
-      before = now
-      show({ ...view, x: view.x + vx * time, y: view.y + vy * time })
-      const slower = Math.exp(-time / GLIDE)
-      vx *= slower
-      vy *= slower
-      asked = Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(step) : 0
-    }
-    asked = requestAnimationFrame(step)
-  }
-
   const unlisten = listen(frame, {
-    press: stop,
+    press: motion.stop,
     beginTurn: () => undefined,
-    turn: ([dx, dy]) => show({ ...view, x: view.x + dx, y: view.y + dy }),
+    turn: ([dx, dy]) => slide(dx, dy),
     hold: (at) => { held = { view, at } },
     carry(at, scale) {
       if (!held) return
       const next = around(held.view, held.at, scale)
       show({ ...next, x: next.x + at[0] - held.at[0], y: next.y + at[1] - held.at[1] })
     },
-    letGo(turn, slide) {
-      const speed = held ? slide : turn
+    letGo(turned, slid) {
+      motion.coast(held ? slid : turned, slide)
       held = null
-      if (Math.hypot(...speed) > 0.1) glide(speed)
     },
     undo: () => undefined,
     wheel(at, factor) {
-      stop()
+      motion.stop()
       show(around(view, at, factor))
     },
     tap: () => undefined,
@@ -151,7 +109,7 @@ export function createPaper(frame: HTMLElement, image: HTMLImageElement, canvas:
       id = sheet.id
       size = { width: sheet.width, height: sheet.height }
       if (isOther) {
-        stop()
+        motion.stop()
         base = whole().scale
         image.style.width = `${size.width * base}px`
         image.style.height = `${size.height * base}px`
@@ -162,11 +120,11 @@ export function createPaper(frame: HTMLElement, image: HTMLImageElement, canvas:
     zoom: (factor) => goTo(around(view, middle(), factor)),
     fit: () => goTo(whole()),
     slide(dx, dy) {
-      stop()
-      show({ ...view, x: view.x + dx, y: view.y + dy })
+      motion.stop()
+      slide(dx, dy)
     },
     dispose() {
-      stop()
+      motion.stop()
       unlisten()
       watcher.disconnect()
       image.removeEventListener('load', sharpen)

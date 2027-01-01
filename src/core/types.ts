@@ -14,6 +14,8 @@ export type Origin =
   | { kind: 'written'; sheet: Id; at?: Point; text?: string }
   | { kind: 'measured'; sheet: Id; at?: Point; precision: number }
   | { kind: 'architect' }
+  /** Asked of Claude by the architect: `text` is what the request was called. Still to be accepted, as all that Claude writes. */
+  | { kind: 'request'; text: string }
 
 /** An unknown value is a real state. It is never replaced by a default. */
 export type Value =
@@ -30,6 +32,14 @@ export interface GlobalValue {
   unit: 'm' | 'deg' | 'count'
   value: Value
 }
+
+/**
+ * What Claude saw on a sheet, and where. A shape or a name has no `Value` of its own, so this says whether the architect has accepted it.
+ * Absent from what the architect drew.
+ */
+export type Seen =
+  | { status: 'proposed'; origin: Origin; certainty: number }
+  | { status: 'confirmed'; origin: Origin }
 
 // ---------------------------------------------------------------- vertical structure
 
@@ -87,6 +97,7 @@ interface Base {
   id: Id
   storey: Id
   name?: string
+  seen?: Seen
 }
 
 export interface Wall extends Base {
@@ -134,9 +145,62 @@ export interface Roof extends Base {
   assembly: Id
   /** Height of the top surface along the edges. */
   top: Height
-  /** Slope of the roof plane that rises from each edge. An edge that is absent is a gable. Empty: flat roof. */
+  /**
+   * Slope of the roof plane that rises from each edge. An edge that is absent is a gable. Empty: flat roof.
+   * The edges of the holes are counted after those of the outline.
+   */
   slopes: Record<number, Param>
+  /** What an edge has besides its slope. */
+  sides?: Record<number, RoofSide>
+  /** Height above `top` at which the slopes are cut flat. */
+  flatAbove?: Param
+  /** How the layers end at the low edges: upright when absent, or at right angles to the slope. */
+  eaves?: 'plumb' | 'square'
+  openings?: RoofOpening[]
 }
+
+export interface RoofSide {
+  /** How far the roof goes past the edge, measured in plan. Without it, the edge is where the roof ends. A slope goes on downwards. */
+  overhang?: Param
+  /** The edge is a gable up to this height above `top`, and the slope starts there: a half hip. */
+  gable?: Param
+  /** A second slope, from this height above the start of the first one: a mansard. */
+  upper?: { height: Param; slope: Param }
+}
+
+interface RoofPlace {
+  id: Id
+  name?: string
+  /** The edge from which the slope that carries it rises. */
+  side: number
+  /** Distance along the edge, from its first point to the nearest side of the opening. */
+  position: Param
+  /** From the edge to the lowest side of the opening, measured up the slope. */
+  up: Param
+  width: Param
+  finish?: Id
+}
+
+/** A roof window: `length` is measured up the slope. */
+export interface RoofWindow extends RoofPlace {
+  kind: 'window'
+  length: Param
+}
+
+/** A dormer. Its roof has the layers of the roof that carries it. */
+export interface RoofDormer extends RoofPlace {
+  kind: 'dormer'
+  /** From the slope to the top of its own roof, at its front face. */
+  height: Param
+  /** Thickness of its front wall and of its cheeks. */
+  walls: Param
+  /** Slopes of its roof that rise from its front and from its two sides. Empty: a flat one. */
+  slopes: { front?: Param; sides?: Param }
+  /** On its front and its two sides. */
+  overhang?: Param
+}
+
+export type RoofOpening = RoofWindow | RoofDormer
 
 export interface Stair extends Base {
   type: 'stair'
@@ -217,6 +281,15 @@ export interface Sheet {
   name: string
   /** What the sheet shows. Unknown until the architect says so. */
   shows: { kind: 'plan'; storey: Id } | { kind: 'section'; section: Id } | { kind: 'elevation'; side: Id } | { kind: 'unknown' }
+  /** Size of the straightened picture in pixels. The picture itself is kept beside the project, never in it. */
+  size?: readonly [width: number, height: number]
+  /** How the picture lies in what it shows, once its scale is set: `at` is its bottom left corner, in metres. For a plan, project axes. */
+  placed?: { at: Point; rotation: number; metresPerPixel: number }
+  /**
+   * What of the original file it shows, so that the straight picture can always be made again. The corners go clockwise from the top left one
+   * as the sheet is read, in pixels of the original, or in points for the page of a PDF.
+   */
+  source?: { page?: number; corners: readonly [Point, Point, Point, Point]; evened: boolean }
 }
 
 /** A figure read on a sheet, kept as written even when it disagrees with the others. */
@@ -224,6 +297,9 @@ export interface WrittenDimension {
   id: Id
   sheet: Id
   value: number
+  /** Its two ends on the straightened picture, in pixels from the top left corner. Twice the same place when only the figure is known. */
+  at?: readonly [Point, Point]
+  seen?: Seen
   /** `levels`: a height between two levels. `chain`: a total, compared with the sum of its parts. `length`: a figure on its own. */
   measures:
     | { kind: 'levels'; from: Id; to: Id }
@@ -255,18 +331,112 @@ export interface Finish {
   colour: string
 }
 
+/** Drawing choices of the architect. They change what is printed, never the building. */
+export interface DrawingStyle {
+  /** Factors on every line width and on every text size. */
+  lines?: number
+  texts?: number
+  font?: 'sans' | 'serif' | 'narrow' | 'hand'
+  /** Colour of what is cut, and whether its layers show or it is filled in one tone. */
+  cut?: { look: 'layers' | 'solid' | 'empty'; colour?: string }
+  dimensions?: { ends?: 'tick' | 'arrow' | 'dot'; unit?: 'cm' | 'm'; show?: 'all' | 'outside' | 'none' }
+  /** Parts that can be left out. Shown when absent. */
+  hides?: ReadonlyArray<'furniture' | 'areas' | 'room-names' | 'levels' | 'finishes' | 'doors' | 'north' | 'scale-bar' | 'section-marks'>
+  block?: {
+    place?: 'corner' | 'bottom' | 'right'
+    /** A small PNG or SVG, as a data address. */
+    logo?: string
+    /** More lines of the title block, such as a phase, a sheet number or a date. */
+    lines?: ReadonlyArray<{ label: string; text: string }>
+  }
+}
+
+// ---------------------------------------------------------------- croquis
+
+export type CroquisId = 'angle' | 'site' | 'volume' | 'section' | 'plans' | 'facades'
+
+export interface CroquisHand {
+  tool?: 'ink' | 'pencil' | 'felt'
+  /** From 0, careful, to 1, quick. */
+  looseness?: number
+  /** Another number gives another drawing of the same thing. */
+  seed?: number
+}
+
+/** What a note is about: an element, a place in it when `at` is given, a place of the building, or the croquis as a whole. */
+export interface CroquisAnchor {
+  element?: Id
+  at?: readonly [x: number, y: number, z: number]
+}
+
+/** What the architect wrote on a croquis, typed or with the Pencil. */
+export interface CroquisNote {
+  croquis: CroquisId
+  on: CroquisAnchor
+  /** From what it is about to the middle of the note, in millimetres of an A3 sheet. Without it, the app finds a place. */
+  away?: Point
+  text?: string
+  /** Lines of the Pencil in millimetres of an A3 sheet, from the middle of the note, with the pressure between 0 and 1. */
+  strokes?: ReadonlyArray<ReadonlyArray<readonly [x: number, y: number, pressure: number]>>
+}
+
+/** What the architect changed in a fact that the app writes. */
+export interface CroquisFact {
+  away?: Point
+  isHidden?: boolean
+  /** `was` is what the app said when the architect wrote something else. */
+  text?: { now: string; was: string }
+}
+
+/** How the croquis are drawn and what is written on them. Nothing here changes the building. */
+export interface CroquisChoices {
+  hand?: CroquisHand
+  /** Direction of sight in plan, in degrees from +x, anticlockwise, and whether one looks from the street or from above. */
+  towards?: number
+  eye?: 'street' | 'above'
+  section?: Id
+  /** Parts that can be left out. Shown when absent. */
+  hides?: ReadonlyArray<'facts' | 'people'>
+  /** Rooms that the architect counts as serving, or as served, whatever their name says. */
+  serving?: Record<Id, boolean>
+  notes?: Record<Id, CroquisNote>
+  facts?: Record<Id, CroquisFact>
+}
+
+/** The real neighbourhood of the project. What the maps gave is kept beside the project, never in it. */
+export interface Surroundings {
+  /** The extract of the maps, a file with this name. */
+  extract: Id
+  /** Where the origin of the project lies, in metres to the east and north of the centre of the extract. The direction of north turns it. */
+  at: Point
+  /** Height of level 0.00 above the sea, as the relief of the extract gives heights. */
+  zero: Value
+  /** Given once for what the maps do not say: the height of one storey, of a whole building and of a tree. */
+  heights: { storey: Value; building: Value; tree: Value }
+  /** Neighbours and trees that the architect took away or corrected. A height is counted from the ground. */
+  corrections: Record<Id, { hidden: true } | { height: number }>
+  /** Written wherever the surroundings are shown, as the licences ask. */
+  credits: Array<{ text: string; link: string }>
+}
+
 export interface Settings {
   /** Direction of north in plan, in degrees from +x, anticlockwise. */
   north: Value
   location: { latitude: number; longitude: number; name?: string } | null
   /** Where room areas are measured. */
   areaRule: 'finished-faces' | 'structure-faces' | null
+  /** Under a slope, the area of a room counts where its ceiling is at least this high. */
+  headroom?: Value
   sheetFormat: 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | null
   /** Drawing scales as denominators: 50 means 1:50. */
   scales: { plan: number | null; section: number | null; elevation: number | null }
   /** Height above the floor at which plans are cut, in metres. A drawing choice. */
   planCut: number | null
   titleBlock: { project: string; client: string; author: string } | null
+  /** How the drawings look. Whatever is absent keeps the look of the app. */
+  style?: DrawingStyle
+  croquis?: CroquisChoices
+  around?: Surroundings
   tolerance: { length: number; ratio: number; uncertain: number; area: number }
 }
 

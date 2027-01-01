@@ -147,7 +147,8 @@ test('a section or a façade says what it needs first', () => {
   expect(missingOf(elevationDrawing(site, 'south', new Map()))).toEqual(["Aucune partie visible n'a encore de volume."])
 })
 
-describe('parts of the villa that cannot be drawn', () => {
+/** The whole villa is calculated again in each of them: longer than usual on a busy machine. */
+describe('parts of the villa that cannot be drawn', { timeout: 60_000 }, () => {
   const villa = sampleVilla()
   async function viewsOf(project: Project) {
     const shaper = await createShaper()
@@ -199,7 +200,7 @@ describe('parts of the villa that cannot be drawn', () => {
     // The porch slab ends at -0.02 m, and the pillar would end at -1.00 m.
     const { facades } = await viewsOf(after(villa, [set('pillar-west', ['top', 'offset'], known(-1))]))
     expect(facades.south!.notes).toEqual([
-      "Non dessiné : le poteau « Poteau ouest de l'auvent » n'a pas de hauteur : son haut n'est pas au-dessus de son bas (de -0,02 m à -1,00 m).",
+      "Non dessiné : le poteau « Poteau ouest de l'auvent » n'a pas de hauteur : son haut n'est pas au-dessus de son bas (de −0,02 m à −1,00 m).",
     ])
     expect(textsOf(facades.south!.marks)).toContain('+9,75')
   })

@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "hosting", "tests", "e2e", "*.config.ts"]
+  "include": ["src", "hosting", "checks", "tests", "e2e", "*.config.ts"]
 }

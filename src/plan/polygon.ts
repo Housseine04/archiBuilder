@@ -42,6 +42,12 @@ export function boxOf(points: readonly Point[]): Box {
   return box
 }
 
+/** Whether two polygons have the same points in the same order. */
+export const isSame = (a: Polygon, b: Polygon): boolean =>
+  a === b || (isSameRing(a.outer, b.outer) && a.holes.length === b.holes.length && a.holes.every((hole, i) => isSameRing(hole, b.holes[i]!)))
+
+const isSameRing = (a: readonly Point[], b: readonly Point[]) => a.length === b.length && a.every(([x, y], i) => x === b[i]![0] && y === b[i]![1])
+
 export function boxesMeet(a: Box, b: Box, margin = 0): boolean {
   return (
     a.minX <= b.maxX + margin && b.minX <= a.maxX + margin && a.minY <= b.maxY + margin && b.minY <= a.maxY + margin

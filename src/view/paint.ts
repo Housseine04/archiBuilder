@@ -7,13 +7,13 @@ import { GLASS_TINT, NEUTRAL } from './constants'
 import { skinOf, type Skin } from './crease'
 import { HATCHED, type Looks } from './looks'
 
-/** What is drawn together. `glass` also holds the outlines that wait for a height: neither throws a shadow. */
-export type Kind = 'body' | 'item' | 'glass'
-export const KINDS: readonly Kind[] = ['body', 'item', 'glass']
+/** What is drawn together. `glass` also holds the outlines that wait for a height: neither they nor the linings throw a shadow. */
+export type Kind = 'body' | 'item' | 'glass' | 'lining'
+export const KINDS: readonly Kind[] = ['body', 'item', 'glass', 'lining']
 
 /** The pieces of a shape with their colours, and the looks taken for them. `level` is the floor of its storey. */
 export function paintShape(shape: Shape, level: number, finishes: ReadonlyMap<Id, Finish>, looks: Looks): { sorted: Record<Kind, Painted[]>; used: number[] } {
-  const sorted: Record<Kind, Painted[]> = { body: [], item: [], glass: [] }
+  const sorted: Record<Kind, Painted[]> = { body: [], item: [], glass: [], lining: [] }
   const used: number[] = []
 
   function paintOf(piece: Piece, finish: Finish | undefined): Painted['paint'] {
@@ -25,14 +25,25 @@ export function paintShape(shape: Shape, level: number, finishes: ReadonlyMap<Id
     return [r, g, b, look]
   }
 
+  const coping = shape.type === 'wall' ? shape.pieces.find(({ role }) => role === 'lining') : undefined
+  const top = coping && lowest(coping)
   for (const piece of shape.pieces) {
     const finish = piece.finish === null ? undefined : finishes.get(piece.finish)
-    const kind = shape.type === 'item' ? 'item' : piece.role === 'glass' || finish?.pattern === 'glass' ? 'glass' : 'body'
-    sorted[kind].push({ ...skinOf(piece.positions, piece.indices), paint: paintOf(piece, finish) })
+    const kind = shape.type === 'item' ? 'item' : piece.role === 'lining' ? 'lining' : piece.role === 'glass' || finish?.pattern === 'glass' ? 'glass' : 'body'
+    const skin = skinOf(piece.positions, piece.indices)
+    sorted[kind].push({ ...skin, ...(top !== undefined && piece !== coping && { edges: without(skin.edges, top) }), paint: paintOf(piece, finish) })
   }
   if (shape.outline) sorted.glass.push({ ...flatSkin(shape.outline.polygon, shape.outline.z ?? level), paint: [0, 0, 0, HATCHED] })
   return { sorted, used }
 }
+
+const lowest = ({ positions }: Piece) => positions.reduce((low, value, i) => (i % 3 === 2 ? Math.min(low, value) : low), Infinity)
+
+/** The edges of the layers under a coping, which would show through it from far away. */
+const without = (edges: Float32Array, height: number) => edges.filter((_, i) => {
+  const edge = i - (i % 6)
+  return Math.abs(edges[edge + 2]! - height) > 1e-4 || Math.abs(edges[edge + 5]! - height) > 1e-4
+})
 
 const colours = new Map<string, { r: number; g: number; b: number }>()
 

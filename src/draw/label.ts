@@ -1,3 +1,4 @@
+import type { Font } from './look'
 import { words, type Box } from './paper'
 import { bestPlace, placesIn } from './place'
 import { inTwo, textWidth } from './text'
@@ -9,6 +10,7 @@ export interface Row {
   size: number
   strong: boolean
   ink: Ink
+  font: Font | undefined
 }
 
 /** One way to write a label. The cost grows as it gets harder to read. */
@@ -38,7 +40,7 @@ const PULL = 0.25
 
 /** The ways to write a label, the most readable first. Its first row can be written on two rows. */
 export function settingsOf([first, ...others]: readonly [Row, ...Row[]]): Setting[] {
-  const halves = inTwo(first.text, first.size, first.strong)
+  const halves = inTwo(first.text, first.size, first)
   const isWorthIt = halves?.every((half) => half.length > SHORTEST)
   const ways: { rows: Row[]; cost: number }[] = [
     { rows: [first, ...others], cost: 0 },
@@ -48,7 +50,7 @@ export function settingsOf([first, ...others]: readonly [Row, ...Row[]]): Settin
     const rows = way.rows.map((row) => ({ ...row, size: row.size * by }))
     return {
       rows, cost: way.cost + cost,
-      width: Math.max(...rows.map(({ text, size, strong }) => textWidth(text, size, strong))),
+      width: Math.max(...rows.map((row) => textWidth(row.text, row.size, row))),
       height: rows.reduce((total, { size }) => total + size * LINE, 0),
     }
   })).sort((a, b) => a.cost - b.cost)
@@ -69,8 +71,8 @@ export function settle(settings: readonly Setting[], wanted: Spot, within: Box, 
 
 function rowsAt(rows: readonly Row[], [x, y]: Spot, height: number): Mark[] {
   let top = y + height / 2
-  return rows.map(({ text, size, strong, ink }) => {
+  return rows.map(({ text, size, strong, ink, font }) => {
     top -= size * LINE
-    return words(ink, [x, top + size * 0.35], text, size, { strong })
+    return words(ink, [x, top + size * 0.35], text, size, { strong, font })
   })
 }

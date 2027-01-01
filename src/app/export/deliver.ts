@@ -1,20 +1,19 @@
-/** Shares the files on a tablet or a phone, or downloads them. False when a new touch is needed first. */
-export async function deliver(files: File[]): Promise<boolean> {
+/** Shares the files on a tablet or a phone, or downloads them. `late` when a new touch is needed first, `closed` when the architect chose no place for them. */
+export async function deliver(files: File[]): Promise<'done' | 'late' | 'closed'> {
   const isTouch = navigator.maxTouchPoints > 1 && matchMedia('(pointer: coarse)').matches
   if (isTouch && navigator.canShare?.({ files })) {
     try {
       await navigator.share({ files })
-      return true
+      return 'done'
     } catch (error) {
       const reason = error instanceof DOMException ? error.name : ''
-      // Closing the sheet is an answer too.
-      if (reason === 'AbortError') return true
+      if (reason === 'AbortError') return 'closed'
       // Safari only shares shortly after a touch, and a long calculation lets that time pass.
-      if (reason === 'NotAllowedError') return false
+      if (reason === 'NotAllowedError') return 'late'
     }
   }
   files.forEach(download)
-  return true
+  return 'done'
 }
 
 function download(file: File) {
@@ -25,7 +24,8 @@ function download(file: File) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
 }
 
-const TYPES = { pdf: 'application/pdf', svg: 'image/svg+xml', png: 'image/png', glb: 'model/gltf-binary' } as const
+/** A copy of a project has no type of its own. Given another one, Safari would change its extension. */
+const TYPES = { pdf: 'application/pdf', svg: 'image/svg+xml', png: 'image/png', glb: 'model/gltf-binary', archibuilder: 'application/octet-stream' } as const
 
 /** "Villa d'exemple - Plan RDC.pdf", without the signs that a file name cannot have. */
 export function fileOf(project: string, title: string, kind: keyof typeof TYPES, content: BlobPart): File {

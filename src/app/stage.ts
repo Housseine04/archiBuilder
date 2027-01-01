@@ -1,4 +1,5 @@
 import type { Id, Point } from '../core/types'
+import { find as entryOf } from '../core/values'
 import type { Shape } from '../shapes'
 import { GROUND } from '../view/constants'
 import type { Display, Mode, SavedCamera, Scene, StandardView, Viewer, Visitor } from '../view/types'
@@ -6,8 +7,9 @@ import type { Desk } from './desk'
 import { boxOf, frameOf, joined, type Box } from './framing'
 import type { SavedView } from './keep'
 import { sceneOf } from './scene'
+import type { Selection } from './selection'
 import { createStore, type Store } from './store'
-import { entranceOf, groundOf, placeOn } from './visit/start'
+import { entranceOf, groundOf, placeOn, standsOf, type Stand } from './visit/start'
 
 export interface StageState {
   display: Display
@@ -19,6 +21,8 @@ export interface StageState {
   attempt: number
   /** Around everything above the ground, or null while nothing has a volume. */
   extent: Box | null
+  /** Whether there is a floor to stand on. */
+  canVisit: boolean
 }
 
 export type ImageOrder = Pick<Parameters<Viewer['image']>[0], 'width' | 'height' | 'soft'> & { signal: AbortSignal }
@@ -33,13 +37,13 @@ export interface Stage {
   /** What the view is now, to be saved. */
   view(): Pick<SavedView, 'camera' | 'display'> | null
   recall(view: Pick<SavedView, 'camera' | 'display'>, options?: { instant?: boolean }): void
-  /** Brings some elements in front of the eyes. The first one is selected, unless they are too many for it to stand for the others. */
+  /** Brings some elements in front of the eyes. */
   find(ids: readonly Id[]): void
   /** Why the volume of an element is incomplete, in French. */
   incomplete(id: Id): string[]
   allIncomplete(): Id[]
-  /** Tells what was touched in the picture. */
-  onTouch(listener: (id: Id | null) => void): void
+  /** Tells what was touched in the picture. One listens, or nobody. */
+  onTouch(listener: ((id: Id | null) => void) | null): void
   /** Without a storey, the visit starts behind the front door. */
   enter(storey: Id | null, at?: Point): void
   leave(): void
@@ -50,27 +54,34 @@ export interface Stage {
   image: Viewer['image']
   /** Standard and saved views of the whole building, whatever is on the screen, which is then put back. */
   pictures(views: ReadonlyArray<StandardView | SavedView>, order: ImageOrder, progress: (share: number) => void): Promise<Blob[]>
-  glb(): Promise<Blob>
+  /** `names` says what the elements are called in the file. */
+  glb(names: ReadonlyMap<Id, string>): Promise<Blob>
   size(): { width: number; height: number }
+  dispose(): void
 }
 
-const FEW = 8
 /** The graphics card is often given back at once. After this time, in milliseconds, it probably is not. */
 const PATIENCE = 4000
 
-const START: Display = { furniture: true, labels: false, storey: null, apart: 0, cut: null, sun: null, selected: null }
+const START: Display = { furniture: true, labels: false, storey: null, apart: 0, cut: null, sun: null, selected: [] }
 
-export function createStage(desk: Desk): Stage {
-  const state = createStore<StageState>({ display: START, mode: 'maquette', visitor: null, picture: 'waiting', attempt: 0, extent: null })
+export function createStage(desk: Desk, selection: Selection): Stage {
+  const state = createStore<StageState>({ display: START, mode: 'maquette', visitor: null, picture: 'waiting', attempt: 0, extent: null, canVisit: false })
   const shapes = new Map<Id, Shape>()
   const boxes = new Map<Id, Box>()
+  let stands: Stand[] = []
   let canvas: HTMLCanvasElement | null = null
   let viewer: Viewer | null = null
   let isCovered = false
+  /** The volumes of the project are made, even when there are none. */
+  let isMade = false
+  /** The camera has not found the building yet: nothing had a volume, or it was drawn while something covered it. */
+  let isLooking = true
   let scene: Scene | null = null
   let sent = ''
   let touched: ((id: Id | null) => void) | null = null
   let losing = 0
+  let isGone = false
 
   /** The viewer writes every label again for a new scene, so it only gets one that differs. */
   function sendScene() {
@@ -81,6 +92,14 @@ export function createStage(desk: Desk): Stage {
     sent = now
   }
 
+  selection.state.subscribe(() => show({ selected: selection.state.get().ids }))
+
+  // A storey that an undo took away is no longer shown alone.
+  desk.state.subscribe(() => {
+    const { storey } = state.get().display
+    if (storey !== null && !entryOf(desk.state.get().project.storeys, storey)) show({ storey: null })
+  })
+
   desk.onShapes((made) => {
     for (const [id, shape] of made) {
       if (shape) shapes.set(id, shape)
@@ -89,18 +108,28 @@ export function createStage(desk: Desk): Stage {
       if (box) boxes.set(id, box)
       else boxes.delete(id)
     }
+    isMade = true
     sendScene()
     viewer?.setShapes(made)
+    look()
     // As the 3D view measures it, because a cut is placed from its middle.
-    state.set({ extent: joined([...boxes.values()].filter(({ max }) => max[2] > GROUND)) })
-    const { selected } = state.get().display
-    if (selected !== null && !shapes.has(selected)) show({ selected: null })
+    const extent = joined([...boxes.values()].filter(({ max }) => max[2] > GROUND))
+    const volumes = new Map([...boxes].filter(([id]) => shapes.get(id)!.pieces.length > 0))
+    stands = standsOf(desk.state.get().project, scene!, volumes)
+    state.set({ extent, canVisit: extent !== null && stands.length > 0 })
     announce()
   })
 
+  /** Shows the whole building, as long as it grows out of sight. */
+  function look() {
+    if (!viewer || !isLooking || shapes.size === 0) return
+    viewer.goTo('corner', { instant: true })
+    if (!isCovered) isLooking = false
+  }
+
   /** Says that the building is visible, once its first picture is drawn. */
   function announce() {
-    if (!viewer || shapes.size === 0 || state.get().picture === 'shown') return
+    if (!viewer || !isMade || state.get().picture === 'shown') return
     requestAnimationFrame(() => requestAnimationFrame(() => state.set({ picture: 'shown' })))
   }
 
@@ -114,12 +143,13 @@ export function createStage(desk: Desk): Stage {
     state.set({ picture: 'waiting' })
     try {
       const { createViewer } = await import('../view')
+      if (isGone) return
       viewer = createViewer(canvas!, { texture: (finish, pixels) => desk.ask('texture', { finish: { pattern: finish.pattern, colour: finish.colour }, pixels }) })
     } catch {
       return state.set({ picture: 'failed' })
     }
     viewer.on('select', (selected) => {
-      state.set({ display: { ...state.get().display, selected } })
+      selection.select(selected === null ? [] : [selected])
       touched?.(selected)
     })
     viewer.on('mode', (mode) => state.set({ mode, ...(mode === 'maquette' && { visitor: null }) }))
@@ -130,11 +160,18 @@ export function createStage(desk: Desk): Stage {
     })
     viewer.cover(isCovered)
     viewer.setDisplay(state.get().display)
-    if (shapes.size === 0) return
+    if (!isMade) return
     sent = ''
     sendScene()
     viewer.setShapes(shapes)
+    look()
     announce()
+  }
+
+  function cover(next: boolean) {
+    isCovered = next
+    viewer?.cover(next)
+    look()
   }
 
   const ready = () => {
@@ -178,7 +215,7 @@ export function createStage(desk: Desk): Stage {
       const holder = element.type === 'opening' ? project.elements[element.wall] : element
       const isOutside = (holder?.type === 'wall' && holder.external) || ['roof', 'railing', 'pillar'].includes(element.type)
       const storeys = new Set(found.map((id) => project.elements[id]?.storey))
-      show({ cut: null, apart: 0, storey: isOutside || storeys.size > 1 ? null : element.storey, selected: found.length > FEW ? null : first })
+      show({ cut: null, apart: 0, storey: isOutside || storeys.size > 1 ? null : element.storey })
       const camera: SavedCamera = frameOf(around, state.get().extent ?? around, isOutside)
       viewer?.setCamera(camera)
     },
@@ -186,16 +223,16 @@ export function createStage(desk: Desk): Stage {
     allIncomplete: () => [...shapes.values()].flatMap(({ id, incomplete }) => (incomplete.length > 0 ? [id] : [])),
     onTouch(listener) { touched = listener },
     enter(storey, at) {
-      const floor = storey ?? (scene && groundOf(scene))
-      if (!scene || floor === null) return
-      const place = at ? placeOn(scene, floor, at) : placeOn(scene, floor, null, entranceOf(desk.state.get().project, boxes, floor))
-      if (place) viewer?.enter(place)
+      const floor = storey ?? (scene && groundOf(scene, stands))
+      if (floor === null) return
+      const place = at ? placeOn(stands, floor, at) : placeOn(stands, floor, null, entranceOf(desk.state.get().project, boxes, floor))
+      if (!place) return
+      // The building has its place before one goes in, so that one comes out in front of it.
+      cover(false)
+      viewer?.enter(place)
     },
     leave: () => viewer?.leave(),
-    cover(next) {
-      isCovered = next
-      viewer?.cover(next)
-    },
+    cover,
     walk: (forward, sideways) => viewer?.walk(forward, sideways),
     image: (options) => ready().image(options),
     async pictures(views, order, progress) {
@@ -204,7 +241,7 @@ export function createStage(desk: Desk): Stage {
       const images: Blob[] = []
       try {
         for (const [i, view] of views.entries()) {
-          show({ storey: null, apart: 0, cut: null, sun: null, selected: null, labels: false, furniture: true })
+          show({ storey: null, apart: 0, cut: null, sun: null, selected: [], labels: false, furniture: true })
           if (typeof view === 'object' && 'camera' in view) {
             show(view.display)
             ready().setCamera(view.camera, { instant: true })
@@ -217,7 +254,17 @@ export function createStage(desk: Desk): Stage {
       }
       return images
     },
-    glb: () => ready().glb(),
+    glb: (names) => ready().glb(names),
     size: () => ({ width: canvas?.clientWidth || 1, height: canvas?.clientHeight || 1 }),
+    dispose() {
+      isGone = true
+      clearTimeout(losing)
+      viewer?.dispose()
+      viewer = null
+      // A device shows few pictures at the same time. This one is given back at once.
+      const old = canvas
+      canvas = null
+      old?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()
+    },
   }
 }

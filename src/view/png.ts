@@ -3,7 +3,7 @@ const CRC = new Uint32Array(256).map((_, n) => {
   return n
 })
 
-function chunk(name: string, data: Uint8Array): Uint8Array<ArrayBuffer> {
+export function chunk(name: string, data: Uint8Array): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(data.length + 12)
   const view = new DataView(bytes.buffer)
   view.setUint32(0, data.length)

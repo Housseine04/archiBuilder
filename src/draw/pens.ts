@@ -31,5 +31,14 @@ export const PENS: Record<Ink, Pen> = {
 
 export const INKS = Object.keys(PENS) as Ink[]
 
+/** Thinner lines are lost in print. */
+const THINNEST = 0.05
+
+/** The pen of an ink on a page whose lines are wider or finer. */
+export function penOf(ink: Ink, lines = 1): Pen {
+  const pen = PENS[ink]
+  return lines === 1 || pen.width === 0 ? pen : { ...pen, width: Math.max(THINNEST, Math.round(pen.width * lines * 1000) / 1000) }
+}
+
 /** Heights of the letters' body, in millimetres. */
 export const TEXT = { room: 3.5, area: 2.9, dimension: 2.5, level: 2.6, label: 2.1, mark: 4.2 } as const

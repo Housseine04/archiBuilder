@@ -109,10 +109,10 @@ export function list(names: string[]): string {
   return `${shown.slice(0, -1).join(', ')} et ${shown.at(-1)}`
 }
 
-/** Centimetres, or millimetres when they matter: "3,05", "0,145". */
+/** Centimetres, or millimetres when they matter: "3,05", "0,145", "−0,45". */
 export function decimal(value: number): string {
   const text = (Math.round(value * 1000) / 1000 || 0).toFixed(3)
-  return (text.endsWith('0') ? text.slice(0, -1) : text).replace('.', ',')
+  return (text.endsWith('0') ? text.slice(0, -1) : text).replace('.', ',').replace('-', '−')
 }
 
 export const metres = (value: number) => `${decimal(value)} m`
@@ -144,9 +144,26 @@ const FIELDS: Record<string, string> = {
   sill: 'allège',
   panels: 'nombre de vantaux',
   slopes: 'pente',
+  slope: 'pente',
+  front: 'pente avant',
+  overhang: 'débord',
+  headroom: 'hauteur sous pente à partir de laquelle la surface compte',
+  gable: 'hauteur du pignon',
+  flatAbove: 'hauteur de la partie plate',
+  eaves: 'coupe des égouts',
+  openings: 'ouvertures du toit',
+  side: 'côté',
+  sides: 'côtés',
+  up: 'distance au bord du toit',
+  length: 'longueur',
   risers: 'nombre de contremarches',
+  corners: 'angles',
   depth: 'profondeur',
   finish: 'finition',
+  finishes: 'finitions',
+  floor: 'sol',
+  walls: 'murs',
+  ceiling: 'plafond',
   material: 'matière',
   scale: 'échelle',
   scales: 'échelle',
@@ -154,6 +171,13 @@ const FIELDS: Record<string, string> = {
   parts: 'parties de la cote',
   certainty: 'certitude',
   origin: 'origine',
+  zero: 'altitude du niveau 0,00',
+  building: 'hauteur des voisins',
+  tree: 'hauteur des arbres',
+  lines: 'traits',
+  texts: 'textes',
+  logo: 'logo',
+  colour: 'couleur',
 }
 
 /** The French name of a field, or its path when only a program can have made the mistake. */

@@ -8,8 +8,10 @@ const TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.pfb': 'application/octet-stream',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.ttf': 'font/ttf',
   '.txt': 'text/plain; charset=utf-8',
   '.wasm': 'application/wasm',
   '.webmanifest': 'application/manifest+json',
@@ -32,9 +34,11 @@ const lines = files.map((file, i) => {
   return `  [${JSON.stringify(`/${relative(from, file).split(sep).join('/')}`)}, { body: file${i}, type: ${JSON.stringify(type)}, tag: '${tag}' }],`
 })
 writeFileSync(join(to, 'index.ts'), `import { siteOf } from '../hosting/site.ts'
+import { appOf } from '../server'
 ${files.map((_, i) => `import file${i} from './${i}.bin'`).join('\n')}
 
-export default siteOf(new Map([
+export { AccountObject, FilesObject, ProjectObject } from '../server'
+export default appOf(siteOf(new Map([
 ${lines.join('\n')}
-]))
+])))
 `)

@@ -7,6 +7,8 @@ import type { Piece, Shape } from '../shapes/types'
 export interface Solid {
   id: Id
   shape: Shape
+  /** Without the linings: a lining is a colour in front of something else, which is what one touches. */
+  pieces: readonly Piece[]
   box: Box3
   /** What a finger can touch. */
   touch(): MeshBVH | null
@@ -20,7 +22,8 @@ const stops = ({ role }: Piece) => role !== 'leaf' && role !== 'furniture'
 export function createSolid(shape: Shape): Solid {
   const box = new Box3()
   const at = new Vector3()
-  for (const { positions } of shape.pieces) {
+  const pieces = shape.pieces.filter(({ role }) => role !== 'lining')
+  for (const { positions } of pieces) {
     for (let i = 0; i < positions.length; i += 3) box.expandByPoint(at.set(positions[i]!, positions[i + 1]!, positions[i + 2]!))
   }
   let touch: MeshBVH | null | undefined
@@ -28,9 +31,10 @@ export function createSolid(shape: Shape): Solid {
   return {
     id: shape.id,
     shape,
+    pieces,
     box,
-    touch: () => (touch === undefined ? (touch = indexed(shape.pieces)) : touch),
-    body: () => (body === undefined ? (body = indexed(shape.pieces.filter(stops))) : body),
+    touch: () => (touch === undefined ? (touch = indexed(pieces)) : touch),
+    body: () => (body === undefined ? (body = indexed(pieces.filter(stops))) : body),
   }
 }
 

@@ -1,6 +1,6 @@
 import { apply } from './apply'
 import { COLLECTIONS } from './links'
-import { differences } from './outputs'
+import { accepted } from './outputs'
 import { conflicts } from './put'
 import { contentsOf } from './shape'
 import type { Accepted, Author, Collection, Command, Element, Id, Project, Refusal } from './types'
@@ -77,9 +77,9 @@ export function createSession(start: Project, clock: () => number = Date.now): S
   const conflictsWithout = (taken: Step[]) => conflicts(without(taken), new Set(taken.flatMap((step) => [...step.patch.keys()])))
 
   const goTo = (next: Project): Accepted => {
-    const changed = differences(project, next)
+    const result = accepted(project, next)
     project = next
-    return { ok: true, project, changed }
+    return result
   }
 
   const record = (patch: Patch, author: Author, label: string) => {
@@ -259,3 +259,5 @@ function refsOf({ part, before, after }: Change): string[] {
     return sheet === undefined ? [] : [`sheets/${sheet}`]
   })
 }
+
+export { isLinked, patchBetween, withPatch, type Patch }

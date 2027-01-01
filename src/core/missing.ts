@@ -2,6 +2,7 @@ import { writtenHeights } from './contradictions'
 import { elementName, list, metres, nounOf, of, quoted } from './french'
 import type { Noun } from './french'
 import type { Open } from './questions'
+import { roofQuestion, roofValueName } from './roof'
 import { contentsOf } from './shape'
 import type { Element, Field, Id, Project, Question } from './types'
 import { byId, clean, find, groupBy, known } from './values'
@@ -129,6 +130,7 @@ function importanceOf(element: Element, at: Field): Importance {
 /** Values that say where or how one element is made are asked one by one. Sizes are asked once for all similar elements. */
 function groupOf(project: Project, element: Element, at: Field): string {
   const [name] = at
+  if (element.type === 'roof' && name !== 'slopes' && roofValueName(element, at)) return `elements:${element.id}:${at.join('.')}`
   if (name === 'position' || name === 'risers' || name === 'slopes') return `elements:${element.id}:${name}`
   const level = at.at(-1) === 'offset' ? `:${(element as unknown as Record<string, { level: Id }>)[String(name)]?.level}` : ''
   return `${similarTo(project, element).key}:${at.join('.')}${level}`
@@ -181,6 +183,7 @@ function textFor(project: Project, members: Element[], at: Field): string {
   if (field === 'position') return `À quelle distance du début de son mur se trouve ${name}, en mètres ?`
   if (field === 'risers') return `Combien de contremarches compte ${name} ?`
   if (field === 'slopes') return `Quelle est la pente ${of(name)}, en degrés ?`
+  if (first.type === 'roof' && roofValueName(first, at)) return roofQuestion(first, at, of(name))
 
   const storeys = list(Object.values(project.storeys)
     .filter((storey) => members.some((member) => member.storey === storey.id))

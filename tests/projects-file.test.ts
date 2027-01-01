@@ -1,0 +1,107 @@
+import { expect, test } from 'vitest'
+import { blank, contentOf } from '../src/app/desk'
+import { VERSION, type SavedView } from '../src/app/keep'
+import { duplicate, nameOf, needsCopy, openFile, rename } from '../src/app/projects/actions'
+import { dayText } from '../src/app/projects/card'
+import { copyOf, readCopy } from '../src/app/projects/file'
+import type { Project } from '../src/project'
+import { incompleteVilla, sampleVilla } from '../src/samples/villa'
+import { device } from './projects-memory'
+
+const view: SavedView = {
+  id: 'v1', name: 'Matin', camera: { position: [12, -9, 6], target: [5, 4, 1.5], field: 40 },
+  display: { furniture: true, labels: false, storey: null, apart: 0, cut: { kind: 'horizontal', height: 4.2 }, sun: { date: new Date('2027-03-21T08:30:00Z') } },
+}
+const villa = () => ({ ...sampleVilla(), id: 'mine', name: 'Maison des Tilleuls' })
+const text = (project: unknown, change: object = {}) => JSON.stringify({ format: 'archibuilder', version: VERSION, project, views: [], ...change })
+
+const OTHER = "Ce fichier n'est pas un projet archiBuilder."
+const DAMAGED = "Ce fichier est endommagé : le projet ne peut pas être ouvert. Rien n'a été changé sur cet appareil."
+const NEWER = "Ce fichier vient d'une version plus récente d'archiBuilder. Rechargez la page, puis ouvrez-le à nouveau."
+
+test('a copy holds the whole project and its views, under the name of the project and the day', async () => {
+  const file = copyOf('Maison des Tilleuls', { project: villa(), views: [view] }, new Date(2027, 0, 9))
+  expect(file.name).toBe('Maison des Tilleuls - 2027-01-09.archibuilder')
+  expect(readCopy(await file.text())).toEqual({ project: villa(), views: [view] })
+})
+
+test('what was not answered yet is still unknown in a copy', async () => {
+  const project = incompleteVilla()
+  expect(readCopy(await copyOf('Essai', { project, views: [] }).text())).toEqual({ project, views: [] })
+})
+
+test('a file that is not a project is refused', () => {
+  for (const content of ['', 'bonjour', '[]', 'null', '42', '{"format":"autre"}', JSON.stringify(villa())]) expect(readCopy(content)).toBe(OTHER)
+})
+
+test('a damaged copy is refused: cut short, without a part, with a figure that is none, or with a wall that lost its composition', () => {
+  const whole = text(villa())
+  const broken = (change: (project: Project) => void) => {
+    const project = villa()
+    change(project)
+    return text(project)
+  }
+  const files = [
+    whole.slice(0, 5000), whole.slice(0, -1),
+    text(null), text('villa'), text({}),
+    broken((project) => { delete (project as Partial<Project>).elements }),
+    broken((project) => { project.globals['door-height']!.value = { status: 'confirmed', value: '2,10' as unknown as number, origin: { kind: 'architect' } } }),
+    broken((project) => { project.assemblies = {} }),
+    broken((project) => { project.name = ' ' }),
+    broken((project) => { (project.elements as Record<string, unknown>)['x'] = null }),
+    text(villa(), { views: [{ ...view, camera: null }] }),
+    text(villa(), { views: 'none' }),
+  ]
+  expect(files.map(readCopy)).toEqual(files.map(() => DAMAGED))
+})
+
+test('a copy made by a newer version of the app is refused and says so', () => {
+  expect(readCopy(text(villa(), { version: VERSION + 1 }))).toBe(NEWER)
+  expect(readCopy(text({ ...villa(), format: 2 }))).toBe(NEWER)
+  expect(readCopy(text({ what: 'nobody knows yet' }, { version: VERSION + 1 }))).toBe(NEWER)
+})
+
+test('opening a file adds a project and never replaces the one it was copied from', async () => {
+  const shelf = await device().tab()
+  const file = copyOf('Maison des Tilleuls', { project: villa(), views: [view] })
+  const [one, two] = [await openFile(shelf, file), await openFile(shelf, file)]
+  if (typeof one === 'string' || typeof two === 'string') throw new Error('Refused')
+  expect(one.id).not.toBe(two.id)
+  const kept = shelf.state.get().all.get(two.id)!
+  expect(kept.project).toEqual({ ...villa(), id: two.id })
+  expect(kept).toMatchObject({ example: null, views: [view], uncopied: 0 })
+
+  expect(await openFile(shelf, new File(['bonjour'], 'note.txt'))).toBe(OTHER)
+  expect(shelf.state.get().all.size).toBe(2)
+})
+
+test('an example can be duplicated into a project of its own', async () => {
+  const shelf = await device().tab()
+  const id = duplicate(shelf, { ...blank('villa', 'villa', null), views: [view] })
+  const kept = shelf.state.get().all.get(id)!
+  expect([nameOf(kept), kept.example, kept.views]).toEqual(["Villa d'exemple (copie)", null, [view]])
+  expect(contentOf(kept).elements).toEqual(sampleVilla().elements)
+})
+
+test('a project takes another name, and refuses an empty one in the words of the core', async () => {
+  const shelf = await device().tab()
+  const id = duplicate(shelf, blank('villa', 'villa', null))
+  const kept = () => shelf.state.get().all.get(id)!
+  expect(rename(shelf, null, kept(), ' Atelier du Verger ')).toBeNull()
+  expect(nameOf(kept())).toBe('Atelier du Verger')
+  expect(rename(shelf, null, kept(), ' ')).toMatch(/texte non vide/)
+  expect(nameOf(kept())).toBe('Atelier du Verger')
+})
+
+test('a copy is asked for after many changes, never for an example', () => {
+  const mine = blank('mine', null, villa())
+  expect([0, 49, 50].map((uncopied) => needsCopy({ ...mine, uncopied }))).toEqual([false, false, true])
+  expect(needsCopy({ ...blank('villa', 'villa', null), uncopied: 80 })).toBe(false)
+})
+
+test('the date of a project is written as one says it', () => {
+  const now = new Date(2027, 2, 4, 18, 0)
+  expect(dayText(new Date(2027, 2, 4, 9, 5).getTime(), now)).toBe("aujourd'hui à 09:05")
+  expect(dayText(new Date(2027, 2, 1, 9, 5).getTime(), now)).toBe('1 mars')
+  expect(dayText(new Date(2026, 10, 26).getTime(), now)).toBe('26 nov. 2026')
+})

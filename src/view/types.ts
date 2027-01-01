@@ -28,7 +28,7 @@ export interface Display {
   cut: { kind: 'vertical'; angle: number; offset: number } | { kind: 'horizontal'; height: number } | null
   /** Null means the neutral light, used and labelled while north or the place is unknown. */
   sun: { date: Date } | null
-  selected: Id | null
+  selected: readonly Id[]
 }
 
 export interface Visitor {
@@ -59,7 +59,8 @@ export interface Viewer {
   on<K extends keyof ViewerEvents>(event: K, listener: (value: ViewerEvents[K]) => void): () => void
   /** Any size: large images are made in tiles. `soft` calculates soft light, with progress from 0 to 1. */
   image(options: { width: number; height: number; soft: boolean; progress?: (done: number) => void; signal?: AbortSignal }): Promise<Blob>
-  glb(): Promise<Blob>
+  /** `names` says what the elements are called in the file. */
+  glb(names?: ReadonlyMap<Id, string>): Promise<Blob>
   /** Nothing is drawn while something else covers the whole picture. Images can still be made. */
   cover(isCovered: boolean): void
   /** For tests and for the speed panel. */

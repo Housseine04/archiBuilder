@@ -73,6 +73,7 @@ export function joinWalls(bodies: Body[]): Array<[Joint, Joint]> {
 function nodesOf(places: Place[], bodies: Body[]): Map<Place, Place[]> {
   const nodes = new Map(places.map((place) => [place, [place]]))
   const join = (a: Place, b: Place) => {
+    if (nodes.get(a) === nodes.get(b)) return
     const joined = [...nodes.get(a)!, ...nodes.get(b)!]
     for (const place of joined) nodes.set(place, joined)
   }

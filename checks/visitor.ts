@@ -1,0 +1,54 @@
+import { chromium, type Browser, type BrowserContextOptions, type CDPSession, type Page } from '@playwright/test'
+import type { BrowserStep, DeviceName } from './step.ts'
+
+const DEVICES: Record<DeviceName, BrowserContextOptions> = {
+  ipad: { viewport: { width: 1366, height: 1024 }, hasTouch: true },
+  laptop: { viewport: { width: 1440, height: 900 } },
+  phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+}
+
+/** Someone who opens the app for the first time on one device. */
+export interface Visitor {
+  device: DeviceName
+  address: URL
+  page: Page
+  /** Pixels for one point of the screen. */
+  sharpness: number
+  /** For the fingers and the Pencil. */
+  session: CDPSession
+  /** What went to another site, and what the console said, since the app was opened. */
+  outside: string[]
+  complaints: string[]
+  leave(): Promise<void>
+}
+
+export const launch = (): Promise<Browser> => chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+
+export async function visit(browser: Browser, address: URL, device: DeviceName, { sharpness }: Pick<BrowserStep, 'sharpness'>): Promise<Visitor> {
+  const context = await browser.newContext({ ...DEVICES[device], locale: 'fr-FR', deviceScaleFactor: sharpness || 1 })
+  const outside: string[] = []
+  const complaints: string[] = []
+  // Also what the worker asks for.
+  context.on('request', (request) => {
+    const url = request.url().replace(/^blob:/, '')
+    if (!url.startsWith('data:') && new URL(url).origin !== address.origin) outside.push(url)
+  })
+  context.on('response', (response) => { if (response.status() >= 400) complaints.push(`${response.status()} for ${response.url()}`) })
+  context.on('console', (message) => {
+    const text = message.text()
+    // This error is provoked: see below.
+    if (message.type() === 'error' && !(sharpness === 0 && /webgl/i.test(text))) complaints.push(text)
+  })
+  context.on('weberror', (error) => complaints.push(error.error().message))
+  if (sharpness === 0) await context.addInitScript(withoutPicture)
+  const page = await context.newPage()
+  return { device, address, page, sharpness: sharpness || 1, session: await context.newCDPSession(page), outside, complaints, leave: () => context.close() }
+}
+
+/** Runs in the page, as on a device that cannot show 3D. */
+function withoutPicture() {
+  const { getContext } = HTMLCanvasElement.prototype
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...more: unknown[]) {
+    return kind === 'webgl2' ? null : Reflect.apply(getContext, this, [kind, ...more])
+  } as typeof getContext
+}

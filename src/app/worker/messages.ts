@@ -1,4 +1,4 @@
-import type { Finish, Id, OutputId, Point, Project } from '../../core/types'
+import type { Finish, Id, Point, Project } from '../../core/types'
 import type { Drawing, NotYet } from '../../draw'
 import type { Texture } from '../../library'
 import type { Shape } from '../../shapes'
@@ -46,8 +46,7 @@ export type About = keyof Asks
 export type AskMessage = { [K in About]: { kind: 'ask'; number: number; about: K; what: Asks[K]['ask'] } }[About]
 
 export type ToWorker =
-  /** `changed` is null when everything has to be made again. */
-  | { kind: 'project'; project: Project; changed: OutputId[] | null }
+  | { kind: 'project'; project: Project }
   | AskMessage
 
 export type FromWorker =

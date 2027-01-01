@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { storeysOf } from '../../core/storeys'
 import type { Id, Point } from '../../core/types'
 import { find } from '../../core/values'
 import { useDesk, useStage, useWorkshop } from '../context'
@@ -46,7 +47,7 @@ function useHasMoved(at: readonly [number, number, number] | undefined): boolean
 
 function SmallPlan({ storey }: { storey: Id }) {
   const { desk, stage } = useWorkshop()
-  const { storeys } = useDesk((state) => state.project)
+  const project = useDesk((state) => state.project)
   const visitor = useStage((state) => state.visitor)
   const [maps, setMaps] = useState<Record<Id, StoreyMap | null>>({})
   const map = maps[storey]
@@ -66,11 +67,10 @@ function SmallPlan({ storey }: { storey: Id }) {
     stage.enter(storey, [x - map.origin[0], map.origin[1] - y] as Point)
   }
 
-  const floors = Object.values(storeys).sort((a, b) => a.order - b.order)
   return (
     <div className="map">
       {map && (
-        <svg className="map-plan" viewBox={`${-EDGE} ${-EDGE} ${map.width + 2 * EDGE} ${map.height + 2 * EDGE}`} role="img" aria-label={`Plan ${storeys[storey]?.name ?? ''} : toucher pour s'y rendre`} onClick={jump}>
+        <svg className="map-plan" viewBox={`${-EDGE} ${-EDGE} ${map.width + 2 * EDGE} ${map.height + 2 * EDGE}`} role="img" aria-label={`Plan ${project.storeys[storey]?.name ?? ''} : toucher pour s'y rendre`} onClick={jump}>
           <path className="map-solid" d={map.solid} />
           <path className="map-lines" d={map.lines} />
           {visitor && (
@@ -82,7 +82,7 @@ function SmallPlan({ storey }: { storey: Id }) {
         </svg>
       )}
       <div className="map-storeys" role="group" aria-label="Aller à l'étage">
-        {floors.map(({ id, name }) => (
+        {storeysOf(project).map(({ id, name }) => (
           <button key={id} type="button" aria-pressed={id === storey} onClick={() => stage.enter(id, visitor ? [visitor.at[0], visitor.at[1]] : undefined)}>{name}</button>
         ))}
       </div>

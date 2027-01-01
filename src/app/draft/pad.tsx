@@ -1,0 +1,166 @@
+import { useEffect, useRef, useState } from 'react'
+import type { GlobalValue, Id } from '../../core/types'
+import { known } from '../../core/values'
+import { read, tooLarge, typeset, UNIT, written, type Unit } from '../number'
+import { useBoard, useBench } from './bench'
+import { Icon } from '../parts/icons'
+import { Sign } from './icons'
+
+/** A value that waits for its figures. */
+export type Asked =
+  /** One of the figures of what is being drawn. They stay together, so that one can go from the length to the angle. */
+  | { kind: 'entry'; field: string; typed?: string }
+  | {
+      kind: 'value'
+      label: string
+      unit: Unit
+      value: number | null
+      /** It can be below zero, such as an angle or the distance from a level. */
+      isSigned?: boolean
+      /** The field that asks, under which the figures open. */
+      from: HTMLElement
+      /** Shared values that can be followed instead, and the one that is followed. */
+      shared?: readonly GlobalValue[]
+      followed?: Id
+      follow?(id: Id): void
+      give(value: number): string | null
+      /** Leaves the value unknown. */
+      forget?(): void
+    }
+
+interface FiguresProps {
+  label: string
+  unit: Unit
+  value: number | null
+  typed?: string | undefined
+  isSigned: boolean
+  /** Gives the reason in French when the value is refused, or null. */
+  onGive(value: number): string | null
+  onClose(): void
+  /** What stands above the figures already names the value. */
+  isNamed?: boolean
+  children?: React.ReactNode
+}
+
+const KEYS = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '±', '0', ',']
+const NAMES: Record<string, string> = { '±': 'Changer de signe', ',': 'Virgule' }
+
+/** Figures large enough for the Pencil and the finger. The keyboard of the tablet stays closed, and a real one works too. */
+function Figures({ label, unit, value, typed = '', isSigned, onGive, onClose, isNamed = false, children }: FiguresProps) {
+  const [text, setText] = useState(typed)
+  const [refusal, setRefusal] = useState<string | null>(null)
+  const pad = useRef<HTMLDivElement>(null)
+  useEffect(() => pad.current?.focus({ preventScroll: true }), [])
+
+  function press(key: string) {
+    setRefusal(null)
+    setText((before) => {
+      if (key === '±') return !isSigned ? before : before.startsWith('−') ? before.slice(1) : `−${before}`
+      if (key === ',') return before.includes(',') || unit === 'count' ? before : `${before === '' || before === '−' ? `${before}0` : before},`
+      return key === 'back' ? before.slice(0, -1) : before + key
+    })
+  }
+
+  function validate() {
+    const next = read(text.replace(/,$/, ''))
+    if (text === '') return onClose()
+    const reason = next === null ? 'Il faut un nombre, par exemple 2,40.' : (tooLarge(next, unit) ?? onGive(next))
+    if (reason === null) onClose()
+    else setRefusal(reason)
+  }
+
+  function type(event: React.KeyboardEvent) {
+    if (event.metaKey || event.ctrlKey) return
+    const key = event.key === '.' ? ',' : event.key === '-' ? '±' : event.key === 'Backspace' || event.key === 'Delete' ? 'back' : event.key
+    if (/^[0-9±,]$|^back$/.test(key)) press(key)
+    else if (key === 'Escape') onClose()
+    else if (key === 'Enter' && (event.target === pad.current)) validate()
+    else return
+    event.preventDefault()
+  }
+
+  return (
+    <div ref={pad} className="draft-figures" role="dialog" aria-label={label} tabIndex={-1} onKeyDown={type}>
+      {children}
+      <div className="draft-figure">
+        {!isNamed && <span className="draft-figure-name">{label}</span>}
+        <output aria-label="Valeur tapée">
+          {text === '' ? <span className="is-before">{value === null ? 'à préciser' : written(value, unit)}</span> : text}
+          {(text !== '' || value !== null) && UNIT[unit] && <small>{UNIT[unit]}</small>}
+        </output>
+      </div>
+      {refusal && <p className="refusal" role="alert">{typeset(refusal)}</p>}
+      <div className="draft-keys">
+        {KEYS.map((key) => <button key={key} type="button" aria-label={NAMES[key]} disabled={(key === ',' && unit === 'count') || (key === '±' && !isSigned)} onClick={() => press(key)}>{key}</button>)}
+      </div>
+      <div className="draft-pad-end">
+        <button type="button" aria-label="Effacer un chiffre" onClick={() => press('back')}><Sign name="erase" /></button>
+        <button type="button" className="is-main" onClick={validate}>Valider</button>
+      </div>
+    </div>
+  )
+}
+
+/** The figures, away from the hand or under the field that asks for them. */
+export function Pad({ asked, isLeft, onClose }: { asked: Asked; isLeft: boolean; onClose(): void }) {
+  return asked.kind === 'entry'
+    ? <EntryPad key={asked.field} asked={asked} isLeft={isLeft} onClose={onClose} />
+    : <ValuePad asked={asked} onClose={onClose} />
+}
+
+function EntryPad({ asked: { field, typed }, isLeft, onClose }: { asked: Extract<Asked, { kind: 'entry' }>; isLeft: boolean; onClose(): void }) {
+  const { board, ask } = useBench()
+  const entries = useBoard((state) => state.entries)
+  const entry = entries.find((one) => one.field === field)
+  // What was being drawn is finished or forgotten.
+  useEffect(() => { if (!entry) onClose() }, [entry, onClose])
+  if (!entry) return null
+  const { label, unit, value } = entry
+  return (
+    <div className={`draft-pad ${isLeft ? 'is-left' : 'is-right'}`}>
+      <Figures label={label} unit={unit} value={value} typed={typed} isSigned onGive={(next) => board.type(field, next)} onClose={onClose} isNamed={entries.length > 1}>
+        {entries.length > 1 && (
+          <div className="draft-pad-tabs">
+            {entries.map((one) => <button key={one.field} type="button" aria-pressed={one.field === field} onClick={() => ask({ kind: 'entry', field: one.field })}>{one.label}</button>)}
+          </div>
+        )}
+      </Figures>
+    </div>
+  )
+}
+
+/** In pixels, as in draft.css. */
+const WIDTH = 272
+
+function ValuePad({ asked, onClose }: { asked: Extract<Asked, { kind: 'value' }>; onClose(): void }) {
+  const { label, unit, value, isSigned = false, from, shared = [], followed, follow, give, forget } = asked
+  const place = from.getBoundingClientRect()
+  const around = from.closest('.draft')!.getBoundingClientRect()
+  const left = Math.max(8, Math.min(place.left - around.left, around.width - WIDTH - 8))
+  const leave = (does: () => void) => () => {
+    does()
+    onClose()
+  }
+  return (
+    <div className="draft-pad" style={{ left, top: place.bottom - around.top + 1 }}>
+      <Figures label={label} unit={unit} value={value} isSigned={isSigned} onGive={give} onClose={onClose}>
+        {(shared.length > 0 || forget) && (
+          <ul className="draft-shared">
+            {forget && <li><button type="button" aria-pressed={value === null && followed === undefined} onClick={leave(forget)}>À préciser plus tard</button></li>}
+            {shared.map(({ id, name, value: own, unit: of }) => {
+              const figure = known(own)
+              return (
+                <li key={id}>
+                  <button type="button" aria-pressed={id === followed} onClick={leave(() => follow?.(id))}>
+                    <span>{name}</span><span className="figure">{figure === undefined ? '?' : `${written(figure, of)} ${UNIT[of]}`}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </Figures>
+      <button type="button" className="icon-button draft-pad-close" aria-label="Fermer" onClick={onClose}><Icon name="close" /></button>
+    </div>
+  )
+}

@@ -1,11 +1,13 @@
 import { hash } from './hash'
 import { highestPoint } from './highest'
 import { joinsOf, type Joins } from './joins'
-import { memo } from './memo'
+import { lazy, memo } from './memo'
+import { roofContent } from './roof'
 import { extentOf, isInSection, type Extent } from './sections'
 import { sightOf, type Curtain, type Placed } from './sight'
 import { ceilingsOf, edgesOf, solidOf, wallSolid, type Solid, type Upright } from './solids'
-import type { Element, ElevationView, Height, Id, Item, Lift, Opening, OutputId, Param, Point, Project, Roof, Slab, Storey, Wall } from './types'
+import { storeysOf } from './storeys'
+import type { Accepted, Element, ElevationView, Height, Id, Item, Lift, Opening, OutputId, Param, Point, Project, Roof, Slab, Storey, Wall } from './types'
 import { byId, find, groupBy, heightOf, layersOf, resolve } from './values'
 
 /**
@@ -20,17 +22,27 @@ export function outputs(project: Project): Map<OutputId, string> {
   const onStorey = groupBy(elements, (element) => element.storey)
 
   const rooms = new Map<Id, string>()
+  const linings = new Map<Id, string>()
   for (const near of onStorey.values()) {
     const bounds = boundsOf(project, near, outlines)
-    for (const element of near) if (element.type === 'room') rooms.set(element.id, sign([element.at, settings.areaRule, bounds[element.use]]))
+    for (const element of near) {
+      if (element.type !== 'room') continue
+      const around = [element.at, bounds[element.use]]
+      rooms.set(element.id, sign([settings.areaRule, around]))
+      const { floor, walls, ceiling } = element.finishes ?? {}
+      const looks = [floor, walls, ceiling].map((finish) => finishOf(project, finish) ?? null)
+      // The openings and the floors around it are left to those who make the linings.
+      if (looks.some((look) => look !== null)) linings.set(element.id, sign([around, looks]))
+    }
   }
 
   const result = new Map<OutputId, string>()
   for (const [id, { signature }] of drawn) result.set(`solid:${id}`, signature)
+  for (const [id, signature] of linings) result.set(`solid:${id}`, signature)
   for (const [id, signature] of rooms) result.set(`room:${id}`, signature)
 
   const stairs = elements.filter((element) => element.type === 'stair')
-  const sheet = [settings.sheetFormat, settings.titleBlock]
+  const sheet = [settings.sheetFormat, settings.titleBlock, settings.style]
   const sections = Object.values(project.sections).sort(byId)
   for (const storey of storeys) {
     const height = heightOf(project, { level: storey.level })
@@ -85,7 +97,7 @@ const curtainsOf = (drawn: Map<Id, Drawn>) => [...drawn.values()].flatMap(({ cur
 
 /** What a plan shows of the other storeys: the floors above, the roofs below, the lifts, and the holes left for stairs. */
 function aroundOf(project: Project, storey: Storey, elements: Element[], onStorey: Map<Id, Element[]>): unknown[] {
-  const sorted = Object.values(project.storeys).sort((a, b) => a.order - b.order)
+  const sorted = storeysOf(project)
   const above = sorted.find(({ order }) => order > storey.order)
   const below = sorted.findLast(({ order }) => order < storey.order)
   const on = (one: Storey | undefined) => (one ? (onStorey.get(one.id) ?? []) : [])
@@ -111,6 +123,12 @@ function aroundOf(project: Project, storey: Storey, elements: Element[], onStore
 const INPUTS = [
   'settings', 'globals', 'levels', 'storeys', 'assemblies', 'finishes', 'elements', 'sections', 'elevations',
 ] as const satisfies ReadonlyArray<keyof Project>
+
+/** A change that was accepted. What it changes is only looked for when someone asks: it takes longer than the change itself. */
+export function accepted(before: Project, project: Project): Accepted {
+  const changed = lazy(() => differences(before, project))
+  return { ok: true, project, get changed() { return changed() } }
+}
 
 /** The outputs that differ between two states of a project, including those that appeared or disappeared. */
 export function differences(before: Project, after: Project): OutputId[] {
@@ -230,8 +248,11 @@ function contentOf(project: Project, e: Upright | Item): unknown[] {
     case 'slab': return [e.type, e.outline, e.holes, layersIn(project, e), height(e.top)]
     case 'roof': return [
       e.type, e.outline, e.holes, layersIn(project, e), height(e.top), Object.entries(e.slopes).map(([side, slope]) => [side, number(slope)]),
+      ...roofContent(e, number, (finish) => finishOf(project, finish)),
     ]
-    case 'stair': return [e.type, e.path, number(e.width), number(e.risers), height(e.from), height(e.to), number(e.thickness)]
+    case 'stair': return [
+      e.type, e.path, number(e.width), number(e.risers), height(e.from), height(e.to), number(e.thickness), ...(e.corners === 'landing' ? [e.corners] : []),
+    ]
     case 'pillar': return [e.type, e.outline, height(e.base), height(e.top), finishOf(project, e.finish)]
     case 'railing': return [e.type, e.path, height(e.base), number(e.height), e.style, finishOf(project, e.finish)]
     case 'lift': return [e.type, e.outline, height(e.base), height(e.top)]

@@ -1,28 +1,44 @@
 import { useMemo, useState } from 'react'
 import { elementNames } from '../../core/french'
-import type { NotYet } from '../../draw'
+import { missingForSheets } from '../../draw/missing'
 import { useDesk, useStage, useWorkshop } from '../context'
 import { fileOf } from '../export/deliver'
 import { ImageDialog } from '../export/image-dialog'
 import { sheetPng } from '../export/png'
 import { SetDialog } from '../export/set-dialog'
 import { useExport } from '../export/working'
-import { typeset } from '../number'
-import { Dialog } from '../parts/dialog'
+import { AddDrawing, EditDrawing } from '../panels/in-plans'
+import { SettingsLink } from '../panels/settings-link'
 import { Icon } from '../parts/icons'
+import { titlesOf } from '../titles'
 import type { Sheet } from '../worker/messages'
-import { isIncomplete, SettingsForm } from './settings-form'
+import { NoDrawing, NotDrawn, type Ways } from './before'
 import { SheetView } from './sheet-view'
 import { groupsOf, useSheets, type DrawingId, type Known } from './sheets'
+import { StyleView } from './style-view'
 
-type Asked = 'settings' | 'set' | 'image' | null
+type Asked = 'set' | 'image' | null
 
-export function Plans() {
+export function Plans(ways: Ways) {
+  const [chosen, setChosen] = useState<DrawingId | null>(null)
+  const [isStyling, setIsStyling] = useState(false)
+  return isStyling && chosen !== null
+    ? <StyleView from={chosen} onDraw={ways.onDraw} onClose={() => setIsStyling(false)} />
+    : <Drawings {...ways} chosen={chosen} setChosen={setChosen} onStyle={(open) => { setChosen(open); setIsStyling(true) }} />
+}
+
+interface DrawingsProps extends Ways {
+  chosen: DrawingId | null
+  setChosen(id: DrawingId): void
+  /** Opens the style of the drawings, beside the one that is open. */
+  onStyle(open: DrawingId): void
+}
+
+function Drawings({ chosen, setChosen, onStyle, onDraw, onStoreys }: DrawingsProps) {
   const { desk, stage } = useWorkshop()
   const project = useDesk((state) => state.project)
-  const isShown = useStage((state) => state.picture === 'shown')
+  const isShown = useStage((state) => state.picture === 'shown' && state.extent !== null)
   const groups = useMemo(() => groupsOf(project), [project])
-  const [chosen, setChosen] = useState<DrawingId | null>(null)
   /** On a phone the list and the sheet take turns. */
   const [isReading, setIsReading] = useState(false)
   const [asked, setAsked] = useState<Asked>(null)
@@ -32,17 +48,19 @@ export function Plans() {
   const open = chosen !== null && all.includes(chosen) ? chosen : (all[0] ?? 'plan:')
   const sheets = useSheets(groups, open)
   const known = sheets.get(open)
+  const isReady = all.length > 0 && missingForSheets(project.settings).length === 0
 
   const exportModel = () => run('Export du modèle', async () => {
     const elements = stage.allIncomplete().flatMap((id) => project.elements[id] ?? [])
-    return { files: [fileOf(project.name, 'Modèle', 'glb', await stage.glb())], left: elements.length > 0 ? [elementNames(project, elements)] : [] }
+    return { files: [fileOf(project.name, 'Modèle', 'glb', await stage.glb(titlesOf(project)))], left: elements.length > 0 ? [elementNames(project, elements)] : [] }
   })
 
   return (
     <div className={`plans${isReading ? ' is-reading' : ''}`}>
       <nav className="drawings" aria-label="Dessins">
-        <button type="button" className="button is-main" disabled={isIncomplete(project.settings)} onClick={() => setAsked('set')}>Tout exporter</button>
-        <button type="button" className="link" onClick={() => setAsked('settings')}>Format et échelles</button>
+        <button type="button" className="button is-main" disabled={!isReady} onClick={() => setAsked('set')}>Tout exporter</button>
+        <SettingsLink>Réglages du projet</SettingsLink>
+        <button type="button" className="link" disabled={!isReady} onClick={() => onStyle(open)}>Style des dessins</button>
         {groups.map(({ name, ids }) => (
           <section key={name}>
             <h3>{name}</h3>
@@ -58,27 +76,28 @@ export function Plans() {
             </ul>
           </section>
         ))}
-        <h3>Vue 3D</h3>
+        <AddDrawing onAdded={setChosen} />
+        <h3>Maquette</h3>
         <ul className="rows">
           <li><button type="button" disabled={!isShown} onClick={() => setAsked('image')}>Image de la vue</button></li>
           <li><button type="button" disabled={!isShown} onClick={() => void exportModel()}>Modèle GLB</button></li>
         </ul>
       </nav>
       <section className="reading">
-        {isIncomplete(project.settings)
-          ? <div className="before"><h2>Avant de dessiner</h2><SettingsForm /></div>
+        {all.length === 0 || Object.keys(project.storeys).length === 0
+          ? <NoDrawing onDraw={onDraw} onStoreys={onStoreys} />
           : (
             <>
               <header>
                 <button type="button" className="icon-button reading-back" aria-label="Tous les dessins" onClick={() => setIsReading(false)}><Icon name="back" /></button>
                 {known && <Name known={known} />}
+                <EditDrawing key={open} drawing={open} />
                 {known && 'sheet' in known && <SheetExports sheet={known.sheet} onExport={run} projectName={project.name} ask={desk.ask} />}
               </header>
-              {known && ('sheet' in known ? <SheetView {...known} /> : <Missing {...known} onSettings={() => setAsked('settings')} />)}
+              {known && ('sheet' in known ? <SheetView {...known} /> : <NotDrawn {...known} onDraw={onDraw} />)}
             </>
           )}
       </section>
-      {asked === 'settings' && <Dialog title="Format et échelles" onClose={() => setAsked(null)}><SettingsForm onDone={() => setAsked(null)} /></Dialog>}
       {asked === 'set' && <SetDialog onClose={() => setAsked(null)} />}
       {asked === 'image' && <ImageDialog onClose={() => setAsked(null)} />}
       {view}
@@ -95,15 +114,6 @@ function Name({ known }: { known: Known | undefined }) {
   return 'sheet' in known
     ? <span className="drawing-name">{known.sheet.title}<small>1:{known.sheet.scale}</small></span>
     : <span className="drawing-name">{known.title}<small>À compléter</small></span>
-}
-
-function Missing({ missing, onSettings }: NotYet & { onSettings(): void }) {
-  return (
-    <div className="before">
-      {missing.map((text) => <p key={text}>{typeset(text)}</p>)}
-      <button type="button" className="button" onClick={onSettings}>Format et échelles</button>
-    </div>
-  )
 }
 
 interface SheetExportsProps {

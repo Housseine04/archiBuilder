@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { storeysOf } from '../../core/storeys'
 import type { Drawing, NotYet } from '../../draw'
 import type { Project } from '../../project'
 import { useDesk, useWorkshop } from '../context'
@@ -13,7 +14,7 @@ export interface Group {
 
 /** Every drawing of a project, the ground floor first. */
 export function groupsOf(project: Project): Group[] {
-  const storeys = Object.values(project.storeys).sort((a, b) => a.order - b.order)
+  const storeys = storeysOf(project)
   return [
     { name: 'Plans', ids: storeys.map(({ id }): DrawingId => `plan:${id}`) },
     { name: 'Coupes', ids: Object.keys(project.sections).map((id): DrawingId => `section:${id}`) },

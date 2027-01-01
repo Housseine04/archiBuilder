@@ -1,4 +1,6 @@
+import type { jsPDF } from 'jspdf'
 import type { Id } from '../core/types'
+import type { Font } from './look'
 
 /** Position on the paper in millimetres, from the bottom left corner of the drawing. */
 export type Spot = readonly [x: number, y: number]
@@ -9,11 +11,11 @@ export type Ink =
   | 'finish' | 'dimension' | 'level' | 'text' | 'mark' | 'incomplete' | 'frame'
 
 export type Mark =
-  | { kind: 'line'; ink: Ink; points: Spot[]; closed: boolean }
+  | { kind: 'line'; ink: Ink; points: Spot[]; closed: boolean; colour?: string }
   /** A filled shape: the first ring is the outside, the others are holes. */
   | { kind: 'area'; ink: Ink; rings: Spot[][]; colour?: string; pattern?: string }
   | { kind: 'arc'; ink: Ink; centre: Spot; radius: number; from: number; to: number }
-  | { kind: 'text'; ink: Ink; at: Spot; text: string; size: number; align: 'left' | 'centre' | 'right'; turned?: number; strong?: boolean }
+  | { kind: 'text'; ink: Ink; at: Spot; text: string; size: number; align: 'left' | 'centre' | 'right'; turned?: number; strong?: boolean; font?: Font | undefined }
 
 /** A drawing at its exact scale, before it is placed on a sheet. */
 export interface Drawing {
@@ -43,6 +45,19 @@ export interface Page {
   width: number
   height: number
   marks: Mark[]
+  /** Factor on the widths of the pens. */
+  lines?: number
+  logo?: Logo
+  /** Draws in the PDF what is not made of marks. */
+  paint?(pdf: jsPDF): void
+}
+
+/** A picture in the title block: a PNG as a data address. `at` is its bottom left corner. */
+export interface Logo {
+  address: string
+  at: Spot
+  width: number
+  height: number
 }
 
 /** A page with a 3D view, for the PDF only. `at` is the bottom left corner of the picture. */

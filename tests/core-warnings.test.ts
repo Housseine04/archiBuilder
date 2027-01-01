@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { warnings } from '../src/core'
 import type { Command } from '../src/core'
+import { decimal } from '../src/core/french'
 import { add, after, building, given, measured, set, unknown } from './core-sample'
 
 const texts = (...commands: Command[]) => warnings(after(building(), commands)).map((warning) => warning.text)
@@ -72,6 +73,14 @@ describe('levels', () => {
     expect(texts(set('S1', ['order'], 5, 'storeys'))).toEqual([
       "L'étage « R+1 » est placé au-dessus de « R+2 », mais son niveau (3,05 m) n'est pas plus haut (6,10 m).",
     ])
+  })
+
+  test('a height below zero is written with a true minus sign, not with a hyphen', () => {
+    // R+2 goes down from 6,10 m to −1,25 m, below R+1 at 3,05 m.
+    expect(texts(set('L2', ['elevation'], given(-1.25), 'levels')).find((text) => text.startsWith("L'étage"))).toBe(
+      "L'étage « R+2 » est placé au-dessus de « R+1 », mais son niveau (−1,25 m) n'est pas plus haut (3,05 m).",
+    )
+    expect([-0.45, -0.145, -0.0001, 0.2].map(decimal)).toEqual(['−0,45', '−0,145', '0,00', '0,20'])
   })
 
   test('a wall and a stair that go down', () => {

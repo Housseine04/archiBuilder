@@ -1,3 +1,18 @@
+/** Works out an answer the first time that it is asked for. */
+export function lazy<T>(answer: () => T): () => T {
+  let known: { value: T } | undefined
+  return () => (known ??= { value: answer() }).value
+}
+
+/** Works out each answer the first time that it is asked for. */
+export function once<K, T>(answer: (key: K) => T): (key: K) => T {
+  const known = new Map<K, T>()
+  return (key) => {
+    if (!known.has(key)) known.set(key, answer(key))
+    return known.get(key)!
+  }
+}
+
 /**
  * Remembers one result for each entry, for as long as everything it was made from is the same.
  * Entries are never modified in place, so the same entry means the same content.

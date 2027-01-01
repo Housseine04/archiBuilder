@@ -1,0 +1,237 @@
+import { beforeEach, expect, test, vi } from 'vitest'
+import { createClient } from '../src/online/api'
+import { createOnline, type Online } from '../src/online/online'
+import type { Me, Opened, Problem, ProjectCard, StoredFile } from '../src/online/types'
+import { emptyProject } from '../src/project'
+import { FakeSignals, memory } from './online-server'
+
+/** What the server answers to each address, and what it was sent. */
+let answers: Record<string, (body: any) => unknown>
+let asked: string[]
+let isReachable: boolean
+let signals: FakeSignals
+let copies: ReturnType<typeof memory>
+
+const problem = (code: Problem['code'], text = '') => Response.json({ code, text }, { status: 400 })
+const card = (id: string, more: Partial<ProjectCard> = {}): ProjectCard => ({ id, name: `Maison ${id}`, created: 1, changed: 1, isArchived: false, removed: null, used: 0, ...more })
+const opened = (id: string): Opened => ({ version: 1, project: emptyProject(id, `Maison ${id}`), views: [], versions: [], steps: [], canUndo: false, canRedo: false })
+const IN: Me = { isSignedIn: true, device: 'iPad', codesLeft: 10 }
+const soon = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+const passkeys = {
+  create: async () => ({ id: 'new' }) as never,
+  get: async () => ({ id: 'known' }) as never,
+}
+
+function start(): Online {
+  const client = createClient(async (address, { method, body }) => {
+    const what = `${method} ${address}`
+    asked.push(what)
+    if (!isReachable) throw new TypeError('Load failed')
+    const answer = await (answers[what]?.(typeof body === 'string' ? JSON.parse(body) : body) ?? problem('missing'))
+    return answer instanceof Response ? answer : Response.json(answer)
+  })
+  return createOnline({ client, passkeys, copies, signals, socket: () => Object.assign(new EventTarget(), { send() {}, close() {} }) as never })
+}
+
+beforeEach(() => {
+  asked = []
+  isReachable = true
+  signals = new FakeSignals()
+  copies = memory()
+  let me: Me = { isSignedIn: false, isNew: false }
+  answers = {
+    'GET /api/me': () => me,
+    'POST /api/sign-in/options': () => ({}),
+    'POST /api/sign-in': () => (me = IN),
+    'GET /api/projects': () => ({ projects: [card('a'), card('b')], storage: { used: 0, limit: 100 } }),
+    'GET /api/projects/a': () => opened('a'),
+    'POST /api/sign-out': () => { me = { isSignedIn: false, isNew: false }; return new Response(null, { status: 204 }) },
+  }
+})
+
+const names = (online: Online) => online.state.get().cards.map(({ name }) => name)
+
+test('signing in brings the list of the projects', async () => {
+  const online = start()
+  await online.refresh()
+  expect(online.account.state.get().me).toEqual({ isSignedIn: false, isNew: false })
+  expect(await online.account.signIn()).toBeNull()
+  await soon()
+  expect(names(online)).toEqual(['Maison a', 'Maison b'])
+})
+
+test('the architect who gives up in front of Face ID is told so, and stays outside', async () => {
+  const online = start()
+  vi.spyOn(passkeys, 'get').mockRejectedValueOnce(new DOMException('', 'NotAllowedError'))
+  expect(await online.account.signIn()).toBe("L'identification n'a pas abouti. Réessayez.")
+  expect(online.account.state.get().me).toBeNull()
+})
+
+test('without a connection, the app still knows who is signed in, the list, and the projects opened here', async () => {
+  const first = start()
+  await first.account.signIn()
+  await soon()
+  const line = await first.open('a')
+  await soon()
+  line.dispose()
+
+  isReachable = false
+  const second = start()
+  await second.refresh()
+  expect([second.account.state.get().me, names(second), [...second.state.get().offline]]).toEqual([IN, ['Maison a', 'Maison b'], ['a']])
+  expect(second.connection.state.get().isLost).toBe(true)
+  expect((await second.open('a')).state.get().project.name).toBe('Maison a')
+  await expect(second.open('b')).rejects.toThrow()
+})
+
+test('the recovery codes are given even if the connection is lost right after', async () => {
+  const online = start()
+  const codes = ['aaaa-bbbb']
+  answers['POST /api/register/options'] = () => ({})
+  answers['POST /api/register'] = () => {
+    isReachable = false
+    return { codes }
+  }
+  expect(await online.account.register('iPad', 'welcome')).toEqual({ codes })
+})
+
+test('what asks for a recent passkey signs in again, then does the same thing once', async () => {
+  const online = start()
+  let times = 0
+  answers['POST /api/codes'] = () => (times++ === 0 ? problem('confirm') : { codes: ['new'] })
+  expect(await online.account.confirmed(() => online.client.ask('POST /api/codes'))).toEqual({ codes: ['new'] })
+  expect(asked.filter((what) => what.startsWith('POST'))).toEqual(['POST /api/codes', 'POST /api/sign-in/options', 'POST /api/sign-in', 'POST /api/codes'])
+})
+
+test('a project of this device goes online and stays visible without a connection', async () => {
+  const online = start()
+  await online.account.signIn()
+  await soon()
+  const project = emptyProject('c', 'Maison c')
+  answers['PUT /api/projects/c'] = (body) => card(body.project.id, { name: body.project.name })
+  answers['GET /api/projects/c'] = () => opened('c')
+  await online.bring(project, [])
+  expect(names(online)).toContain('Maison c')
+  expect(online.state.get().offline.has('c')).toBe(true)
+})
+
+test('a project deleted for good elsewhere leaves no copy here', async () => {
+  const online = start()
+  await online.account.signIn()
+  await soon()
+  ;(await online.open('a')).dispose()
+  await soon()
+  answers['GET /api/projects'] = () => ({ projects: [card('b')], storage: { used: 0, limit: 100 } })
+  await online.refresh()
+  expect([names(online), [...online.state.get().offline], await copies.project('a')]).toEqual([['Maison b'], [], undefined])
+})
+
+test('a change that was on its way leaves as soon as the app is opened, without opening its project', async () => {
+  let isSent = false
+  answers['POST /api/projects/a/changes'] = ({ id }) => {
+    isSent = true
+    return { version: 2, by: id, changes: [], steps: [], canUndo: true, canRedo: false }
+  }
+  answers['GET /api/projects'] = () => ({ projects: [card('a', isSent ? { name: 'Maison A' } : {})], storage: { used: 0, limit: 100 } })
+  await copies.keepProject('a', opened('a'))
+  await copies.keepWaiting({ id: 'x', project: 'a', order: 1, reason: null, change: { id: 'x', base: 1, operation: { do: 'run', label: 'Nom', commands: [{ do: 'rename', name: 'Maison A' }] } } })
+  const online = start()
+  await online.account.signIn()
+  await vi.waitFor(() => expect([isSent, copies.all.size, online.state.get().left.size]).toEqual([true, 0, 0]))
+  await vi.waitFor(() => expect(names(online)).toContain('Maison A'))
+})
+
+test('a project added on another device is in the list when the app comes back in front', async () => {
+  const online = start()
+  await online.account.signIn()
+  await soon()
+  signals.set({ hidden: true })
+  answers['GET /api/projects'] = () => ({ projects: [card('a'), card('b'), card('c')], storage: { used: 0, limit: 100 } })
+  signals.set({ hidden: false })
+  await soon()
+  expect(names(online)).toEqual(['Maison a', 'Maison b', 'Maison c'])
+})
+
+test('a refused change stays marked on its project until the architect decides', async () => {
+  await copies.keepProject('a', opened('a'))
+  await copies.keepWaiting({ id: 'x', project: 'a', order: 1, reason: 'Ce mur n’existe plus.', change: { id: 'x', base: 1, operation: { do: 'undo' } } })
+  const online = start()
+  await online.account.signIn()
+  await soon()
+  expect([...online.state.get().left]).toEqual(['a'])
+  expect(asked).not.toContain('POST /api/projects/a/changes')
+  const line = await online.open('a')
+  line.drop('x')
+  line.dispose()
+  await soon()
+  expect([...online.state.get().left]).toEqual([])
+})
+
+test('a list that was asked before a project went online does not hide it', async () => {
+  const online = start()
+  await online.account.signIn()
+  await soon()
+  let lists = 0
+  answers['GET /api/projects'] = async () => {
+    const isFirst = ++lists === 1
+    await soon()
+    return { projects: isFirst ? [card('a')] : [card('a'), card('c')], storage: { used: 0, limit: 100 } }
+  }
+  answers['PUT /api/projects/c'] = () => card('c')
+  const listing = online.refresh()
+  await new Promise((resolve) => setTimeout(resolve, 2))
+  await online.bring(emptyProject('c', 'Maison c'), [])
+  await listing
+  expect(names(online)).toEqual(['Maison a', 'Maison c'])
+})
+
+test('signing out leaves nothing of the account on the device', async () => {
+  const online = start()
+  await online.account.signIn()
+  await soon()
+  ;(await online.open('a')).dispose()
+  await soon()
+  await online.signOut()
+  await soon()
+  expect([names(online), await copies.ids(), await copies.cards(), await copies.me()]).toEqual([[], [], [], null])
+  expect(online.account.state.get().me?.isSignedIn).toBe(false)
+})
+
+test('a file goes in pieces, and after a lost connection only the missing ones are sent', async () => {
+  vi.useFakeTimers()
+  const online = start()
+  const bytes = new Uint8Array(25).map((_, i) => i)
+  const arrived = new Map<number, number[]>()
+  const pieces: number[] = []
+  // 25 bytes in pieces of 10: three pieces, the last one of 5 bytes.
+  const upload = (id: string) => ({
+    file: { id, name: 'plan.pdf', size: 25, type: 'application/pdf', at: 1, isComplete: arrived.size === 3 } satisfies StoredFile,
+    pieceSize: 10, missing: [0, 1, 2].filter((n) => !arrived.has(n)),
+  })
+  let id = ''
+  answers['POST /api/projects/a/files'] = (body) => {
+    id = body.id
+    for (const n of [0, 1, 2]) answers[`PUT /api/projects/a/files/${id}/pieces/${n}`] = async (piece: Blob) => {
+      pieces.push(n)
+      arrived.set(n, [...new Uint8Array(await piece.arrayBuffer())])
+      // The second one arrives, but its answer does not.
+      if (n === 1 && pieces.length === 2) {
+        isReachable = false
+        throw new TypeError('Load failed')
+      }
+      return Response.json(upload(id))
+    }
+    return upload(id)
+  }
+  const shares: number[] = []
+  const sending = online.files.send('a', new File([bytes], 'plan.pdf', { type: 'application/pdf' }), { progress: (share) => shares.push(Math.round(share * 100)) })
+  await vi.advanceTimersByTimeAsync(3000)
+  isReachable = true
+  await vi.advanceTimersByTimeAsync(10_000)
+  vi.useRealTimers()
+  expect((await sending).isComplete).toBe(true)
+  expect([pieces, [...arrived.values()].flat(), shares]).toEqual([[0, 1, 2], [...bytes], [0, 33, 67, 100]])
+  isReachable = false
+  expect((await online.files.read('a', { id })).size).toBe(25)
+})

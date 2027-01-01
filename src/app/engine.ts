@@ -1,14 +1,15 @@
-import type { Id, OutputId, Project } from '../core/types'
+import type { Id, Project } from '../core/types'
 import type { Shape } from '../shapes'
 import type { About, AskMessage, Asks, FromWorker, ToWorker } from './worker/messages'
 
 /** The page's side of the worker. */
 export interface Engine {
-  /** Makes the volumes that a change concerns, or all of them when `changed` is null. */
-  update(project: Project, changed: readonly OutputId[] | null): void
+  /** Makes the volumes that differ from those of the project before. */
+  update(project: Project): void
   ask<K extends About>(about: K, what: Asks[K]['ask']): Promise<Asks[K]['answer']>
   /** After it stopped: a new worker makes everything again and answers what was still asked. */
   restart(project: Project): void
+  dispose(): void
 }
 
 interface Listeners {
@@ -29,7 +30,7 @@ export function createEngine({ shapes, stopped }: Listeners): Engine {
   let worker = start()
   /** While the worker makes volumes, the changes that follow are gathered into one. */
   let isMaking = false
-  let next: { project: Project; changed: Set<OutputId> | null } | null = null
+  let next: Project | null = null
   /** Asked about a project that still has to be sent. */
   let later: AskMessage[] = []
 
@@ -50,9 +51,8 @@ export function createEngine({ shapes, stopped }: Listeners): Engine {
       isMaking = false
       shapes(message.shapes)
       if (next) {
-        const { project, changed } = next
+        send(next)
         next = null
-        send(project, changed)
         later.forEach(post)
         later = []
       }
@@ -68,16 +68,15 @@ export function createEngine({ shapes, stopped }: Listeners): Engine {
 
   const post = (message: ToWorker) => worker.postMessage(message)
 
-  function send(project: Project, changed: ReadonlySet<OutputId> | null) {
+  function send(project: Project) {
     isMaking = true
-    post({ kind: 'project', project, changed: changed && [...changed] })
+    post({ kind: 'project', project })
   }
 
   return {
-    update(project, changed) {
-      if (!isMaking) return send(project, changed && new Set(changed))
-      const all = changed === null || next?.changed === null
-      next = { project, changed: all ? null : new Set([...(next?.changed ?? []), ...changed]) }
+    update(project) {
+      if (isMaking) next = project
+      else send(project)
     },
     ask: (about, what) => new Promise((resolve, reject) => {
       const message = { kind: 'ask', number: ++count, about, what } as AskMessage
@@ -90,8 +89,9 @@ export function createEngine({ shapes, stopped }: Listeners): Engine {
       worker = start()
       next = null
       later = []
-      send(project, null)
+      send(project)
       for (const { message } of waiting.values()) post(message)
     },
+    dispose: () => worker.terminate(),
   }
 }

@@ -1,3 +1,4 @@
+import { cornersOf, flightsOf, placeAfter, type Flights } from '../core/stairs'
 import type { Path, Point, Project, Stair } from '../core/types'
 import { resolve } from '../core/values'
 import { flatten, pathLength, pointAt, type Polygon } from '../plan'
@@ -16,6 +17,8 @@ const BREAK = { beyond: 1.6, tooth: 1.4 }
 
 /** In metres: an arrow does not turn for less. */
 const SHORTEST_WAY = 0.4
+/** In metres: a place this near a corner is on it. */
+const ON_CORNER = 1e-6
 
 /** The steps of a stair seen from above. */
 interface Steps {
@@ -23,18 +26,22 @@ interface Steps {
   /** Distance along the path of each riser. */
   risers: number[]
   length: number
+  flights: Flights
   /** The line across the stair at a distance along its path. Lines turn around the inner corner. */
   across(at: number): Across
   /** The place that the stair takes between two distances. */
   part(from: number, to: number): Polygon
 }
 
-/** Null while a size of the stair is unknown. */
+/** Null while a size of the stair is unknown, or when its landings leave no room for its steps. */
 export function stepsOf(project: Project, stair: Stair): Steps | null {
   const [width, count] = [resolve(project, stair.width), resolve(project, stair.risers)]
   const length = pathLength(stair.path)
   if (width === undefined || count === undefined || count < 2 || length === 0) return null
-  const turns = turnsOf(stair.path, width / 2)
+  const shared = flightsOf(stair, width, count)
+  if ('reason' in shared) return null
+  const { flights } = shared
+  const turns = flights.length > 1 ? landingCorners(stair.path, width / 2) : turnsOf(stair.path, width / 2)
   const across = (at: number): Across => {
     const { at: [x, y], direction: [dx, dy] } = pointAt(stair.path, at)
     const turn = turns.find((one) => Math.abs(at - one.at) < one.reach - 1e-9)
@@ -43,10 +50,10 @@ export function stepsOf(project: Project, stair: Stair): Steps | null {
     const outer = rayTo(turn.inner, [x, y], turn.outer)
     return turn.isLeft ? [turn.inner, outer] : [outer, turn.inner]
   }
-  const risers = Array.from({ length: count }, (_, i) => (length * i) / (count - 1))
-  const stops = [...risers, ...turns.flatMap(({ at, reach }) => [at - reach, at, at + reach])]
+  const risers = flights.flatMap(({ from, to, risers }) => Array.from({ length: risers }, (_, i) => (risers === 1 ? to : from + ((to - from) * i) / (risers - 1))))
+  const stops = [...risers, ...turns.flatMap(({ at, reach }) => (reach === ON_CORNER ? [at] : [at - reach, at, at + reach]))]
   return {
-    stair, risers, length, across,
+    stair, risers, length, flights: shared, across,
     part(from, to) {
       const lines = [from, ...stops.filter((at) => at > from && at < to).sort((a, b) => a - b), to].map(across)
       return { outer: withoutRepeats([...lines.map(([, right]) => right), ...lines.map(([left]) => left).reverse()]), holes: [] }
@@ -71,20 +78,28 @@ function turnsOf(path: Path, half: number): Turn[] {
     const [before, after] = [points[i]!, points[i + 2]!]
     const [a, b] = [unit(before, corner), unit(corner, after)]
     at += Math.hypot(corner[0] - before[0], corner[1] - before[1])
-    const sine = a[0] * b[1] - a[1] * b[0]
-    const cosine = a[0] * b[0] + a[1] * b[1]
     // Curves are followed by short segments that hardly turn: their steps stay square to the path.
-    if (cosine > 0.9) return []
-    const reach = (half * Math.abs(sine)) / (1 + cosine)
-    const side = Math.sign(sine)
-    const offset = (along: Point, by: number, across: number): Point => [corner[0] + along[0] * by - along[1] * across, corner[1] + along[1] * by + along[0] * across]
-    const far = reach + 2 * half
-    return [{
-      at, reach, isLeft: side > 0, inner: offset(a, -reach, side * half),
-      outer: [offset(a, -far, -side * half), offset(a, reach, -side * half), offset(b, far, -side * half)],
-    }]
+    return a[0] * b[0] + a[1] * b[1] > 0.9 ? [] : [turnAt(at, corner, a, b, half)]
   })
 }
+
+function turnAt(at: number, corner: Point, a: Point, b: Point, half: number): Turn {
+  const sine = a[0] * b[1] - a[1] * b[0]
+  const reach = (half * Math.abs(sine)) / (1 + a[0] * b[0] + a[1] * b[1])
+  const side = Math.sign(sine)
+  const offset = (along: Point, by: number, across: number): Point => [corner[0] + along[0] * by - along[1] * across, corner[1] + along[1] * by + along[0] * across]
+  const far = reach + 2 * half
+  return {
+    at, reach, isLeft: side > 0, inner: offset(a, -reach, side * half),
+    outer: [offset(a, -far, -side * half), offset(a, reach, -side * half), offset(b, far, -side * half)],
+  }
+}
+
+/** On a landing nothing turns: only the line through its corner is not square to the path. */
+const landingCorners = (path: Path, half: number): Turn[] => cornersOf(path).map(({ at }) => {
+  const [before, after] = [pointAt(path, at - ON_CORNER), pointAt(path, at + ON_CORNER)]
+  return { ...turnAt(at, pointAt(path, at).at, before.direction, after.direction, half), reach: ON_CORNER }
+})
 
 function unit(from: Point, to: Point): Point {
   const length = Math.hypot(to[0] - from[0], to[1] - from[1])
@@ -122,10 +137,10 @@ export function stairMarks(project: Project, leaving: readonly Stair[], arriving
   const front: Polygon[] = []
 
   for (const steps of leaving.flatMap((stair) => stepsOf(project, stair) ?? [])) {
-    const { stair, risers, length } = steps
+    const { stair, risers, length, flights } = steps
     const [from, to] = [heightAbove(project, stair.from, level), heightAbove(project, stair.to, level)]
     // Without its heights, the steps are known but not the place where they are cut.
-    const reached = from === undefined || to === undefined ? undefined : ((cut - from) / (to - from)) * risers.length * (length / (risers.length - 1))
+    const reached = from === undefined || to === undefined ? undefined : placeAfter(flights, ((cut - from) / (to - from)) * risers.length)
     if (reached === undefined || reached >= length) {
       marks.push(...flight(steps, 0, length, [], onPaper, reached === undefined ? 'incomplete' : 'edge'))
       continue

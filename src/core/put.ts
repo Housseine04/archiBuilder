@@ -133,7 +133,7 @@ function checkClaims(before: Inspection | undefined, after: Inspection): void {
     const name = capital(fieldName(at))
     if (data.status === 'confirmed') refuse(`${name} : Claude peut proposer une valeur, mais seul l'architecte la confirme.`)
     if (data.origin?.kind === 'architect') refuse(`${name} : Claude ne peut pas donner une valeur au nom de l'architecte.`)
-    if (data.origin && !data.origin.at && !origins.has(place(at, data.origin))) {
+    if (data.origin && data.origin.kind !== 'request' && !data.origin.at && !origins.has(place(at, data.origin))) {
       refuse(`${name} : il faut indiquer l'endroit de la feuille où la valeur se trouve.`)
     }
   }

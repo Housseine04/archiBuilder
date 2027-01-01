@@ -65,7 +65,15 @@ export function facesOf({ wall, shape: { thickness } }: Pick<PlanWall, 'wall' | 
   return { left, right: left - thickness }
 }
 
-export function openingMarks(project: Project, one: PlanOpening, onPaper: ToPaper): Mark[] {
+interface Shown {
+  /** The leaves of the doors, with the place that they need. */
+  hasLeaves?: boolean
+  /** The colour of the walls, when they are drawn in one tone. */
+  tone?: string | undefined
+}
+
+/** An opening in its wall. */
+export function openingMarks(project: Project, one: PlanOpening, onPaper: ToPaper, { hasLeaves = true, tone }: Shown = {}): Mark[] {
   const { opening, polygon, at } = one
   const outline = (ink: Ink) => ringsOf(polygon).map((ring) => line(ink, onPaper(ring), true))
   if (at === 'unknown') return [{ kind: 'area', ink: 'incomplete', rings: ringsOf(polygon).map((ring) => onPaper(ring)), colour: WAITING }, ...outline('incomplete')]
@@ -77,13 +85,17 @@ export function openingMarks(project: Project, one: PlanOpening, onPaper: ToPape
     const stations = stationsOf(wall.wall.path, from, to)
     // The wall is cut all along: its fill stops on both sides of each dash, so that the window is seen in it.
     const inside = [across(stations[0]!), across(stations.at(-1)!), along(wall.wall.path, from, to, frameOf(project, wall))].map(onPaper)
+    if (tone && wall.at === 'cut') return inside.map((points) => (isDark(tone) ? { ...line(ink, points), colour: FILL.light } : line(ink, points)))
     return [...(wall.at === 'cut' ? inside.flatMap((points) => cleared(ink, points)) : []), ...outline(ink), line(ink, inside[2]!)]
   }
   const marks = opening.kind === 'void' ? sides(one, onPaper, 'above')
-    : opening.kind === 'door' ? doorMarks(one, frameOf(project, one.wall), onPaper)
+    : opening.kind === 'door' ? doorMarks(one, frameOf(project, one.wall), onPaper, hasLeaves)
       : [...sides(one, onPaper, 'far-edge'), ...glazingMarks(one, frameOf(project, one.wall), onPaper)]
   return isProposed(project, opening) ? [...marks, ...outline('incomplete')] : marks
 }
+
+/** White lines are clear on it. */
+const isDark = (colour: string) => [1, 3, 5].reduce((sum, at) => sum + parseInt(colour.slice(at, at + 2), 16), 0) < 3 * 160
 
 /** White strips along a line. */
 const cleared = (ink: Ink, points: readonly Spot[]): Mark[] => points.slice(1).map(([x, y], i) => {
@@ -127,14 +139,14 @@ export const cornersOf = (path: Path): number[] =>
   path.points.slice(1, -1).map((_, i) => pathLength({ points: path.points.slice(0, i + 2), bulges: path.bulges }))
 
 /** Leaves open at a right angle, with the quarter turn that they need. */
-function doorMarks(one: PlanOpening, middle: number, onPaper: ToPaper): Mark[] {
+function doorMarks(one: PlanOpening, middle: number, onPaper: ToPaper, hasLeaves: boolean): Mark[] {
   const { opening: { leaf }, wall, from, to } = one
   const { external, path } = wall.wall
   // The frame of an inside door covers the thickness of its wall. An outside door stands in it like a window.
   const frame = external
     ? [...sides(one, onPaper, 'far-edge'), ...[[from, from + DOOR.frame], [to - DOOR.frame, to]].flatMap(([start, end]) => postMarks(path, start!, end!, middle, onPaper))]
     : []
-  if (!leaf) return frame
+  if (!leaf || !hasLeaves) return frame
   const { left, right } = external ? { left: middle + FRAME.depth / 2, right: middle - FRAME.depth / 2 } : facesOf(wall)
   const isLeft = leaf.side === 'left'
   const width = (to - from) / (leaf.double ? 2 : 1)

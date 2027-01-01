@@ -1,26 +1,29 @@
 import { highestPoint } from '../core/highest'
+import { memo } from '../core/memo'
 import { extentOf, isInSection } from '../core/sections'
 import type { Id, Point, Project, SectionLine } from '../core/types'
 import { byId, find, heightOf } from '../core/values'
 import { projectRooms, type Polygon } from '../plan'
 import type { Shape } from '../shapes/types'
-import { cutMarks, outlines, type CutPart } from './cut-marks'
+import { cutMarks, cutShape, outlines, type CutPart, type CutShape } from './cut-marks'
 import { crossSection } from './cross-section'
-import type { Body, View } from './faces'
+import type { Body, Look as Surface, View } from './faces'
 import { groundMarks, heightMarks } from './heights'
 import { settingsOf, settle } from './label'
+import { lookOf, type Look } from './look'
+import { missingFor } from './missing'
 import { notesFor } from './notes'
 import { boxOf, drawingOf, line, type Box } from './paper'
-import { TEXT } from './pens'
 import { groundOf, WEIGHT } from './place'
-import { waitingMarks } from './places'
+import { waitingLines } from './places'
 import { isProposed } from './project'
 import { partsOf, region, ringsOf } from './region'
 import { remakable } from './remake'
 import { cavities, crossed, cutPlaces, viewOf } from './section-plane'
-import { bodiesOf, groundUnder, inkOf, ownerOf, screenOf, sightOf } from './sight'
+import { seenMarks, seenOf, type Seen } from './seen'
+import { bodiesOf, groundUnder, screenOf, sightOf } from './sight'
 import type { Drawing, Mark, NotYet, Spot } from './types'
-import { placesOf, withoutVolume } from './unknown'
+import { placesOf, withoutVolume, type LeftOut, type Place } from './unknown'
 
 /** Material this close to the ground, above or below, stops it. In metres. */
 const AT_GROUND = 0.05
@@ -35,73 +38,108 @@ export function sectionDrawing(project: Project, sectionId: Id, shapes: Readonly
   const section = find(project.sections, sectionId)
   const title = section?.name ?? 'Coupe'
   const scale = project.settings.scales.section
-  const missing = [...(section ? [] : ["Cette coupe n'existe plus."]), ...(scale === null ? ["Choisissez l'échelle des coupes."] : [])]
+  const missing = [...(section ? [] : ["Cette coupe n'existe plus."]), ...missingFor('section', project.settings)]
   if (!section || scale === null) return { id, title, missing }
 
   const mm = 1000 / scale
+  const look = lookOf(project.settings.style)
   const onPaper = ([u, v]: Point): Spot => [u * mm, v * mm]
   const shape = ({ outer, holes }: Polygon): Polygon => ({ outer: outer.map(onPaper) as Point[], holes: holes.map((hole) => hole.map(onPaper) as Point[]) })
-  const view = viewOf(section)
-  const bodies = bodiesOf(shapes.values(), view)
-  const cut = bodies.flatMap((body) => crossSection(body).map((polygon) => ({ body, polygon })))
-  const parts = cut.flatMap(({ body, polygon }): CutPart[] => {
-    const role = roleOf(body)
-    return role ? [{ polygon, role, look: body.look.key }] : []
-  })
-  const solid = region(parts.map(({ polygon }) => polygon))
-
-  const ground = groundIn(solid)
-  const screens = [...cut.map(({ polygon }) => polygon), ...cavities(project, section, view), ...earthOf(project, ground, bodies)].flatMap((polygon) => screenOf(polygon, 0))
-  const sight = sightOf(bodies, { fronts: screens, edges: [] }, 0)
-  const { strokes, clear, shown } = sight
   const lacking = withoutVolume(project, shapes, (holder) => isInSection(extentOf(project, holder), section))
   const places = placesOf(project, shapes, lacking)
+  const geometry = geometryOf(project, section, shapes, { lacking, places, hasFurniture: !look.hides.has('furniture') })
+  const { view, cut, gaps, solid, ground, seen } = geometry
+  const isWhole = look.cut.look !== 'layers'
   const isWaiting = (id: Id) => {
     const element = find(project.elements, id)
     return shapes.get(id)!.incomplete.length > 0 || (element !== undefined && isProposed(project, element))
   }
-  const beyond = [
-    ...strokes.flatMap((stroke) => {
-      const owner = ownerOf(stroke)
-      return owner ? [line(isWaiting(owner.shape) ? 'incomplete' : inkOf(stroke, owner), [onPaper(stroke.from), onPaper(stroke.to)])] : []
-    }),
-    ...clear.map(({ from, to }) => line('far-edge', [onPaper(from), onPaper(to)])),
-    ...waitingMarks(shapes, lacking, places, view, sight, mm),
-  ]
-  const concerned = { elements: new Set([...shown, ...cut.map(({ body }) => body.shape), ...lacking.map((one) => one.id)]), storeys: new Set<Id>(), levels: null }
+  const beyond = seenMarks(seen, isWaiting, mm)
+  const concerned = { elements: new Set([...seen.shown, ...cut.map((piece) => piece.shape), ...lacking.map((one) => one.id)]), storeys: new Set<Id>(), levels: null }
   const notes = notesFor(project, concerned, lacking)
   if (beyond.length === 0 && cut.length === 0) return { id, title, missing: ["Aucune partie visible n'a encore de volume.", ...notes] }
 
   const material = [
-    ...cutMarks(parts, shape),
-    ...cut.filter(({ body }) => roleOf(body) === null).flatMap(({ body, polygon }) => thinMarks(body, shape(polygon))),
-    ...outlines('incomplete', cut.filter(({ body }) => isWaiting(body.shape)).map(({ polygon }) => shape(polygon))),
+    ...cutMarks(keptCut(geometry, [mm, isWhole], () => cutShape([...cut.filter(isMaterial), ...(isWhole ? gaps : [])], shape)), look.cut),
+    ...cut.filter((piece) => !isMaterial(piece)).flatMap((piece) => thinMarks(piece, shape(piece.polygon))),
+    ...outlines('incomplete', cut.filter((piece) => isWaiting(piece.shape)).map(({ polygon }) => shape(polygon))),
     ...cutPlaces(places, section, view, mm),
   ]
   const box = boxOf([...material, ...beyond])
   const marks = [
     ...beyond, ...material,
-    ...roomNames(project, section, view, solid.map(shape), beyond, box, mm),
-    ...groundMarks(box, ground && [ground[0] * mm, ground[1] * mm]),
-    ...heightMarks(project, box, highestPoint(project), mm),
+    ...(look.hides.has('room-names') ? [] : roomNames(project, section, view, solid.map(shape), beyond, box, mm, look)),
+    ...groundMarks(box, ground && [ground[0] * mm, ground[1] * mm], look),
+    ...heightMarks(project, box, highestPoint(project), mm, look),
   ]
   return remakable(drawingOf({ id, title, scale, notes }, marks), project, 'section', (other) => sectionDrawing(other, sectionId, shapes))
 }
 
-/** The material of what is cut. Null for joinery, railings, furniture and lifts, which are drawn with thin lines. */
+/** What the plane cuts out of one volume. Joinery, railings, furniture and lifts have no role: they are drawn with thin lines. */
+interface CutPiece {
+  polygon: Polygon
+  shape: Id
+  role: CutPart['role'] | null
+  kind: Surface['role']
+  isLift: boolean
+  look: string
+}
+
+const isMaterial = (piece: CutPiece): piece is CutPiece & CutPart => piece.role !== null
+
+interface Geometry {
+  view: View
+  cut: CutPiece[]
+  /** The air in the walls: a part of the wall when it is drawn in one tone. */
+  gaps: CutPart[]
+  solid: Polygon[]
+  ground: readonly [from: number, to: number] | null
+  seen: Seen
+}
+
+const kept = memo<SectionLine, Geometry>()
+const keptCut = memo<Geometry, CutShape>()
+
+interface Wanted {
+  lacking: readonly LeftOut[]
+  places: ReadonlyMap<Id, Place>
+  hasFurniture: boolean
+}
+
+/** What the plane cuts and what is seen behind it, in metres. Neither the scale nor the rest of the style changes it. */
+function geometryOf(project: Project, section: SectionLine, shapes: ReadonlyMap<Id, Shape>, wanted: Wanted): Geometry {
+  const { elements, globals, levels, storeys, assemblies } = project
+  return kept(section, [wanted.hasFurniture, elements, globals, levels, storeys, assemblies, ...shapes.values()], () => makeGeometry(project, section, shapes, wanted))
+}
+
+function makeGeometry(project: Project, section: SectionLine, shapes: ReadonlyMap<Id, Shape>, { lacking, places, hasFurniture }: Wanted): Geometry {
+  const view = viewOf(section)
+  const bodies = bodiesOf([...shapes.values()].filter(({ type }) => hasFurniture || type !== 'item'), view)
+  const cut = bodies.flatMap((body) => crossSection(body).map((polygon): CutPiece => {
+    const { shape, look: { key, role, type } } = body
+    return { polygon, shape, role: roleOf(body), kind: role, isLift: type === 'lift', look: key }
+  }))
+  const solid = region(cut.filter(isMaterial).map(({ polygon }) => polygon))
+  const ground = groundIn(solid)
+  const gaps = cavities(project, section, view)
+  const screens = [...cut.map(({ polygon }) => polygon), ...gaps, ...earthOf(project, ground, bodies)].flatMap((polygon) => screenOf(polygon, 0))
+  const sight = sightOf(bodies, { fronts: screens, edges: [] }, 0)
+  return { view, cut, gaps: gaps.map((polygon) => ({ polygon, role: 'cavity', look: '' })), solid, ground, seen: seenOf(sight, waitingLines(shapes, lacking, places, view, sight)) }
+}
+
 function roleOf({ look: { role, type }, layer }: Body): CutPart['role'] | null {
   if (type === 'lift') return null
   return role === 'layer' ? (layer ?? 'structure') : role === 'body' || role === 'step' ? 'structure' : null
 }
 
-function thinMarks({ look: { role, type } }: Body, polygon: Polygon): Mark[] {
+function thinMarks({ kind, isLift }: CutPiece, polygon: Polygon): Mark[] {
   const rings = ringsOf(polygon) as Spot[][]
-  if (type === 'lift') {
+  if (isLift) {
     const [a, b, c, d] = corners(polygon)
     return [...rings.map((ring) => line('edge', ring, true)), line('far-edge', [a, c]), line('far-edge', [b, d])]
   }
-  const ink = role === 'furniture' ? 'furniture' : 'opening'
-  return [...(role === 'glass' ? [] : [{ kind: 'area', ink: 'opening', rings } satisfies Mark]), ...rings.map((ring) => line(ink, ring, true))]
+  const ink = kind === 'furniture' ? 'furniture' : 'opening'
+  return [...(kind === 'glass' ? [] : [{ kind: 'area', ink: 'opening', rings } satisfies Mark]), ...rings.map((ring) => line(ink, ring, true))]
 }
 
 function corners({ outer }: Polygon): [Spot, Spot, Spot, Spot] {
@@ -124,7 +162,7 @@ function earthOf(project: Project, ground: readonly [from: number, to: number] |
 }
 
 /** The names of the rooms that the plane goes through, where they cover the least. */
-function roomNames(project: Project, section: SectionLine, view: View, solid: Polygon[], beyond: readonly Mark[], box: Box, mm: number): Mark[] {
+function roomNames(project: Project, section: SectionLine, view: View, solid: Polygon[], beyond: readonly Mark[], box: Box, mm: number, { font, size }: Look): Mark[] {
   const ground = groundOf(box)
   ground.add(outlines('cut', solid), WEIGHT.wall)
   ground.add(beyond, SEEN_BEHIND)
@@ -137,7 +175,7 @@ function roomNames(project: Project, section: SectionLine, view: View, solid: Po
     if (!longest) return []
     const [left, right] = [longest[0] * mm, longest[1] * mm]
     const within = { minX: left + 1, maxX: right - 1, minY: (floor + 0.3) * mm, maxY: (floor + 2.6) * mm }
-    const name = settle(settingsOf([{ text: element.name, size: TEXT.room, strong: true, ink: 'text' }]), [(left + right) / 2, (floor + 1.5) * mm], within, 1, ground.under)
+    const name = settle(settingsOf([{ text: element.name, size: size.room, strong: true, ink: 'text', font }]), [(left + right) / 2, (floor + 1.5) * mm], within, 1, ground.under)
     const marks = name?.marks ?? []
     ground.add(marks, WEIGHT.text)
     return marks

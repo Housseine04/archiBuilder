@@ -45,7 +45,7 @@ export function groundOf({ minX, minY, maxX, maxY }: Box): Ground {
             if (next) walk(point, next, visit)
           })
         }
-        if (mark.kind === 'text') ground.add([crossing(mark)], weight)
+        if (mark.kind === 'text') ground.add([middleOf(mark)], weight)
       }
     },
     under(box) {
@@ -65,11 +65,18 @@ export function groundOf({ minX, minY, maxX, maxY }: Box): Ground {
 }
 
 /** A line through the middle of a text, so that nothing passes between its edges. */
-function crossing(text: Extract<Mark, { kind: 'text' }>): Mark {
+function middleOf(text: Extract<Mark, { kind: 'text' }>): Mark {
   const [a, b, c, d] = ringsOf(text)[0]!.points as [Spot, Spot, Spot, Spot]
   const middle = (p: Spot, q: Spot): Spot => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
   return { kind: 'line', ink: 'text', points: [middle(a, d), middle(b, c)], closed: false }
 }
+
+/** The weight of everything that some marks cross. */
+export const crossing = (marks: readonly Mark[], ground: Ground): number =>
+  marks.flatMap((mark) => ringsOf(mark)).reduce((total, { points, closed }) => total + points.reduce((sum, point, i) => {
+    const next = points[i + 1] ?? (closed ? points[0] : undefined)
+    return next ? sum + ground.along(point, next) : sum
+  }, 0), 0)
 
 /** Whether a rectangle lies entirely in a shape. */
 export function fits({ minX, minY, maxX, maxY }: Box, polygon: Polygon): boolean {

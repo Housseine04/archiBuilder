@@ -50,7 +50,7 @@ interface Net {
  */
 export function arrange(lines: readonly Line[], keep?: (middle: Point, direction: Point) => boolean): Arrangement {
   const net = cut(lines)
-  const { xs, ys, from, to, owners, around } = net
+  const { xs, ys, from, to, owners } = net
   const middle = (e: number): Point => [(xs[from[e]!]! + xs[to[e]!]!) / 2, (ys[from[e]!]! + ys[to[e]!]!) / 2]
 
   if (keep) {

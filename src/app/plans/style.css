@@ -1,0 +1,69 @@
+/* The style of the drawings: choices on one side, a drawing that follows them on the other */
+
+.style { position: absolute; inset: 0; display: grid; grid-template-columns: calc(400px + var(--left)) minmax(0, 1fr); background: var(--paper); }
+
+.style-panel { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--rule); }
+.style-panel > header { display: flex; align-items: center; flex: none; min-height: 60px; padding-left: calc(6px + var(--left)); border-bottom: 1px solid var(--rule); }
+.style-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 20px 24px calc(20px + var(--left)); touch-action: pan-y; }
+.style-body h3 { padding-top: 32px; }
+.style-panel > footer { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 20px calc(12px + var(--bottom)) calc(20px + var(--left)); border-top: 1px solid var(--rule); }
+.style-panel > footer .button { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 10px; font-size: 14px; line-height: 1.25; }
+.style-panel > footer .button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); background: var(--accent-wash); text-align: left; }
+.style-panel > footer .icon { width: 18px; height: 18px; }
+.style-panel > footer .refusal { grid-column: 1 / -1; }
+
+/* Pictures to choose from. The one in use has a line all around. */
+
+.style-ready { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; }
+.style-ready button > span:last-child, .style-options button > span:last-child { display: block; padding-top: 6px; font-size: 14px; line-height: 1.3; }
+.style-picture { display: block; aspect-ratio: 62 / 46; background: #fff; }
+.style-picture.is-wall { aspect-ratio: 24 / 15; }
+.style-picture.is-ends { aspect-ratio: 14 / 8; }
+.style-picture.is-letters { aspect-ratio: 20 / 12.4; }
+.style-picture img { display: block; width: 100%; height: 100%; }
+.style-ready .style-picture, .style-options .style-picture, .style-place { outline: 1px solid var(--rule); }
+.style [aria-pressed='true'] > .style-picture, .style [aria-pressed='true'] > .style-place { outline: 2px solid var(--accent); }
+.style-ready button[aria-pressed='true'], .style-options button[aria-pressed='true'] { color: var(--accent); font-weight: 500; }
+
+.style-options { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 150px); gap: 12px; padding: 8px 0 12px; }
+.style-options button > span:last-child { font-size: 13px; text-align: center; }
+.style-place { display: block; width: 100%; background: var(--sheet); fill: none; stroke: currentColor; }
+
+.style-tones { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.style-tones button { display: grid; place-items: center; min-height: var(--touch); }
+.style-tones span { width: 32px; height: 32px; }
+.style-tones button[aria-pressed='true'] span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.style-body input[type='color'].is-none { border-style: dashed; border-color: var(--quiet); }
+.style-body input[type='color'].is-none::-webkit-color-swatch { opacity: 0; }
+
+.style-logo { display: flex; align-items: center; gap: 14px; min-height: 52px; border-bottom: 1px solid var(--rule); }
+.style-logo img { display: block; max-width: 140px; max-height: 56px; margin: 8px 0; }
+.style-logo .link { margin-right: auto; }
+.style-line { display: flex; align-items: center; border-bottom: 1px solid var(--rule); }
+.style-line .text-field { flex: 1; min-width: 0; }
+.style-line .field { border: 0; }
+.style-line .field > span { min-width: 0; overflow-wrap: anywhere; }
+.style-line .field input { width: 200px; }
+
+.style-sheet { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #e6e2d8; }
+.style-sheet > .choice { flex: none; align-self: center; margin: 12px 0 0; }
+.style-sheet > .choice button { padding: 4px 20px; }
+
+/* A tablet held upright, and a phone: the drawing stays above the choices */
+
+@media (max-width: 900px), (orientation: portrait) {
+  .style { grid-template: minmax(0, 46%) minmax(0, 1fr) / minmax(0, 1fr); }
+  .style-sheet { grid-area: 1 / 1; border-bottom: 1px solid var(--rule); }
+  .style-panel { grid-area: 2 / 1; border: 0; }
+  .style-ready { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 168px; margin: 0 -20px; padding: 2px 20px 4px; overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
+}
+
+@media (max-width: 640px) {
+  .style { grid-template-rows: minmax(0, 40%) minmax(0, 1fr); }
+  .style-panel > header { min-height: 48px; }
+  .style-body { padding-inline: 16px; }
+  .style-ready { grid-auto-columns: 136px; margin: 0 -16px; padding-inline: 16px; }
+  .style-sheet > .choice { margin-top: 8px; }
+  .style-sheet .zoom { display: none; }
+}

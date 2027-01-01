@@ -9,11 +9,17 @@
     "site": "npm run build && node hosting/pack.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "check:online": "node checks/online.ts"
   },
   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.5.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "jspdf": "^4.2.1",
     "manifold-3d": "^4.0.0",
+    "pdfjs-dist": "^6.5.438",
     "polyclip-ts": "^0.16.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -22,6 +28,7 @@
     "three-mesh-bvh": "^0.10.1"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261229.1",
     "@playwright/test": "^1.63.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

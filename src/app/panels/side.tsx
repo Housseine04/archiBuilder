@@ -1,31 +1,52 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { Element, Id, Project } from '../../core/types'
 import { find } from '../../core/values'
-import { useDesk, useStage, useWorkshop } from '../context'
+import { useDesk, useSelection, useWorkshop } from '../context'
 import { Icon, type IconName } from '../parts/icons'
+import { assembliesPage } from './assemblies'
+import type { Some } from './common'
 import { CutPanel } from './cut'
 import { DisplayPanel } from './display'
-import { ElementPanel, titleOf } from './element'
+import { ElementPanel, headingOf } from './element'
+import { PanelContext, type Page, type PanelActions } from './pages'
+import './panels.css'
 import { QuestionsPanel } from './questions'
+import { SectionFields } from './section'
 import { StoreysPanel } from './storeys'
 import { SunPanel } from './sun'
+import { TablesPanel } from './tables'
 import { ValuesPanel } from './values'
 import { ViewsPanel } from './views'
 
-export type PanelId = 'views' | 'storeys' | 'cut' | 'sun' | 'display' | 'values' | 'questions'
+export type PanelId = 'views' | 'storeys' | 'cut' | 'sun' | 'display' | 'values' | 'tables' | 'questions'
 
 const PANELS: Array<{ id: PanelId & IconName; name: string }> = [
   { id: 'views', name: 'Vues' }, { id: 'storeys', name: 'Étages' }, { id: 'cut', name: 'Coupe' }, { id: 'sun', name: 'Soleil' },
-  { id: 'display', name: 'Affichage' }, { id: 'values', name: 'Valeurs' }, { id: 'questions', name: 'Questions' },
+  { id: 'display', name: 'Affichage' }, { id: 'values', name: 'Valeurs' }, { id: 'tables', name: 'Tableaux' }, { id: 'questions', name: 'Questions' },
 ]
 
+/** Panels that only change what the maquette shows. */
+const PICTURE_ONLY: readonly PanelId[] = ['views', 'cut', 'sun', 'display']
+export const isUseful = (id: PanelId, hasPicture: boolean) => hasPicture || !PICTURE_ONLY.includes(id)
+
+interface RailProps {
+  open: PanelId | null
+  hasPicture: boolean
+  /** Shows the maquette beside the plan, where there is room for both. */
+  both: { isOn: boolean; onSwitch(): void } | null
+  onOpen(id: PanelId | null): void
+}
+
 /** The names of the panels, always in reach of the thumb. */
-export function Rail({ open, onOpen }: { open: PanelId | null; onOpen(id: PanelId | null): void }) {
+export function Rail({ open, hasPicture, both, onOpen }: RailProps) {
   const questions = useDesk((state) => state.questions.length)
   const warnings = useDesk((state) => state.warnings.length)
   const count = questions + warnings
   const about = ['Questions', ...(questions > 0 ? [`${questions} à répondre`] : []), ...(warnings > 0 ? [`${warnings} à vérifier`] : [])].join(', ')
   return (
-    <nav className="rail" aria-label="Réglages de la maquette">
-      {PANELS.map(({ id, name }) => (
+    <nav className="rail" aria-label="Panneaux">
+      {both && <button type="button" className="rail-both" aria-pressed={both.isOn} aria-label="Maquette à côté du plan" onClick={both.onSwitch}><Icon name="both" /><span>Maquette</span></button>}
+      {PANELS.filter(({ id }) => isUseful(id, hasPicture)).map(({ id, name }) => (
         <button key={id} type="button" aria-expanded={id === open} aria-label={id === 'questions' ? about : name} onClick={() => onOpen(id === open ? null : id)}>
           <span className="rail-icon"><Icon name={id} />{id === 'questions' && count > 0 && <span className="count">{count}</span>}</span>
           <span>{name}</span>
@@ -35,30 +56,118 @@ export function Rail({ open, onOpen }: { open: PanelId | null; onOpen(id: PanelI
   )
 }
 
-export function SidePanel({ id, onClose, onExport }: { id: PanelId; onClose(): void; onExport(): void }) {
-  const { stage } = useWorkshop()
-  const selected = useStage((state) => state.display.selected)
-  const element = useDesk((state) => (selected === null ? undefined : find(state.project.elements, selected)))
-  const example = useDesk((state) => state.example)
-  const isElement = id === 'values' && element !== undefined
-  const name = isElement ? titleOf(element) : PANELS.find((panel) => panel.id === id)!.name
+interface SidePanelProps {
+  id: PanelId
+  /** Opens the compositions at once, for who needs one to draw with. */
+  isForAssembly: boolean
+  hasPicture: boolean
+  hasPlan: boolean
+  onClose(): void
+  onExport(): void
+  /** Chooses elements and brings them in front of the eyes, on the screen that is in use. */
+  onShow(ids: readonly Id[]): void
+}
+
+export function SidePanel({ id, isForAssembly, hasPicture, hasPlan, onClose, onExport, onShow }: SidePanelProps) {
+  const { selection } = useWorkshop()
+  const ids = useSelection((state) => state.ids)
+  const { elements, sections, id: projectId } = useDesk((state) => state.project)
+  const chosen = ids.flatMap((one) => find(elements, one) ?? [])
+  const section = ids.length === 1 ? find(sections, ids[0]!) : undefined
+  const hasChosen = id === 'values' && !isForAssembly && (chosen.length > 0 || section !== undefined)
+
+  function select(next: readonly Id[]) {
+    if (next.length > 0) onShow(next)
+    else selection.select([])
+  }
+
   return (
-    <aside className="panel" aria-label={name}>
-      <header>
-        {isElement && <button type="button" className="icon-button" aria-label="Toutes les valeurs" onClick={() => stage.show({ selected: null })}><Icon name="back" /></button>}
-        <h2>{name}</h2>
-        <button type="button" className="icon-button" aria-label="Fermer le panneau" onClick={onClose}><Icon name="close" /></button>
-      </header>
-      {/* Another element or project starts again from the top, with its own fields. */}
-      <div className="panel-body" key={isElement ? element.id : `${id} ${example}`}>
-        {id === 'views' && <ViewsPanel onExport={onExport} />}
-        {id === 'storeys' && <StoreysPanel />}
-        {id === 'cut' && <CutPanel />}
-        {id === 'sun' && <SunPanel />}
-        {id === 'display' && <DisplayPanel />}
-        {id === 'values' && (isElement ? <ElementPanel element={element} /> : <ValuesPanel />)}
-        {id === 'questions' && <QuestionsPanel />}
-      </div>
-    </aside>
+    <Panel
+      // Another element or project starts again from the top, with its own fields.
+      key={hasChosen ? ids.join() : `${id} ${projectId} ${isForAssembly}`}
+      name={!hasChosen ? PANELS.find((panel) => panel.id === id)!.name : section ? section.name : headingOf(chosen as unknown as Some<Element>)}
+      first={isForAssembly ? assembliesPage : null} hasPicture={hasPicture} hasPlan={hasPlan}
+      onBack={hasChosen ? () => select([]) : null} onClose={onClose} select={select}
+    >
+      {id === 'views' && <ViewsPanel onExport={onExport} />}
+      {id === 'storeys' && <StoreysPanel />}
+      {id === 'cut' && <CutPanel />}
+      {id === 'sun' && <SunPanel />}
+      {id === 'display' && <DisplayPanel />}
+      {id === 'values' && (!hasChosen ? <ValuesPanel /> : section ? <SectionFields id={section.id} /> : <ElementPanel elements={chosen as unknown as Some<Element>} />)}
+      {id === 'tables' && <TablesPanel />}
+      {id === 'questions' && <QuestionsPanel />}
+    </Panel>
   )
+}
+
+interface PanelProps {
+  name: string
+  /** A page that is open from the start. */
+  first: Page | null
+  hasPicture: boolean
+  hasPlan: boolean
+  /** Leaves the selection for the values of the whole building. */
+  onBack: (() => void) | null
+  onClose(): void
+  select: PanelActions['select']
+  children: React.ReactNode
+}
+
+interface Opened extends Page {
+  number: number
+  /** What the keyboard goes back to. */
+  from: HTMLElement | null
+}
+
+/** A panel, and the pages opened in front of it. Each one keeps its place while another is in front. */
+function Panel({ name, first, hasPicture, hasPlan, onBack, onClose, select, children }: PanelProps) {
+  const project = useDesk((state) => state.project)
+  const [pages, setPages] = useState<Opened[]>(first ? [{ ...first, number: 0, from: null }] : [])
+  const count = useRef(0)
+  const header = useRef<HTMLElement>(null)
+  const chosen = useRef(select)
+  chosen.current = select
+
+  const actions = useMemo((): PanelActions => ({
+    open: (page) => setPages((before) => [...before, { ...page, number: ++count.current, from: document.activeElement as HTMLElement | null }]),
+    back: () => setPages((before) => before.slice(0, -1)),
+    select: (ids) => chosen.current(ids),
+    hasPicture, hasPlan,
+  }), [hasPicture, hasPlan])
+
+  // What was removed or undone closes its page, with those that were opened from it.
+  const lasting = lastingOf(pages, project)
+  useEffect(() => { if (lasting.length < pages.length) setPages(lasting) })
+
+  const top = lasting.at(-1)
+  const before = useRef(lasting)
+  useLayoutEffect(() => {
+    const closed = before.current[lasting.length]
+    if (lasting.length > before.current.length) header.current?.querySelector('button')?.focus({ preventScroll: true })
+    else if (closed?.from?.isConnected) closed.from.focus({ preventScroll: true })
+    before.current = lasting
+  }, [top?.number])
+
+  const title = top?.title(project) ?? name
+  return (
+    <PanelContext value={actions}>
+      <aside className="panel" aria-label={title}>
+        <header ref={header}>
+          {top
+            ? <button type="button" className="icon-button" aria-label={`Revenir à ${lasting.at(-2)?.title(project) ?? name}`} onClick={actions.back}><Icon name="back" /></button>
+            : onBack && <button type="button" className="icon-button" aria-label="Toutes les valeurs" onClick={onBack}><Icon name="back" /></button>}
+          <h2>{title}</h2>
+          <button type="button" className="icon-button" aria-label="Fermer le panneau" onClick={onClose}><Icon name="close" /></button>
+        </header>
+        <div className="panel-body" hidden={top !== undefined}>{children}</div>
+        {lasting.map(({ number, view }) => <div key={number} className="panel-body" hidden={number !== top?.number}>{view}</div>)}
+      </aside>
+    </PanelContext>
+  )
+}
+
+function lastingOf(pages: Opened[], project: Project): Opened[] {
+  const gone = pages.findIndex((page) => page.title(project) === null)
+  return gone === -1 ? pages : pages.slice(0, gone)
 }

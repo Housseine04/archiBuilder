@@ -1,0 +1,117 @@
+/* Pages of a panel, one in front of the other */
+
+.panel-body[hidden] { display: none; }
+.panel h4 { padding: 14px 0 6px; font-size: 13px; font-weight: 400; color: var(--quiet); }
+.panel h3 > span { font-weight: 400; }
+.panel-body > .rows:first-child, .panel-body > .note:first-child + .rows { margin-top: 2px; }
+.panel .button.is-wide { display: block; width: 100%; margin-top: 16px; }
+.button-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.button-pair .button { padding: 10px 8px; font-size: 14px; line-height: 1.25; }
+.link.is-removing { color: var(--refused); }
+.link.is-removing:disabled { text-decoration: none; }
+
+.rows .figure { display: flex; align-items: center; gap: 4px; text-align: right; }
+.rows .figure .icon, .layers-open .figure .icon, .number-open .icon { width: 16px; height: 16px; color: var(--quiet); }
+.rows .figure .icon { margin-right: -4px; }
+.rows .figure:has(small) { display: block; }
+.rows.is-more button { min-height: 52px; }
+
+.panel .with-swatch { flex: 1; display: flex; justify-content: flex-start; align-items: center; gap: 12px; min-width: 0; min-height: 56px; padding: 8px 0; }
+.with-swatch .swatch { flex: none; width: 40px; height: 40px; background: var(--rule); }
+.with-swatch > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.with-swatch > .icon { width: 16px; height: 16px; color: var(--quiet); }
+.finish-picture { padding: 4px 0 12px; }
+.finish-picture .swatch { height: 120px; aspect-ratio: auto; object-fit: cover; }
+
+/* A value with more behind its name */
+
+.number-open { position: relative; padding-right: 18px; line-height: 1.3; hyphens: manual; overflow-wrap: anywhere; }
+/* As tall as a finger, without taking the room. */
+.number-open::after { content: ''; position: absolute; inset: -12px 0; min-height: var(--touch); }
+/* It takes no room in the line, so that it never goes down alone. */
+.number-open .icon { display: inline-block; vertical-align: -3px; margin: 0 -18px 0 2px; }
+
+.switch[aria-checked='mixed'] .switch-track span { width: 20px; height: 2px; margin: 9px 0 0; border-radius: 1px; transform: translateX(9px); }
+
+.fold > summary .figure { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: normal; text-align: right; }
+.fold > summary .swatch { flex: none; width: 32px; height: 32px; }
+.fold > .choice { margin-top: 4px; }
+
+.panel .field > span { min-width: 0; }
+.panel .text-field .field input, .dialog .text-field .field input { width: 232px; flex: 0 1 auto; min-width: 0; }
+
+/* No colour is not white. */
+.panel input[type='color'].is-none::-webkit-color-swatch { opacity: 0; }
+.panel input[type='color'].is-none { border-style: dashed; border-color: var(--quiet); }
+
+/* The ways for a door to open */
+
+.swings { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--rule); border-width: 1px 0 0 1px; background: var(--sheet); margin-bottom: 12px; }
+.swings button { display: grid; place-items: center; padding: 8px; border: 1px solid var(--rule); border-width: 0 1px 1px 0; }
+.swings svg { display: block; width: 72px; height: 72px; }
+.swing-wall { stroke: var(--ink); stroke-width: 7; fill: none; }
+.swing-leaf { stroke: currentColor; stroke-width: 1.4; fill: none; }
+.swings button[aria-pressed='true'] { color: var(--accent); background: var(--accent-wash); box-shadow: inset 0 0 0 2px var(--accent); }
+.swings button[aria-pressed='true'] .swing-leaf { stroke-width: 2.4; }
+
+.roof-picture { display: block; width: 100%; height: 190px; margin: 4px 0 8px; }
+.roof-picture path { stroke: var(--quiet); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.roof-picture text { text-anchor: middle; fill: var(--quiet); }
+.roof-picture .is-sloped path { stroke: var(--accent); stroke-width: 4; }
+.roof-picture .is-sloped text { fill: var(--accent); font-weight: 500; }
+
+/* Layers of a composition */
+
+.layers-picture { padding: 8px 0 4px; }
+.layers-picture svg { display: block; width: 100%; height: auto; border: 1px solid var(--ink); background: var(--sheet); }
+.layers-picture rect { stroke: var(--ink); stroke-width: .8; }
+.layers-picture pattern path { fill: none; stroke: var(--quiet); stroke-width: .8; }
+.layers-picture .is-unknown { stroke: var(--refused); stroke-dasharray: 3 3; }
+.layers-picture text { text-anchor: middle; font-size: 16px; fill: var(--refused); }
+.layers-ends { display: flex; justify-content: space-between; gap: 12px; padding-top: 6px; font-size: 13px; color: var(--quiet); }
+.layers-picture.is-plate { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+.layers-picture.is-plate .layers-ends { flex-direction: column; padding: 0; }
+
+.layers-open { display: block; width: 100%; padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+.layers-open > span { display: flex; justify-content: space-between; min-height: 32px; align-items: center; }
+.layers-open .figure { display: flex; align-items: center; gap: 4px; }
+
+.layers { border-top: 1px solid var(--rule); }
+.layers > li { display: flex; align-items: flex-start; gap: 6px; border-bottom: 1px solid var(--rule); background: var(--paper); }
+.layers .number { border: 0; }
+.layers.is-sorting > li { transition: transform .14s; }
+.layers.is-sorting > .is-pulled { position: relative; z-index: 1; transition: none; outline: 1px solid var(--accent); background: var(--accent-wash); }
+.layer { flex: 1; min-width: 0; }
+.layer-grip { display: grid; place-items: center; flex: none; width: var(--touch); height: 60px; margin-left: -12px; color: var(--quiet); touch-action: none; cursor: grab; }
+.is-pulled .layer-grip { cursor: grabbing; color: var(--accent); }
+.layer-detail { padding-bottom: 8px; }
+.layer-acts { display: flex; align-items: center; }
+.layer-acts .link { margin-left: auto; }
+.layers-foot { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0 0; font-size: 13px; color: var(--quiet); }
+.layers-foot strong { padding-left: 8px; font-size: 17px; font-weight: 500; color: var(--ink); }
+
+/* Sections and façades */
+
+.plan-picture.section-map { height: 280px; margin: 12px 0 4px; border: 1px solid var(--rule); background: var(--sheet); overflow: hidden; touch-action: none; }
+.section-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 14 4 3 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+.section-arrow { fill: var(--accent); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.section-end { fill: var(--sheet); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.section-touch { fill: transparent; stroke: transparent; cursor: move; pointer-events: all; }
+.sight { display: grid; place-items: center; padding: 16px 0 8px; }
+
+.dialog .plan-picture.section-map { height: 320px; }
+.add-drawing { padding-top: 12px; }
+
+/* Tables */
+
+.areas { width: 100%; margin-top: 8px; border-collapse: collapse; }
+.areas th, .areas td { height: var(--touch); padding: 6px 0 6px 8px; border-bottom: 1px solid var(--rule); font-weight: 400; text-align: right; white-space: nowrap; }
+.areas th:first-child { padding-left: 0; text-align: left; white-space: normal; }
+.areas thead th { font-size: 13px; color: var(--quiet); }
+.areas tbody tr:last-child > * { border-bottom: 0; border-top: 1px solid var(--ink); font-weight: 500; }
+
+@media (max-width: 640px) {
+  .panel { height: 54dvh; }
+  .plan-picture.section-map { height: 240px; }
+  .rail { overflow-x: auto; }
+}
