@@ -67,10 +67,26 @@ export interface JoinedWalls extends StoreyWalls {
 
 type Of<T extends ElementType> = Extract<Element, { type: T }>
 
+const grouped = new WeakMap<Project, Map<string, { list: Element[]; isSorted: boolean }>>()
+
+/** The elements of one kind on a storey, in the order of their names. Every reader of a project gets the same list: it is not to be changed. */
 export function elementsOf<T extends ElementType>(project: Project, storey: Id, type: T): Of<T>[] {
-  return Object.values(project.elements)
-    .filter((element): element is Of<T> => element.type === type && element.storey === storey)
-    .sort(byId)
+  let groups = grouped.get(project)
+  if (!groups) {
+    groups = new Map()
+    for (const element of Object.values(project.elements)) {
+      const key = `${element.type} ${element.storey}`
+      const group = groups.get(key)
+      if (group) group.list.push(element)
+      else groups.set(key, { list: [element], isSorted: false })
+    }
+    grouped.set(project, groups)
+  }
+  const group = groups.get(`${type} ${storey}`)
+  if (!group) return []
+  if (!group.isSorted) group.list.sort(byId)
+  group.isSorted = true
+  return group.list as Of<T>[]
 }
 
 /** The walls that stand on a storey, and those of other storeys that its plan cuts. */
@@ -99,12 +115,15 @@ export function storeyWalls(project: Project, storeyId: Id): StoreyWalls {
     const offsets = offsetsOf(wall.line, 0, found.values)
     const widest = Math.max(offsets[0]!, -offsets.at(-1)!)
     result.walls.push(wall)
-    result.bodies.push({ id: wall.id, strips: segments.map((segment) => stripOf(segment, widest)), offsets, height: wallHeight(project, wall), leftOut: 0 })
+    // A wall that is what it was keeps its body, and with it the cuts that were made in it.
+    result.bodies.push(keptBody(wall, [wallHeight(project, wall), ...offsets, ...joined[0]!, ...joined.at(-1)!], () =>
+      ({ id: wall.id, strips: segments.map((segment) => stripOf(segment, widest)), offsets, height: wallHeight(project, wall), leftOut: 0 })))
   }
   result.joints = joinWalls(result.bodies)
   return result
 }
 
+const keptBody = memo<Wall, Body>()
 const keptJoined = memo<Storey, JoinedWalls>()
 const keptOutlines = new WeakMap<Wall, Polygon>()
 const keptShapes = memo<Storey, ReadonlyMap<Id, WallShape>>()

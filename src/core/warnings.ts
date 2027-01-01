@@ -4,6 +4,7 @@ import { uncertainFigure } from './found'
 import { capital, elementName, entryName, fieldName, metres, of, quoted } from './french'
 import { lengthOf } from './geometry'
 import { COLLECTIONS, usersOf } from './links'
+import { memo } from './memo'
 import { sizesOf } from './opening'
 import { contentsOf } from './shape'
 import { flightsOf, goingOf } from './stairs'
@@ -25,16 +26,22 @@ export function warnings(project: Project): Warning[] {
     ...uncertainValues(project),
     ...elements.flatMap((element) => upsideDown(project, element)),
     ...elements.flatMap((element) => (element.type === 'stair' ? crampedLandings(project, element) : [])),
-    ...elements.flatMap((element) =>
-      element.type === 'wall' ? openingsOnWall(project, element, openings.get(element.id) ?? []) : []),
+    ...elements.flatMap((element) => (element.type === 'wall' ? onWall(project, element, openings.get(element.id) ?? []) : [])),
     ...beyondLimits(project),
   ]
 }
 
+/** After a change, most walls and most entries are what they were: what was said of them still holds. */
+const keptOnWall = memo<Wall, Warning[]>()
+const keptExcess = memo<object, ReturnType<typeof excessOf>>()
+
+const onWall = (project: Project, wall: Wall, openings: Opening[]): Warning[] =>
+  keptOnWall(wall, [project.globals, project.levels, project.storeys, ...openings], () => openingsOnWall(project, wall, openings))
+
 /** An older app let them be written, such as 16 m for a wall of 16 cm. */
 function beyondLimits(project: Project): Warning[] {
   return COLLECTIONS.flatMap((collection) => Object.values<{ id: Id }>(project[collection]).flatMap((entry) => {
-    const first = excessOf(project, collection, entry)
+    const first = keptExcess(entry, [collection, project.globals], () => excessOf(project, collection, entry))
     return first ? [{ id: entry.id, first }] : []
   }).sort(byId).map(({ id, first }) => ({
     id: `limit:${collection}:${id}`,

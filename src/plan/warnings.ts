@@ -1,5 +1,6 @@
 import { capital, distance, elementName, elementNames, entryName, metres, of } from '../core/french'
 import { lengthOf } from '../core/geometry'
+import { memo } from '../core/memo'
 import { roomName } from '../core/room-names'
 import { flightsOf, placeAfter } from '../core/stairs'
 import { sizesOf } from '../core/opening'
@@ -16,8 +17,9 @@ import { assemblyThickness, elementsOf, joinedWalls, type JoinedWalls } from './
 
 /** What only the geometry can tell: rooms that have no area of their own, walls that cross, and stairs that do not fit the floors. */
 export function planWarnings(project: Project, rooms: Map<Id, RoomShape>): Warning[] {
-  const elements = Object.values(project.elements).sort(byId)
-  const floors = elements.flatMap((element): Floor[] => {
+  const all = Object.values(project.elements)
+  const stairs = all.filter((element) => element.type === 'stair').sort(byId)
+  const floors = all.filter((element) => element.type === 'slab' || element.type === 'roof').sort(byId).flatMap((element): Floor[] => {
     if (element.type !== 'slab' && (element.type !== 'roof' || Object.keys(element.slopes).length > 0)) return []
     const polygon = polygonOf(element.outline, element.holes)
     return polygon ? [{ element, polygon, top: heightOf(project, element.top), thickness: assemblyThickness(project, element.assembly) }] : []
@@ -29,10 +31,17 @@ export function planWarnings(project: Project, rooms: Map<Id, RoomShape>): Warni
     ...crossingPairs(project).flatMap((pair) => crossingWalls(project, pair)),
     ...missedPairs(project).flatMap((miss) => missedCorner(project, miss)),
     ...Object.keys(project.storeys).sort().flatMap((storey) => noFacade(project, storey, rooms)),
-    ...Object.keys(project.storeys).sort().flatMap((storey) => buriedOpenings(project, joinedWalls(project, storey), elementsOf(project, storey, 'opening'))),
-    ...elements.flatMap((element) => (element.type === 'stair' ? stairWarnings(project, element, floors) : [])),
+    ...Object.keys(project.storeys).sort().flatMap((storey) => {
+      const [joined, openings] = [joinedWalls(project, storey), elementsOf(project, storey, 'opening')]
+      return keptBuried(joined, [project.globals, project.storeys, ...openings], () => buriedOpenings(project, joined, openings))
+    }),
+    ...stairs.flatMap((stair) => stairWarnings(project, stair, floors)),
   ]
 }
+
+/** A storey whose walls are what they were has the same corners and the same buried openings. */
+const keptMisses = memo<JoinedWalls, Miss[]>()
+const keptBuried = memo<JoinedWalls, Warning[]>()
 
 const roomOf = (project: Project, id: Id) => find(project.elements, id) as Room
 
@@ -40,7 +49,8 @@ const roomOf = (project: Project, id: Id) => find(project.elements, id) as Room
 const crossingPairs = (project: Project): Array<[Id, Id]> =>
   [...new Map(survey(project).flatMap(({ crossings }) => crossings.map((pair) => [pair.join(':'), pair]))).values()]
 const missedPairs = (project: Project): Miss[] =>
-  [...new Map(Object.keys(project.storeys).sort().flatMap((storey) => missesOf(joinedWalls(project, storey)).map((miss) => [miss.walls.join(':'), miss]))).values()]
+  [...new Map(Object.keys(project.storeys).sort().map((storey) => joinedWalls(project, storey))
+    .flatMap((joined) => keptMisses(joined, [], () => missesOf(joined)).map((miss) => [miss.walls.join(':'), miss]))).values()]
 
 function openRooms(project: Project, rooms: Map<Id, RoomShape>): Warning[] {
   return [...rooms.values()].filter(({ boundary, missing }) => !boundary && missing.length === 0).map(({ id }) => {

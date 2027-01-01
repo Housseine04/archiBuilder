@@ -5,6 +5,8 @@ import { defineConfig } from 'vitest/config'
 import { POLICY, written } from './hosting/headers.ts'
 import { offline } from './src/online/offline/build.ts'
 
+const ALONE = 'tests/gesture-speed.test.ts'
+
 function contentPolicy(): Plugin {
   return {
     name: 'content-policy',
@@ -53,9 +55,13 @@ export default defineConfig({
   build: { target: 'es2023', sourcemap: false },
   worker: { format: 'es', plugins: () => [unused()] },
   test: {
-    include: ['tests/**/*.test.ts'],
     // The library that lets Claude in asks for the runtime of Cloudflare.
     alias: { 'cloudflare:workers': join(import.meta.dirname, 'tests/cloudflare.ts') },
     server: { deps: { inline: ['@cloudflare/workers-oauth-provider'] } },
+    // What measures the time of one gesture runs once the other files are done, so that none of them slows it.
+    projects: [
+      { extends: true, test: { name: 'tests', include: ['tests/**/*.test.ts'], exclude: [ALONE] } },
+      { extends: true, test: { name: 'alone', include: [ALONE], sequence: { groupOrder: 1 } } },
+    ],
   },
 })

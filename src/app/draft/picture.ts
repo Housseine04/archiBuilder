@@ -1,6 +1,6 @@
 import { squareMetres } from '../../core/french'
 import { neighbour } from '../../core/storeys'
-import type { Id, Point, Project, SectionLine, Storey } from '../../core/types'
+import type { Id, Item, Point, Project, SectionLine, Storey } from '../../core/types'
 import { find } from '../../core/values'
 import { symbolOf } from '../../draw/furniture'
 import { line } from '../../draw/paper'
@@ -53,7 +53,7 @@ export function pictureOf(project: Project, storeyId: Id, rooms: ReadonlyMap<Id,
   const marks = [
     ...floorMarks(plan, floorsOf(plan), terraces, [...structure.solid, ...structure.low]),
     ...of('footing').flatMap(({ outline, holes = [] }) => [outline, ...holes]).map((path) => line('hidden', onPaper(flatten(path, true)), true)),
-    ...of('item').flatMap((item) => symbolOf(item) ?? []).map(({ points, closed }) => line('furniture', onPaper(points), closed)),
+    ...of('item').flatMap((item) => furniture(item, onPaper)),
     ...structureMarks(plan, structure, openings.filter(({ at }) => at === 'open').map(({ polygon }) => polygon)),
     ...openings.flatMap((opening) => openingMarks(project, opening, onPaper)),
     ...wayMarks({ ...plan, cut: planCut ?? Infinity }, waysOf(plan)),
@@ -67,23 +67,39 @@ export function pictureOf(project: Project, storeyId: Id, rooms: ReadonlyMap<Id,
     if (use === 'void') return { id, at, text, ...(!boundary && { figure: 'contour à fermer' }), look: 'room', isIncomplete: !boundary }
     return { id, at, text, figure: area === null ? 'surface à compléter' : squareMetres(area), look: 'room', isIncomplete: area === null }
   })
-  const all = [...placesOf(marks), ...onPaper([...named.map(({ at }) => at), ...sections.flatMap(({ from, to }) => [from, to])])]
   return {
     marks: [...marks, ...sections.flatMap((section) => sectionMarks(section, onPaper))],
     labels: [...named, ...waiting.labels, ...sections.flatMap(sectionLabels)],
-    box: around(all),
+    box: boxOfMarks(marks, onPaper([...named.map(({ at }) => at), ...sections.flatMap(({ from, to }) => [from, to])])),
   }
 }
 
-const placesOf = (marks: readonly Mark[]): Spot[] => marks.flatMap((mark) => (mark.kind === 'line' ? mark.points : mark.kind === 'area' ? mark.rings.flat() : []))
-function around(places: readonly Spot[]): Box | null {
-  if (places.length === 0) return null
-  const { minX, minY, maxX, maxY } = boxOf(places)
-  return { minX: minX / PAPER, minY: minY / PAPER, maxX: maxX / PAPER, maxY: maxY / PAPER }
+/** Around some marks and some places on paper, in metres. Null when there is nothing. */
+export function boxOfMarks(marks: readonly Mark[], places: readonly Spot[] = []): Box | null {
+  const box = boxOf(places)
+  const grow = (points: readonly Spot[]) => {
+    for (const [x, y] of points) {
+      if (x < box.minX) box.minX = x
+      if (x > box.maxX) box.maxX = x
+      if (y < box.minY) box.minY = y
+      if (y > box.maxY) box.maxY = y
+    }
+  }
+  for (const mark of marks) {
+    if (mark.kind === 'line') grow(mark.points)
+    else if (mark.kind === 'area') mark.rings.forEach(grow)
+  }
+  return box.minX > box.maxX ? null : { minX: box.minX / PAPER, minY: box.minY / PAPER, maxX: box.maxX / PAPER, maxY: box.maxY / PAPER }
 }
 
-/** Around some marks, in metres. */
-export const boxOfMarks = (marks: readonly Mark[]): Box | null => around(placesOf(marks))
+const symbols = new WeakMap<Item, Mark[]>()
+
+/** The sign of a piece of furniture on paper. It is kept with the piece, which most changes of the plan leave where it was. */
+function furniture(item: Item, onPaper: PlanStorey['onPaper']): Mark[] {
+  const marks = symbols.get(item) ?? (symbolOf(item) ?? []).map(({ points, closed }) => line('furniture', onPaper(points), closed))
+  symbols.set(item, marks)
+  return marks
+}
 
 /** The walls of the storey below, open where one passes through them. */
 export function belowOf(project: Project, storeyId: Id): Mark[] {

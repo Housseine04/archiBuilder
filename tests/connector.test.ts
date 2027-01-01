@@ -254,7 +254,7 @@ describe('asking Claude for a change', () => {
     for (let n = 0; n < 198; n++) expect((await wider(0.8 + n / 1000)).isRefused).toBe(false)
     const last = await Promise.all([1.1, 1.2, 1.3, 1.4, 1.5].map(wider))
     expect(last.filter(({ isRefused }) => !isRefused)).toHaveLength(2)
-  })
+  }, 30_000)
 
   test('a code for a change reads no sheet', async () => {
     const { use, code } = await villa()

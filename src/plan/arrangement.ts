@@ -1,5 +1,5 @@
 import type { Point } from '../core/types'
-import { contains, signedArea, tidy, type Polygon } from './polygon'
+import { boxOf, contains, isInBox, signedArea, tidy, type Box, type Polygon } from './polygon'
 
 /** Points closer than this are the same point. */
 const SAME = 1e-7
@@ -27,6 +27,7 @@ export interface Arrangement {
 
 interface Region {
   points: Point[]
+  box: Box
   area: number
   /** The connected set of lines it belongs to. */
   group: number
@@ -72,13 +73,13 @@ export function arrange(lines: readonly Line[], keep?: (middle: Point, direction
     const points = cycle.map((v): Point => [xs[v]!, ys[v]!])
     const area = signedArea(points)
     const group = groupOf(cycle[0]!)
-    if (area > 0) regions.push({ points, area, group, polygon: { outer: points, holes: [] } })
+    if (area > 0) regions.push({ points, box: boxOf(points), area, group, polygon: { outer: points, holes: [] } })
     else rims.push({ points, group })
   }
   const smallestAround = (point: Point, notIn: number) => {
     let best: Region | undefined
     for (const region of regions) {
-      if (region.group === notIn || (best && best.area <= region.area)) continue
+      if (region.group === notIn || (best && best.area <= region.area) || !isInBox(region.box, point)) continue
       if (contains({ outer: region.points, holes: [] }, point)) best = region
     }
     return best
