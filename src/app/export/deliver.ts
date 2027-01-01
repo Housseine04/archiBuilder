@@ -1,3 +1,6 @@
+/** Chrome drops what comes after ten downloads in one second, without a word. In milliseconds. */
+const APART = 150
+
 /** Shares the files on a tablet or a phone, or downloads them. `late` when a new touch is needed first, `closed` when the architect chose no place for them. */
 export async function deliver(files: File[]): Promise<'done' | 'late' | 'closed'> {
   const isTouch = navigator.maxTouchPoints > 1 && matchMedia('(pointer: coarse)').matches
@@ -12,7 +15,10 @@ export async function deliver(files: File[]): Promise<'done' | 'late' | 'closed'
       if (reason === 'NotAllowedError') return 'late'
     }
   }
-  files.forEach(download)
+  for (const [i, file] of files.entries()) {
+    if (i > 0) await new Promise((resolve) => setTimeout(resolve, APART))
+    download(file)
+  }
   return 'done'
 }
 

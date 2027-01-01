@@ -2,10 +2,11 @@ import { describe, expect, test } from 'vitest'
 import { beneath, footprintOf, middleOf } from '../src/around/building'
 import { creditLine, creditsOf } from '../src/around/credits'
 import { correct, giveHeight, giveZero, hide, placeAt, removeSurroundings, restore, standAt } from '../src/around/commands'
-import { EXTRACT_TYPE, readExtract, writeExtract } from '../src/around/file'
+import { EXTRACT_TYPE } from '../src/around/constants'
+import { readExtract, writeExtract } from '../src/around/file'
 import { openHeights, standingOf, treeStanding } from '../src/around/heights'
 import { apply, createSession } from '../src/core'
-import type { Author, Command } from '../src/core'
+import type { Author, Command, Point } from '../src/core'
 import { sampleVilla } from '../src/samples/villa'
 import { around, box, given, neighbour, town, unknown } from './around-town'
 
@@ -82,7 +83,7 @@ describe('the building in its place', () => {
 
   test('its middle goes on the chosen place, whatever the north', () => {
     for (const north of [undefined, 82, 200]) {
-      const project = after(placeAt(town(), middle, north))
+      const project = after(placeAt(town(), null, middle, north))
       if (typeof project === 'string') throw new Error(project)
       const turn = ((90 - (north ?? 90)) * Math.PI) / 180
       const { at } = project.settings.around!
@@ -96,15 +97,15 @@ describe('the building in its place', () => {
 
   test('the maps collected again at the same place keep what the architect did', () => {
     const before = around({ at: [3, 4], zero: given(21), corrections: { a: { hidden: true } }, heights: { storey: given(3), building: unknown, tree: unknown } })
-    const [first] = placeAt(town({ id: 'new' }), [0, 0], 90, { around: before, centre: town().centre })
+    const [first] = placeAt(town({ id: 'new' }), null, [0, 0], 90, { around: before, centre: town().centre })
     expect(first).toMatchObject({ to: { extract: 'new', at: [3, 4], zero: given(21), corrections: before.corrections } })
-    const elsewhere = placeAt(town({ id: 'far', centre: { latitude: 50.9, longitude: 4.35 } }), [0, 0], 90, { around: before, centre: town().centre })
+    const elsewhere = placeAt(town({ id: 'far', centre: { latitude: 50.9, longitude: 4.35 } }), null, [0, 0], 90, { around: before, centre: town().centre })
     expect(elsewhere[0]).toMatchObject({ to: { zero: { status: 'unknown' }, corrections: {}, heights: before.heights } })
   })
 
   test('each gesture is one step to undo, and removing the surroundings leaves nothing', () => {
     const session = createSession(villa)
-    for (const commands of [placeAt(town(), middle, 82), standAt([5, -3], 442), giveZero(21.5), giveHeight('storey', 3), hide(['a', 'b']), correct('c', 7), restore(['a'])]) expect(session.run(commands, { author: 'architect', label: 'Alentours' }).ok).toBe(true)
+    for (const commands of [placeAt(town(), null, middle, 82), standAt([5, -3], 442), giveZero(21.5), giveHeight('storey', 3), hide(['a', 'b']), correct('c', 7), restore(['a'])]) expect(session.run(commands, { author: 'architect', label: 'Alentours' }).ok).toBe(true)
     const { around: now, north } = session.project.settings
     // 442° is one whole turn and 82°.
     expect(north).toEqual(given(82))
@@ -117,7 +118,7 @@ describe('the building in its place', () => {
   })
 
   test('Claude cannot choose the place', () => {
-    expect(after(placeAt(town(), middle, 82), 'claude')).toBe("Seul l'architecte peut changer ce réglage.")
+    expect(after(placeAt(town(), null, middle, 82), 'claude')).toBe("Seul l'architecte peut changer ce réglage.")
   })
 
   test('what stands where the building goes is proposed, the most covered first', () => {
@@ -136,6 +137,25 @@ describe('the building in its place', () => {
     expect(found.map(({ id }) => id)).toEqual(['under', 'half', 'tree'])
     expect(found[0]!.share).toBeCloseTo(1, 3)
     expect(beneath(extract, around({ corrections: { under: { hidden: true } } }), 90, footprint).map(({ id }) => id)).toEqual(['half', 'tree'])
+  })
+
+  test('a large neighbour that goes deep into the building is announced too, and a shared wall is not', () => {
+    // A building of 14 × 8 m turned by 38.6 degrees, as in a row of houses, with north at the top of the plan.
+    const turned = (x: number, y: number, wide: number, deep: number): Point[] => {
+      const [c, s] = [Math.cos((38.6 * Math.PI) / 180), Math.sin((38.6 * Math.PI) / 180)]
+      return box(x, y, wide, deep).map(([u, v]) => [u * c - v * s, u * s + v * c])
+    }
+    const building = [{ outer: turned(0, 0, 14, 8), holes: [] }]
+    const extract = town({
+      neighbours: [
+        // A tower of 20 × 30 m = 600 m² that goes 1.30 m in, along 4 m: 5.2 m², less than 1 % of it.
+        neighbour('tower', turned(-18.7, 4, 20, 30)),
+        // A wall of 0.30 m that two houses share along 8 m: 2.4 m².
+        neighbour('wall', turned(13.7, 0, 20, 30)),
+      ],
+      trees: [],
+    })
+    expect(beneath(extract, around(), 90, building).map(({ id }) => id)).toEqual(['tower'])
   })
 })
 

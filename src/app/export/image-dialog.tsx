@@ -7,7 +7,7 @@ import { useExport } from './working'
 
 /** An image of the 3D view as it is on the screen. */
 export function ImageDialog({ onClose }: { onClose(): void }) {
-  const { stage } = useWorkshop()
+  const { desk, stage } = useWorkshop()
   const name = useDesk((state) => state.project.name)
   const isReady = useStage((state) => state.picture === 'shown')
   const [screen] = useState(() => {

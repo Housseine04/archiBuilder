@@ -1,3 +1,4 @@
+import type { AroundModel } from '../around/types'
 import type { Finish, Id } from '../core/types'
 import type { Land } from '../ground/types'
 import type { Texture, TextureOf } from '../library/types'
@@ -20,6 +21,9 @@ export type Mode = 'maquette' | 'visit'
 
 export interface Display {
   furniture: boolean
+  people: boolean
+  /** The real neighbourhood, where the project has one. */
+  surroundings: boolean
   labels: boolean
   /** What is above this storey is hidden, with its own roofs. The storeys below stay, paler. */
   storey: Id | null
@@ -45,8 +49,13 @@ export interface Viewer {
   /** Replaces only the shapes given. A null shape is removed. */
   setShapes(shapes: ReadonlyMap<Id, Shape | null>): void
   setScene(scene: Scene): void
+<<<<<<< ours
   /** The ground that the landscaper of src/ground made, or null for a flat one just below level 0,00. */
   setLand(land: Land | null): void
+=======
+  /** Null takes them away. `credit` is written on every image that shows them, as the licences of the maps ask. */
+  setSurroundings(model: AroundModel | null, credit: string): void
+>>>>>>> theirs
   setDisplay(change: Partial<Display>): void
   readonly display: Display
   goTo(view: StandardView, options?: { instant?: boolean }): void

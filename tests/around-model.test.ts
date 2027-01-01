@@ -95,6 +95,18 @@ describe('neighbours', () => {
     expect(model.counts).toMatchObject({ architect: 1, storeys: 0 })
   })
 
+  test('the croquis get those near the building, with the top counted from level 0,00', () => {
+    // Level 0,00 is 1 m above the ground in the middle: a house of 12 m on that ground ends 11 m above it, and three storeys of 3 m end at 8 m.
+    const { beside } = made(extract, { around: { ...rules, zero: given(31) }, footprint: [{ outer: box(-10, -5, 8, 10), holes: [] }] })
+    // The building ends at x = −2: the third one, at x = 60, is 62 m away, and out of the picture.
+    expect(beside).toEqual([
+      { footprint: [{ outer: box(20, -5, 10, 10), holes: [] }], height: expect.closeTo(11, 2) },
+      { footprint: [{ outer: box(40, -5, 10, 10), holes: [] }], height: expect.closeTo(8, 2) },
+    ])
+    // Nearer, it is there with its outline, and nobody invents its height.
+    expect(made(extract, { around: rules, footprint: [{ outer: box(0, -5, 8, 10), holes: [] }] }).beside[2]!.height).toBeNull()
+  })
+
   test('the real roof is kept, and its correction keeps its shape', () => {
     // A house of 10 × 8 m at 30 m above the sea: eaves at 6 m, ridge at 9 m.
     const points = new Float64Array([0, 0, 30, 10, 0, 30, 10, 8, 30, 0, 8, 30, 0, 0, 36, 10, 0, 36, 10, 8, 36, 0, 8, 36, 0, 4, 39, 10, 4, 39])

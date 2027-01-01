@@ -12,7 +12,8 @@ export interface ReadingApi {
   'GET /api/projects/:id/readings': { takes: null; gives: SheetState[] }
   /** Puts in the project what the kept readings give now, after a sheet was named or placed. */
   'POST /api/projects/:id/readings': { takes: null; gives: SheetState[] }
-  'PUT /api/projects/:id/readings/:sheet': { takes: { parts: Part[] }; gives: SheetState }
+  /** `read` comes with a project that was read before it went online: what it gave is in the project already. */
+  'PUT /api/projects/:id/readings/:sheet': { takes: { parts: Part[]; read?: Pick<KeptReading, 'lines' | 'used'> }; gives: SheetState }
   'PUT /api/projects/:id/readings/:sheet/pictures/:n': { takes: Blob; gives: SheetState }
   /** Lines that the architect pasted. */
   'POST /api/projects/:id/readings/:sheet': { takes: { lines: string }; gives: Taken }

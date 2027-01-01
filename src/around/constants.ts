@@ -15,3 +15,5 @@ export const STREET_WIDTHS: Record<string, number> = {
   motorway: 14, trunk: 12, primary: 10, secondary: 9, tertiary: 8, residential: 6.5, living_street: 5.5, unclassified: 6, service: 4, pedestrian: 5,
   cycleway: 2, footway: 1.8, path: 1.5, track: 2.5,
 }
+/** Of the file of an extract. The server knows it by its first bytes. */
+export const EXTRACT_TYPE = 'application/vnd.archibuilder.surroundings'

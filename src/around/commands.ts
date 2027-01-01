@@ -9,10 +9,10 @@ const set = (field: Array<string | number>, to: unknown): Command => ({ do: 'set
 const given = (value: number): Value => ({ status: 'confirmed', value, origin: { kind: 'architect' } })
 
 /**
- * Another place, or the same one collected again. `middle` is the middle of the building, in project axes: it goes on the chosen place.
+ * Another place, or the same one collected again. `label` is its address, when one was searched. `middle` is the middle of the building, in project axes: it goes on the chosen place.
  * What the architect gave for missing heights stays. Collecting again near the same place also keeps the position and the corrections.
  */
-export function placeAt(extract: Extract, middle: Point, north: number | undefined, before?: { around: Surroundings; centre: Globe }): Command[] {
+export function placeAt(extract: Extract, label: string | null, middle: Point, north: number | undefined, before?: { around: Surroundings; centre: Globe }): Command[] {
   const heights = before?.around.heights ?? { storey: { status: 'unknown' }, building: { status: 'unknown' }, tree: { status: 'unknown' } }
   const shift = before ? toLocal(extract.centre)(before.centre) : null
   const isSame = shift !== null && Math.hypot(...shift) < SAME_PLACE
@@ -27,7 +27,7 @@ export function placeAt(extract: Extract, middle: Point, north: number | undefin
     credits: creditsOf(extract),
   }
   // The sun follows the place.
-  return [{ do: 'settings', field: ['around'], to: around }, { do: 'settings', field: ['location'], to: extract.centre }]
+  return [{ do: 'settings', field: ['around'], to: around }, { do: 'settings', field: ['location'], to: { ...extract.centre, ...(label && { name: label }) } }]
 }
 
 /** A building that stays within this distance was not moved to another place. */

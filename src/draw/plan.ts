@@ -4,6 +4,7 @@ import { sizesOf } from '../core/opening'
 import { neighbour } from '../core/storeys'
 import type { Id, Param, Project, Room, Storey } from '../core/types'
 import { find, known, resolve } from '../core/values'
+import { isPerson } from '../library'
 import { flatten, projectRooms, type Polygon, type RoomShape } from '../plan'
 import { area as areaOf, contains } from '../plan/polygon'
 import { uncovered } from './clip'
@@ -30,7 +31,7 @@ import { remakable } from './remake'
 import { region } from './region'
 import { roomKey, type Around, type KeyedRoom } from './room-key'
 import { reachOf, sectionMarks } from './section-marks'
-import { space, TURNS } from './sheets'
+import { placesOn } from './sheets'
 import { tooLargeFor } from './too-large'
 import type { Drawing, Mark, NotYet, Spot } from './types'
 import { warningAbout, type LeftOut } from './unknown'
@@ -59,8 +60,8 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   const { structure, cut, uncut, openings, waiting, floors, floorLines, voids, ways, circulation, stairs, outside, roofs } = geometryOf(plan, rooms)
   const covers = roofs.covers.map(shape)
 
-  const furniture = look.hides.has('furniture') ? []
-    : uncovered(of('item').flatMap((item) => symbolOf(item) ?? []).map(({ points, closed }) => line('furniture', onPaper(points), closed)), covers)
+  const furniture = uncovered(of('item').filter(({ model }) => !look.hides.has(isPerson(model) ? 'people' : 'furniture'))
+    .flatMap((item) => symbolOf(item) ?? []).map(({ points, closed }) => line('furniture', onPaper(points), closed)), covers)
   const walls = [...cutMarks(cut, look.cut, covers, ONE_CURVE * mm), ...cutMarks(roofs.cut, look.cut), ...uncut, ...roofs.marks]
   const floorShown = look.hides.has('finishes') ? floorLines.filter(({ ink }) => ink !== 'finish') : floorLines
   const openingLines = uncovered([
@@ -123,7 +124,7 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   // What hangs over makes room for the heights under the slopes, which stand right beside it.
   const behind = placesOf(limits)
   const drawn = [...building.flatMap((mark) => (mark.ink === 'above' ? uncovered([mark], behind) : [mark])), ...uncovered(voids, placesOf(names)), ...furniture, ...labels, ...limits, ...names, ...levels, ...sizes, ...dimensions]
-  const sections = look.hides.has('section-marks') ? [] : sectionMarks(project, mm, structure.walls.length > 0 ? outlines('cut', structure.walls.map((wall) => shape(wall.shape.outline))) : building, boxOf(drawn), look)
+  const sections = look.hides.has('section-marks') ? [] : sectionMarks(project, mm, structure.walls.length > 0 ? outlines('cut', structure.walls.map((wall) => shape(wall.shape.outline))) : building, boxOf(drawn), placesOn(project), look)
   const shown = [
     ...plan.elements.filter((element) => element.storey === storey.id),
     ...ways.arriving, ...ways.under.map(({ stair }) => stair), ...ways.lifts, ...roofs.shown, ...roofs.waiting.map(({ roof }) => roof), ...ways.railings, ...of('slab', neighbour(project, storey, 1)?.id ?? ''),
@@ -198,13 +199,8 @@ function nameMarks(rooms: readonly PlanRoom[], ground: Ground, walls: Ground, ar
 }
 
 /** The place that the sheet, lying and then upright, leaves for a plan without the marks of the sections around it. */
-function largestOf({ settings: { sheetFormat, style } }: Project, look: Look): Spot[] {
-  if (!sheetFormat) return []
-  return TURNS.map((turn) => {
-    const [width, height] = space(sheetFormat, style?.block?.place, turn)
-    return [width - 2 * reachOf(look), height - 2 * reachOf(look)]
-  })
-}
+const largestOf = (project: Project, look: Look): Spot[] =>
+  placesOn(project).map(([width, height]) => [width - 2 * reachOf(look), height - 2 * reachOf(look)])
 
 /** The places of some texts, with white space around them. */
 const placesOf = (marks: readonly Mark[]): Polygon[] => marks.filter(({ kind }) => kind === 'text').map((mark) => {

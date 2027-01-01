@@ -36,6 +36,12 @@ export interface Client {
 /** How long an answer is awaited, in milliseconds. Bytes take longer than words. */
 const PATIENCE = { words: 20_000, bytes: 120_000 }
 
+/** Attempts at something on which the server fails while it answers everything else. */
+export const ATTEMPTS = 5
+/** Before the second one, in milliseconds. It doubles each time. */
+const PAUSE = 2000
+export const pauseAfter = (attempts: number) => new Promise<void>((resolve) => setTimeout(resolve, PAUSE * 2 ** (attempts - 1)))
+
 const UNREADABLE: Problem = { code: 'failed', text: "Le serveur n'a pas répondu comme prévu. Rien n'a été changé." }
 
 /** The address where the server is asked, with its identifiers in place. */
@@ -46,7 +52,7 @@ export function createClient(fetch: (address: string, init: RequestInit) => Prom
   return {
     async ask(what, ...[given]) {
       const { at, body, query, token, signal } = (given ?? {}) as { at?: Record<string, string>; body?: unknown; query?: Record<string, string>; token?: string; signal?: AbortSignal }
-      const isBytes = body instanceof Blob || /\/(copy|files\/:file)$/.test(what)
+      const isBytes = body instanceof Blob || /\/(copy|surroundings|files\/:file)$/.test(what)
       const patience = AbortSignal.timeout(isBytes ? PATIENCE.bytes : PATIENCE.words)
       const address = addressOf(what, at) + (query ? `?${new URLSearchParams(query)}` : '')
       const headers = { ...(body !== undefined && !isBytes && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) }
@@ -73,3 +79,6 @@ export const reasonOf = (error: unknown): string =>
   (error instanceof Refused ? error.problem.text : error instanceof Lost ? 'Pas de connexion. Réessayez quand elle sera revenue.' : "Une erreur est survenue. Rien n'a été changé.")
 
 export const isRefused = (error: unknown, code: Problem['code']): error is Refused => error instanceof Refused && error.problem.code === code
+
+/** No answer, or a server that fails: it says nothing of what was asked. */
+export const isAway = (error: unknown): boolean => !(error instanceof Refused) || error.problem.code === 'failed'

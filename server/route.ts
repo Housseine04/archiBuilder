@@ -1,6 +1,7 @@
+import { passed, relay } from '../src/around/relay'
 import { addressOf } from './connector/door'
 import { fields, flag, json, name, UUID, uuid, whole } from './given'
-import { answer, bytesOf, cookie, cookieOf, fileAnswer, jsonAnswer, refusalAnswer, textOf } from './http'
+import { answer, bytesOf, cookie, cookieOf, fileAnswer, jsonAnswer, privately, refusalAnswer, textOf } from './http'
 import { LARGEST_READING, LARGEST_REQUEST, LARGEST_TEXT, PIECE } from './limits'
 import { invalid, missing, noLink, Refusal } from './refusal'
 import type { Online } from './online'
@@ -41,7 +42,7 @@ async function closeEverywhere(online: Online, session: string | null) {
 }
 
 const OPEN: Record<string, Open> = {
-  'GET me': async (visit) => answer(await visit.online.account.me(askerOf(visit))),
+  'GET me': async (visit) => answer({ ...(await visit.online.account.me(askerOf(visit))), ...(visit.online.hasExamples && { hasExamples: true }) }),
   'POST sign-in/options': async (visit) => answer(await visit.online.account.signInOptions(askerOf(visit))),
   'POST sign-in': async (visit) => {
     const { token, me } = await visit.online.account.signIn(askerOf(visit), await small(visit.request))
@@ -58,12 +59,27 @@ const OPEN: Record<string, Open> = {
     if (isNewOwner) await Promise.allSettled([closeEverywhere(visit.online, null), visit.online.access.disconnectAll(visit.url.origin)])
     return answer(registered, cookie(token))
   },
-  'GET shared': async ({ request, online }) => {
-    const [, token] = /^Bearer ([\w-]{43})$/.exec(request.headers.get('Authorization') ?? '') ?? []
-    if (!token) throw noLink()
-    const { project, title, shows } = await online.account.openLink(token)
-    return jsonAnswer(await online.room(project).shared(title, shows))
+  'GET shared': async (visit) => {
+    const { project, title, shows } = await linkOf(visit)
+    return jsonAnswer(await visit.online.room(project).shared(title, shows))
   },
+  'GET shared/surroundings': async (visit) => {
+    const { project, shows } = await linkOf(visit)
+    const file = shows.surroundings ? await visit.online.room(project).surroundings() : null
+    if (!file) throw missing()
+    return sent(visit.online, project, file)
+  },
+}
+
+function linkOf({ request, online }: Visit) {
+  const [, token] = /^Bearer ([\w-]{43})$/.exec(request.headers.get('Authorization') ?? '') ?? []
+  if (!token) throw noLink()
+  return online.account.openLink(token)
+}
+
+async function sent(online: Online, project: string, id: string): Promise<Response> {
+  const { file, bytes } = await online.files(project).read(id)
+  return fileAnswer(bytes, file.name, file.type!)
 }
 
 const SIGNED: Record<string, Signed> = {
@@ -111,6 +127,11 @@ const SIGNED: Record<string, Signed> = {
     const source = await online.account.source(print)
     return answer(await online.access.letIn(url.origin, await queryOf(request), source))
   },
+  /** The 3D buildings of Brussels, which their service refuses to the pages of other sites. */
+  'GET around/*': async ({ request, parts }) => {
+    const asked = relay(request, `/${parts[0]!}`)
+    return privately(asked instanceof Response ? asked : passed(await fetch(asked)))
+  },
   'POST projects/:/back': async ({ online, id }) => answer(await online.account.projects.takeBack(id)),
 }
 
@@ -133,6 +154,7 @@ const PROJECT: Record<string, Signed> = {
     await checkRoom(online, (await online.account.projects.card(id)).used)
     // The project comes last: as long as it is not in the list, asking again goes on with the files.
     await online.files(copy).copyFrom(id)
+    await online.claude.copy(id, copy)
     await online.account.projects.add(copy, await online.room(copy).create(copy, text))
     await online.account.projects.setUsed(copy, await online.files(copy).used())
     return answer(await online.account.projects.card(copy))
@@ -169,10 +191,7 @@ const PROJECT: Record<string, Signed> = {
       throw error
     }
   },
-  'GET projects/:/files/:': async ({ online, id, parts }) => {
-    const { file, bytes } = await online.files(id).read(parts[1]!)
-    return fileAnswer(bytes, file.name, file.type!)
-  },
+  'GET projects/:/files/:': ({ online, id, parts }) => sent(online, id, parts[1]!),
   'DELETE projects/:/files/:': async ({ online, id, parts }) => {
     await online.files(id).remove(parts[1]!)
     await online.account.projects.setUsed(id, await online.files(id).used())
@@ -181,7 +200,7 @@ const PROJECT: Record<string, Signed> = {
 
   'GET projects/:/readings': async ({ online, id }) => answer(await online.claude.readings(id)),
   'POST projects/:/readings': async ({ online, id }) => answer(await online.claude.takeAgain(id)),
-  'PUT projects/:/readings/:': async ({ request, online, id, parts }) => answer(await online.claude.prepare(id, parts[1]!, await small(request))),
+  'PUT projects/:/readings/:': async ({ request, online, id, parts }) => answer(await online.claude.prepare(id, parts[1]!, await textOf(request, LARGEST_READING))),
   'PUT projects/:/readings/:/pictures/#': async ({ request, online, id, parts }) => {
     const bytes = await bytesOf(request, PIECE)
     return answer(await online.claude.putPicture(id, parts[1]!, Number(parts[2]), bytes.buffer))
@@ -215,10 +234,10 @@ async function queryOf(request: Request): Promise<string> {
 
 type Route = { method: string; address: RegExp } & ({ kind: 'open'; respond: Open } | { kind: 'signed' | 'project'; respond: Signed })
 
-/** `:` stands for an identifier and `#` for a small number. Nothing else that changes can be in an address. */
+/** `:` stands for an identifier, `#` for a small number, and `*` for the end of an address that its own function checks. Nothing else that changes can be in an address. */
 function placed(key: string) {
   const [method, path] = key.split(' ') as [string, string]
-  return { method, address: new RegExp(`^/api/${path.replaceAll(':', `(${UUID})`).replaceAll('#', '(\\d{1,4})')}$`) }
+  return { method, address: new RegExp(`^/api/${path.replaceAll(':', `(${UUID})`).replaceAll('#', '(\\d{1,4})').replaceAll('*', '(.+)')}$`) }
 }
 
 const ROUTES: Route[] = [

@@ -47,6 +47,9 @@ describe('the lines of Claude', () => {
 
   test('can come in a list or in a block of code, with French quotation marks', () => {
     expect(things('```\n- cote 1:10,10 1:200,10 « 3,20 »\n* piece 1:50,50 “Séjour”\n```')).toMatchObject([{ text: '3,20' }, { name: 'Séjour' }])
+    // What Claude says around its block is for the architect, and a line that it forgot inside is still read.
+    const talked = readLines({ lines: 'Voici la feuille :\n```\ncote 1:10,10 1:200,10 "3,20"\nbalcon 1:3,4\n```\npiece 1:50,50 "Séjour"\nBonne journée.', parts: [OVERVIEW] })
+    expect([talked.reading.things.length, talked.problems.map(({ line }) => line)]).toEqual([2, [4]])
   })
 
   test('need the code of each picture that they use', () => {
@@ -54,7 +57,7 @@ describe('the lines of Claude', () => {
     const said = (lines: string) => codesProblem(kept('plan0', lines, two))
     expect(said('vu 1 K7TD\npiece 1:50,50 "Séjour"')).toBeNull()
     expect(said('vu 1 k7td\nvu 2 M4XC\npiece 2:50,50 "Séjour"')).toBeNull()
-    expect(said('vu 1 AAAA\npiece 1:50,50 "Séjour"')).toBe("Le code de l'image 1 n'est pas le bon.")
+    expect(said('vu 1 AAAA\npiece 1:50,50 "Séjour"')).toBe("Le code de l'image 1 n'est pas le bon. Cette lecture est peut-être celle d'une autre feuille.")
     expect(said('vu 1 K7TD\npiece 2:50,50 "Séjour"')).toBe("Il manque le code de l'image 2.")
     expect(said('piece 1:50,50 "Séjour"')).toBe("Il manque le code de l'image 1.")
     // A code that is only mentioned in a name of the sheet is not a code.
@@ -127,6 +130,18 @@ describe('a plan', () => {
     const { commands } = read(emptyVilla({ facade: 0.45 }), kept('plan0', groundLines()))
     expect(commands.filter((command) => command.do === 'set' && command.id === 'external-wall')).toEqual([])
   })
+
+  test('a partition of « 10 » on a sheet in metres is 10 cm thick', () => {
+    const lines = groundLines().replaceAll('ep "10 cm"', 'ep "10"')
+    const thickness = (written: string) => {
+      const { project } = read(emptyVilla(), kept('plan0', written))
+      const { layers } = project.assemblies[element(project, 'lu.plan0.c1', 'wall').assembly]!
+      return [layers[0]!.thickness, element(project, 'lu.plan0.c1', 'wall').path.points]
+    }
+    expect(thickness(lines)[0]).toMatchObject({ value: 0.1, origin: { text: '10' } })
+    // Its place is the same as when the unit is written.
+    expect(thickness(lines)[1]).toEqual(thickness(groundLines())[1])
+  })
 })
 
 describe('the sheets together', () => {
@@ -178,6 +193,15 @@ describe('readings that are wrong', () => {
     const { project } = read(emptyVilla(), kept('coupe', sectionLines({ total: '9,85' })))
     // 3.20 + 3.10 + 3.10 + 0.35 = 9.75.
     expect(texts(project)).toContainEqual(expect.stringMatching(/9,75 m.*9,85 m|9,85 m.*9,75 m/))
+  })
+
+  test('a written height that the levels beside it contradict becomes a question, also up to a level that no storey has', () => {
+    // The point at +9,75 is no storey. Without the 0.35 above the roof, nothing adds up to the total: 9.85 against +9,75 is 10 cm apart.
+    const lines = (total: string) => sectionLines({ total }).replace(/^cote .*"0,35"$/m, '')
+    const { project } = read(emptyVilla(), kept('coupe', lines('9,85')))
+    expect(texts(project)).toContain('Sur la feuille « Coupe AA », la cote totale est de 9,85 m, mais ses parties font 9,75 m (9,75 m), soit un écart de 0,10 m. Quelle valeur retenir ?')
+    // The same height twice says nothing more, and one centimetre is not a difference.
+    for (const total of ['9,75', '9,76']) expect(texts(read(emptyVilla(), kept('coupe', lines(total))).project).join()).not.toContain('cote totale')
   })
 
   test('a misread figure does not bend the building', () => {

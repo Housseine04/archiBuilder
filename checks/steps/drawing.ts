@@ -36,6 +36,46 @@ const START: Start = {
 const WIDTH = { figure: '10,00', onPaper: 200 }
 const PRECISION = 0.2
 
+<<<<<<< ours
+=======
+export async function fill(visitor: Visitor, label: string, text: string) {
+  const field = visitor.page.getByRole('textbox', { name: label, exact: true })
+  await press(visitor, field, `The field « ${label} »`)
+  await visitor.page.keyboard.type(text)
+  await visitor.page.keyboard.press('Enter')
+}
+
+/** Everything that the architect knows at the start. He says nothing of the place and of the north. */
+async function startProject(visitor: Visitor) {
+  const { page } = visitor
+  await page.goto(visitor.address.href)
+  await pressButton(visitor, 'Nouveau projet')
+  await press(visitor, page.getByRole('textbox', { name: 'Nom du projet' }), 'The field « Nom du projet »')
+  await page.keyboard.type(NAME)
+  await pressButton(visitor, 'Continuer')
+  await fill(visitor, 'Étages', '2')
+  await pressButton(visitor, 'La même partout')
+  await fill(visitor, 'Hauteur de chaque étage', '3,00')
+  await pressButton(visitor, 'Continuer')
+  for (const [name, thickness] of [['Mur extérieur', '0,40'], ['Cloison', '0,10'], ['Plancher', '0,30'], ['Toiture', '0,35']] as const) await fill(visitor, name, thickness)
+  await pressButton(visitor, 'Continuer')
+  await pressButton(visitor, 'A3')
+  for (const kind of ['plans', 'coupes', 'façades']) await page.getByLabel(`Échelle des ${kind}`).selectOption('1:50')
+  await fill(visitor, 'Hauteur de coupe des plans', '1,20')
+  for (const [name, text] of [['Projet', NAME], ['Client', 'Madame Exemple'], ['Auteur', 'Atelier Exemple']] as const) await fill(visitor, name, text)
+  await pressButton(visitor, 'Aux faces finies')
+  await pressButton(visitor, 'Créer maintenant')
+  await see(board(visitor), 'The plan of the new project')
+}
+
+/** A composition that has been drawn before brings its own mark. */
+async function check(visitor: Visitor, name: string, isOn: boolean) {
+  const mark = visitor.page.getByRole('switch', { name })
+  await see(mark, `The choice « ${name} »`)
+  if ((await mark.getAttribute('aria-checked') === 'true') !== isOn) await press(visitor, mark, `The choice « ${name} »`)
+}
+
+>>>>>>> theirs
 /** Typed lengths and angles make what the hand only shows. */
 async function groundWalls(visitor: Visitor, plan: Plan) {
   await pressButton(visitor, 'Mur')
@@ -65,6 +105,18 @@ async function groundWalls(visitor: Visitor, plan: Plan) {
   await pressButton(visitor, 'Terminer')
 }
 
+<<<<<<< ours
+=======
+async function openings(visitor: Visitor, kind: 'Porte' | 'Fenêtre', [width, height, sill]: readonly [string, string, string], places: () => Promise<void>) {
+  await pressButton(visitor, 'Ouverture')
+  await pressButton(visitor, kind)
+  await give(visitor, 'Largeur', width)
+  await give(visitor, 'Hauteur', height)
+  await give(visitor, kind === 'Porte' ? 'Seuil' : 'Allège', sill)
+  await places()
+}
+
+>>>>>>> theirs
 async function groundFloor(visitor: Visitor, plan: Plan) {
   await groundWalls(visitor, plan)
   await openings(visitor, 'Porte', ['0,90', '2,10', '0'], async () => {
@@ -133,6 +185,15 @@ async function nameRooms(visitor: Visitor, plan: Plan) {
   await named('Séjour', 7.5, 3)
 }
 
+<<<<<<< ours
+=======
+export async function openPanel(visitor: Visitor, name: string) {
+  const rail = visitor.page.getByRole('navigation', { name: 'Panneaux' }).getByRole('button', { name })
+  if (await rail.getAttribute('aria-expanded') === 'false') await press(visitor, rail, `The panel « ${name} »`)
+}
+export const closePanel = (visitor: Visitor) => pressButton(visitor, 'Fermer le panneau')
+
+>>>>>>> theirs
 /** The furniture that goes with the name of the room, one piece more, and one finish. */
 async function furnish(visitor: Visitor, plan: Plan) {
   await pressButton(visitor, 'Meubler la pièce')

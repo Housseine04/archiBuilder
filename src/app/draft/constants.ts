@@ -34,8 +34,13 @@ export const TURN = 90
 
 /** White space around the whole plan, in pixels. */
 export const EDGE = 56
+<<<<<<< ours
 /** The same at the right of a wide plan, where the storeys and the zoom stand over it. */
 export const BESIDE = 104
+=======
+/** Above and under it, in pixels: the bars that stand at the foot do not cover it. */
+export const FOOT = 72
+>>>>>>> theirs
 /** What an empty storey shows, in metres. */
 export const EMPTY = 16
 
@@ -49,6 +54,7 @@ export const FONT = "'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', sans
 /** Pens of the plan on the screen. Widths and dashes in pixels: they stay the same at any zoom. */
 export const PENS: Record<Ink, Pen> = {
   finish: { width: 0.6, colour: '#cfcabd', fill: '#f4f1e9' },
+  person: { width: 0, colour: '#d9cfbf' },
   furniture: { width: 0.8, colour: '#a7a396' },
   'cut-fill': { width: 0, colour: '#4b4c48', fill: '#4b4c48' },
   insulation: { width: 0.5, colour: '#8d8b83' },

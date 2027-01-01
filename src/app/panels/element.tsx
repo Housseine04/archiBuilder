@@ -3,6 +3,7 @@ import { capital, elementNames, fieldName, nounOf } from '../../core/french'
 import { storeysOf } from '../../core/storeys'
 import type { Element, Field, Footing, Item, Limit, Opening, Railing, Roof, Room, Slab, Stair, Wall } from '../../core/types'
 import { find } from '../../core/values'
+import { isPerson } from '../../library'
 import { useDesk, useWorkshop } from '../context'
 import type { OpenedValue } from '../details/detail'
 import { EdgeDetails } from '../details/edge'
@@ -17,7 +18,12 @@ import { Fold } from '../parts/fold'
 import { useRefusal } from '../parts/refusal'
 import { SelectField } from '../parts/select-field'
 import { TextField } from '../parts/text-field'
+<<<<<<< ours
 import { RoofPanel } from '../roofs/roof-panel'
+=======
+import { PeopleFields } from '../people/item-fields'
+import { Sources } from '../sheets/sources'
+>>>>>>> theirs
 import { titleOf } from '../titles'
 import { assemblyPage } from './assembly'
 import { common, setAll, type Some } from './common'
@@ -73,6 +79,7 @@ export function ElementPanel({ elements }: { elements: Some<Element> }) {
       {isOne && !roof && stage.incomplete(element.id).map((text) => <p key={text} className="incomplete">{typeset(text)}</p>)}
       {openings && <OpeningFields openings={openings} />}
       {rooms && <RoomFields rooms={rooms} />}
+<<<<<<< ours
       {items && <ItemFields items={items} />}
       {!roof && elements.every((one) => 'assembly' in one) && <MadeOf elements={elements as Parameters<typeof MadeOf>[0]['elements']} />}
       {railings && <RailingFields railings={railings} />}
@@ -80,6 +87,13 @@ export function ElementPanel({ elements }: { elements: Some<Element> }) {
       {openings && <OpeningDetails {...detail} elements={openings} />}
       {walls && <WallDetails {...detail} elements={walls} />}
       {footings && <FootingDetails {...detail} elements={footings} />}
+=======
+      {items && (items.every(({ model }) => isPerson(model)) ? <PeopleFields items={items} /> : <ItemFields items={items} />)}
+      {elements.every((one) => 'assembly' in one) && <MadeOf elements={elements as Parameters<typeof MadeOf>[0]['elements']} />}
+      {railings && <RailingFields railings={railings as Parameters<typeof RailingFields>[0]['railings']} />}
+      {values.length > 0 && <section>{values.map(({ at, rule }) => <ParamField key={at.join('.')} places={placesOf(elements)} field={at} rule={rule} label={(openings?.every(({ kind }) => kind === 'door') && at[0] === 'sill' ? 'Seuil' : LABELS[`${element.type} ${at[0]}`]) ?? capital(fieldName(at))} />)}</section>}
+      {isOne && element.type === 'roof' && <RoofFields roof={element} />}
+>>>>>>> theirs
       {stairs && <StairFields stairs={stairs} />}
       {stairs && <StairDetails {...detail} elements={stairs} />}
       {railings && <RailingStair {...detail} elements={railings} />}
@@ -89,6 +103,7 @@ export function ElementPanel({ elements }: { elements: Some<Element> }) {
       {walls && <WallFinish walls={walls} />}
       {plates && <EdgeDetails {...detail} elements={plates} />}
       {ends.map((end) => <EndFields key={end} elements={elements} end={end} isOnly={ends.length === 1} />)}
+      {isOne && <Sources places={[{ in: 'elements', id: element.id }]} />}
       <Fold label="Autres réglages">
         {isOne && !rooms && <NameField element={element} />}
         {openings && <ParamField places={placesOf(openings)} field={['position']} rule="distance" label={LABELS['opening position']!} />}

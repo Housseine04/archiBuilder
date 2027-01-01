@@ -1,5 +1,5 @@
 import type { CroquisId, Id, Project } from '../core/types'
-import { pageSvg } from '../draw'
+import { missingForSheets, pageSvg } from '../draw'
 import type { Page, Spot } from '../draw'
 import type { Digger } from '../ground'
 import { analyse } from '../project'
@@ -45,7 +45,7 @@ const NONE: readonly Neighbour[] = []
 /** `shapes` are those of the project that is asked for, and `dig` comes from `createDigger`. `neighbours` has to give the same list until they change. */
 export function createStudio(shapes: () => ReadonlyMap<Id, Shape>, dig: Digger, neighbours: () => readonly Neighbour[] = () => NONE): Studio {
   let drawn: { key: readonly unknown[]; subject: Subject; sketches: Map<CroquisId, Sketch> } | null = null
-  const made = new Map<CroquisId, { project: Project; croquis: Croquis; page: CroquisPage }>()
+  const made = new Map<CroquisId, { project: Project; beside: readonly Neighbour[]; croquis: Croquis; page: CroquisPage }>()
 
   function sketched(project: Project, id: CroquisId): { subject: Subject; sketch: Sketch } {
     const key = seenIn(project, neighbours())
@@ -57,10 +57,11 @@ export function createStudio(shapes: () => ReadonlyMap<Id, Shape>, dig: Digger, 
 
   function make(project: Project, id: CroquisId) {
     const known = made.get(id)
-    if (known?.project === project) return known
+    const beside = neighbours()
+    if (known?.project === project && known.beside === beside) return known
     const { subject, sketch } = sketched(project, id)
     const croquis = annotated(subject, id, sketch)
-    const one = { project, croquis, page: croquisPage(project, croquis, analyse(project).questions.map(({ text }) => text)) }
+    const one = { project, beside, croquis, page: croquisPage(project, croquis, analyse(project).questions.map(({ text }) => text)) }
     made.set(id, one)
     return one
   }
@@ -75,16 +76,17 @@ export function createStudio(shapes: () => ReadonlyMap<Id, Shape>, dig: Digger, 
         notes: notes.map(({ leader, written, ...note }) => ({ ...note, leader: tracesSvg(leader, place, scale), written: tracesSvg(written, place, scale) })),
       }
     },
-    page(project, id) {
-      const { page: { page, lacks } } = make(project, id)
-      return lacks.length > 0 ? null : page
-    },
+    page: (project, id) => (missingForSheets(project.settings).length > 0 ? null : make(project, id).page.page),
   }
 }
 
 /** Everything that the drawing shows. What is written on it is added later. */
 function seenIn({ elements, globals, levels, storeys, assemblies, sections, elevations, settings }: Project, neighbours: readonly Neighbour[]): unknown[] {
   const { notes: _notes, facts: _facts, ...look } = settings.croquis ?? {}
+<<<<<<< ours
   const { north, location, ground, groundLevel, around, planCut, headroom, roomStep } = settings
   return [elements, globals, levels, storeys, assemblies, sections, elevations, north, location, ground, groundLevel, around?.zero, planCut, headroom, roomStep, neighbours, JSON.stringify(look)]
+=======
+  return [elements, globals, levels, storeys, assemblies, sections, elevations, settings.north, settings.location, settings.around?.credits, neighbours, JSON.stringify(look)]
+>>>>>>> theirs
 }

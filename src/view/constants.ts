@@ -53,6 +53,9 @@ export const BEYOND_COLOUR = '#d6d4cf'
 export const SOIL_COLOUR = '#a89a86'
 export const SOIL_CUT_TONE = '#c8bdab'
 export const INK = '#23262a'
+export const PAPER = '#fffefb'
+/** What is written in a picture. */
+export const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif'
 export const GLASS_TINT = '#c7dbe0'
 
 /**

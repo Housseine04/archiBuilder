@@ -20,6 +20,10 @@ export interface Around {
   /** How far one can go from a point before a surface seen from its outside. */
   open(from: Spot3, direction: Spot3, far: number): number
   calm(): boolean
+  /** The height of the ground at a place. */
+  ground(x: number, y: number): number
+  /** Whether there is more to see than the building. */
+  isWide(): boolean
 }
 
 /** Time in milliseconds after which a movement that was let go has lost two thirds of its speed. */
@@ -27,6 +31,8 @@ const GLIDE = 170
 const ZOOM_EASE = 55
 /** The building always fills at least this part of the height of the picture. */
 const SMALLEST = 0.16
+/** With its surroundings, one goes farther away. */
+const SMALLEST_IN_PLACE = 0.05
 const HIGHEST = 55 * RAD
 
 /** The camera outside: it turns around a point, slides, and comes nearer to what is under the fingers. */
@@ -57,14 +63,24 @@ export function createOrbit(around: Around, moved: () => void) {
   function within(wanted: View): View {
     const centre = around.centre()
     const reach = around.reach()
+<<<<<<< ours
     const distance = Math.min(wanted.distance, around.whole() / (SMALLEST * Math.tan((wanted.field / 2) * RAD)))
+=======
+    const distance = Math.min(wanted.distance, reach / ((around.isWide() ? SMALLEST_IN_PLACE : SMALLEST) * Math.tan((wanted.field / 2) * RAD)))
+>>>>>>> theirs
     const from: Spot3 = [wanted.target[0] - centre[0], wanted.target[1] - centre[1], 0]
     const gap = Math.hypot(from[0], from[1])
     const far = around.whole() * 1.2
     const flat = along([centre[0], centre[1], 0], from, gap > far ? far / gap : 1)
     const z = Math.min(Math.max(wanted.target[2], around.lowest()), centre[2] + reach * 1.2)
     const pitch = Math.min(Math.max(wanted.pitch, -STEEPEST), HIGHEST)
+<<<<<<< ours
     return overLand({ ...wanted, distance, pitch, target: [flat[0], flat[1], z] })
+=======
+    const eye = eyeOf({ ...wanted, distance, pitch, target: [flat[0], flat[1], z] })
+    const low = LOWEST + around.ground(eye[0], eye[1]) - eye[2]
+    return { ...wanted, distance, pitch, target: [flat[0], flat[1], low > 0 ? z + low : z] }
+>>>>>>> theirs
   }
 
   /** Moves the camera unless a surface is in the way. */
@@ -81,7 +97,11 @@ export function createOrbit(around: Around, moved: () => void) {
   function turn([dx, dy]: Spot2) {
     const by = Math.PI / around.size().height
     const eye = eyeOf(view)
+<<<<<<< ours
     const lowest = Math.asin(Math.max(-1, Math.min(1, (view.target[2] - LOWEST - around.land(eye[0], eye[1])) / view.distance)))
+=======
+    const lowest = Math.asin(Math.max(-1, Math.min(1, (view.target[2] - LOWEST - around.ground(eye[0], eye[1])) / view.distance)))
+>>>>>>> theirs
     const pitch = Math.min(Math.max(view.pitch - dy * by, -STEEPEST), Math.max(lowest, view.pitch))
     const yaw = view.yaw - dx * by
     return tryView({ ...view, yaw, pitch }) || tryView({ ...view, yaw }) || tryView({ ...view, pitch })
@@ -116,7 +136,12 @@ export function createOrbit(around: Around, moved: () => void) {
   return {
     get view() { return view },
     get flying() { return flight !== null },
+<<<<<<< ours
     overLand,
+=======
+    /** The same view, higher when the ground hides it. */
+    above: within,
+>>>>>>> theirs
     ray: (at: Spot2) => ray(view, at),
 
     go(to: View, instant: boolean, time = VIEW_TIME) {

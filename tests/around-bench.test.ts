@@ -1,18 +1,20 @@
-import { describe, expect, test, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import { createAroundBench, type AroundDesk } from '../src/app/around/bench'
+import { showIn } from '../src/app/around/show'
 import { createStore } from '../src/app/store'
-import { giveZero, hide, removeSurroundings } from '../src/around/commands'
+import { giveZero, hide, removeSurroundings, standAt } from '../src/around/commands'
 import { readExtract, writeExtract } from '../src/around/file'
 import { makeModel } from '../src/around/model'
 import type { Survey } from '../src/around/survey'
-import type { Extract } from '../src/around/types'
+import type { AroundModel, Extract } from '../src/around/types'
 import { createSession } from '../src/core'
 import type { Command, Project } from '../src/core/types'
 import { sampleVilla } from '../src/samples/villa'
+import type { Viewer } from '../src/view/types'
 import { box, given, neighbour, town, unknown } from './around-town'
 
 /** The villa on a desk, with a survey that gives an invented town and does the work here instead of in a worker. */
-function bench({ north = given(82) as Project['settings']['north'] } = {}) {
+function bench({ north = given(82) as Project['settings']['north'], relay = null as string | null } = {}) {
   const villa = sampleVilla()
   villa.settings.north = north
   const session = createSession(villa)
@@ -28,9 +30,11 @@ function bench({ north = given(82) as Project['settings']['north'] } = {}) {
   const files = new Map<string, Blob>()
   let open: Extract | null = null
   let count = 0
+  const relays: Array<string | null> = []
   const model = vi.fn<Survey['model']>(async (order) => (open?.id === order.around.extract ? makeModel(open, order) : null))
   const survey: Survey = {
-    async collect({ centre, id }) {
+    async collect({ centre, id, relay: path }) {
+      relays.push(path)
       open = town({ id, centre, neighbours: [neighbour(`n${++count}`, box(60, 60, 10, 10), { height: 9 })] })
       return { extract: open, file: await writeExtract(open) }
     },
@@ -40,9 +44,9 @@ function bench({ north = given(82) as Project['settings']['north'] } = {}) {
   const made = createAroundBench(desk, {
     read: async (id) => files.get(id), keep: async (id, file) => void files.set(id, file),
     keepOnly: async (id) => { for (const key of [...files.keys()]) if (key !== id) files.delete(key) },
-  }, null, survey)
+  }, () => relay, survey)
   return {
-    bench: made, files, model, project: () => session.project,
+    bench: made, files, model, relays, project: () => session.project,
     run: (commands: Command[]) => desk.run('Essai', commands),
     undo() {
       session.undo()
@@ -52,8 +56,12 @@ function bench({ north = given(82) as Project['settings']['north'] } = {}) {
   }
 }
 
-const HERE = { latitude: 50.85, longitude: 4.35 }
-const THERE = { latitude: 51.05, longitude: 3.72 }
+const HERE = { at: { latitude: 50.85, longitude: 4.35 }, label: null }
+const THERE = { at: { latitude: 51.05, longitude: 3.72 }, label: null }
+
+// The page that the path of our server belongs to.
+beforeAll(() => vi.stubGlobal('location', { href: 'https://archi.test/' }))
+afterAll(() => vi.unstubAllGlobals())
 
 describe('the surroundings on the desk', () => {
   test('they are kept as one file, and shown once level 0,00 is answered', async () => {
@@ -61,7 +69,7 @@ describe('the surroundings on the desk', () => {
     await desk.collect(HERE)
     await settled()
     expect([...files.keys()]).toEqual([project().settings.around!.extract])
-    expect(project().settings.location).toEqual(HERE)
+    expect(project().settings.location).toEqual(HERE.at)
     expect(desk.state.get().extract!.neighbours).toHaveLength(1)
     expect(desk.state.get().model).toBeNull()
     expect(run(giveZero(30))).toBeNull()
@@ -126,6 +134,85 @@ describe('the surroundings on the desk', () => {
     undo()
     await settled()
     expect(desk.state.get()).toMatchObject({ extract: null, model: null })
-    expect(desk.state.get().trouble).toMatch(/n'est pas sur cet appareil/)
+    expect(desk.state.get().trouble).toMatch(/ne sont plus gardées/)
+  })
+
+  test('collected again after the file was lost, the building and the corrections stay', async () => {
+    const { bench: desk, files, run, settled, undo, project } = bench()
+    await desk.collect(HERE)
+    for (const commands of [standAt([12, -4], null), giveZero(30), hide(['n9'])]) expect(run(commands)).toBeNull()
+    run(removeSurroundings())
+    await settled()
+    files.clear()
+    undo()
+    await settled()
+    expect(desk.state.get().trouble).not.toBeNull()
+    await desk.collect(HERE)
+    await settled()
+    expect(desk.state.get().trouble).toBeNull()
+    expect(project().settings.around).toMatchObject({ at: [12, -4], zero: given(30), corrections: { n9: { hidden: true } } })
+  }, 20000)
+
+  test('a file that could not be read is read again on request', async () => {
+    const { bench: desk, files, run, settled, undo, project } = bench()
+    await desk.collect(HERE)
+    const [[id, file]] = [...files] as [[string, Blob]]
+    run(removeSurroundings())
+    await settled()
+    files.clear()
+    undo()
+    await settled()
+    files.set(id, file)
+    desk.retry()
+    await settled()
+    expect(desk.state.get()).toMatchObject({ trouble: null, extract: { id: project().settings.around!.extract } })
+  })
+
+  test('the address that was searched stays with the place, for the sun study', async () => {
+    const { bench: desk, project } = bench()
+    await desk.collect({ ...HERE, label: 'Grand-Place 1, 1000 Bruxelles' })
+    expect(project().settings.location).toEqual({ ...HERE.at, name: 'Grand-Place 1, 1000 Bruxelles' })
+    await desk.collect(THERE)
+    expect(project().settings.location).toEqual(THERE.at)
+  })
+
+  test('the 3D buildings of Brussels are only asked for who is signed in', async () => {
+    const signed = bench({ relay: '/api/around' })
+    await signed.bench.collect(HERE)
+    expect(signed.relays).toEqual(['https://archi.test/api/around'])
+    await signed.bench.collect(HERE, { isSimple: true })
+    expect(signed.relays[1]).toBeNull()
+    const alone = bench()
+    expect(alone.bench.hasRealVolumes()).toBe(false)
+    await alone.bench.collect(HERE)
+    expect(alone.relays).toEqual([null])
   })
 })
+
+test('the 3D view gets each neighbourhood once, with the credits to write on its images, and again when it starts anew', async () => {
+  const { bench: desk, run, settled, undo } = bench()
+  const shown: Array<[boolean, string]> = []
+  const viewer = () => ({ setSurroundings: (model: AroundModel | null, credit: string) => void shown.push([model !== null, credit]) }) as Viewer
+  let give: (viewer: Viewer) => void = () => undefined
+  const hide = showIn({ onViewer(listener) { give = listener; return () => undefined } }, desk)
+  give(viewer())
+  await desk.collect(HERE)
+  await settled()
+  // Level 0,00 is not known yet: there is nothing to show, and nothing to write.
+  expect(shown).toEqual([])
+  run(giveZero(30))
+  await settled()
+  const credit = "Alentours : © les contributeurs d'OpenStreetMap (openstreetmap.org/copyright), Mapterhorn et ses sources"
+  expect(shown).toEqual([[true, credit]])
+  // The graphics card was lost, and the view made again.
+  give(viewer())
+  expect(shown.at(-1)).toEqual([true, credit])
+  expect(shown).toHaveLength(2)
+  run(removeSurroundings())
+  await settled()
+  expect(shown.at(-1)![0]).toBe(false)
+  undo()
+  await settled()
+  expect(shown.at(-1)).toEqual([true, credit])
+  hide()
+}, 20000)

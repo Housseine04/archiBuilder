@@ -2,10 +2,15 @@ import { describe, expect, test } from 'vitest'
 import { firstStorey, isUnknown, LEAF, onStorey, openingAs, sharedFor, UNKNOWN, wallOf } from '../src/app/draft/choosing'
 import { levelAbove, storeysOf } from '../src/core/storeys'
 import { unknownFrom } from '../src/edit/heights'
+import { ofAssembly, ofKind } from '../src/edit/first-choices'
 import type { Choices } from '../src/edit/types'
 import { emptyProject } from '../src/project'
 import { sampleVilla } from '../src/samples/villa'
+<<<<<<< ours
 import { BOX, FACADE, openingAt, PARTITION, site, wallAt } from './edit-hand'
+=======
+import { BOX, FACADE, given, openingAt, site, wallAt } from './edit-hand'
+>>>>>>> theirs
 
 const VILLA = sampleVilla()
 const byName = (name: string) => storeysOf(VILLA).find((storey) => storey.name === name)!
@@ -57,6 +62,43 @@ describe('the choices on another storey', () => {
     // A wall up to the half level does not go down to it from the storey above.
     const wall = onStorey(project, { ...CHOICES, wall: { ...CHOICES.wall!, top: { level: 'half' } } }, ground.id, first.id).wall!
     expect(wall.top).toEqual(unknownFrom(first.level))
+  })
+})
+
+describe('what was given last', () => {
+  const inner = { ...FACADE!, assembly: 'light' }
+
+  test('a partition chosen after an outer wall is an inner wall, drawn along its middle', () => {
+    const hand = site(BOX)
+    const { project } = hand.session
+    // The façades are external, along their left face. No partition is drawn yet.
+    expect(ofAssembly(project, 'ground', FACADE!, 'light')).toEqual({ ...FACADE!, assembly: 'light', line: 'centre', external: false })
+    expect(ofAssembly(project, 'ground', inner, 'facade')).toMatchObject({ line: 'left', external: true })
+  })
+
+  test('and then follows the last wall that has its composition', () => {
+    const { project } = site([...BOX, wallAt('p', [[2, 0], [2, 4]], { ...inner, line: 'right', external: false })]).session
+    expect(ofAssembly(project, 'ground', FACADE!, 'light')).toMatchObject({ line: 'right', external: false })
+    // On another storey too, with the heights that are chosen there.
+    const top = { level: 'L2' }
+    expect(ofAssembly(project, 'first', { base: { level: 'L1' }, top }, 'facade')).toEqual({ assembly: 'facade', line: 'left', external: true, base: { level: 'L1' }, top })
+  })
+
+  test('each kind of opening keeps its own sizes', () => {
+    const window = { kind: 'window', width: given(1.8), height: given(1.6), sill: given(0.8), panels: 2 } as const
+    const { project } = site(BOX).session
+    const door = { ...CHOICES, ...ofKind(project, 'ground', { ...CHOICES, opening: window }, 'door') }
+    // Nothing was given for a door: the sizes of the window say nothing about it.
+    expect(door.opening).toEqual({ kind: 'door', width: UNKNOWN, height: UNKNOWN, sill: UNKNOWN })
+    const sized = { ...door, opening: { ...door.opening, width: given(0.9) } }
+    const back = { ...sized, ...ofKind(project, 'ground', sized, 'window') }
+    expect(back.opening).toEqual(window)
+    expect(ofKind(project, 'ground', back, 'door').opening.width).toEqual(given(0.9))
+  })
+
+  test('the sizes of a window of the storey are offered again after another kind', () => {
+    const { project } = site([...BOX, openingAt('w', 'south', 1, 1.8, { height: given(1.6), sill: given(0.8) })]).session
+    expect(ofKind(project, 'ground', { ...CHOICES, opening: { ...CHOICES.opening, kind: 'door' } }, 'window').opening).toMatchObject({ kind: 'window', width: given(1.8), height: given(1.6), sill: given(0.8) })
   })
 })
 

@@ -31,6 +31,17 @@ interface Floor {
   order: number
 }
 
+<<<<<<< ours
+=======
+const UP = new Vector3(0, 0, 1)
+
+type Shown = Pick<Display, 'storey' | 'apart' | 'cut' | 'furniture' | 'people'>
+
+/** What is closed can be cut open. */
+const SOLID = ['body', 'item', 'person'] as const
+const isSolidKind = (kind: Kind): kind is (typeof SOLID)[number] => (SOLID as readonly Kind[]).includes(kind)
+
+>>>>>>> theirs
 interface Placed {
   shape: Shape
   floor: Floor
@@ -46,18 +57,22 @@ export function createBuilding(shared: Shared, looks: Looks) {
   const floors = new Map<string, Floor>()
   const placed = new Map<Id, Placed>()
   const solids = new Map<Id, Solid>()
-  const caps = { body: capMaterial(false), item: capMaterial(true) }
+  const caps = { body: capMaterial(false), item: capMaterial(true), person: capMaterial(true) }
   const plane = new PlaneGeometry(1, 1)
   /** The accent over what is chosen, in the storey where it stands. */
   const marked = new Map<Id, Group>()
   let chosen: readonly Id[] = []
   let finishes = new Map<Id, Finish>()
   let storeys: Scene['storeys'] = []
+<<<<<<< ours
   let shown: Pick<Display, 'storey' | 'apart' | 'cut' | 'furniture'> = { storey: null, apart: 0, cut: null, furniture: true }
   /** The land at the foot of the building, or null while nothing is known of the ground. */
   let foot: Land['foot'] | null = null
   /** How much everything is raised so that the storeys in the earth come out of it. */
   let raised = 0
+=======
+  let shown: Shown = { storey: null, apart: 0, cut: null, furniture: true, people: false }
+>>>>>>> theirs
   let moving: { from: Map<Floor, number>; since: number } | null = null
 
   // ---------------------------------------------------------------- storeys
@@ -79,7 +94,6 @@ export function createBuilding(shared: Shared, looks: Looks) {
     const known = floor.parts[kind]
     if (known) return known
     const { materials } = floor
-    const isSolid = kind === 'body' || kind === 'item'
     const batch = createBatch(kind === 'body' || kind === 'lining', () => attach(part))
     const add = (group: Group, material: Material, order: number) => {
       const mesh = new Mesh(batch.faces, material)
@@ -88,9 +102,9 @@ export function createBuilding(shared: Shared, looks: Looks) {
       group.add(mesh)
       return mesh
     }
-    const part: Part = { batch, meshes: { faces: add(floor.shown, isSolid ? materials.solid : materials[kind], kind === 'glass' ? 20 : 0) } }
-    if (isSolid) {
-      const order = floor.order + (kind === 'item' ? 5 : 0)
+    const part: Part = { batch, meshes: { faces: add(floor.shown, isSolidKind(kind) ? materials.solid : materials[kind], kind === 'glass' ? 20 : 0) } }
+    if (isSolidKind(kind)) {
+      const order = floor.order + 3 * SOLID.indexOf(kind)
       part.meshes.caster = add(floor.casting, materials.caster, 0)
       part.meshes.backs = add(floor.shown, materials.backs, order)
       part.meshes.fronts = add(floor.shown, materials.fronts, order + 1)
@@ -109,6 +123,9 @@ export function createBuilding(shared: Shared, looks: Looks) {
 
   /** A lift goes through every storey. Cut or opened, the building shows its empty shaft instead. */
   const hides = (shape: Shape) => shape.type === 'lift' && (shown.storey !== null || shown.cut !== null)
+
+  /** Furniture and people each have their own switch. */
+  const isPutAway = ({ type, isPerson }: Shape) => type === 'item' && !(isPerson ? shown.people : shown.furniture)
 
   /** Applies what is displayed to every storey. The storeys then move to their place by `step`. */
   function arrange() {
@@ -133,7 +150,7 @@ export function createBuilding(shared: Shared, looks: Looks) {
       for (const kind of KINDS) {
         const part = parts[kind]
         if (!part) continue
-        const on = !part.batch.empty && (kind !== 'item' || shown.furniture)
+        const on = !part.batch.empty && (kind !== 'item' || shown.furniture) && (kind !== 'person' || shown.people)
         const { faces, caster, lines, backs, fronts, cap } = part.meshes
         faces.visible = on
         if (caster) caster.visible = on
@@ -202,7 +219,10 @@ export function createBuilding(shared: Shared, looks: Looks) {
     marked.delete(id)
   }
 
-  const showMark = (id: Id, group: Group) => { group.visible = shown.furniture || placed.get(id)?.shape.type !== 'item' }
+  const showMark = (id: Id, group: Group) => {
+    const shape = placed.get(id)?.shape
+    group.visible = !shape || !isPutAway(shape)
+  }
 
   function mark(id: Id) {
     const found = placed.get(id)
@@ -213,7 +233,7 @@ export function createBuilding(shared: Shared, looks: Looks) {
       const faces = new BufferGeometry()
       faces.setAttribute('position', new BufferAttribute(positions, 3))
       faces.setIndex(new BufferAttribute(indices, 1))
-      group.add(new Mesh(faces, materials.chosen), new Mesh(linesGeometry(skinOf(positions, indices).edges), materials.chosenLines))
+      group.add(new Mesh(faces, materials.chosen), new Mesh(linesGeometry(skinOf(positions, indices, found.shape.isPerson).edges), materials.chosenLines))
     }
     for (const child of group.children) {
       child.renderOrder = 30
@@ -252,8 +272,14 @@ export function createBuilding(shared: Shared, looks: Looks) {
     const floor = isOut() ? foot?.low ?? GROUND : -Infinity
     const low = new Vector3(Infinity, Infinity, Infinity)
     const high = new Vector3(-Infinity, -Infinity, -Infinity)
+<<<<<<< ours
     for (const { box } of solids.values()) {
       if (box.isEmpty() || box.max.z <= floor) continue
+=======
+    for (const { box, shape } of solids.values()) {
+      // Someone who comes or goes does not move the picture.
+      if (shape.isPerson || box.isEmpty() || box.max.z <= GROUND) continue
+>>>>>>> theirs
       low.min(box.min)
       high.max(box.max)
     }
@@ -272,7 +298,11 @@ export function createBuilding(shared: Shared, looks: Looks) {
     for (const solid of solids.values()) {
       const { box, shape } = solid
       const { floor } = placed.get(shape.id)!
+<<<<<<< ours
       if (box.isEmpty() || (box.max.z <= lowest && !isBuried) || !floor.shown.visible || hides(shape)) continue
+=======
+      if (box.isEmpty() || box.max.z <= GROUND || !floor.shown.visible || hides(shape) || isPutAway(shape)) continue
+>>>>>>> theirs
       const lift = now ? floor.shown.position.z : floor.goal
       for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) {
         for (const z of [Math.max(box.min.z, lowest), Math.max(box.max.z, lowest)]) found.push([x, y, z + lift])
@@ -314,7 +344,7 @@ export function createBuilding(shared: Shared, looks: Looks) {
     },
 
     /** Returns true when the storeys have to move. */
-    show(display: Pick<Display, 'storey' | 'apart' | 'cut' | 'furniture'>, now: number, instant: boolean) {
+    show(display: Shown, now: number, instant: boolean) {
       shown = display
       arrange()
       const far = [...floors.values()].filter((floor) => floor.shown.position.z !== floor.goal)
@@ -346,8 +376,19 @@ export function createBuilding(shared: Shared, looks: Looks) {
     sight(origin: Vector3, direction: Vector3, furniture = true): (solid: Solid) => Sight | null {
       return ({ shape }) => {
         const { floor } = placed.get(shape.id)!
+<<<<<<< ours
         if (!floor.shown.visible || (shape.type === 'item' && !(furniture && shown.furniture)) || hides(shape)) return null
         return sightPast(shown.cut && floor.materials.uCut.value, floor.shown.position.z, origin, direction)
+=======
+        if (!floor.shown.visible || (shape.type === 'item' && !furniture) || isPutAway(shape) || hides(shape)) return null
+        const lift = floor.shown.position.z
+        if (!shown.cut) return { lift, near: 0, far: Infinity }
+        const { x, y, z, w } = floor.materials.uCut.value
+        const room = w - (origin.x * x + origin.y * y + origin.z * z)
+        const towards = direction.x * x + direction.y * y + direction.z * z
+        if (room >= 0) return { lift, near: 0, far: towards > 0 ? room / towards : Infinity }
+        return towards < 0 ? { lift, near: room / towards, far: Infinity } : null
+>>>>>>> theirs
       }
     },
 
@@ -366,7 +407,7 @@ export function createBuilding(shared: Shared, looks: Looks) {
         for (const part of Object.values(parts)) part.batch.dispose()
         for (const value of Object.values(materials)) if ('dispose' in value) value.dispose()
       }
-      for (const material of [caps.body, caps.item]) material.dispose()
+      for (const material of Object.values(caps)) material.dispose()
       plane.dispose()
     },
   }

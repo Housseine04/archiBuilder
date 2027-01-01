@@ -7,7 +7,7 @@ import type { Shape } from '../shapes/types'
 import { cutMarks, cutShape, FILL, outlines, type CutPart, type CutShape } from './cut-marks'
 import { crossSection } from './cross-section'
 import { entrancesOf } from './entrances'
-import type { Body, Look as Surface, View } from './faces'
+import type { Body, Front, Look as Surface, View } from './faces'
 import { groundMarks, heightMarks, topsOf } from './heights'
 import { settingsOf, settle } from './label'
 import { landInSection, landOf, type Land, type LandView } from './land'
@@ -16,6 +16,7 @@ import { lookOf, type Look } from './look'
 import { missingFor } from './missing'
 import { notesFor } from './notes'
 import { boxOf, drawingOf, grown, line, type Box } from './paper'
+import { peopleMarks } from './people'
 import { groundOf, WEIGHT } from './place'
 import { waitingLines } from './places'
 import { isPresented, plainMarks, signsOf } from './presentation'
@@ -58,7 +59,7 @@ export function sectionDrawing(project: Project, sectionId: Id, shapes: Readonly
   const places = placesOf(project, shapes, lacking)
   const { land, notes: aboutLand } = landOf(project)
   const geometry = geometryOf(project, section, shapes, { lacking, places, land, hasFurniture: !look.hides.has('furniture') })
-  const { view, cut, gaps, solid, ground, seen } = geometry
+  const { view, cut, gaps, solid, ground, screens, seen } = geometry
   const isWhole = look.cut.look !== 'layers'
   const [signOf, isShown] = [signsOf(project, shapes), isPresented(project)]
   const beyond = seenMarks(isShown ? { ...seen, waiting: [] } : seen, signOf, mm)
@@ -83,8 +84,9 @@ export function sectionDrawing(project: Project, sectionId: Id, shapes: Readonly
     ? landMarks(project, land, geometry.land, [...beyond, ...material], tops, entrancesOf(project, land.terrain, new Set(cut.map((piece) => piece.shape)), view), mm, look)
     : { under: [], walls: [], strip: null, over: [...groundMarks(box, ground && [ground[0] * mm, ground[1] * mm], look), ...heightMarks(project, box, tops, mm, look)] }
   const behind = around.strip ? geometry.behind.flatMap((points) => partsOf(points, [around.strip], 'inside')) : []
+  const people = look.hides.has('people') ? [] : peopleMarks(project, shapes, section, { view, screens, from: 0 }, mm)
   const marks = [
-    ...around.under, ...behind.map((points) => line('edge', points.map(onPaper))), ...beyond,
+    ...people, ...around.under, ...behind.map((points) => line('edge', points.map(onPaper))), ...beyond,
     ...(around.walls.length > 0 ? cutMarks(cutShape(around.walls.map((polygon) => ({ polygon, role: 'structure', look: '' })), shape), look.cut) : []),
     ...material, ...waiting, ...names, ...around.over,
   ]
@@ -112,6 +114,8 @@ interface Geometry {
   /** Where the ground stops at level 0,00, while the project does not describe the land. */
   ground: readonly [from: number, to: number] | null
   land: LandView | null
+  /** What is cut and the earth, which hide what is behind them. */
+  screens: readonly Front[]
   /** The edges of what is dug, behind the plane. */
   behind: [Point, Point][]
   seen: Seen
@@ -136,7 +140,7 @@ function geometryOf(project: Project, section: SectionLine, shapes: ReadonlyMap<
 
 function makeGeometry(project: Project, section: SectionLine, shapes: ReadonlyMap<Id, Shape>, { lacking, places, land, hasFurniture }: Wanted): Geometry {
   const view = viewOf(section)
-  const bodies = wholeItems(bodiesOf([...shapes.values()].filter(({ type }) => hasFurniture || type !== 'item'), view))
+  const bodies = wholeItems(bodiesOf([...shapes.values()].filter(({ type, isPerson }) => type !== 'item' || (hasFurniture && !isPerson)), view))
   const cut = bodies.flatMap((body) => crossSection(body).map((polygon): CutPiece => {
     const { shape, look: { key, role, type }, inside = key } = body
     return { polygon, shape, role: roleOf(body), kind: role, isLift: type === 'lift', look: inside }
@@ -146,10 +150,10 @@ function makeGeometry(project: Project, section: SectionLine, shapes: ReadonlyMa
   const gaps = cavities(project, section, view)
   const around = land && withoutCut(landInSection(land, section, view), solid)
   const earth = around ? [...around.earth, ...around.walls] : earthOf(project, ground, bodies)
-  const screens = [...cut.map(({ polygon }) => polygon), ...gaps, ...earth].flatMap((polygon) => screenOf(polygon, 0))
-  const sight = sightOf(bodies, { fronts: [...screens, ...(around?.ends.screens ?? [])], edges: [] }, 0)
+  const screens = [...[...cut.map(({ polygon }) => polygon), ...gaps, ...earth].flatMap((polygon) => screenOf(polygon, 0)), ...(around?.ends.screens ?? [])]
+  const sight = sightOf(bodies, { fronts: screens, edges: [] }, 0)
   return {
-    view, cut, gaps: gaps.map((polygon) => ({ polygon, role: 'cavity', look: '' })), solid, ground, land: around,
+    view, cut, gaps: gaps.map((polygon) => ({ polygon, role: 'cavity', look: '' })), solid, ground, screens, land: around,
     behind: around?.ends.edges.flatMap(([a, b]) => sight.visible(a, b)) ?? [],
     seen: seenOf(sight, waitingLines(shapes, lacking, places, view, sight)),
     names: waitingNames(project, lacking, places, view, sight),
@@ -181,7 +185,7 @@ function corners({ outer }: Polygon): [Spot, Spot, Spot, Spot] {
 }
 
 /** From the first to the last material that the ground meets, across the drawing. Wider foundations below it do not count. */
-function groundIn(solid: readonly Polygon[]): [from: number, to: number] | null {
+export function groundIn(solid: readonly Polygon[]): [from: number, to: number] | null {
   const parts = [-AT_GROUND, 0, AT_GROUND].flatMap((v) => partsOf([[-FAR, v], [FAR, v]], solid, 'inside')).flat().map(([u]) => u)
   return parts.length > 0 ? [Math.min(...parts), Math.max(...parts)] : null
 }

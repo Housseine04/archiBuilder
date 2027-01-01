@@ -3,7 +3,7 @@ import { TEXT } from './pens'
 
 /** The fonts that come with the app. */
 export type Font = Exclude<NonNullable<DrawingStyle['font']>, 'sans'>
-export type Part = NonNullable<DrawingStyle['hides']>[number]
+export type Part = NonNullable<DrawingStyle['hides']>[number] | 'people'
 
 /** A style with every choice made: what the architect did not choose is the look of the app. */
 export interface Look {
@@ -18,7 +18,7 @@ export interface Look {
   hides: ReadonlySet<Part>
 }
 
-export function lookOf({ lines = 1, texts = 1, font, cut, dimensions, hides }: DrawingStyle = {}): Look {
+export function lookOf({ lines = 1, texts = 1, font, cut, dimensions, hides = [], people }: DrawingStyle = {}): Look {
   const sizes = Object.entries(TEXT).map(([name, size]) => [name, size * texts])
   return {
     font: font === 'sans' ? undefined : font,
@@ -26,7 +26,7 @@ export function lookOf({ lines = 1, texts = 1, font, cut, dimensions, hides }: D
     size: Object.fromEntries(sizes) as Look['size'],
     cut: cut ?? { look: 'layers' },
     dimensions: { ends: 'tick', unit: 'm', show: 'all', ...dimensions },
-    hides: new Set(hides),
+    hides: new Set([...hides, ...(people ? [] : ['people' as const])]),
   }
 }
 

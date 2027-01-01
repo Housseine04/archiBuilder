@@ -19,7 +19,7 @@ export function CopyLine({ text, action, isLong, children }: CopyLineProps) {
   }
   return (
     <div className="claude-line">
-      <textarea ref={field} readOnly rows={isLong ? 3 : 2} aria-label="Texte à donner à Claude" value={text} onClick={(event) => event.currentTarget.select()} />
+      <textarea ref={field} className={isLong ? 'is-long' : undefined} readOnly rows={isLong ? 3 : 2} aria-label="Texte à donner à Claude" value={text} onClick={(event) => event.currentTarget.select()} />
       <div className="claude-ways">
         <button type="button" className={`button${isCopied ? '' : ' is-main'}`} onClick={() => void copy()}>{isCopied ? 'Copié' : action}</button>
         {children}

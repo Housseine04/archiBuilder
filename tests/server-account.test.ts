@@ -4,7 +4,7 @@ import { createBrowser, createServer, DAY, INVITATION, MINUTE, put, signedIn } f
 import { createPasskey, type Options } from './server-passkey'
 import { emptyProject } from '../src/project'
 
-type Devices = { devices: Device[]; sessions: SignedIn[] }
+type Devices = { devices: Device[]; sessions: SignedIn[]; handover: number | null }
 
 test('the first registration needs the invitation, and gives ten recovery codes', async () => {
   const server = createServer()
@@ -18,6 +18,13 @@ test('the first registration needs the invitation, and gives ten recovery codes'
   // 20 letters out of 32, so 20 × 5 = 100 random bits.
   for (const code of codes!) expect(code).toMatch(/^([0-9A-HJKMNP-TV-Z]{5}-){3}[0-9A-HJKMNP-TV-Z]{5}$/)
   expect(await iPad.ask('GET /api/me')).toEqual({ isSignedIn: true, device: 'iPad', codesLeft: 10 })
+})
+
+test('only the test address says that it has examples, to whoever asks', async () => {
+  const iPad = createBrowser(createServer({ hasExamples: true }))
+  expect(await iPad.ask('GET /api/me')).toEqual({ isSignedIn: false, isNew: true, hasExamples: true })
+  await iPad.register({ invitation: INVITATION })
+  expect(await iPad.ask('GET /api/me')).toEqual({ isSignedIn: true, device: 'iPad', codesLeft: 10, hasExamples: true })
 })
 
 test('registration is closed without the secret, and for good after the first one', async () => {
@@ -213,7 +220,7 @@ test('handover: the new owner has the projects, and nothing of the old one works
   const { server, iPad, passkey, codes } = await signedIn()
   const project = await put(iPad, emptyProject('a', 'Maison inventée'))
   const { token } = await iPad.ask<{ token: string }>(`POST /api/projects/${project}/links`, {
-    title: 'Visite', ends: null, shows: { storeys: null, furniture: true, rooms: true, sections: true, elevations: true, views: true },
+    id: crypto.randomUUID(), title: 'Visite', ends: null, shows: { storeys: null, furniture: true, people: false, finishes: true, surroundings: false, rooms: true, sections: true, elevations: true, views: true },
   })
   await iPad.send(`GET /api/projects/${project}/live?since=1`, undefined, { Upgrade: 'websocket', Origin: 'https://app.example.org' })
   const { code: device } = await iPad.ask<Invitation>('POST /api/devices/invitation')
@@ -234,10 +241,37 @@ test('handover: the new owner has the projects, and nothing of the old one works
   expect(server.screens[0]!.isClosed).toBe('signed-out')
 })
 
+test('a device that was taken out is told so, and one that signed out or waited too long is not', async () => {
+  const { server, iPad, passkey } = await signedIn()
+  const [lost, laptop, idle] = [createBrowser(server), createBrowser(server), createBrowser(server)]
+  const key = createPasskey()
+  await lost.register({ invitation: (await iPad.ask<Invitation>('POST /api/devices/invitation')).code }, key, 'iPad perdu')
+  for (const browser of [laptop, idle]) await browser.signIn(passkey)
+  const me = (browser: typeof iPad) => browser.ask<Me>('GET /api/me')
+  const OUT = { isSignedIn: false, isNew: false }
+
+  const { devices } = await iPad.ask<Devices>('GET /api/devices')
+  await iPad.send(`DELETE /api/devices/${devices.find(({ name }) => name === 'iPad perdu')!.id}`)
+  expect(await me(lost)).toEqual({ ...OUT, isRemoved: true })
+  await laptop.send('POST /api/sign-out')
+  expect(await me(laptop)).toEqual(OUT)
+  server.wait(61 * DAY)
+  expect(await me(idle)).toEqual(OUT)
+  expect(await me(createBrowser(server))).toEqual(OUT)
+})
+
+test('after a handover, the devices of the former owner are told to forget', async () => {
+  const { server, iPad } = await signedIn()
+  await createBrowser(server).register({ invitation: (await iPad.ask<Invitation>('POST /api/handover')).code }, createPasskey(), 'iPad de la propriétaire')
+  expect(await iPad.ask('GET /api/me')).toEqual({ isSignedIn: false, isNew: false, isRemoved: true })
+})
+
 test('a handover that is taken back changes nothing', async () => {
   const { server, iPad } = await signedIn()
-  const { code } = await iPad.ask<Invitation>('POST /api/handover')
+  const { code, ends } = await iPad.ask<Invitation>('POST /api/handover')
+  expect((await iPad.ask<Devices>('GET /api/devices')).handover).toBe(ends)
   await iPad.send('DELETE /api/handover')
+  expect((await iPad.ask<Devices>('GET /api/devices')).handover).toBeNull()
   expect((await createBrowser(server).register({ invitation: code })).code).toBe('refused')
   expect((await iPad.send('GET /api/projects')).status).toBe(200)
 })

@@ -1,3 +1,4 @@
+<<<<<<< ours
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test, vi } from 'vitest'
@@ -5,6 +6,11 @@ import { NewProject } from '../src/app/projects/new-project'
 import { emptyDraft, floorsOf, started, storeysText, type StartDraft } from '../src/app/projects/start'
 import { changesOf, draftOf, merged, pairOf, settingsOf } from '../src/app/projects/settings-fields'
 import { recallStart, rememberStart } from '../src/app/projects/start-memory'
+=======
+import { expect, test } from 'vitest'
+import { emptyDraft, floorsOf, problemOf, started, storeysText, type StartDraft } from '../src/app/projects/start'
+import { changesOf, draftOf, pairOf, settingsOf } from '../src/app/projects/settings-fields'
+>>>>>>> theirs
 import { known } from '../src/core/values'
 import { analyse, apply, emptyProject, type Project } from '../src/project'
 import { sampleVilla } from '../src/samples/villa'
@@ -67,6 +73,17 @@ test('a thickness that was given is the one of the composition, the others stay 
   expect(thickness('Plancher')).toEqual({ status: 'unknown' })
 })
 
+test('a thickness typed in centimetres is refused under its field, and no project is refused without a word', () => {
+  // 36 cm typed as 36 is 36 m: a layer has 10 m at most.
+  expect(problemOf('thickness', 36)).toBe('Il faut 10 m au plus.')
+  expect(problemOf('thickness', 0.36)).toBeNull()
+  expect(problemOf('size', 120)).toBe('Il faut 100 m au plus.')
+  const refused = (draft: Partial<StartDraft>) => started('new', { ...empty, name: 'Maison du Verger', ...draft }, null)
+  expect(refused({ thicknesses: { ...empty.thicknesses, 'external-wall': 36 } })).toBe('Épaisseur : il faut 10 m au plus.')
+  // 150 storeys of 100 m end at 15 000 m.
+  expect(refused({ above: 150, heights: 'one', height: 100 })).toMatch(/hauteur du niveau : il faut/i)
+})
+
 test('the compositions and finishes of an earlier project are taken over, its levels and walls are not', () => {
   const villa = sampleVilla()
   const project = make({ above: 1 }, villa)
@@ -81,7 +98,7 @@ test('a place is two coordinates, pasted together or typed one by one', () => {
   expect(pairOf('50.1234, 4.5678')).toEqual(['50.1234', '4.5678'])
   expect(pairOf('50,1234 4,5678')).toEqual(['50,1234', '4,5678'])
   expect(pairOf('50,1234')).toBeNull()
-  const settings = (latitude: string, longitude: string) => settingsOf({ ...empty.settings, place: { latitude, longitude, name: 'Terrain' } }, { north: { status: 'unknown' } })
+  const settings = (latitude: string, longitude: string) => settingsOf({ ...empty.settings, place: { latitude, longitude, name: 'Terrain' } }, { north: { status: 'unknown' }, location: null })
   expect(settings('50,1234', '4,5678')).toMatchObject({ location: { latitude: 50.1234, longitude: 4.5678, name: 'Terrain' } })
   expect(settings('50,1234', '')).toBe('Le lieu demande une latitude et une longitude, par exemple 48,8534 et 2,3488.')
   expect(settings('95', '4')).toBe('La latitude va de −90 à 90 et la longitude de −180 à 180.')
@@ -103,6 +120,10 @@ test('every choice can be changed later, and only what changed is', () => {
   }
   expect(save({})).toEqual([])
   expect(save({ sheetFormat: 'A1' })).toEqual([{ do: 'settings', field: ['sheetFormat'], to: 'A1' }])
+  // A map gives more figures than the fields show: saving without touching them keeps all of them.
+  const mapped = { ...villa.settings, location: { latitude: 50.84716793486232, longitude: 4.35247120913, name: 'Grand-Place 1' } }
+  expect(draftOf(mapped).place).toEqual({ latitude: '50,847168', longitude: '4,352471', name: 'Grand-Place 1' })
+  expect(settingsOf(draftOf(mapped), mapped)).toMatchObject({ location: mapped.location })
   // Back to « plus tard ».
   const result = apply(villa, save({ north: null, sheetFormat: null, areaRule: null, planCut: null }), 'architect')
   expect(result.ok && result.project.settings).toMatchObject({ north: { status: 'unknown' }, sheetFormat: null, areaRule: null, planCut: null })

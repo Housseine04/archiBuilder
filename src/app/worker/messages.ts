@@ -3,6 +3,7 @@ import type { Drawing, NotYet } from '../../draw'
 import type { Land } from '../../ground/types'
 import type { Texture } from '../../library'
 import type { Shape } from '../../shapes'
+import type { CroquisAsks, CroquisOrder } from './croquis'
 
 /** A drawing on its sheet, ready to be shown or exported. */
 export interface Sheet {
@@ -39,12 +40,12 @@ export interface Picture {
 }
 
 /** What can be asked to the worker, and what it answers. */
-export interface Asks {
+export interface Asks extends CroquisAsks {
   texture: { ask: { finish: Pick<Finish, 'pattern' | 'colour'>; pixels: number }; answer: Texture }
   sheet: { ask: { id: Drawing['id'] }; answer: Sheet | NotYet | Unfit }
   map: { ask: { storey: Id }; answer: StoreyMap | null }
   /** `left` are the drawings that cannot be made yet. The PDF is null when no page is left. */
-  pdf: { ask: { drawings: Drawing['id'][]; pictures: Picture[] }; answer: { pdf: Uint8Array | null; left: NotYet[] } }
+  pdf: { ask: { drawings: Drawing['id'][]; pictures: Picture[]; croquis?: CroquisOrder }; answer: { pdf: Uint8Array | null; left: NotYet[] } }
 }
 
 export type About = keyof Asks

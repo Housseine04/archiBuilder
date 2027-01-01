@@ -1,5 +1,5 @@
 import type { Link, NewLink, Shows } from '../../src/online/types'
-import { fields, flag, json, name, whole } from '../given'
+import { fields, flag, json, name, uuid, whole } from '../given'
 import { invalid, missing, noLink, Refusal } from '../refusal'
 import { newToken, printOf } from '../secrets'
 import type { Store } from '../store'
@@ -17,6 +17,7 @@ interface Row {
 const linkOf = ({ id, title, shows, created, ends }: Row): Link => ({ id, title, shows: JSON.parse(shows) as Shows, created, ends })
 
 const MOST = 50
+const PARTS = ['furniture', 'people', 'finishes', 'surroundings', 'rooms', 'sections', 'elevations', 'views'] as const satisfies ReadonlyArray<keyof Shows>
 
 /** Read-only links. The address of a link is shown once, then only its print is known here. */
 export function createLinks(store: Store, now: () => number) {
@@ -26,13 +27,17 @@ export function createLinks(store: Store, now: () => number) {
   return {
     of: (project: string): { links: Link[] } => ({ links: of(project).map(linkOf) }),
     async add(project: string, text: string): Promise<NewLink> {
-      const { title, shows, ends } = fields(json(text), 'title', 'shows', 'ends')
-      const row = { id: crypto.randomUUID(), project, title: name(title), shows: JSON.stringify(showsOf(shows)), created: now(), ends: ends === null ? null : whole(ends) }
+      const { id, title, shows, ends } = fields(json(text), 'id', 'title', 'shows', 'ends')
+      const row = { id: uuid(id), project, title: name(title), shows: JSON.stringify(showsOf(shows)), created: now(), ends: ends === null ? null : whole(ends) }
       if (row.ends !== null && row.ends <= now()) throw new Refusal('refused', 'La date de fin est déjà passée.')
       const token = newToken()
       const print = await printOf(token)
-      if (of(project).length >= MOST) throw new Refusal('refused', `Ce projet a déjà ${MOST} liens. Supprimez-en un avant d'en créer un autre.`)
-      store.all('INSERT INTO links VALUES (?, ?, ?, ?, ?, ?, ?)', print, row.id, project, row.title, row.shows, row.created, row.ends)
+      store.together(() => {
+        // The answer to the first time was lost, and its address with it.
+        store.all('DELETE FROM links WHERE project = ? AND id = ?', project, row.id)
+        if (of(project).length >= MOST) throw new Refusal('refused', `Ce projet a déjà ${MOST} liens. Supprimez-en un avant d'en créer un autre.`)
+        store.all('INSERT INTO links VALUES (?, ?, ?, ?, ?, ?, ?)', print, row.id, project, row.title, row.shows, row.created, row.ends)
+      })
       return { link: linkOf({ print, ...row }), token }
     },
     revoke(project: string, id: string) {
@@ -51,7 +56,7 @@ export function createLinks(store: Store, now: () => number) {
 }
 
 function showsOf(data: unknown): Shows {
-  const { storeys, furniture, rooms, sections, elevations, views } = fields(data, 'storeys', 'furniture', 'rooms', 'sections', 'elevations', 'views')
+  const { storeys, ...parts } = fields(data, 'storeys', ...PARTS)
   if (storeys !== null && !(Array.isArray(storeys) && storeys.every((id) => typeof id === 'string'))) throw invalid()
-  return { storeys: storeys as string[] | null, furniture: flag(furniture), rooms: flag(rooms), sections: flag(sections), elevations: flag(elevations), views: flag(views) }
+  return { storeys: storeys as string[] | null, ...Object.fromEntries(PARTS.map((part) => [part, flag(parts[part])])) as Record<(typeof PARTS)[number], boolean> }
 }

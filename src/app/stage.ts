@@ -9,7 +9,7 @@ import type { SavedView } from './keep'
 import { sceneOf } from './scene'
 import type { Selection } from './selection'
 import { createStore, type Store } from './store'
-import { entranceOf, groundOf, placeOn, standsOf, type Stand } from './visit/start'
+import { awayFrom, entranceOf, groundOf, placeOn, standsOf, type Stand } from './visit/start'
 
 export interface StageState {
   display: Display
@@ -47,6 +47,8 @@ export interface Stage {
   /** Without a storey, the visit starts behind the front door. */
   enter(storey: Id | null, at?: Point): void
   leave(): void
+  /** Gives the viewer, now when there is one and again after each retry, to a part that shows something of its own in it. */
+  onViewer(listener: (viewer: Viewer) => void): () => void
   /** The picture is not drawn while the drawings are in front of it. */
   cover(isCovered: boolean): void
   walk(forward: number, sideways: number): void
@@ -63,7 +65,10 @@ export interface Stage {
 /** The graphics card is often given back at once. After this time, in milliseconds, it probably is not. */
 const PATIENCE = 4000
 
-const START: Display = { furniture: true, labels: false, storey: null, apart: 0, cut: null, sun: null, selected: [] }
+const START: Display = { furniture: true, people: false, surroundings: true, labels: false, storey: null, apart: 0, cut: null, sun: null, selected: [] }
+
+/** Views saved before there were people and surroundings say nothing of them. */
+const displayOf = (display: SavedView['display']): Omit<Display, 'selected'> => ({ people: START.people, surroundings: START.surroundings, ...display })
 
 export function createStage(desk: Desk, selection: Selection): Stage {
   const state = createStore<StageState>({ display: START, mode: 'maquette', visitor: null, picture: 'waiting', attempt: 0, extent: null, canVisit: false })
@@ -81,6 +86,7 @@ export function createStage(desk: Desk, selection: Selection): Stage {
   let scene: Scene | null = null
   let sent = ''
   let touched: ((id: Id | null) => void) | null = null
+  const watchers = new Set<(viewer: Viewer) => void>()
   let losing = 0
   let isGone = false
 
@@ -113,7 +119,15 @@ export function createStage(desk: Desk, selection: Selection): Stage {
     sendScene()
     viewer?.setShapes(made)
     look()
+<<<<<<< ours
     measure()
+=======
+    // As the 3D view measures it, because a cut is placed from its middle.
+    const extent = joined([...boxes].flatMap(([id, box]) => (box.max[2] > GROUND && !shapes.get(id)!.isPerson ? [box] : [])))
+    const volumes = new Map([...boxes].filter(([id]) => shapes.get(id)!.pieces.length > 0))
+    stands = standsOf(desk.state.get().project, scene!, volumes)
+    state.set({ extent, canVisit: extent !== null && stands.length > 0 })
+>>>>>>> theirs
     announce()
   })
 
@@ -173,7 +187,11 @@ export function createStage(desk: Desk, selection: Selection): Stage {
     })
     viewer.cover(isCovered)
     viewer.setDisplay(state.get().display)
+<<<<<<< ours
     viewer.setLand(land)
+=======
+    for (const watcher of watchers) watcher(viewer)
+>>>>>>> theirs
     if (!isMade) return
     sent = ''
     sendScene()
@@ -215,7 +233,7 @@ export function createStage(desk: Desk, selection: Selection): Stage {
       return { camera: viewer.camera(), display }
     },
     recall({ camera, display }, options) {
-      show(display)
+      show(displayOf(display))
       viewer?.setCamera(camera, options)
     },
     find(ids) {
@@ -229,7 +247,7 @@ export function createStage(desk: Desk, selection: Selection): Stage {
       const holder = element.type === 'opening' ? project.elements[element.wall] : element
       const isOutside = (holder?.type === 'wall' && holder.external) || ['roof', 'railing', 'pillar'].includes(element.type)
       const storeys = new Set(found.map((id) => project.elements[id]?.storey))
-      show({ cut: null, apart: 0, storey: isOutside || storeys.size > 1 ? null : element.storey })
+      show({ cut: null, apart: 0, storey: isOutside || storeys.size > 1 ? null : element.storey, ...(found.some((id) => shapes.get(id)?.isPerson) && { people: true }) })
       const camera: SavedCamera = frameOf(around, state.get().extent ?? around, isOutside)
       viewer?.setCamera(camera)
     },
@@ -239,25 +257,35 @@ export function createStage(desk: Desk, selection: Selection): Stage {
     enter(storey, at) {
       const floor = storey ?? (scene && groundOf(scene, stands))
       if (floor === null) return
-      const place = at ? placeOn(stands, floor, at) : placeOn(stands, floor, null, entranceOf(desk.state.get().project, boxes, floor))
-      if (!place) return
+      const { project } = desk.state.get()
+      const found = at ? placeOn(stands, floor, at) : placeOn(stands, floor, null, entranceOf(project, boxes, floor))
+      if (!found) return
+      const people = Object.values(project.elements).flatMap((element) => (element.storey === floor && element.type === 'item' && shapes.get(element.id)?.isPerson ? [element.at] : []))
+      // A place that was touched on the plan stays where it was touched.
+      const place = at && found[0] === at[0] && found[1] === at[1] ? found : awayFrom(people, stands, found)
       // The building has its place before one goes in, so that one comes out in front of it.
       cover(false)
       viewer?.enter(place)
     },
     leave: () => viewer?.leave(),
+    onViewer(listener) {
+      watchers.add(listener)
+      if (viewer) listener(viewer)
+      return () => watchers.delete(listener)
+    },
     cover,
     walk: (forward, sideways) => viewer?.walk(forward, sideways),
     image: (options) => ready().image(options),
     async pictures(views, order, progress) {
       const before = { ...ready().camera() }
       const { display } = state.get()
+      const { people } = display
       const images: Blob[] = []
       try {
         for (const [i, view] of views.entries()) {
-          show({ storey: null, apart: 0, cut: null, sun: null, selected: [], labels: false, furniture: true })
+          show({ storey: null, apart: 0, cut: null, sun: null, selected: [], labels: false, furniture: true, people })
           if (typeof view === 'object' && 'camera' in view) {
-            show(view.display)
+            show(displayOf(view.display))
             ready().setCamera(view.camera, { instant: true })
           } else ready().goTo(view, { instant: true })
           images.push(await ready().image({ ...order, progress: (share) => progress((i + share) / views.length) }))

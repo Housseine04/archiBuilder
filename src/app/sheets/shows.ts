@@ -14,8 +14,8 @@ export interface Option {
 export function optionsOf(project: Project): Option[] {
   const storeys = Object.values(project.storeys).sort((a, b) => b.order - a.order)
   return [
-    ...storeys.map(({ id, name }) => ({ value: `plan:${id}`, name: `Plan ${name}`, group: 'Plans' })),
-    ...Object.values(project.sections).map(({ id, name }) => ({ value: `section:${id}`, name: `Coupe ${name}`, group: 'Coupes' })),
+    ...storeys.map(({ id, name }) => ({ value: `plan:${id}`, name: /^plan\b/i.test(name) ? name : `Plan ${name}`, group: 'Plans' })),
+    ...Object.values(project.sections).map(({ id, name }) => ({ value: `section:${id}`, name: /^coupe\b/i.test(name) ? name : `Coupe ${name}`, group: 'Coupes' })),
     ...Object.values(project.elevations).map(({ id, name }) => ({ value: `elevation:${id}`, name, group: 'Façades' })),
   ]
 }

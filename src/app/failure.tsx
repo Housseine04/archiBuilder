@@ -1,19 +1,22 @@
 import { Component, useState, type ReactNode } from 'react'
-import { unkeptOf } from './keeping'
-import { saveCopy } from './projects/actions'
-import type { Shelf } from './shelf'
+
+/** What is said of the work of the architect when the app fails, and how to save what this device could not keep. */
+export interface Rescue {
+  text: string
+  save: (() => void) | null
+}
 
 interface FailedProps {
   /** Absent when the app did not even start: nothing was changed then. */
-  shelf?: Shelf | undefined
+  rescue?: (() => Rescue) | undefined
   /** Another way out than trying again. */
   onLeave?: (() => void) | undefined
 }
 
 /** Instead of a blank page, when something goes wrong that nothing else catches. */
-export function Failed({ shelf, onLeave }: FailedProps) {
+export function Failed({ rescue, onLeave }: FailedProps) {
   const [isOffline, setIsOffline] = useState(false)
-  const unkept = shelf ? unkeptOf(shelf.state.get()) : []
+  const { text, save } = rescue?.() ?? { text: 'Une erreur est survenue. Vos projets sont gardés.', save: null }
   function retry() {
     // Without a connection the browser would put its own error page here.
     if (navigator.onLine) location.reload()
@@ -21,10 +24,8 @@ export function Failed({ shelf, onLeave }: FailedProps) {
   }
   return (
     <div className="loading" role="alert">
-      <p>{unkept.length === 0
-        ? `Une erreur est survenue.${shelf?.isRead === false ? '' : ' Vos projets sont gardés sur cet appareil.'}`
-        : "Une erreur est survenue, et vos derniers changements ne sont pas gardés sur cet appareil. Enregistrez une copie avant de réessayer."}</p>
-      {unkept.length > 0 && <button type="button" className="button is-main" onClick={() => void saveCopy(shelf!, ...unkept)}>Enregistrer une copie</button>}
+      <p>{text}</p>
+      {save && <button type="button" className="button is-main" onClick={save}>Enregistrer une copie</button>}
       <button type="button" className="button" onClick={retry}>Réessayer</button>
       {isOffline && <p>Pas de connexion. Réessayez quand elle sera revenue.</p>}
       {onLeave && <button type="button" className="link" onClick={onLeave}>Voir tous les projets</button>}

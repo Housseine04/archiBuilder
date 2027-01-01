@@ -30,5 +30,6 @@ export const style: Check = object({}, {
   dimensions: object({}, { ends: choice('tick', 'arrow', 'dot'), unit: choice('cm', 'm'), show: choice('all', 'outside', 'none') }),
   hides: list(choice('furniture', 'areas', 'room-names', 'levels', 'finishes', 'doors', 'north', 'scale-bar', 'section-marks')),
   presentation: flag,
+  people: flag,
   block: object({}, { place: choice('corner', 'bottom', 'right'), logo, lines: blockLines }),
 })

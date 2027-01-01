@@ -1,4 +1,5 @@
 import { CanvasTexture, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, PlaneGeometry, ShaderMaterial, type IUniform, type Texture, type Vector2 } from 'three'
+import { FONT } from './constants'
 import type { Spot3 } from './frame'
 import { materialOver } from './materials'
 import { label as shader } from './shaders'
@@ -15,7 +16,6 @@ const RADIUS = 7
 const SHEET = 1024
 /** Free space kept between two labels. */
 const APART = 5
-const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif'
 const FADE = 160
 /** Heights above the floor, tried in this order: a wall in front must not hide the name of an open room. */
 const HEIGHTS = [0.9, 1.7, 2.4]

@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { storeysOf } from '../../core/storeys'
+import type { Id, Project } from '../../core/types'
+import { isPerson } from '../../library/people'
 import { linkAddress } from '../../online/address'
 import type { Online } from '../../online/online'
-import type { Link, NewLink, Shows } from '../../online/types'
-import type { Id, Project } from '../../core/types'
+import type { Api, Link, NewLink, Shows } from '../../online/types'
+import { useDesk, useWorkshop } from '../context'
 import { typeset } from '../number'
 import { Dialog } from '../parts/dialog'
 import { Switch } from '../parts/switch'
 import { SendAddress } from './send-address'
-import { useTask } from './use-task'
+import { gone, useTask } from './use-task'
 import { onDay, until } from './when'
 
 interface LinksDialogProps {
@@ -18,22 +21,39 @@ interface LinksDialogProps {
   onClose(): void
 }
 
-/** Names of what can be left out, in the order of the screen. */
-const PARTS = [
-  ['furniture', 'Mobilier'], ['rooms', 'Noms des pièces'], ['sections', 'Coupes'], ['elevations', 'Façades'], ['views', 'Vues enregistrées'],
-] as const
+type Parts = Omit<Shows, 'storeys'>
 
+/** What can be left out, in the order of the screen. */
+const PARTS: ReadonlyArray<readonly [keyof Parts, string]> = [
+  ['rooms', 'Noms des pièces'], ['finishes', 'Finitions'], ['furniture', 'Mobilier'], ['people', 'Personnes'], ['sections', 'Coupes'], ['elevations', 'Façades'], ['views', 'Vues enregistrées'],
+  ['surroundings', 'Alentours'],
+]
+/** As the architect sees the project at first: without people. The surroundings say where the building is, so that showing them is a choice. */
+const AT_FIRST: Parts = { rooms: true, finishes: true, furniture: true, people: false, sections: true, elevations: true, views: true, surroundings: false }
+
+/** What can be chosen. People and surroundings that the project does not have are not asked about. */
+export const partsOf = ({ elements, settings }: Project) => PARTS.filter(([part]) =>
+  (part === 'people' ? Object.values(elements).some((element) => element.type === 'item' && isPerson(element.model)) : part !== 'surroundings' || settings.around !== undefined))
+
+type Ordered = Api['POST /api/projects/:id/links']['takes']
 type Shown = { is: 'list' } | { is: 'new' } | { is: 'made'; made: NewLink } | { is: 'removing'; link: Link }
 
+/** Those of the project that is open. */
+export function OpenLinks({ onClose }: { onClose(): void }) {
+  const { online, line } = useWorkshop()
+  const project = useDesk((state) => state.project)
+  return line && <LinksDialog online={online} id={line.id} project={project} onClose={onClose} />
+}
+
 /** The links of a project: what each of them shows, until when, and the way to end it. */
-export function LinksDialog({ online: { client: { ask } }, id, project, onClose }: LinksDialogProps) {
+export function LinksDialog({ online, id, project, onClose }: LinksDialogProps) {
+  const { ask } = online.client
   const [links, setLinks] = useState<Link[] | null>(null)
   const [shown, setShown] = useState<Shown>({ is: 'list' })
-  const { run, isBusy, refusal } = useTask()
-  const storeys = Object.values(project.storeys).sort((a, b) => a.order - b.order)
+  const { run, useReading, isBusy, refusal } = useTask()
 
   const read = async () => setLinks((await ask('GET /api/projects/:id/links', { at: { id } })).links)
-  useEffect(() => { void run(read) }, [])
+  useReading(online, read)
   const list = () => {
     setShown({ is: 'list' })
     void run(read)
@@ -62,7 +82,7 @@ export function LinksDialog({ online: { client: { ask } }, id, project, onClose 
         {refusal}
         <div className="dialog-buttons">
           <button type="button" className="button" onClick={() => setShown({ is: 'list' })}>Garder</button>
-          <button type="button" className="button is-main" disabled={isBusy} onClick={() => void run(() => ask('DELETE /api/projects/:id/links/:link', { at: { id, link: link.id } })).then((isDone) => { if (isDone) list() })}>Retirer</button>
+          <button type="button" className="button is-main" disabled={isBusy} onClick={() => void run(() => gone(ask('DELETE /api/projects/:id/links/:link', { at: { id, link: link.id } }))).then((isDone) => { if (isDone) list() })}>Retirer</button>
         </div>
       </Dialog>
     )
@@ -71,7 +91,7 @@ export function LinksDialog({ online: { client: { ask } }, id, project, onClose 
   if (shown.is === 'new') {
     return (
       <NewLinkForm
-        name={project.name} storeys={storeys} isBusy={isBusy} refusal={refusal} onClose={() => setShown({ is: 'list' })}
+        project={project} isBusy={isBusy} refusal={refusal} onClose={list}
         onMake={(body) => void run(async () => setShown({ is: 'made', made: await ask('POST /api/projects/:id/links', { at: { id }, body }) }))}
       />
     )
@@ -100,19 +120,21 @@ export function LinksDialog({ online: { client: { ask } }, id, project, onClose 
 }
 
 interface NewLinkFormProps {
-  name: string
-  storeys: ReadonlyArray<{ id: Id; name: string }>
+  project: Project
   isBusy: boolean
   refusal: React.ReactNode
-  onMake(link: { title: string; shows: Shows; ends: number | null }): void
+  onMake(link: Ordered): void
   onClose(): void
 }
 
-function NewLinkForm({ name, storeys, isBusy, refusal, onMake, onClose }: NewLinkFormProps) {
-  const [title, setTitle] = useState(name)
+function NewLinkForm({ project, isBusy, refusal, onMake, onClose }: NewLinkFormProps) {
+  const [title, setTitle] = useState(project.name)
   const [day, setDay] = useState('')
   const [hidden, setHidden] = useState<ReadonlySet<Id>>(new Set())
-  const [parts, setParts] = useState<Omit<Shows, 'storeys'>>({ furniture: true, rooms: true, sections: true, elevations: true, views: true })
+  const [parts, setParts] = useState(AT_FIRST)
+  /** Kept for a second attempt, so that an answer that was lost does not leave a link that nobody knows. */
+  const [id] = useState(() => crypto.randomUUID())
+  const storeys = storeysOf(project)
   const seen = storeys.filter(({ id }) => !hidden.has(id)).map(({ id }) => id)
 
   function toggle(id: Id) {
@@ -122,22 +144,28 @@ function NewLinkForm({ name, storeys, isBusy, refusal, onMake, onClose }: NewLin
   }
 
   return (
-    <Dialog title="Créer un lien" onClose={onClose}>
+    <Dialog title="Créer un lien" isWide onClose={onClose}>
       <form
-        className="stack" autoComplete="off" onSubmit={(event) => {
+        className="stack new-link" autoComplete="off" onSubmit={(event) => {
           event.preventDefault()
           // Without a choice, a storey added later is shown as well.
-          onMake({ title: title.trim(), shows: { ...parts, storeys: hidden.size === 0 ? null : seen }, ends: day ? new Date(`${day}T23:59:59`).getTime() : null })
+          onMake({ id, title: title.trim(), shows: { ...parts, storeys: hidden.size === 0 ? null : seen }, ends: day ? new Date(`${day}T23:59:59`).getTime() : null })
         }}
       >
-        <label className="tall-field"><span>Titre que le client verra</span><input className="wide-input" type="text" required maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
-        <h3>Ce que le client verra</h3>
-        <div>
-          {storeys.length > 1 && storeys.map(({ id, name }) => <Switch key={id} label={name} isOn={!hidden.has(id)} onChange={() => toggle(id)} />)}
-          {PARTS.map(([part, label]) => <Switch key={part} label={label} isOn={parts[part]} onChange={(isOn) => setParts({ ...parts, [part]: isOn })} />)}
+        <div className="settings-columns">
+          <section>
+            <label className="tall-field"><span>Titre que le client verra</span><input className="wide-input" type="text" required maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+            <label className="field"><span>Dernier jour<small>Sans date, le lien reste ouvert.</small></span><input type="date" value={day} min={today()} onChange={(event) => setDay(event.target.value)} /></label>
+            {storeys.length > 1 && <h3>Étages montrés</h3>}
+            {storeys.length > 1 && storeys.map(({ id, name }) => <Switch key={id} label={name} isOn={!hidden.has(id)} onChange={() => toggle(id)} />)}
+          </section>
+          <section>
+            <h3>Ce que le client verra</h3>
+            {partsOf(project).map(([part, label]) => <Switch key={part} label={label} isOn={parts[part]} onChange={(isOn) => setParts({ ...parts, [part]: isOn })} />)}
+            {parts.surroundings && <p className="note is-quiet">Les alentours montrent où se trouve le bâtiment.</p>}
+          </section>
         </div>
-        <p className="note is-quiet">{typeset("Jamais montrés : vos feuilles d'origine, vos questions, vos notes, l'historique, l'adresse du projet et le nom du client.")}</p>
-        <label className="field"><span>Dernier jour<small>Sans date, le lien reste ouvert.</small></span><input type="date" value={day} min={today()} onChange={(event) => setDay(event.target.value)} /></label>
+        <p className="note is-quiet">{typeset("Jamais montrés : vos feuilles d'origine, vos questions, vos notes, l'historique, l'adresse écrite du projet et le nom du client.")}</p>
         {refusal}
         <div className="dialog-buttons">
           <button type="button" className="button" onClick={onClose}>Annuler</button>
@@ -156,7 +184,7 @@ const today = () => {
 const endText = (ends: number | null) => (ends === null ? 'sans date de fin' : ends < Date.now() ? `terminé ${onDay(ends)}` : `ouvert ${until(ends)}`)
 
 /** "RDC, R+1, mobilier, coupes" */
-function seenIn(shows: Shows, project: Project): string {
+export function seenIn(shows: Shows, project: Project): string {
   const storeys = shows.storeys?.flatMap((id) => project.storeys[id]?.name ?? [])
   const parts = PARTS.filter(([part]) => shows[part]).map(([, label]) => label.toLowerCase())
   return [storeys ? storeys.join(', ') || 'Aucun étage' : 'Tous les étages', ...parts].join(', ')

@@ -3,10 +3,11 @@ import type { Field, Origin } from '../../core/types'
 import type { Finding, FoundValue } from '../../reading'
 import { typeset, UNIT, written } from '../number'
 import { NumberField } from '../parts/number-field'
-import { isUncertain } from './marks'
 
 interface FindingCardProps {
   finding: Finding
+  /** Why it is uncertain, when it is. */
+  doubt: string | null
   isOpen: boolean
   onOpen(): void
   onAccept(): void
@@ -16,8 +17,8 @@ interface FindingCardProps {
 }
 
 /** One thing that Claude read: in one line, and once touched with its figures and what to do with it. */
-export function FindingCard({ finding, isOpen, onOpen, onAccept, onReject, onCorrect }: FindingCardProps) {
-  const { text, size, values, certainty } = finding
+export function FindingCard({ finding, doubt, isOpen, onOpen, onAccept, onReject, onCorrect }: FindingCardProps) {
+  const { text, size, values } = finding
   return (
     <li className={isOpen ? 'claude-finding is-open' : 'claude-finding'} data-chosen={isOpen || undefined}>
       <button type="button" className="claude-finding-name" aria-expanded={isOpen} onClick={onOpen}>
@@ -37,7 +38,7 @@ export function FindingCard({ finding, isOpen, onOpen, onAccept, onReject, onCor
               ))}
             </Fragment>
           ))}
-          {isUncertain(finding) && <p className="note">{typeset(`Claude n'en est sûr qu'à ${Math.round(certainty * 100)} %.`)}</p>}
+          {doubt && <p className="note">{typeset(doubt)}</p>}
           <div className="button-pair">
             <button type="button" className="button" onClick={onReject}>Refuser</button>
             <button type="button" className="button is-main" onClick={onAccept}>Accepter</button>

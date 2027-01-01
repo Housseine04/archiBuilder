@@ -1,15 +1,18 @@
 import type { Command, Id, Project, Tie, Value, WrittenDimension } from '../core/types'
-import { differ, find, known } from '../core/values'
+import { clean, differ, find, known } from '../core/values'
 import { PLATES } from './assemblies'
 import { dimensionSteps } from './dimensions'
 import { figureOf, metres } from './figures'
-import { elementId, sharedId } from './ids'
+import { undersideOf } from './heights'
+import { elementId } from './ids'
 import type { Note, Of, Step, Thing } from './types'
 import { between, said, seenAt, withFound, written, type Source } from './values'
 import type { Upright } from './upright'
 
 /** Two levels this close are the same one, in metres: what a screed or a rounded figure changes. */
 const SAME = 0.12
+/** Two written heights that differ by more than this are asked about, in metres. */
+const WRITTEN_GAP = 0.01
 
 /** What a section or a façade says about heights: the levels, the figures between them and the thickness of the floors. */
 export function levelSteps(project: Project, source: Source, upright: Upright, things: readonly Thing[], near: number, name: string): { steps: Step[]; notes: Note[] } {
@@ -43,25 +46,39 @@ export function levelSteps(project: Project, source: Source, upright: Upright, t
     if (commands.length > 0) steps.push({ thing: mark.thing.id, commands })
   }
 
-  // A figure that runs from one level to another is a height of the building. The others are kept as they are.
-  const levelAt = (y: number): Id | undefined => {
-    const spot = marks.find((mark) => Math.abs(mark.thing.at[1] - y) <= near)
-    return spot && [...matched].find(([, one]) => one.value === spot.value)?.[0]
-  }
+  // A figure that runs from one level to another is a height of the building. One that stops at a level that no storey has is
+  // compared with what this level says. The others are kept as they are.
+  const markAt = (y: number): Mark | undefined => marks.find((mark) => Math.abs(mark.thing.at[1] - y) <= near)
+  const levelOf = (mark: Mark | undefined): Id | undefined => mark && [...matched].find(([, one]) => one.value === mark.value)?.[0]
   for (const step of dimensionSteps(source, near, name)) {
     const { ends } = source.scale.measures.find(({ figure }) => figure.id === step.thing)!.figure
-    const [low, high] = [...ends].sort((a, b) => b[1] - a[1]).map(([, y]) => levelAt(y))
+    const [from, to] = [...ends].sort((a, b) => b[1] - a[1]).map(([, y]) => markAt(y))
+    const [low, high] = [levelOf(from), levelOf(to)]
     const isUpright = Math.abs(ends[0][0] - ends[1][0]) <= near
     const [command] = step.commands
     const entry = command!.do === 'add' ? command!.entry as unknown as WrittenDimension : null
-    const isHeight = isUpright && low && high && low !== high && entry!.measures.kind === 'length'
-    steps.push(isHeight ? { thing: step.thing, commands: [dimension({ ...entry!, measures: { kind: 'levels', from: low, to: high } })] } : step)
+    if (!entry || entry.measures.kind !== 'length' || !isUpright || !from || !to) steps.push(step)
+    else if (low && high && low !== high) steps.push({ thing: step.thing, commands: [dimension({ ...entry, measures: { kind: 'levels', from: low, to: high } })] })
+    else if (!low || !high) steps.push({ thing: step.thing, commands: besideLevels(source, entry, from, to, name) })
+    else steps.push(step)
   }
   for (const floor of things) if (floor.kind === 'floor') {
     const commands = floorCommands(project, source, upright, floor)
     if (commands.length > 0) steps.push({ thing: floor.id, commands })
   }
   return { steps, notes }
+}
+
+/** What two levels of the sheet say of the height that a figure gives too. The core asks when they disagree, as for a total and its parts. */
+function besideLevels(source: Source, figure: WrittenDimension, from: Mark, to: Mark, name: string): Command[] {
+  const value = clean(to.value - from.value)
+  if (value <= 0 || !differ(value, figure.value, WRITTEN_GAP)) return [dimension(figure)]
+  const levels: WrittenDimension = {
+    id: `${figure.id}.niveaux`, sheet: source.sheet, value, at: [from.thing.at, to.thing.at],
+    seen: seenAt(source, to.thing.at, Math.min(from.thing.certainty, to.thing.certainty), true),
+    measures: { kind: 'length', label: `Du niveau ${from.thing.text} au niveau ${to.thing.text} sur ${name}` },
+  }
+  return [dimension(levels), dimension({ ...figure, measures: { kind: 'chain', parts: [levels.id] } })]
 }
 
 const dimension = (entry: WrittenDimension): Command => ({ do: 'add', to: 'dimensions', entry: { ...entry } })
@@ -143,7 +160,7 @@ function floorCommands(project: Project, source: Source, upright: Upright, floor
   if (value === undefined || value <= 0) return []
   const level = Object.values(project.levels).find(({ elevation }) => !differ(known(elevation) ?? Infinity, upright.elevation(top[1]), SAME))
   const isRoof = level !== undefined && !Object.values(project.storeys).some((storey) => storey.level === level.id)
-  const under = find(project.globals, sharedId(isRoof ? 'under-roof' : 'under-floor'))
+  const under = find(project.globals, undersideOf(isRoof ? 'roof' : 'floor'))
   const plates = Object.values(project.assemblies).flatMap(({ id, name, layers }) => {
     const [layer] = layers
     return PLATES[isRoof ? 'roof' : 'slab'].words.test(name) && layers.length === 1 && 'status' in layer!.thickness ? [{ id, thickness: layer!.thickness }] : []

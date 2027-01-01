@@ -1,8 +1,13 @@
 import { describe, expect, test } from 'vitest'
 import type { Opening, Wall } from '../src/core/types'
 import { analyse, apply, emptyProject, type Command, type Project } from '../src/project'
+<<<<<<< ours
 import { measuredOn, notesOn } from '../src/sheets/notes'
 import { forgotten, measuredBy, nextLabel, recorded, recut, scaleFrom, withoutSheet, type Figure, type Meaning } from '../src/sheets/record'
+=======
+import { measuredOn, notesOn, sourcesOf } from '../src/sheets/notes'
+import { forgotten, nextLabel, recorded, recut, scaleFrom, withoutSheet, type Figure, type Meaning } from '../src/sheets/record'
+>>>>>>> theirs
 import { toProject } from '../src/sheets/place'
 import type { Corners } from '../src/sheets/types'
 import { sampleVilla } from '../src/samples/villa'
@@ -205,5 +210,36 @@ describe('what the core accepts of a sheet', () => {
     expect(refusal(start, set('size', [2000, 0]))).not.toBeNull()
     expect(refusal(start, set('size', [2000]))).toContain('il en faut 2')
     expect(refusal(start, set('placed', { at: [0, 0], rotation: 0, metresPerPixel: 0 }))).not.toBeNull()
+  })
+})
+
+describe('where a value comes from', () => {
+  const read = (value: number, at: [number, number]) => ({ status: 'confirmed', value, origin: { kind: 'written', sheet: 's', at } })
+  const wall = (change: object) => done(start, [
+    { do: 'add', to: 'storeys', entry: { id: 'g', name: 'RDC', order: 0, level: 'ground' } },
+    { do: 'add', to: 'assemblies', entry: { id: 'a', name: 'Mur', layers: [{ name: 'Brique', role: 'structure', thickness: known(0.3) }] } },
+    { do: 'add', to: 'elements', entry: { id: 'w', type: 'wall', storey: 'g', path: { points: [[0, 0], [5, 0]] }, assembly: 'a', line: 'left', base: { level: 'ground' }, top: { level: 'first' }, external: true } },
+    { do: 'add', to: 'elements', entry: { id: 'o', type: 'opening', storey: 'g', wall: 'w', kind: 'window', position: known(1), width: known(1.2), sill: known(0.9), height: known(1.4), ...change } },
+  ])
+
+  test('what was read at one place is one line, and another place another one', () => {
+    const project = wall({ width: read(1.2, [300, 400]), height: read(1.4, [300, 400]), sill: read(0.9, [700, 80]) })
+    expect(sourcesOf(project, { in: 'elements', id: 'o' })).toEqual([
+      { sheet: 's', at: [300, 400], text: 'Largeur 1,20 m, hauteur 1,40 m' }, { sheet: 's', at: [700, 80], text: 'Allège 0,90 m' },
+    ])
+    expect(sourcesOf(project, { in: 'elements', id: 'o', field: ['sill'] })).toEqual([{ sheet: 's', at: [700, 80], text: 'Allège 0,90 m' }])
+    // What the architect typed comes from no sheet.
+    expect(sourcesOf(project, { in: 'elements', id: 'w' })).toEqual([])
+  })
+
+  test('a shape that was seen has its place without a figure', () => {
+    const project = wall({ seen: { status: 'proposed', origin: { kind: 'measured', sheet: 's', at: [50, 60], precision: 0.02 }, certainty: 0.9 } })
+    expect(sourcesOf(project, { in: 'elements', id: 'o' })).toEqual([{ sheet: 's', at: [50, 60], text: 'Forme' }])
+  })
+
+  test('a height between two levels is where its dimension is written', () => {
+    const project = record(start, figure(2.8, '2,80', [100, 500], [100, 700]), { kind: 'levels', from: 'ground', to: 'first' })
+    const [question] = analyse(project).questions
+    expect(question!.concerns.flatMap((place) => sourcesOf(project, place))).toEqual([{ sheet: 's', at: [100, 500], text: 'Hauteur entre RDC et R+1 2,80 m' }])
   })
 })

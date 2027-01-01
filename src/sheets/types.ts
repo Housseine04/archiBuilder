@@ -70,22 +70,28 @@ export interface Darkroom {
 
 // ---------------------------------------------------------------- the files
 
-/** What is kept beside the project for one sheet. */
+/** What one works with of one sheet. */
 export interface SheetFile {
   /** As it was given, never changed. The pages of a PDF share it. */
   original: Blob
   name: string
-  /** The straight picture that goes with `source`, and a small one for lists. */
+  /** The straight picture that goes with `source`. */
   source: Source
   straight: Blob
-  small: Blob
 }
 
-/** On this device for now, online later. */
+/** How far a file is on its way, from 0 to 1. */
+export interface Sending {
+  progress?(share: number): void
+  signal?: AbortSignal
+}
+
+/** Where the files of a project are: on this device, or online with a copy here. A file is named after its content, so that it is kept and sent once. */
 export interface SheetFiles {
-  put(project: Id, sheet: Id, file: SheetFile): Promise<void>
-  get(project: Id, sheet: Id): Promise<SheetFile | null>
-  remove(project: Id, sheet: Id): Promise<void>
-  /** The sheets that have files here. */
-  list(project: Id): Promise<Id[]>
+  /** Null when neither this device nor the server has it. Fails with a reason in French when the server cannot be reached. */
+  get(id: Id): Promise<Blob | null>
+  /** Done once it is where the project is. */
+  put(id: Id, file: File, sending?: Sending): Promise<void>
+  /** On this device only: it can be made again. */
+  keep(id: Id, made: Blob): Promise<void>
 }

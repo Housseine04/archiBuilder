@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { blank, contentOf } from '../src/app/desk'
 import { VERSION, type SavedView } from '../src/app/keep'
-import { duplicate, nameOf, needsCopy, openFile, rename } from '../src/app/projects/actions'
+import { add, duplicate, nameOf, needsCopy, readFile, rename } from '../src/app/projects/actions'
 import { dayText } from '../src/app/projects/card'
 import { copyOf, readCopy } from '../src/app/projects/file'
 import type { Project } from '../src/project'
@@ -64,14 +64,15 @@ test('a copy made by a newer version of the app is refused and says so', () => {
 test('opening a file adds a project and never replaces the one it was copied from', async () => {
   const shelf = await device().tab()
   const file = copyOf('Maison des Tilleuls', { project: villa(), views: [view] })
-  const [one, two] = [await openFile(shelf, file), await openFile(shelf, file)]
-  if (typeof one === 'string' || typeof two === 'string') throw new Error('Refused')
-  expect(one.id).not.toBe(two.id)
-  const kept = shelf.state.get().all.get(two.id)!
-  expect(kept.project).toEqual({ ...villa(), id: two.id })
+  const copy = await readFile(file)
+  if (typeof copy === 'string') throw new Error(copy)
+  const [one, two] = [add(shelf, copy.project, copy.views), add(shelf, copy.project, copy.views)]
+  expect(one).not.toBe(two)
+  const kept = shelf.state.get().all.get(two)!
+  expect(kept.project).toEqual({ ...villa(), id: two })
   expect(kept).toMatchObject({ example: null, views: [view], uncopied: 0 })
 
-  expect(await openFile(shelf, new File(['bonjour'], 'note.txt'))).toBe(OTHER)
+  expect(await readFile(new File(['bonjour'], 'note.txt'))).toBe(OTHER)
   expect(shelf.state.get().all.size).toBe(2)
 })
 

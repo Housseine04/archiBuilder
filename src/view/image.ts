@@ -3,6 +3,7 @@ import {
 } from 'three'
 import { createPng } from './png'
 import { copy } from './shaders'
+import { lay, type Stamp } from './stamp'
 
 /** Side of the square pieces in which an image is made. Small enough for the memory of a tablet. */
 const TILE = 1024
@@ -27,12 +28,13 @@ interface Order {
   width: number
   height: number
   soft: boolean
+  stamp?: Stamp
   progress?: (done: number) => void
   signal?: AbortSignal
 }
 
 /** An image of any size. A soft one adds up many pictures, each with the light a little elsewhere. */
-export async function makeImage({ renderer, draw }: Studio, { width, height, soft, progress, signal }: Order): Promise<Blob> {
+export async function makeImage({ renderer, draw }: Studio, { width, height, soft, stamp, progress, signal }: Order): Promise<Blob> {
   const target = (type: typeof HalfFloatType | typeof UnsignedByteType, samples: number, solid: boolean) =>
     new WebGLRenderTarget(TILE, TILE, { type, samples, depthBuffer: solid, stencilBuffer: solid })
   const picture = target(soft ? HalfFloatType : UnsignedByteType, soft ? 0 : 4, true)
@@ -86,6 +88,7 @@ export async function makeImage({ renderer, draw }: Studio, { width, height, sof
         for (let y = 0; y < tall; y++) strip.set(pixels.subarray((tall - 1 - y) * wide * 4, (tall - y) * wide * 4), (y * width + tile.x) * 4)
         if (!soft) await pause()
       }
+      if (stamp) lay(stamp, strip, width, row * TILE)
       await png.rows(strip)
     }
     return await png.finish()

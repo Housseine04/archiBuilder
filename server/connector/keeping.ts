@@ -101,6 +101,8 @@ export function createKeeping(store: Store, now: () => number) {
           if (row) store.all('UPDATE sheets SET used = ? WHERE project = ? AND sheet = ?', JSON.stringify([...new Set([...JSON.parse(row.used) as Id[], ...things])]), project, sheet)
         }
       },
+      /** What was read, without the pictures: they are made again when a sheet is read again. */
+      copy(from: Id, to: Id) { store.all('INSERT OR IGNORE INTO sheets SELECT ?, sheet, parts, lines, at, used FROM sheets WHERE project = ? AND lines IS NOT NULL', to, from) },
       forget(project: Id, sheet: Id) {
         for (const table of ['pictures', 'sheets']) store.all(`DELETE FROM ${table} WHERE project = ? AND sheet = ?`, project, sheet)
       },

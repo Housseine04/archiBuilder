@@ -1,65 +1,67 @@
 import { expect, test } from 'vitest'
-import { copyFiles, createFiles, tidy, type Cabinet, type List } from '../src/sheets/files'
-import type { SheetFile } from '../src/sheets/types'
+import { deviceFiles, filesOf, idOf, pictureId, sweep, type Cabinet } from '../src/sheets/files'
+import type { Source } from '../src/sheets/types'
 
 /** A cabinet in memory, which takes its time. */
 function createCabinet() {
-  const lists: Record<List, Map<string, unknown>> = { originals: new Map(), sheets: new Map() }
+  const files = new Map<string, Blob>()
+  const unused = new Map<string, number>()
   const later = <T>(work: () => T) => new Promise<T>((resolve) => setTimeout(() => resolve(work()), 1))
   const cabinet: Cabinet = {
-    get: <T>(list: List, name: string) => later(() => lists[list].get(name) as T | undefined),
-    put: (list, name, thing) => later(() => void lists[list].set(name, thing)),
-    delete: (list, name) => later(() => void lists[list].delete(name)),
-    names: (list, start) => later(() => [...lists[list].keys()].filter((name) => name.startsWith(start))),
+    get: (id) => later(() => files.get(id) ?? null),
+    put: (id, file) => later(() => { if (!files.has(id)) files.set(id, file) }),
+    remove: (id) => later(() => { files.delete(id); unused.delete(id) }),
+    ids: () => later(() => [...files.keys()]),
+    unusedSince: (id) => later(() => unused.get(id) ?? null),
+    noteUnused: (id, since) => later(() => { if (since === null) unused.delete(id); else unused.set(id, since) }),
   }
-  return { lists, files: createFiles(cabinet) }
+  return { cabinet, files }
 }
 
-const fileOf = (content: string, page = 1): SheetFile => ({
-  original: new Blob([content]), name: 'plans.pdf', straight: new Blob(['straight']), small: new Blob(['small']),
-  source: { page, corners: [[0, 0], [4, 0], [4, 3], [0, 3]], evened: false },
+const DAY = 24 * 60 * 60 * 1000
+const source: Source = { page: 1, corners: [[0, 0], [4, 0], [4, 3], [0, 3]], evened: false }
+
+test('a file is named after its content, whatever it is called', async () => {
+  const [one, same, other] = await Promise.all([new File(['plan'], 'a.pdf'), new File(['plan'], 'b.pdf'), new File(['plans'], 'a.pdf')].map(idOf))
+  expect(one).toBe(same)
+  expect(one).not.toBe(other)
+  // The server only takes names like those of crypto.randomUUID().
+  expect(one).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
 })
 
-test('the original comes back as it was given', async () => {
-  const { files } = createCabinet()
-  await files.put('p', 'a', fileOf('every byte of it'))
-  const file = await files.get('p', 'a')
-  expect(await file!.original.text()).toBe('every byte of it')
-  expect(file).toMatchObject({ name: 'plans.pdf', source: { page: 1 } })
-  expect(await files.get('p', 'other')).toBeNull()
-  expect(await files.get('other', 'a')).toBeNull()
+test('other corners, another page or another light make another picture, and the small one is not the large one', async () => {
+  const { corners: [a, b, c, d] } = source
+  const all = await Promise.all([
+    pictureId('f', source, 'straight'), pictureId('f', source, 'small'), pictureId('g', source, 'straight'), pictureId('f', { ...source, page: 2 }, 'straight'),
+    pictureId('f', { ...source, evened: true }, 'straight'), pictureId('f', { ...source, corners: [d, a, b, c] }, 'straight'),
+  ])
+  expect(new Set(all).size).toBe(6)
+  expect(await pictureId('f', { ...source, corners: [a, b, c, d] }, 'straight')).toBe(all[0])
 })
 
-test('the pages of a PDF share one original, which stays as long as one of them needs it', async () => {
-  const { files, lists } = createCabinet()
-  await Promise.all([1, 2, 3].map((page) => files.put('p', `page-${page}`, fileOf('pdf', page))))
-  expect(lists.originals.size).toBe(1)
-  await Promise.all([files.remove('p', 'page-1'), files.remove('p', 'page-2')])
-  expect(await (await files.get('p', 'page-3'))!.original.text()).toBe('pdf')
-  await files.remove('p', 'page-3')
-  expect(lists.originals.size).toBe(0)
+test('the pages of a PDF need one original, and each its two pictures', async () => {
+  const file = { id: 'f', name: 'plans.pdf' }
+  const sheet = (id: string, page: number) => ({ id, name: id, shows: { kind: 'unknown' } as const, file, source: { ...source, page } })
+  const needed = await filesOf({ a: sheet('a', 1), b: sheet('b', 2), named: { id: 'named', name: 'Without a picture', shows: { kind: 'unknown' } } })
+  // 1 original, and 2 pages × 2 pictures.
+  expect(new Set(needed).size).toBe(5)
+  expect(needed).toContain('f')
 })
 
-test('an original is not lost when a sheet goes while another one with the same file comes', async () => {
-  const { files } = createCabinet()
-  await files.put('p', 'a', fileOf('photo'))
-  await Promise.all([files.remove('p', 'a'), files.put('p', 'b', fileOf('photo'))])
-  expect(await (await files.get('p', 'b'))!.original.text()).toBe('photo')
-})
-
-test('opening a project removes the files of the sheets that it no longer has', async () => {
-  const { files } = createCabinet()
-  for (const sheet of ['a', 'b', 'c']) await files.put('p', sheet, fileOf(sheet))
-  await files.put('q', 'a', fileOf('a'))
-  await tidy(files, 'p', ['b'])
-  expect(await files.list('p')).toEqual(['b'])
-  expect(await files.list('q')).toEqual(['a'])
-})
-
-test('a copy of a project keeps its files when the first one goes', async () => {
-  const { files } = createCabinet()
-  await files.put('p', 'a', fileOf('photo'))
-  await copyFiles(files, 'p', 'copy')
-  await tidy(files, 'p', [])
-  expect(await (await files.get('copy', 'a'))!.original.text()).toBe('photo')
+test('what no project needs stays 30 days, so that a sheet that comes back finds its picture', async () => {
+  const { cabinet, files } = createCabinet()
+  const device = deviceFiles(cabinet)
+  await device.put('kept', new File(['a'], 'a.pdf'))
+  await device.put('gone', new File(['b'], 'b.pdf'))
+  await device.put('back', new File(['c'], 'c.pdf'))
+  await sweep(cabinet, new Set(['kept']), 0)
+  expect([...files.keys()]).toEqual(['kept', 'gone', 'back'])
+  // « Annuler » on the tenth day.
+  await sweep(cabinet, new Set(['kept', 'back']), 10 * DAY)
+  // Its 30 days begin again on the twentieth one.
+  await sweep(cabinet, new Set(['kept']), 20 * DAY)
+  await sweep(cabinet, new Set(['kept']), 31 * DAY)
+  expect([...files.keys()]).toEqual(['kept', 'back'])
+  await sweep(cabinet, new Set(['kept']), 51 * DAY)
+  expect([...files.keys()]).toEqual(['kept'])
 })

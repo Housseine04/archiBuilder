@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { Id } from '../../core/types'
 import { useDesk, useWorkshop } from '../context'
 import { typeset } from '../number'
@@ -7,7 +7,7 @@ import { SelectField } from '../parts/select-field'
 import { TextField } from '../parts/text-field'
 import { useStore } from '../store'
 import { Sign } from '../draft/icons'
-import { createArrivals, turned, type Arrival, type Arrivals } from './arrivals'
+import { turned, type Arrival, type Arrivals, type ArrivalsState } from './arrivals'
 import { Crop } from './crop'
 import type { Drawer } from './drawer'
 import { optionsOf, showsOf, valueOf } from './shows'
@@ -34,39 +34,24 @@ export function AddButtons({ isMain, onFiles }: { isMain: boolean; onFiles(files
 
 interface AddProps {
   drawer: Drawer
-  /** What was chosen first. More can be added here. */
-  files: readonly File[]
+  arrivals: Arrivals
+  /** With the first sheet, or null when nothing was added. */
   onDone(first: Id | null): void
 }
 
 /** The photos and pages that are about to be added: which ones, how they are turned, and what they show. */
-export function Add({ drawer, files, onDone }: AddProps) {
+export function Add({ drawer, arrivals, onDone }: AddProps) {
   const { desk } = useWorkshop()
-  const arrivals = useMemo(() => createArrivals(drawer, Object.keys(desk.state.get().project.sheets).length), [drawer, desk])
-  const { cards, adding } = useStore(arrivals.state, (state) => state)
+  const { cards, adding, refusal } = useStore(arrivals.state, (state) => state)
   const [cropped, setCropped] = useState<Id | null>(null)
-  const [failure, setFailure] = useState<string | null>(null)
-  const given = useRef<readonly File[] | null>(null)
-
-  useEffect(() => {
-    if (given.current !== files) arrivals.take(files)
-    given.current = files
-  }, [arrivals, files])
 
   const kept = cards.filter(({ isKept, source }) => isKept && source)
   const isLooking = cards.some(({ look, failure: why }) => !look && !why)
   const crop = cards.find(({ id }) => id === cropped)
 
   async function finish() {
-    setFailure(null)
-    try {
-      const commands = await arrivals.finish()
-      const reason = desk.run(commands.length > 1 ? `${commands.length} feuilles ajoutées` : 'Feuille ajoutée', commands)
-      if (reason === null) onDone(kept[0]?.id ?? null)
-      else setFailure(reason)
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : String(error))
-    }
+    const isDone = await arrivals.finish((commands) => desk.run(commands.length > 1 ? `${commands.length} feuilles ajoutées` : 'Feuille ajoutée', commands))
+    if (isDone) onDone(kept[0]?.id ?? null)
   }
 
   if (crop?.source) {
@@ -85,7 +70,7 @@ export function Add({ drawer, files, onDone }: AddProps) {
   return (
     <div className="sheets-add">
       <header className="sheets-header">
-        <button type="button" className="icon-button" aria-label="Revenir sans ajouter" disabled={adding !== null} onClick={() => { arrivals.dispose(); onDone(null) }}><Icon name="back" /></button>
+        <button type="button" className="icon-button" aria-label="Revenir sans ajouter" disabled={adding !== null} onClick={() => onDone(null)}><Icon name="back" /></button>
         <h2>Feuilles à ajouter</h2>
         {cards.length > 1 && (
           <button type="button" className="link" onClick={() => { const all = kept.length < cards.filter(({ source }) => source).length; for (const { id, source } of cards) if (source) arrivals.change(id, { isKept: all }) }}>
@@ -95,15 +80,22 @@ export function Add({ drawer, files, onDone }: AddProps) {
       </header>
       <ul className="sheets-cards">{cards.map((card) => <Card key={card.id} card={card} arrivals={arrivals} onCrop={() => setCropped(card.id)} />)}</ul>
       <footer className="sheets-foot">
-        {failure && <p className="refusal" role="alert">{typeset(failure)}</p>}
-        <p role="status">{adding ? `Redressement de la feuille ${Math.min(adding.done + 1, adding.all)} sur ${adding.all}` : isLooking ? 'Recherche des feuilles dans les images' : ''}</p>
-        <label className={`button${adding ? ' is-off' : ''}`}>Autres fichiers<input type="file" multiple accept={ACCEPTED} disabled={adding !== null} onChange={(event) => { arrivals.take([...(event.target.files ?? [])]); event.target.value = '' }} /></label>
+        {refusal && <p className="refusal" role="alert">{typeset(refusal)}</p>}
+        <p role="status">{adding ? typeset(addingText(adding)) : isLooking ? 'Recherche des feuilles dans les images' : ''}</p>
+        {adding && adding.sent !== null && <progress className="progress" aria-hidden="true" value={adding.sent} />}
+        {adding && <button type="button" className="button" onClick={arrivals.stop}>Arrêter</button>}
+        {!adding && <label className="button">Autres fichiers<input type="file" multiple accept={ACCEPTED} onChange={(event) => { arrivals.take([...(event.target.files ?? [])]); event.target.value = '' }} /></label>}
         <button type="button" className="button is-main" disabled={kept.length === 0 || isLooking || adding !== null} onClick={() => void finish()}>
           {kept.length > 1 ? `Ajouter ${kept.length} feuilles` : 'Ajouter la feuille'}
         </button>
       </footer>
     </div>
   )
+}
+
+function addingText({ done, all, sent }: NonNullable<ArrivalsState['adding']>): string {
+  const which = all > 1 ? `de la feuille ${Math.min(done + 1, all)} sur ${all}` : 'de la feuille'
+  return sent === null ? `Redressement ${which}` : `Envoi ${which}, ${Math.round(sent * 100)} %`
 }
 
 function Card({ card, arrivals, onCrop }: { card: Arrival; arrivals: Arrivals; onCrop(): void }) {

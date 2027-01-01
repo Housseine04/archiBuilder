@@ -8,36 +8,44 @@ interface Ends {
   open(since: number): Socket
   since(): number
   onNews(news: News): void
+  /** Nothing comes through this line, although the server answers: what is new has to be read another way. */
+  onDeaf(): void
   onEnd(why: 'gone' | 'signed-out'): void
 }
 
 export interface Live {
   /** After it ended, or after the connection came back. */
   start(): void
+  /** Until `start`. */
+  stop(): void
   dispose(): void
 }
 
 /** In milliseconds. A line can be dead without anybody being told: it is asked from time to time, and has this long to answer. */
 const [BEAT, PATIENCE] = [25_000, 5000]
 const [FIRST, LONGEST] = [1000, 30_000]
+/** Lines that ended without a word, one after the other, before they are taken for blocked. Some offices let none through. */
+const MUTE = 2
 
 /** Keeps a line open to the server, so that what is changed elsewhere appears here. */
-export function createLive({ open, since, onNews, onEnd }: Ends, connection: Connection, signals: Signals): Live {
+export function createLive({ open, since, onNews, onDeaf, onEnd }: Ends, connection: Connection, signals: Signals): Live {
   let socket: Socket | null = null
   let pause = FIRST
   let again: ReturnType<typeof setTimeout> | undefined
   let silence: ReturnType<typeof setTimeout> | undefined
-  let isOver = false
+  let isStopped = false
+  let mute = 0
 
-  function start() {
+  function connect() {
     clearTimeout(again)
-    if (socket || isOver || connection.state.get().isLost) return
+    if (socket || isStopped || connection.state.get().isLost) return
     const own = open(since())
     socket = own
     own.addEventListener('open', () => { pause = FIRST })
     own.addEventListener('message', ({ data }) => {
       if (socket !== own) return
       clearTimeout(silence)
+      mute = 0
       if (data !== LIVE.pong) onNews(JSON.parse(String(data)) as News)
     })
     own.addEventListener('close', ({ code }) => {
@@ -51,9 +59,10 @@ export function createLive({ open, since, onNews, onEnd }: Ends, connection: Con
 
   /** Without this line, changes still go out and bring back what is new. Only the server itself tells whether it can be reached. */
   function restart() {
-    connection.check()
+    mute++
+    void connection.check().then(() => { if (mute >= MUTE && !isStopped && !connection.state.get().isLost && !signals.isHidden()) onDeaf() })
     clearTimeout(again)
-    again = setTimeout(start, pause)
+    again = setTimeout(connect, pause)
     pause = Math.min(pause * 2, LONGEST)
   }
 
@@ -78,22 +87,31 @@ export function createLive({ open, since, onNews, onEnd }: Ends, connection: Con
   const beat = setInterval(ask, BEAT)
   const unlisten = signals.onChange(() => {
     if (socket) ask()
-    else if (!signals.isHidden()) start()
+    else if (!signals.isHidden()) connect()
   })
-  const offBack = connection.onBack(start)
-  start()
+  const offBack = connection.onBack(connect)
+  connect()
+
+  function stop() {
+    isStopped = true
+    clearTimeout(again)
+    clearTimeout(silence)
+    const own = socket
+    socket = null
+    own?.close()
+  }
 
   return {
-    start,
+    start() {
+      isStopped = false
+      connect()
+    },
+    stop,
     dispose() {
-      isOver = true
+      stop()
       clearInterval(beat)
-      clearTimeout(again)
-      clearTimeout(silence)
       unlisten()
       offBack()
-      socket?.close()
-      socket = null
     },
   }
 }

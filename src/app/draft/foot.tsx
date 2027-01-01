@@ -19,10 +19,11 @@ export interface Refusal {
   selected: BoardState['selected']
 }
 
-const SWITCHES: ReadonlyArray<{ id: keyof Switches; name: string; sign: SignName }> = [
-  { id: 'hasMagnet', name: 'Aimant', sign: 'magnet' },
-  { id: 'showsBelow', name: 'Étage du dessous', sign: 'below' },
-  { id: 'fingerDraws', name: 'Dessiner au doigt', sign: 'finger' },
+/** `short` is what there is room for on a tablet held upright. */
+const SWITCHES: ReadonlyArray<{ id: keyof Switches; name: string; short: string; sign: SignName }> = [
+  { id: 'hasMagnet', name: 'Aimant', short: 'Aimant', sign: 'magnet' },
+  { id: 'showsBelow', name: 'Étage du dessous', short: 'Dessous', sign: 'below' },
+  { id: 'fingerDraws', name: 'Dessiner au doigt', short: 'Doigt', sign: 'finger' },
 ]
 
 /** The widest scale bar, in pixels. */
@@ -41,8 +42,8 @@ export function Foot({ easel, refusal, switches, onSwitch }: { easel: Easel; ref
     <footer className="draft-foot">
       <p className={isRefusal ? 'is-refused' : ''} role={isRefusal ? 'alert' : 'status'}>{said && typeset(said)}</p>
       <div className="draft-switches">
-        {SWITCHES.map(({ id, name, sign }) => (
-          <button key={id} type="button" role="switch" aria-checked={switches[id]} onClick={() => onSwitch({ [id]: !switches[id] })}><Sign name={sign} /><span>{name}</span></button>
+        {SWITCHES.map(({ id, name, short, sign }) => (
+          <button key={id} type="button" role="switch" aria-checked={switches[id]} aria-label={name} onClick={() => onSwitch({ [id]: !switches[id] })}><Sign name={sign} /><span>{name}</span><small>{short}</small></button>
         ))}
       </div>
       <ScaleBar easel={easel} />

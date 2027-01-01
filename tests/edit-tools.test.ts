@@ -245,6 +245,7 @@ describe('floors and roofs', () => {
     expect(hand.steps()).toEqual(['Percer une trémie'])
   })
 
+<<<<<<< ours
   test('an outline inside a floor that is already there is a hole too, without selecting this floor', () => {
     const hand = site([slabAt('floor', [[0, 0], [6, 0], [6, 4], [0, 4]])])
     hand.board.setTool('slab')
@@ -332,6 +333,47 @@ describe('floors and roofs', () => {
     hand.board.remove()
     expect(hand.element<Footing>('base').holes).toEqual([])
     expect(hand.steps()).toEqual(['Supprimer le trou'])
+=======
+  test('an outline drawn in a floor that is not selected is a hole too, and no floor ever lies in another one', () => {
+    const hand = site([slabAt('floor', [[0, 0], [6, 0], [6, 4], [0, 4]])])
+    hand.board.setTool('slab')
+    hand.board.choose({ slab })
+    expect(hand.hint()).toEqual({ text: 'Tracez une trémie dans la dalle, ou une autre dalle à côté.', isRefusal: false })
+    hand.press([1, 1])
+    hand.move([3, 2])
+    expect(hand.hint()!.text).toBe('Relâchez pour percer une trémie.')
+    hand.release([3, 2])
+    expect(hand.all('slab')).toHaveLength(1)
+    expect(hand.element<Slab>('floor').holes.map(({ points }) => sorted(points))).toEqual([[[1, 1], [1, 2], [3, 1], [3, 2]]])
+    hand.board.select([])
+    // The same floor once more, and a larger one around it.
+    for (const [from, to] of [[[0, 0], [6, 4]], [[-1, -1], [7, 5]]] as const) {
+      hand.drag([...from], [...to])
+      expect(hand.hint()).toEqual({ text: 'Il y a déjà une dalle à cet endroit.', isRefusal: true })
+    }
+    expect(hand.steps()).toEqual(['Percer une trémie'])
+  })
+
+  test('a mezzanine over a floor is a floor of its own', () => {
+    // The floor is 0.20 m thick under 0.00, and the other one under 3.00 m: they have nothing in common.
+    const hand = site([slabAt('floor', [[0, 0], [6, 0], [6, 4], [0, 4]])])
+    hand.board.setTool('slab')
+    hand.board.choose({ slab: { assembly: 'floor', level: 'L1' } })
+    hand.drag([1, 1], [3, 2])
+    expect(hand.all('slab')).toHaveLength(2)
+    expect(hand.element<Slab>('floor').holes).toEqual([])
+  })
+
+  test('with the Pencil, that says nothing before it touches, one learns that a touch between the walls is enough', () => {
+    const hand = site(BOX)
+    hand.board.setTool('slab')
+    hand.board.choose({ slab })
+    expect(hand.hint()!.text).toBe("Touchez l'intérieur du bâtiment pour suivre ses murs, ou glissez pour tracer un rectangle.")
+    const bare = site()
+    bare.board.setTool('slab')
+    bare.board.choose({ slab })
+    expect(bare.hint()!.text).toBe('Touchez le premier angle, ou glissez pour tracer un rectangle.')
+>>>>>>> theirs
   })
 
   test('a roof has no slope that nobody gave', () => {

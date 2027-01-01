@@ -23,8 +23,10 @@ export interface Arrival {
 
 export interface ArrivalsState {
   cards: readonly Arrival[]
-  /** How many are added so far, while they are. */
-  adding: { done: number; all: number } | null
+  /** How many are added so far, while they are. `sent` is the share of the present file that is online, from 0 to 1. */
+  adding: { done: number; all: number; sent: number | null } | null
+  /** Why they could not be added, in French. */
+  refusal: string | null
 }
 
 export interface Arrivals {
@@ -33,8 +35,10 @@ export interface Arrivals {
   change(id: Id, change: Partial<Pick<Arrival, 'name' | 'shows' | 'isKept'>>): void
   /** Other corners, another side up, another light. */
   recut(id: Id, source: Source): void
-  /** Straightens what is kept, puts the files away, and gives the sheets for the project, as one step. */
-  finish(): Promise<Command[]>
+  /** Puts the files away, straightens what is kept, and gives the sheets to `add` as one step. True once they are in the project. */
+  finish(add: (commands: Command[]) => string | null): Promise<boolean>
+  /** Gives up what `finish` is doing. Everything is still there to begin again. */
+  stop(): void
   dispose(): void
 }
 
@@ -50,6 +54,9 @@ export const turned = ({ corners: [a, b, c, d], ...rest }: Source): Source => ({
 const firstSource = (look: Look, page: number | null): Source =>
   ({ ...(page !== null && { page }), corners: look.found ?? wholeOf(look.size), evened: look.found !== null })
 
+/** What every browser of the architect can show, and the server keep. A TIFF would open on the iPad alone. */
+const isKnown = ({ type }: File) => !type.startsWith('image/') || /^image\/(jpeg|png|webp|hei[cf])/.test(type)
+
 /** Photos of a tablet all have the same name, which says nothing. */
 const MUTE = /^(image|img|photo|dsc|scan)?[\s_-]*\d*$/i
 
@@ -62,8 +69,9 @@ function nameFor(file: string, page: number | null, pages: number, number: numbe
 /** `known`: how many sheets the project already has. */
 export function createArrivals(drawer: Drawer, known: number): Arrivals {
   const { darkroom } = drawer
-  const state = createStore<ArrivalsState>({ cards: [], adding: null })
+  const state = createStore<ArrivalsState>({ cards: [], adding: null, refusal: null })
   let isOver = false
+  let giveUp = new AbortController()
   let count = known
   /** One picture at a time: the memory of a tablet is small. */
   let last = Promise.resolve()
@@ -86,6 +94,7 @@ export function createArrivals(drawer: Drawer, known: number): Arrivals {
 
   async function open(file: File, first: Arrival) {
     try {
+      if (!isKnown(file)) throw new Error('Cette image ne peut pas être ajoutée. Il faut un PDF, ou une image JPEG, PNG, WebP ou HEIC.')
       const pages = await darkroom.pages(file)
       const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
       const number = ++count
@@ -124,23 +133,45 @@ export function createArrivals(drawer: Drawer, known: number): Arrivals {
       change(id, { source, picture: null })
       next(() => trial(id, source).catch((error: unknown) => change(id, { failure: messageOf(error), isKept: false })))
     },
-    async finish() {
+    async finish(add) {
       const kept = state.get().cards.filter(({ isKept, source }) => isKept && source)
-      state.set({ adding: { done: 0, all: kept.length } })
+      const all = kept.length
+      const { signal } = giveUp = new AbortController()
+      const show = (done: number, sent: number | null) => state.set({ adding: { done, all, sent } })
+      state.set({ refusal: null })
+      show(0, null)
       try {
         await last
         const commands: Command[] = []
+        /** The pages of a PDF share their file. */
+        const taken = new Map<File, NonNullable<Sheet['file']>>()
         for (const { id, file, name, shows, source } of kept) {
-          const { size, picture, small } = await darkroom.straighten(file, source!, Infinity)
-          await drawer.keep(id, { original: file, name: file.name, source: source!, straight: picture, small })
-          commands.push({ do: 'add', to: 'sheets', entry: { id, name: name.trim() || 'Sans nom', shows, size: [size.width, size.height], source } })
-          state.set({ adding: { done: commands.length, all: kept.length } })
+          const at = commands.length
+          show(at, null)
+          const original = taken.get(file) ?? await drawer.take(file, { signal, progress: (share) => show(at, share) }).catch((error: unknown) => {
+            throw new Error(`« ${file.name} » : ${messageOf(error)}`, { cause: error })
+          })
+          signal.throwIfAborted()
+          taken.set(file, original)
+          show(at, null)
+          const { size } = await drawer.straighten(original.id, file, source!)
+          signal.throwIfAborted()
+          commands.push({ do: 'add', to: 'sheets', entry: { id, name: name.trim() || 'Sans nom', shows, size: [size.width, size.height], file: original, source } })
         }
-        return commands
+        const refusal = add(commands)
+        state.set({ refusal })
+        return refusal === null
+      } catch (error) {
+        if (!signal.aborted) state.set({ refusal: messageOf(error) })
+        return false
       } finally {
         state.set({ adding: null })
       }
     },
-    dispose() { isOver = true },
+    stop: () => giveUp.abort(),
+    dispose() {
+      isOver = true
+      giveUp.abort()
+    },
   }
 }

@@ -1,6 +1,6 @@
 import type { Point } from '../core/types'
 import type { Polygon } from '../plan/polygon'
-import { PER_METRE } from './constants'
+import { EXTRACT_TYPE, PER_METRE } from './constants'
 import { Bytes, Writer } from './read/bytes'
 import { MapTrouble, packed, unpacked } from './read/net'
 import { GROUND_KINDS, type Extract, type Neighbour } from './types'
@@ -9,7 +9,6 @@ import { GROUND_KINDS, type Extract, type Neighbour } from './types'
  * One file for everything that the maps gave, kept beside the project. It begins with the facts in JSON, then every length
  * in whole centimetres, each written as the difference with the one before. All of it is compressed.
  */
-export const EXTRACT_TYPE = 'application/vnd.archibuilder.surroundings'
 
 type Head = Omit<Extract, 'relief' | 'neighbours' | 'trees' | 'grounds'> & {
   relief: { reach: number; step: number; across: number }

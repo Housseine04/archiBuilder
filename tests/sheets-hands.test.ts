@@ -243,6 +243,15 @@ describe('lining a sheet up', () => {
   })
 })
 
+test('a place that is looked for comes to the middle, three times as large as the whole sheet', () => {
+  const reading = createReading(SIZE, () => [])
+  const { table } = tableFor(reading.hands)
+  // The whole sheet has 1040 − 40 = 1000 pixels for 2000. The place (500, 250) is at 0,5 from the left and 1 − 0,25 = 0,75 from the foot, in thousands. The middle of the screen is at (520, 270).
+  table.find(0.5, 0.75)
+  const { scale, x, y } = viewOf(table)
+  near([scale, x + 0.5 * scale, y - 0.75 * scale], [3 * 500, 520, 270])
+})
+
 test('the keys make a figure as it is written on a sheet', () => {
   const typed = (keys: string[]) => keys.reduce(pressed, '')
   expect(typed(['3', ',', '4', '5'])).toBe('3,45')

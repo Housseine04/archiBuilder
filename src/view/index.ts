@@ -1,4 +1,7 @@
 import { FrontSide, NoToneMapping, PerspectiveCamera, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, type WebGLRenderTarget } from 'three'
+import { groundHit } from '../around/model/land'
+import { createStand } from '../around/stand'
+import { NEAREST } from '../around/stand/looks'
 import type { Id } from '../core/types'
 import { FAR } from '../ground/constants'
 import { createBuilding } from './building'
@@ -15,7 +18,12 @@ import { createLooks } from './looks'
 import type { Shared } from './materials'
 import { createOrbit, type Spot2 } from './orbit'
 import { createScenery } from './scenery'
+<<<<<<< ours
 import { firstHit, type Solid } from './solids'
+=======
+import { firstHit } from './solids'
+import { stampOf } from './stamp'
+>>>>>>> theirs
 import { sunDirection, sunPosition } from './sun'
 import type { CreateViewer, Display, Mode, Scene, StandardView, Viewer, ViewerEvents, Visitor } from './types'
 import { createVisit, whereIs } from './visit'
@@ -52,8 +60,14 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
   const building = createBuilding(shared, looks)
   const labels = createLabels(shared.uPixel)
   const scenery = createScenery(shared, building.world, building.casters)
+<<<<<<< ours
   const ground = createGround(shared, building.world, building.casters, scenery.groundEnd)
   building.world.add(labels.mesh)
+=======
+  const stand = createStand(renderer, shared)
+  building.world.add(labels.mesh, stand.shown)
+  building.casters.add(stand.casting)
+>>>>>>> theirs
 
   const camera = new PerspectiveCamera()
   camera.up.set(0, 0, 1)
@@ -61,11 +75,13 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
   let scene: Scene = { storeys: [], finishes: [], rooms: [], north: null, location: null }
-  let display: Display = { furniture: true, labels: false, storey: null, apart: 0, cut: null, sun: null, selected: [] }
+  let display: Display = { furniture: true, people: false, surroundings: true, labels: false, storey: null, apart: 0, cut: null, sun: null, selected: [] }
   let mode: Mode = 'maquette'
   let outside: View | null = null
   let framed = false
   let visitor: Visitor | null = null
+  /** What the licences of the surroundings ask to write on an image. */
+  let credit = ''
 
   // ---------------------------------------------------------------- events
 
@@ -98,9 +114,14 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
     const { forward, right, up } = axesOf(view)
     const tall = Math.tan((view.field / 2) * RAD)
     const direction = new Vector3(...along(along(forward, right, ((2 * at[0]) / width - 1) * tall * aspect()), up, (1 - (2 * at[1]) / height) * tall)).normalize()
+<<<<<<< ours
     const hit = firstHit(everything(), eye, direction, { sight: sightOf(eye, direction) })
     if (hit && !building.solids.has(hit.id)) return { ...hit, id: null }
     const far = direction.z < 0 && !ground.land ? (GROUND - eye.z) / direction.z : Infinity
+=======
+    const hit = firstHit(building.solids.values(), eye, direction, { sight: building.sight(eye, direction) })
+    const far = stand.isShown() ? groundHit(stand.ground, eyeOf(view), direction.toArray(), building.reach() * 10) ?? Infinity : direction.z < 0 ? (GROUND - eye.z) / direction.z : Infinity
+>>>>>>> theirs
     if (hit && hit.distance < far) return hit
     return far < building.reach() * 10 ? { id: null, point: eye.addScaledVector(direction, far), normal: new Vector3(0, 0, 1) } : null
   }
@@ -117,10 +138,15 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
         return firstHit(everything(), origin, way, { far, side: FrontSide, sight: sightOf(origin, way) })?.distance ?? far
       },
       calm: () => reduced.matches,
+      ground: (x, y) => (stand.isShown() ? stand.ground(x, y) : 0), isWide: stand.isShown,
     },
     () => wake(true),
   )
+<<<<<<< ours
   const floor = createFloor(() => building.solids.values(), () => ground.solids)
+=======
+  const floor = createFloor(() => building.solids.values(), stand)
+>>>>>>> theirs
   const visit = createVisit(floor, () => wake(true))
   const currentView = () => (mode === 'visit' && !orbit.flying ? visit.view() : orbit.view)
 
@@ -165,11 +191,21 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
     camera.aspect = shape
     const reach = building.reach()
     const away = new Vector3(...eye).distanceTo(new Vector3(...building.centre()))
+<<<<<<< ours
     // The land comes nearer than the building. What is seen of it lies further than half the height of the eye above it.
     const earth = ground.land ? (eye[2] - ground.heightAt(eye[0], eye[1])) / 2 : groundDepth(view)
     const clear = Math.min(away - reach * 1.6 - display.apart * scene.storeys.length - building.raised, earth)
     camera.near = mode === 'visit' ? 0.04 : Math.max(0.08, clear * 0.8)
     camera.far = away + Math.max(reach * 16, ground.land ? 2 * FAR : 0)
+=======
+    camera.near = mode === 'visit' ? 0.04 : Math.max(0.08, (away - reach * 1.6 - display.apart * scene.storeys.length) * 0.8)
+    camera.far = away + reach * 16
+    if (stand.isShown()) {
+      // Seen straight, a façade keeps what is before it out of the picture, as on a drawing.
+      if (mode !== 'visit' && view.field !== FIELD.facade) camera.near = Math.max(NEAREST, away * 0.02)
+      camera.far = Math.max(camera.far, stand.farFrom(eye))
+    }
+>>>>>>> theirs
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
   }
@@ -193,6 +229,10 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
     })
   }
 
+  /** What stands between the eye and the building goes down. During a visit everything stands. */
+  const hero = () => ({ centre: building.centre(), reach: building.reach() })
+  const clearView = (now: number, view: View) => stand.clearView(now, mode === 'visit' ? null : { eye: eyeOf(view), hero: hero() })
+
   function draw(now: number): boolean {
     const { width, height } = size()
     aim(currentView(), width / height)
@@ -200,7 +240,8 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
     const fading = placeLabels(now, reduced.matches)
     shared.uPixel.value.set(2 / width, 2 / height)
     renderer.info.reset()
-    const more = light.update(building.casters, shadowCorners(), moving ? 'moving' : 'still')
+    const pace = moving ? 'moving' : 'still'
+    const more = [light.update(building.casters, shadowCorners(), pace, stand.foreground(hero())), stand.update(building.casters, pace)].includes(true)
     corners.measure(building.casters, camera, canvas.width, canvas.height)
     renderer.render(building.world, camera)
     calls = renderer.info.render.calls
@@ -229,6 +270,7 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
       more = visit.step(now) || more
       tellVisitor()
     }
+    more = clearView(reduced.matches ? Infinity : now, currentView()) || more
     const exposure = mode === 'visit' ? EXPOSURE.inside + (EXPOSURE.outside - EXPOSURE.inside) * openness() : EXPOSURE.outside
     const gap = exposure - shared.uExposure.value
     shared.uExposure.value = Math.abs(gap) < 0.004 || reduced.matches ? exposure : shared.uExposure.value + gap * (1 - Math.exp(-(last > 0 ? now - last : 16) / ADAPT))
@@ -273,6 +315,7 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
     const points = visible.length > 0 ? visible : [building.centre()]
     if (view === 'top') return fit(points, Math.PI / 2, -STEEPEST, FIELD.maquette, shape)
     // The bottom of a plan is taken as the front, as architects usually draw it.
+<<<<<<< ours
     if (view === 'corner') return fit(points, 122 * RAD, -27 * RAD, FIELD.maquette, shape)
     if (view === 'street') return fitFromGround(points, 108 * RAD, (x, y) => ground.heightAt(x, y) + EYE_HEIGHT, FIELD.street, shape)
     // A façade is seen straight on, or over the land that would hide it.
@@ -281,6 +324,15 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
       const [x, y, z] = eyeOf(facade)
       if (z > ground.heightAt(x, y) + LOWEST || down < -STEEPEST / 2) return facade
     }
+=======
+    if (view === 'corner') return orbit.above(fit(points, 122 * RAD, -27 * RAD, FIELD.maquette, shape))
+    if (view === 'street') {
+      const level = fitFromGround(points, 108 * RAD, EYE_HEIGHT, FIELD.street, shape)
+      const [x, y] = eyeOf(level)
+      return stand.isShown() ? fitFromGround(points, 108 * RAD, EYE_HEIGHT + stand.ground(x, y), FIELD.street, shape) : level
+    }
+    return fit(points, view.elevation * RAD, 0, FIELD.facade, shape)
+>>>>>>> theirs
   }
 
   /** A visitor looks at rooms, not at what is being changed. */
@@ -459,8 +511,9 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
     const wider = Math.max(1, shape / (full.width / full.height))
     aim({ ...view, field: (2 * Math.atan(Math.tan((view.field / 2) * RAD) * wider)) / RAD }, full.width / full.height)
     const css = size().height * wider
-    if (sample !== null) light.sample(sample)
-    light.update(building.casters, shadowCorners(), 'whole')
+    if (sample !== null) for (const each of [light, stand]) each.sample(sample)
+    light.update(building.casters, shadowCorners(), 'whole', stand.foreground(hero()))
+    stand.update(building.casters, 'whole')
     // Each sample looks from a slightly different place in the pixel, which makes the edges smooth.
     const [dx, dy] = sample === null ? [0, 0] : [((sample * 0.7549) % 1) - 0.5, ((sample * 0.5698) % 1) - 0.5]
     camera.setViewOffset(full.width, full.height, tile.x + dx, tile.y + dy, tile.width, tile.height)
@@ -474,8 +527,13 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
   const viewer: Viewer = {
     setShapes(shapes) {
       building.setShapes(shapes)
+<<<<<<< ours
       layGround()
       light.stale()
+=======
+      scenery.layGround(building.centre(), building.reach())
+      for (const each of [light, stand]) each.stale()
+>>>>>>> theirs
       if (!framed && building.corners().length > 0) {
         framed = true
         standing = 'corner'
@@ -503,15 +561,29 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
       light.stale()
       wake()
     },
+    setSurroundings(model, text) {
+      credit = text
+      stand.setModel(model)
+      scenery.show(!stand.isShown())
+      light.stale()
+      fitAgain(true)
+    },
     setDisplay(change) {
       const before = display
       display = { ...display, ...change }
       if (display.selected !== before.selected) markSelected()
       const { north, location } = scene
       const known = display.sun !== null && north !== null && location !== null
-      light.setSun(known ? sunDirection(sunPosition(display.sun!.date, location.latitude, location.longitude), north) : null)
-      if (display.storey !== before.storey || display.apart !== before.apart || display.cut !== before.cut || display.furniture !== before.furniture) show()
+      const to = known ? sunDirection(sunPosition(display.sun!.date, location.latitude, location.longitude), north) : null
+      for (const each of [light, stand]) each.setSun(to)
+      if (display.storey !== before.storey || display.apart !== before.apart || display.cut !== before.cut || display.furniture !== before.furniture || display.people !== before.people) show()
       if (display.apart !== before.apart) fitAgain(false)
+      if (display.surroundings !== before.surroundings) {
+        stand.show(display.surroundings)
+        scenery.show(!stand.isShown())
+        light.stale()
+        fitAgain(false)
+      }
       wake()
     },
     get display() { return display },
@@ -557,13 +629,16 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
         const shape = standing ? width / height : aspect()
         const view = standing ? standard(standing, shape) : currentView()
         aim(view, aspect())
+        clearView(Infinity, view)
         placeLabels(performance.now(), true)
-        const order = { width, height, soft, ...(progress && { progress }), ...(cancel && { signal: cancel }) }
+        const order = { width, height, soft, ...(credit && stand.isShown() && { stamp: stampOf(credit, width, height) }), ...(progress && { progress }), ...(cancel && { signal: cancel }) }
         return await makeImage({ renderer, draw: (target, tile, sample) => drawTile(view, shape, target, tile, sample, { width, height }) }, order)
       } finally {
         busy = false
-        light.sample(null)
-        light.stale()
+        for (const each of [light, stand]) {
+          each.sample(null)
+          each.stale()
+        }
         wake()
       }
     },
@@ -573,7 +648,11 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
       cancelAnimationFrame(asked)
       asked = 0
     },
+<<<<<<< ours
     glb: (names = new Map()) => makeGlb([...building.solids.values()].map((solid) => solid.shape), names, scene, texture, ground.land),
+=======
+    glb: (names = new Map()) => makeGlb([...building.solids.values()].flatMap(({ shape }) => (shape.isPerson && !display.people ? [] : shape)), names, scene, texture),
+>>>>>>> theirs
     stats: () => ({ triangles, drawCalls: calls, frameTime, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries }),
     dispose() {
       stop.abort()
@@ -589,7 +668,11 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
       light.dispose()
       corners.dispose()
       scenery.dispose()
+<<<<<<< ours
       ground.dispose()
+=======
+      stand.dispose()
+>>>>>>> theirs
       // Another viewer on this canvas gets the same context, and expects it as new.
       const gl = renderer.getContext()
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)

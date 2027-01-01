@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Item } from '../../core/types'
-import { models, modelOf } from '../../library'
+import { isPerson, models, modelOf } from '../../library'
 import { useShelf, useWorkshop } from '../context'
 import { ColourField } from '../parts/colour-field'
 import { NameDialog } from '../parts/name-dialog'
@@ -24,7 +24,7 @@ export function ItemFields({ items }: { items: Some<Item> }) {
   const [isKeeping, setIsKeeping] = useState(false)
   const id = common(items, (item) => item.model)?.value
   const model = id === undefined ? undefined : modelOf(id)
-  const mine = library.flatMap((one) => (one.kind === 'item' ? [one] : []))
+  const mine = library.flatMap((one) => (one.kind === 'item' && !isPerson(one.item.model) ? [one] : []))
   const variant = common(items, (item) => item.variant ?? model?.variants[0]?.id)?.value
   const colour = common(items, (item) => item.colour)
   const rotation = common(items, (one) => one.rotation)?.value ?? null

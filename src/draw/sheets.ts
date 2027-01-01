@@ -1,4 +1,4 @@
-import type { DrawingStyle, Settings } from '../core/types'
+import type { DrawingStyle, Project, Settings } from '../core/types'
 import type { Spot } from './types'
 
 export type Format = NonNullable<Settings['sheetFormat']>
@@ -36,6 +36,10 @@ export function space(format: Format, place: Place = 'right', turn: Turn = 'lyin
   const [across, up] = [width - 2 * margin - 2 * AIR, height - 2 * margin - 2 * AIR]
   return place === 'bottom' ? [across, up - band] : [across - column, up]
 }
+
+/** The same for the sheet of a project, lying and then upright. None before a format is chosen. */
+export const placesOn = ({ settings: { sheetFormat, style } }: Project): Spot[] =>
+  (sheetFormat ? TURNS.map((turn) => space(sheetFormat, style?.block?.place, turn)) : [])
 
 /** The middle of that place. */
 export function middleOf(format: Format, place: Place, turn: Turn): Spot {

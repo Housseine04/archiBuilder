@@ -88,6 +88,11 @@ describe('missing values', () => {
     ])
   })
 
+  test('a window has a sill, and a door a threshold', () => {
+    const project = after(building(), [set('window0', ['sill'], unknown), set('door0', ['sill'], unknown)])
+    expect(questions(project).map(({ text }) => text)).toEqual(['Quelle est la hauteur du seuil de la porte « P0 », en mètres ?', "Quelle est la hauteur d'allège de la fenêtre « F0 », en mètres ?"])
+  })
+
   test('an answer that has no sense is refused, and nothing can be kept', () => {
     const project = after(building(), [set('door0', ['width'], unknown)])
     const id = questions(project)[0]?.id

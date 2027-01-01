@@ -15,6 +15,7 @@ const DEVIATIONS = [0, 20, -20, 40, -40, 60, -60, 80, -80].map((angle) => (angle
 
 export type Floor = ReturnType<typeof createFloor>
 
+<<<<<<< ours
 /**
  * The building and the land as a visitor meets them: what one stands on, and what one bumps into. Without `land`, the ground is flat and
  * goes on everywhere.
@@ -25,6 +26,18 @@ export function createFloor(building: () => Iterable<Solid>, land: () => readonl
     yield* land()
   }
   const isFlat = () => land().length === 0
+=======
+/** What is around the building: the height of the ground, and what one bumps into at a place. */
+export interface Outside {
+  ground(x: number, y: number): number
+  obstacles(x: number, y: number): Iterable<Pick<Solid, 'box' | 'body'>>
+}
+
+const FLAT: Outside = { ground: () => GROUND, obstacles: () => [] }
+
+/** The building as a visitor meets it: what one stands on, and what one bumps into. */
+export function createFloor(solids: () => Iterable<Solid>, { ground, obstacles } = FLAT) {
+>>>>>>> theirs
   const from = new Vector3()
   const down = new Vector3(0, 0, -1)
   const slab = new Box3()
@@ -34,6 +47,7 @@ export function createFloor(building: () => Iterable<Solid>, land: () => readonl
   function floorAt(x: number, y: number, z: number, reach: number = VISITOR.step): number | null {
     from.set(x, y, z + reach)
     const hit = firstHit(solids(), from, down, { far: 2 * reach, index: 'body', side: FrontSide })
+<<<<<<< ours
     if (hit && (hit.point.z >= GROUND || !isFlat())) return hit.normal.z > 0.6 ? hit.point.z : null
     return isFlat() && Math.abs(GROUND - z) <= reach ? GROUND : null
   }
@@ -42,6 +56,11 @@ export function createFloor(building: () => Iterable<Solid>, land: () => readonl
   function groundAt(x: number, y: number): number | null {
     if (isFlat()) return GROUND
     return firstHit(land(), from.set(x, y, HIGH), down, { index: 'body', side: FrontSide })?.point.z ?? null
+=======
+    const earth = ground(x, y)
+    if (hit && hit.point.z >= earth) return hit.normal.z > 0.6 ? hit.point.z : null
+    return Math.abs(earth - z) <= reach ? earth : null
+>>>>>>> theirs
   }
 
   /** Moves a standing visitor out of what is too near. Returns null when there is no room. `room` is wanted around the shoulders. */
@@ -56,7 +75,7 @@ export function createFloor(building: () => Iterable<Solid>, land: () => readonl
       let closed = false
       slab.min.set(x - radius, y - radius, low)
       slab.max.set(x + radius, y + radius, high)
-      for (const solid of solids()) {
+      for (const solid of [...solids(), ...obstacles(x, y)]) {
         if (!solid.box.intersectsBox(slab)) continue
         solid.body()?.shapecast({
           intersectsBounds: (box) => box.intersectsBox(slab),
@@ -141,8 +160,12 @@ export function createFloor(building: () => Iterable<Solid>, land: () => readonl
     lastPlace([x, y]: Spot3, end: Spot3): Spot3 {
       const [dx, dy] = [end[0] - x, end[1] - y]
       for (let part = 1; part > 0; part -= 0.02) {
+<<<<<<< ours
         const spot = [x + dx * part, y + dy * part] as const
         if (away(...spot) <= VISITOR.roam) return part === 1 ? end : [...spot, groundAt(...spot) ?? end[2]]
+=======
+        if (away(x + dx * part, y + dy * part) <= VISITOR.roam) return part === 1 ? end : [x + dx * part, y + dy * part, ground(x + dx * part, y + dy * part)]
+>>>>>>> theirs
       }
       return end
     },

@@ -37,6 +37,10 @@ export function createScenery(shared: Shared, world: Scene, casters: Scene) {
       const near = Math.min(Math.max(reach * 1.6, plot), LAST / 2)
       return groundEnd.value.set(near, Math.min(Math.max(reach * 13, near * 3), LAST))
     },
+    /** The ground of the surroundings takes its place. */
+    show(on: boolean) {
+      ground.visible = measured.visible = on
+    },
     dispose() {
       for (const mesh of [ground, backdrop, measured]) {
         mesh.geometry.dispose()

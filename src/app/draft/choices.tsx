@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { find } from '../../core/values'
 import type { Element, ElementType, Height, Id, Opening, Param } from '../../core/types'
+import { ofAssembly, ofKind } from '../../edit/first-choices'
 import { unknownFrom } from '../../edit/heights'
 import type { Choices, ToolId } from '../../edit/types'
 import { useDesk } from '../context'
@@ -43,8 +44,13 @@ export function ChoiceBar() {
 
 function Fields({ tool, choices, storey, level, choose }: { tool: ToolId; choices: Choices; storey: Id | null; level: Id; choose: Choose }) {
   switch (tool) {
+<<<<<<< ours
     case 'wall': return <WallChoices wall={choices.wall} storey={storey} level={level} choose={choose} />
     case 'opening': return <OpeningChoices opening={choices.opening} storey={storey} choose={choose} />
+=======
+    case 'wall': return <WallChoices wall={choices.wall} level={level} choose={choose} />
+    case 'opening': return <OpeningChoices choices={choices} choose={choose} />
+>>>>>>> theirs
     case 'slab': return <PlateChoices label="Dessus" plate={choices.slab} level={level} onChange={(slab) => choose({ slab })} />
     case 'roof': return <RoofChoices roof={choices.roof} choose={choose} />
     case 'stair': return <StairChoices stair={choices.stair} level={level} choose={choose} />
@@ -73,11 +79,21 @@ const LINES = (['left', 'centre', 'right'] as const).map((value) => ({
 function WallChoices({ wall, storey, level, choose }: { wall: Choices['wall']; storey: Id | null; level: Id; choose: Choose }) {
   const project = useDesk((state) => state.project)
   // Until the architect says how high it goes, a wall waits for its top.
+<<<<<<< ours
   const start = (assembly: Id): NonNullable<Choices['wall']> => ({ assembly, line: 'centre', external: false, base: { level }, top: unknownFrom(level) })
   const set = (change: Partial<NonNullable<Choices['wall']>>) => { if (wall) choose({ wall: { ...wall, ...change } }) }
   return (
     <>
       <AssemblySlot value={wall?.assembly ?? null} onChange={(assembly) => choose({ wall: wallOf(project, storey, wall ?? start(assembly), assembly) })} />
+=======
+  const start = { base: { level }, top: unknownFrom(level) }
+  const project = useDesk((state) => state.project)
+  const storey = useBoard((state) => state.storey)
+  const set = (change: Partial<NonNullable<Choices['wall']>>) => { if (wall) choose({ wall: { ...wall, ...change } }) }
+  return (
+    <>
+      <AssemblySlot value={wall?.assembly ?? null} onChange={(assembly) => choose({ wall: ofAssembly(project, storey ?? '', wall ?? start, assembly) })} />
+>>>>>>> theirs
       {wall && (
         <>
           <ToggleSlot label="Tracé" options={LINES} value={wall.line} onChange={(line) => set({ line })} />
@@ -90,8 +106,18 @@ function WallChoices({ wall, storey, level, choose }: { wall: Choices['wall']; s
   )
 }
 
+<<<<<<< ours
 function OpeningChoices({ opening, storey, choose }: { opening: Choices['opening']; storey: Id | null; choose: Choose }) {
   const project = useDesk((state) => state.project)
+=======
+/** A new door has a leaf, which the architect can turn before or after it is placed. */
+const LEAF: NonNullable<Opening['leaf']> = { hinge: 'start', side: 'left' }
+
+function OpeningChoices({ choices, choose }: { choices: Choices; choose: Choose }) {
+  const project = useDesk((state) => state.project)
+  const storey = useBoard((state) => state.storey)
+  const { opening } = choices
+>>>>>>> theirs
   const { kind, width, height, sill, leaf, panels } = opening
   const set = (change: Partial<Choices['opening']>) => choose({ opening: { ...opening, ...change } })
   const same = (pick: (opening: Opening) => Param) => of('opening', (other) => (other.kind === kind ? pick(other) : UNKNOWN))
@@ -100,15 +126,20 @@ function OpeningChoices({ opening, storey, choose }: { opening: Choices['opening
   const others = useRef<Partial<Record<Opening['kind'], Choices['opening']>>>({})
   function take(next: Opening['kind']) {
     if (next === kind) return
+<<<<<<< ours
     others.current[kind] = opening
     choose({ opening: others.current[next] ?? openingAs(project, storey, next) })
+=======
+    const change = ofKind(project, storey ?? '', choices, next)
+    choose({ ...change, opening: { ...change.opening, ...(next === 'door' && !change.opening.leaf && { leaf: LEAF }) } })
+>>>>>>> theirs
   }
   return (
     <>
       <ToggleSlot label="Type d'ouverture" options={OPENING_KINDS} value={kind} onChange={take} />
       <FigureSlot label="Largeur" unit="m" param={width} paramOf={same((other) => other.width)} onChange={(next) => set({ width: next })} />
       <FigureSlot label="Hauteur" unit="m" param={height} paramOf={same((other) => other.height)} onChange={(next) => set({ height: next })} />
-      <FigureSlot label="Allège" unit="m" param={sill} paramOf={same((other) => other.sill)} onChange={(next) => set({ sill: next })} />
+      <FigureSlot label={kind === 'door' ? 'Seuil' : 'Allège'} unit="m" param={sill} paramOf={same((other) => other.sill)} onChange={(next) => set({ sill: next })} />
       {(kind === 'window' || kind === 'glazed') && <PanelsSlot panels={panels} onChange={(next) => set({ panels: next })} />}
       {kind === 'door' && (
         <>

@@ -1,9 +1,10 @@
-import type { Cabinet, List } from './files'
+import type { Cabinet, Drawn } from './files'
 
 const NAME = 'archibuilder-sheets'
-const LISTS: readonly List[] = ['originals', 'sheets']
+const LISTS = ['files', 'unused'] as const
+type List = (typeof LISTS)[number]
 
-/** On this device. Nothing is opened before it is needed. */
+/** On this device, for every project that is on it alone. Nothing is opened before it is needed. */
 export function openCabinet(): Cabinet {
   let opening: Promise<IDBDatabase> | null = null
 
@@ -33,9 +34,25 @@ export function openCabinet(): Cabinet {
   }
 
   return {
-    get: (list, name) => run(list, 'readonly', (store) => store.get(name)),
-    put: (list, name, thing) => run(list, 'readwrite', (store) => store.put(thing, name)).then(() => undefined),
-    delete: (list, name) => run(list, 'readwrite', (store) => store.delete(name)),
-    names: (list, start) => run(list, 'readonly', (store) => store.getAllKeys(IDBKeyRange.bound(start, `${start}\uffff`))) as Promise<string[]>,
+    async get(id) {
+      const kept = await run<Drawn | undefined>('files', 'readonly', (store) => store.get(id))
+      return kept ? new Blob([kept.bytes], { type: kept.type }) : null
+    },
+    // As bytes: Safari sometimes loses what is behind a file that it keeps.
+    async put(id, file) {
+      if (await run('files', 'readonly', (store) => store.getKey(id)) !== undefined) return
+      const drawn: Drawn = { bytes: await file.arrayBuffer(), type: file.type }
+      await run('files', 'readwrite', (store) => store.put(drawn, id))
+    },
+    async remove(id) {
+      await run('files', 'readwrite', (store) => store.delete(id))
+      await run('unused', 'readwrite', (store) => store.delete(id))
+    },
+    ids: async () => (await run('files', 'readonly', (store) => store.getAllKeys())).map(String),
+    async unusedSince(id) { return await run<number | undefined>('unused', 'readonly', (store) => store.get(id)) ?? null },
+    async noteUnused(id, since) {
+      if (since === null) await run('unused', 'readwrite', (store) => store.delete(id))
+      else await run('unused', 'readwrite', (store) => store.put(since, id))
+    },
   }
 }

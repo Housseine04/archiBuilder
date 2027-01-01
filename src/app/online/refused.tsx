@@ -12,18 +12,18 @@ const nameOf = (operation: Operation) => (operation.do === 'run' ? operation.lab
 
 /** The changes that the server refused, each with its reason. None disappears before the architect decides. */
 export function Refused({ line, isLost, onClose }: { line: Line; isLost: boolean; onClose(): void }) {
-  const refused = useStore(line.state, (state) => state.refused)
+  // What can be made again depends on the whole project.
+  const { refused } = useStore(line.state, (state) => state)
   const { tell, refusal } = useRefusal()
   return (
     <Dialog title="Changements non acceptés" onClose={onClose}>
-      <p>Le projet a pu changer entre-temps sur un autre appareil.</p>
       <ul className="refused-changes">
         {refused.map(({ id, change, reason }) => (
           <li key={id}>
             <b>{typeset(nameOf(change.operation))}</b>
             <p>{typeset(reason ?? '')}</p>
             <div className="button-pair">
-              <button type="button" className="button" disabled={isLost} onClick={() => tell(line.again(id))}>Refaire</button>
+              {line.canAgain(id) && <button type="button" className="button" disabled={isLost} onClick={() => tell(line.again(id))}>Refaire</button>}
               <button type="button" className="button" onClick={() => { tell(null); line.drop(id) }}>Abandonner</button>
             </div>
           </li>

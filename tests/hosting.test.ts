@@ -1,3 +1,4 @@
+import { brotliCompressSync, brotliDecompressSync } from 'node:zlib'
 import { expect, test } from 'vitest'
 import { siteOf } from '../hosting/site'
 
@@ -6,6 +7,7 @@ const site = siteOf(new Map([
   ['/index.html', { body: body('<!doctype html>'), type: 'text/html; charset=utf-8', tag: 'page' }],
   ['/assets/geometry-abc.wasm', { body: body('wasm'), type: 'application/wasm', tag: 'geometry' }],
 ]))
+const packed = siteOf(new Map([['/assets/app-abc.js', { body: new Uint8Array(brotliCompressSync('let a = 1')).buffer, type: 'text/javascript', tag: 'app', isPacked: true }]]))
 const ask = (path: string, init?: RequestInit) => site.fetch(new Request(`https://example.org${path}`, init))
 
 test('the address alone gives the page, which is asked again at every visit', async () => {
@@ -42,4 +44,11 @@ test('an unknown address and a wrong method are refused', () => {
 test('an address without encryption leads to the encrypted one', () => {
   const answer = site.fetch(new Request('http://example.org/?project=1'))
   expect([answer.status, answer.headers.get('Location')]).toEqual([308, 'https://example.org/?project=1'])
+})
+
+test('a file that is stored compressed says so to the browser', async () => {
+  const answer = packed.fetch(new Request('https://example.org/assets/app-abc.js'))
+  expect(answer.headers.get('Content-Encoding')).toBe('br')
+  expect(brotliDecompressSync(await answer.arrayBuffer()).toString()).toBe('let a = 1')
+  expect(ask('/').headers.has('Content-Encoding')).toBe(false)
 })

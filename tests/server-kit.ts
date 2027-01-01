@@ -63,7 +63,7 @@ export interface Screen {
   isClosed: 'signed-out' | 'gone' | null
 }
 
-export function createServer({ hasInvitation = true } = {}) {
+export function createServer({ hasInvitation = true, hasExamples = false } = {}) {
   let time = Date.UTC(2027, 0, 4, 9)
   const now = () => time
   const screens: Screen[] = []
@@ -92,6 +92,7 @@ export function createServer({ hasInvitation = true } = {}) {
   // Called directly: only what Cloudflare itself does between the objects is missing.
   const online = {
     account,
+    hasExamples,
     room: (id: string) => ({
       ...rooms(id),
       async live(_: Request, session: string, since: number) {

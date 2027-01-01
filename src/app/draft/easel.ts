@@ -26,6 +26,8 @@ export interface Aids {
 export interface EaselState {
   view: View
   size: Size
+  /** Around all that is drawn, in metres, or null while there is nothing. */
+  box: Box | null
   /** Where the Pencil or the mouse was last, so that nothing opens under the hand. */
   tip: Spot | null
   /** Where the hand was last put down to draw. */
@@ -39,8 +41,14 @@ export interface EaselState {
 /** The plan on the screen: what is seen of it, and the hands on it. */
 export interface Easel {
   state: Store<EaselState>
+<<<<<<< ours
   /** `land` is drawn under the storey. Null where there is none. */
   show(picture: Picture, below: readonly Mark[], land: Signs | null): void
+=======
+  show(picture: Picture, below: readonly Mark[]): void
+  /** What lies under the plan changed. */
+  repaint(): void
+>>>>>>> theirs
   aid(change: Partial<Aids>): void
   zoom(factor: number): void
   fit(): void
@@ -66,8 +74,8 @@ const FINEST = 3
 const HERE: Point = [0, 0]
 const NOWHERE: Box = { minX: -EMPTY / 2, minY: -EMPTY / 2, maxX: EMPTY / 2, maxY: EMPTY / 2 }
 
-export function createEasel({ frame, plan, over }: Sheets, board: Board, before: Place | null, onFigure: (field: string) => void): Easel {
-  const state = createStore<EaselState>({ view: before?.view ?? { x: 0, y: 0, scale: 1 }, size: { width: 0, height: 0 }, tip: null, pressed: null, isBusy: false, figures: [] })
+export function createEasel({ frame, plan, over }: Sheets, board: Board, before: Place | null, onFigure: (field: string) => void, paintUnder?: (pen: CanvasRenderingContext2D, view: View, ratio: number) => void): Easel {
+  const state = createStore<EaselState>({ view: before?.view ?? { x: 0, y: 0, scale: 1 }, size: { width: 0, height: 0 }, box: null, tip: null, pressed: null, isBusy: false, figures: [] })
   const aids: Aids = { isFree: false, isStraight: false, isSliding: false, hasMagnet: true, fingerDraws: false }
   const [planPen, overPen] = [plan.getContext('2d')!, over.getContext('2d')!]
   let drawing: { batches: ReturnType<typeof batchesOf>; below: ReturnType<typeof batchesOf>; labels: readonly Label[]; land: Signs | null } | null = null
@@ -126,6 +134,7 @@ export function createEasel({ frame, plan, over }: Sheets, board: Board, before:
       planPen.fillStyle = COLOUR.sheet
       planPen.fillRect(0, 0, size.width, size.height)
       paintGrid(planPen, view, size)
+      paintUnder?.(planPen, view, ratio)
       if (drawing) {
         paintBatches(planPen, drawing.below, view, ratio, { fill: COLOUR.below })
         if (drawing.land) paintSigns(planPen, signs = signsAt(view.scale, drawing.land, signs), view)
@@ -293,11 +302,16 @@ export function createEasel({ frame, plan, over }: Sheets, board: Board, before:
       drawing = { batches: batchesOf(picture.marks), below: batchesOf(below), labels: picture.labels, land }
       const wasEmpty = box === null
       box = picture.box
+      state.set({ box })
       isPlanOld = isOverOld = true
       const { size } = state.get()
       if (isFirst && isWhole && size.width > 0) state.set({ view: whole(extent(), size) })
       // What is drawn on an empty sheet does not move it under the hand.
-      if (!isFirst && wasEmpty) isWhole = false
+      if (!isFirst && wasEmpty && box) isWhole = false
+      ask()
+    },
+    repaint() {
+      isPlanOld = true
       ask()
     },
     aid(change) {

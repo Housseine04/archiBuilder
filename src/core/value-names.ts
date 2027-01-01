@@ -70,8 +70,9 @@ export function wordsFor(project: Project, members: readonly Element[], fields: 
     .sort((a, b) => a.order - b.order)
     .map((storey) => quoted(storey.name)))
   const whose = members.length === 1 ? of(name) : `des ${members.length} ${similarTo(project, first).word.many} (${storeys})`
+  const isThreshold = field === 'sill' && first.type === 'opening' && first.kind === 'door'
   const what = (first.type === 'roof' && roofValueName(first, at))
-    || (at.at(-1) === 'offset' ? offsetName(project, first, at) : SIZES[at.join('.')] ?? partName(at))
+    || (at.at(-1) === 'offset' ? offsetName(project, first, at) : isThreshold ? 'la hauteur du seuil' : SIZES[at.join('.')] ?? partName(at))
   // It is measured from the foot of the wall, and a sheet tells it from the floor.
   const from = field === 'sill' && members.some((member) => member.type === 'opening' && !standsOnLevel(project, member)) ? ' au-dessus du pied du mur' : ''
   return { name: `${what}${from} ${whose}`, question: askFor(`${what}${from} ${whose}`, unit) }

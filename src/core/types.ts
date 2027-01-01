@@ -356,6 +356,8 @@ export interface Sheet {
   shows: { kind: 'plan'; storey: Id } | { kind: 'section'; section: Id } | { kind: 'elevation'; side: Id } | { kind: 'unknown' }
   /** Size of the straightened picture in pixels. The picture itself is kept beside the project, never in it. */
   size?: readonly [width: number, height: number]
+  /** The original file, kept beside the project. The pages of a PDF share it. */
+  file?: { id: Id; name: string }
   /** How the picture lies in what it shows, once its scale is set: `at` is its bottom left corner, in metres. For a plan, project axes. */
   placed?: { at: Point; rotation: number; metresPerPixel: number }
   /**
@@ -438,6 +440,8 @@ export interface DrawingStyle {
   hides?: ReadonlyArray<'furniture' | 'areas' | 'room-names' | 'levels' | 'finishes' | 'doors' | 'north' | 'scale-bar' | 'section-marks'>
   /** A version to be shown: nothing marks what is still to be confirmed, and one line of the title block says it. */
   presentation?: boolean
+  /** The people of the library. They are not shown when absent. */
+  people?: boolean
   block?: {
     place?: 'corner' | 'bottom' | 'right'
     /** A small PNG or SVG, as a data address. */
@@ -492,7 +496,9 @@ export interface CroquisChoices {
   eye?: 'street' | 'above'
   section?: Id
   /** Parts that can be left out. Shown when absent. */
-  hides?: ReadonlyArray<'facts' | 'people'>
+  hides?: ReadonlyArray<'facts'>
+  /** Scale figures. They are not shown when absent. */
+  people?: boolean
   /** Rooms that the architect counts as serving, or as served, whatever their name says. */
   serving?: Record<Id, boolean>
   notes?: Record<Id, CroquisNote>

@@ -258,6 +258,9 @@ export function createRoom({ store, now, tell, touched }: {
     shared: (title: string, shows: Shows): Json<Shared> =>
       JSON.stringify({ title, ...reduced(project(), views(), title, shows) } satisfies Shared),
 
+    /** The file of the surroundings as they are now, or null without any. */
+    surroundings: (): string | null => project().settings.around?.extract ?? null,
+
     /** The texts of a complete copy: the first one is the project as it is. */
     papers: (): { name: string; version: string | null }[] => [
       { name: project().name, version: null },

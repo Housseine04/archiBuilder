@@ -29,6 +29,9 @@ export function metres({ number, unit }: Figure, sheet: Unit): number {
 /** On a sheet in metres, a whole number from here on is in centimetres: nobody writes a length of 20 m without its decimals. */
 const SURELY_CM = 15
 
+/** Nothing is 10 m thick: on a sheet in metres, a whole number for a thickness is in centimetres, however small. */
+export const unitOfThickness = (text: string | undefined, sheet: Unit | null): Unit | null => (sheet === 'm' && /^\s*\d+\s*$/.test(text ?? '') ? 'cm' : sheet)
+
 /** The width and the height of an opening, often written one above the other: "90/210" or "90 x 210". */
 export function pairOf(text: string): readonly [string, string] | null {
   const [, width, height] = /^\s*([^/x×]+?)\s*[/x×]\s*([^/x×]+?)\s*$/i.exec(text) ?? []

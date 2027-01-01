@@ -48,7 +48,7 @@ function heightsOverTheRoom(): number[] {
   return [...found].sort((a, b) => a - b)
 }
 
-const whole = { storey: null, apart: 0, cut: null, furniture: true }
+const whole = { storey: null, apart: 0, cut: null, furniture: true, people: false }
 const show = (display: Partial<Parameters<typeof building.show>[0]>) => {
   building.show({ ...whole, ...display }, 0, true)
   building.step(1)

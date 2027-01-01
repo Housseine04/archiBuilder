@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import { elementNames } from '../../core/french'
 import { missingForSheets } from '../../draw/missing'
 import { useDesk, useStage, useWorkshop } from '../context'
@@ -9,6 +9,7 @@ import { SetDialog } from '../export/set-dialog'
 import { useExport } from '../export/working'
 import { AddDrawing, EditDrawing } from '../panels/in-plans'
 import { SettingsLink } from '../panels/settings-link'
+import { PARTS } from '../part-list'
 import { Icon } from '../parts/icons'
 import { titlesOf } from '../titles'
 import type { Sheet } from '../worker/messages'
@@ -19,7 +20,26 @@ import { StyleView } from './style-view'
 
 type Asked = 'set' | 'image' | null
 
+const TECHNICAL = 'Dessins techniques'
+const PAGES = PARTS.flatMap(({ page }) => page ?? [])
+
+/** The drawings at scale, and beside them the pages of other parts. */
 export function Plans(ways: Ways) {
+  const [open, setOpen] = useState(TECHNICAL)
+  const page = PAGES.find(({ name }) => name === open)
+  const shown = page ? <Suspense fallback={<p className="loading is-late" role="status">Chargement</p>}><page.View /></Suspense> : <Technical {...ways} />
+  if (PAGES.length === 0) return shown
+  return (
+    <div className="plans-pages">
+      <nav className="tabs" aria-label="Plans">
+        {[TECHNICAL, ...PAGES.map(({ name }) => name)].map((name) => <button key={name} type="button" aria-current={name === open ? 'page' : undefined} onClick={() => setOpen(name)}>{name}</button>)}
+      </nav>
+      <div>{shown}</div>
+    </div>
+  )
+}
+
+function Technical(ways: Ways) {
   const [chosen, setChosen] = useState<DrawingId | null>(null)
   const [isStyling, setIsStyling] = useState(false)
   return isStyling && chosen !== null
@@ -98,12 +118,14 @@ function Drawings({ chosen, setChosen, onStyle, onDraw, onStoreys }: DrawingsPro
             </>
           )}
       </section>
-      {asked === 'set' && <SetDialog onClose={() => setAsked(null)} />}
+      {asked === 'set' && <SetDialog absent={all.flatMap((id) => absentTitle(sheets.get(id)))} onClose={() => setAsked(null)} />}
       {asked === 'image' && <ImageDialog onClose={() => setAsked(null)} />}
       {view}
     </div>
   )
 }
+
+const absentTitle = (known: Known | undefined) => (known && 'missing' in known ? [known.title] : [])
 
 /** The drawing without the column of its sheet. So small, its lines are too pale: it is laid three times over itself. */
 function Preview({ known }: { known: Known | undefined }) {

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { CroquisChoices, CroquisId, Project } from '../../core/types'
 import type { CroquisSheet } from '../../croquis'
-import { withHand, withPart, withServing, withView } from '../../croquis/choices'
+import { withFacts, withHand, withPeople, withServing, withView } from '../../croquis/choices'
 import { roleOf } from '../../croquis/serving'
 import { handOf } from '../../croquis/tools'
 import { Choice } from '../parts/choice'
@@ -29,7 +29,6 @@ interface LookProps {
 /** The hand that draws, what it looks at and what it shows. */
 export function LookChoices({ project, sheet: { id, towards }, choices, onChange }: LookProps) {
   const { tool, looseness, seed } = handOf(choices)
-  const isShown = (part: 'facts' | 'people') => !choices.hides?.includes(part)
   return (
     <>
       <h3>Main</h3>
@@ -48,8 +47,8 @@ export function LookChoices({ project, sheet: { id, towards }, choices, onChange
       )}
       {id === 'plans' && <Roles project={project} choices={choices} onChange={onChange} />}
       <h3>Sur les croquis</h3>
-      <Switch label="Ce que dit le projet" isOn={isShown('facts')} onChange={(isOn) => onChange('Notes des croquis', (all) => withPart(all, 'facts', isOn))} />
-      {PEOPLED.includes(id) && <Switch label="Personnages" isOn={isShown('people')} onChange={(isOn) => onChange('Personnages des croquis', (all) => withPart(all, 'people', isOn))} />}
+      <Switch label="Ce que dit le projet" isOn={!choices.hides?.includes('facts')} onChange={(isOn) => onChange('Notes des croquis', (all) => withFacts(all, isOn))} />
+      {PEOPLED.includes(id) && <Switch label="Personnages, pour l'échelle" isOn={choices.people ?? false} onChange={(isOn) => onChange('Personnages des croquis', (all) => withPeople(all, isOn))} />}
     </>
   )
 }

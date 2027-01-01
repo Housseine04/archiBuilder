@@ -1,8 +1,15 @@
 import type { Item, Point, Wall } from '../../core/types'
 import { clean } from '../../core/values'
+<<<<<<< ours
 import { ANGLE, BACKED, FACING, FAR, FINEST } from '../limits'
 import { alongTo, angleOf, cleaned, dot, from as going, gap, leftOf, middleOf, minus, nearest, nearestOn, ofAngle, plus, rounded, times, towards, wholeTurn } from '../plane'
 import { footprint, isNear, placeOf, sidesOfWall, type Edge, type Scene } from '../scene'
+=======
+import { personOf, seatsAround } from '../../library'
+import { ANGLE, BACKED, FAR, FINEST, SEATED } from '../limits'
+import { angleOf, cleaned, cross, dot, from as going, gap, minus, nearest, nearestOn, ofAngle, plus, rounded, times, towards, wholeTurn } from '../plane'
+import { footprint, isNear, type Edge, type Scene } from '../scene'
+>>>>>>> theirs
 import { onGrid, stepOf } from '../snap'
 import type { Touch } from '../types'
 
@@ -37,14 +44,26 @@ export function leaningOf(scene: Scene, item: Item): number | null {
   return edge ? wholeTurn(item.rotation - turnAgainst(edge)) : null
 }
 
+/** Someone on the nearest seat under the hand that is free, or null. */
+function seated(scene: Scene, someone: Item, { at, reach }: Touch): Item | null {
+  const person = personOf(someone.model)
+  if (!person?.sits) return null
+  const items = Object.values(scene.project.elements).filter((one): one is Item => one.type === 'item' && one.storey === scene.storey && one.id !== someone.id)
+  const others = items.filter(({ model }) => personOf(model)?.sits)
+  const place = seatsAround(person, someone.variant, items, at, SEATED + reach).find((one) => others.every((other) => gap(other.at, one.at) > SEATED))
+  return place ? { ...someone, at: cleaned(place.at), rotation: wholeTurn(place.rotation) } : null
+}
+
 /**
  * An item brought to a place. Near a wall it stops against it: turned with the wall when `leaning` tells how, or as it is
- * when it is square to the wall. Away from the walls it keeps to whole steps.
+ * when it is square to the wall. Away from the walls it keeps to whole steps. People sit down on seats, and few of them lean on walls.
  */
 export function standing(scene: Scene, item: Item, touch: Touch, leaning: number | null): { item: Item; edge: Edge | null } {
   const { at: hand, reach, isFree } = touch
   const loose = { ...item, at: isFree ? cleaned(hand) : onGrid(scene, touch) }
   if (isFree) return { item: loose, edge: null }
+  const person = personOf(item.model)
+  if (person && !person.isAgainstWall) return { item: seated(scene, item, touch) ?? loose, edge: null }
   const against = (edge: Edge) => {
     const { away } = faceOf(edge)
     const rotation = leaning === null ? item.rotation : wholeTurn(turnAgainst(edge) + leaning)
