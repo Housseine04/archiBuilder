@@ -1,13 +1,14 @@
 import { capital, elementNames, fieldName, nounOf } from '../../core/french'
+import { storeysOf } from '../../core/storeys'
 import type { Element, Item, Opening, Room, Stair, Wall } from '../../core/types'
 import { find } from '../../core/values'
-import { modelOf } from '../../library'
 import { useDesk, useWorkshop } from '../context'
 import { typeset } from '../number'
 import { Fold } from '../parts/fold'
 import { useRefusal } from '../parts/refusal'
 import { SelectField } from '../parts/select-field'
 import { TextField } from '../parts/text-field'
+import { titleOf } from '../titles'
 import { common, setAll, type Some } from './common'
 import { alike, ENDS, goesWith, heightAt, placesOf, removeAll, sharedValues, toStorey } from './element-commands'
 import { EndFields } from './ends'
@@ -21,7 +22,6 @@ import { RoofFields } from './roof'
 import { RoomFields } from './room'
 import { useRun } from './run'
 import { StairFields } from './stair'
-import { storeysOf } from './storey-commands'
 import { WallFinish, WallPlace } from './wall'
 
 /** The names that say more than those of the core. */
@@ -123,7 +123,7 @@ function Remove({ elements }: { elements: Some<Element> }) {
       {refusal}
       <button
         type="button" className="link is-removing" onClick={() => {
-          const reason = run(`Suppression : ${titleOf(elements)}`, removeAll(elements))
+          const reason = run(`Suppression : ${headingOf(elements)}`, removeAll(elements))
           tell(reason)
           if (!reason) select([])
         }}
@@ -132,9 +132,9 @@ function Remove({ elements }: { elements: Some<Element> }) {
   )
 }
 
-/** "Façade sud", "Canapé" for an object of the library, or "3 fenêtres". */
-export function titleOf(elements: Some<Element>): string {
+/** The title of one element, or "3 fenêtres". */
+export function headingOf(elements: Some<Element>): string {
   const [element] = elements
   if (elements.length > 1) return `${elements.length} ${common(elements, (one) => nounOf(one).many)?.value ?? 'éléments'}`
-  return element.name || (element.type === 'item' ? modelOf(element.model)?.name : undefined) || capital(nounOf(element).one)
+  return titleOf(element)
 }

@@ -1,5 +1,6 @@
 import type { Element, ElementType, Height, Id, Project } from '../core/types'
-import { find, heightOf, known } from '../core/values'
+import { levelAbove } from '../core/storeys'
+import { heightOf } from '../core/values'
 import type { Scene } from './scene'
 
 type Of<T extends ElementType> = Extract<Element, { type: T }>
@@ -12,20 +13,7 @@ export const floorOf = ({ project, storey }: Scene): Height => ({ level: project
 /** Under the next storey, or somewhere above this one: how far is a question. */
 export function ceilingOf(scene: Scene): Height {
   const { project, storey } = scene
-  const floor = floorOf(scene).level
-  return unknownFrom(levelAbove(project, storey) ?? floor)
-}
-
-function levelAbove(project: Project, storey: Id): Id | null {
-  const { order, level } = project.storeys[storey]!
-  const next = Object.values(project.storeys).filter((one) => one.order > order).sort((a, b) => a.order - b.order)[0]
-  if (next) return next.level
-  const from = known(find(project.levels, level)?.elevation)
-  const higher = Object.values(project.levels).flatMap(({ id, elevation }) => {
-    const height = known(elevation)
-    return from !== undefined && height !== undefined && height > from ? [{ id, height }] : []
-  })
-  return higher.sort((a, b) => a.height - b.height)[0]?.id ?? null
+  return unknownFrom(levelAbove(project, project.storeys[storey]!)?.id ?? floorOf(scene).level)
 }
 
 /** The last element of a kind on this storey: what the architect gave for it is offered again. */

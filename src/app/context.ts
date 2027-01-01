@@ -1,8 +1,7 @@
 import { createContext, use } from 'react'
-import type { Id } from '../core/types'
 import { createDesk, type Desk, type DeskState } from './desk'
 import type { Kept } from './keep'
-import { createSelection, type Selection } from './selection'
+import { createSelection, type Selection, type SelectionState } from './selection'
 import type { Shelf, ShelfState } from './shelf'
 import { createStage, type Stage, type StageState } from './stage'
 import { useStore } from './store'
@@ -38,5 +37,5 @@ export function useWorkshop(): Workshop {
 
 export const useDesk = <R>(pick: (state: DeskState) => R): R => useStore(useWorkshop().desk.state, pick)
 export const useStage = <R>(pick: (state: StageState) => R): R => useStore(useWorkshop().stage.state, pick)
-export const useSelection = (): readonly Id[] => useStore(useWorkshop().selection.state, (state) => state.ids)
+export const useSelection = <R>(pick: (state: SelectionState) => R): R => useStore(useWorkshop().selection.state, pick)
 export const useShelf = <R>(pick: (state: ShelfState) => R): R => useStore(useWorkshop().shelf.state, pick)

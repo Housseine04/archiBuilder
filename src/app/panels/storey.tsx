@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { quoted } from '../../core/french'
+import { levelAbove, storeysOf } from '../../core/storeys'
 import type { Id, Level, Storey } from '../../core/types'
 import { find } from '../../core/values'
 import { useDesk, useWorkshop } from '../context'
@@ -11,7 +12,7 @@ import { SelectField } from '../parts/select-field'
 import { TextField } from '../parts/text-field'
 import { LevelField } from './param-field'
 import { useRun } from './run'
-import { contentsText, copyStorey, followingLevels, giveHeight, heightOfStorey, levelAbove, levelNames, levelsToChoose, removeStorey, storeysOf } from './storey-commands'
+import { contentsText, copyStorey, followingLevels, giveHeight, heightOfStorey, levelNames, levelsToChoose, removeStorey } from './storey-commands'
 
 /** Everything that can be said of one storey. */
 export function StoreyPage({ id }: { id: Id }) {

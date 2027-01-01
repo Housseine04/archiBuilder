@@ -73,7 +73,7 @@ export function createDesk(shelf: Shelf, first: Kept): Desk {
     },
     stopped: () => state.set({ isStopped: true }),
   })
-  engine.update(start, null)
+  engine.update(start)
 
   const kept = () => shelf.state.get().all.get(id) ?? first
   shelf.open(kept())
@@ -81,9 +81,9 @@ export function createDesk(shelf: Shelf, first: Kept): Desk {
     if (other.id === id && other.removed === null && !troubleOf(other)) load(other)
   })
 
-  function show(changed: Parameters<Engine['update']>[1]) {
+  function show() {
     const { project } = session
-    engine.update(project, changed)
+    engine.update(project)
     state.set({ ...lookAt(project), canUndo: session.history().some((step) => !step.undone), canRedo: undone > 0 })
   }
 
@@ -92,8 +92,8 @@ export function createDesk(shelf: Shelf, first: Kept): Desk {
     shelf.put({ ...before, ...change, changed: Date.now(), uncopied: before.uncopied + 1 })
   }
 
-  function changeTo(changed: Parameters<Engine['update']>[1]) {
-    show(changed)
+  function change() {
+    show()
     keep({ project: session.project })
   }
 
@@ -101,7 +101,7 @@ export function createDesk(shelf: Shelf, first: Kept): Desk {
     session = createSession(contentOf(other))
     undone = 0
     state.set({ views: other.views })
-    show(null)
+    show()
   }
 
   return {
@@ -111,20 +111,18 @@ export function createDesk(shelf: Shelf, first: Kept): Desk {
       const result = session.run(commands, { author: 'architect', label })
       if (!result.ok) return result.reason
       undone = 0
-      changeTo(result.changed)
+      change()
       return null
     },
     undo() {
-      const result = session.undo()
-      if (!result) return
+      if (!session.undo()) return
       undone++
-      changeTo(result.changed)
+      change()
     },
     redo() {
-      const result = session.redo()
-      if (!result) return
+      if (!session.redo()) return
       undone--
-      changeTo(result.changed)
+      change()
     },
     saveViews(views) {
       state.set({ views })

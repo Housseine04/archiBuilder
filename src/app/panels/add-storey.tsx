@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { metres, quoted } from '../../core/french'
+import { levelAbove, storeysOf } from '../../core/storeys'
 import type { Id } from '../../core/types'
 import { find } from '../../core/values'
 import { useDesk, useWorkshop } from '../context'
@@ -9,7 +10,7 @@ import { NumberField } from '../parts/number-field'
 import { SelectField } from '../parts/select-field'
 import { Switch } from '../parts/switch'
 import { TextField } from '../parts/text-field'
-import { addStorey, heightOfStorey, levelAbove, nextName, roofsToLift, storeysOf, type NewStorey } from './storey-commands'
+import { addStorey, heightOfStorey, nextName, roofsToLift, type NewStorey } from './storey-commands'
 
 /** A new storey, empty or like another one. What happens to the levels and to the roof is said before. */
 export function AddStorey({ side, onClose }: { side: NewStorey['side']; onClose(): void }) {

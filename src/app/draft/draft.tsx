@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Id } from '../../core/types'
 import { find } from '../../core/values'
+import { Begin } from '../begin'
 import { useDesk, useWorkshop } from '../context'
 import { Icon } from '../parts/icons'
-
-import { BenchContext, boardOf, useBoard, type Bench, type Missing } from './bench'
+import { BenchContext, tableOf, useBoard, type Bench } from './bench'
 import { ChoiceBar } from './choices'
 import { firstStorey } from './choosing'
 import { ZOOM_STEP } from './constants'
 import { Dock } from './dock'
 import './draft.css'
 import { createEasel, type Easel } from './easel'
-import { Need } from './fields'
+import { follow } from './follow'
 import { Foot, type Refusal, type Switches } from './foot'
 import { listenKeys } from './keys'
 import { Pad, type Asked } from './pad'
@@ -19,20 +18,24 @@ import { belowOf, boxOfMarks, coveredOf, pictureOf } from './picture'
 import { SelectionBar } from './selection'
 import { Storeys } from './storeys'
 import { Tools } from './tools'
+import { boxAround } from './where'
 
 interface DraftProps {
-  /** Something that a tool needs does not exist yet: the architect asks to make it. */
-  onMissing(what: Missing): void
-  onValues(id: Id): void
+  /** A tool needs a composition, and the project has none: the architect asks to make it. */
+  onMissing(): void
+  /** Opens the values of what is chosen. */
+  onValues(): void
   /** Opens the storeys and their heights. */
   onStoreys(): void
 }
 
 /** The plan on which one draws. */
 export function Draft({ onMissing, onValues, onStoreys }: DraftProps) {
-  const { desk } = useWorkshop()
+  const { desk, selection } = useWorkshop()
   const projectId = useDesk((state) => state.project.id)
-  const board = useMemo(() => boardOf(desk), [desk, projectId])
+  const hasStorey = useDesk(({ project }) => Object.keys(project.storeys).length > 0)
+  const table = useMemo(() => tableOf(desk), [desk, projectId])
+  const { board } = table
   const root = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const plan = useRef<HTMLCanvasElement>(null)
@@ -59,15 +62,20 @@ export function Draft({ onMissing, onValues, onStoreys }: DraftProps) {
   }, [board, desk])
 
   useEffect(() => {
-    const made = createEasel({ frame: frame.current!, plan: plan.current!, over: over.current! }, board, (field) => ask({ kind: 'entry', field }))
+    const made = createEasel({ frame: frame.current!, plan: plan.current!, over: over.current! }, board, table.place, (field) => ask({ kind: 'entry', field }))
+    const unfollow = follow(board, desk, selection, (ids) => {
+      const box = boxAround(desk.state.get().project, ids)
+      if (box) made.reveal(box)
+    })
     setEasel(made)
     frame.current!.focus({ preventScroll: true })
     const unlisten = listenKeys({ root: root.current!, board, easel: made, ask })
     return () => {
       unlisten()
-      made.dispose()
+      unfollow()
+      table.place = made.dispose()
     }
-  }, [board])
+  }, [table])
 
   const { hasMagnet, fingerDraws, showsBelow } = switches
   useEffect(() => easel?.aid({ hasMagnet, fingerDraws }), [easel, hasMagnet, fingerDraws])
@@ -93,7 +101,8 @@ export function Draft({ onMissing, onValues, onStoreys }: DraftProps) {
           </div>
           {easel && <Sheet easel={easel} showsBelow={showsBelow} />}
           <Storeys onStoreys={onStoreys} />
-          {easel && (
+          {!hasStorey && <Begin onBegin={onStoreys} />}
+          {easel && hasStorey && (
             <>
               <div className="draft-zoom" role="group" aria-label="Zoom">
                 <button type="button" className="icon-button" aria-label="Agrandir" title="Agrandir (+)" onClick={() => easel.zoom(ZOOM_STEP)}><Icon name="plus" /></button>
@@ -127,7 +136,7 @@ function Sheet({ easel, showsBelow }: { easel: Easel; showsBelow: boolean }) {
     box: picture.box ?? boxOfMarks(below),
   }), [picture, below, project, storey, tool])
   useEffect(() => easel.show(whole, below), [easel, whole, below])
-  return storey === null && <div className="draft-empty"><Need what="storeys" /></div>
+  return null
 }
 
 function PlacedPad({ easel, asked, onClose }: { easel: Easel; asked: Asked; onClose(): void }) {

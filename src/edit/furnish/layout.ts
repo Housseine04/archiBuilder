@@ -1,6 +1,6 @@
 import type { Id, Item, Point } from '../../core/types'
 import { boxOf, contains, distanceTo } from '../../plan/polygon'
-import { dot, from, gap, leftOf, minus, ofAngle, plus, times, wholeTurn } from '../plane'
+import { dot, from, gap, leftOf, minus, ofAngle, times, wholeTurn } from '../plane'
 import type { Area, Group } from './groups'
 import { PASSAGE, UNEVEN } from './measures'
 import { isInside, isOn, middle, overlap, rectangle, type Shape } from './shapes'

@@ -56,7 +56,7 @@ export async function exportModel(visitor: Visitor) {
 
 /** Smaller sheets, so that the views take less time here. */
 async function chooseA4(visitor: Visitor) {
-  await pressButton(visitor, 'Format et échelles')
+  await pressButton(visitor, 'Réglages du projet')
   await press(visitor, dialog(visitor).getByRole('button', { name: 'A4', exact: true }), 'The format A4')
   for (const kind of ['plans', 'coupes', 'façades']) await dialog(visitor).getByLabel(`Échelle des ${kind}`).selectOption('1:200')
   await press(visitor, dialog(visitor).getByRole('button', { name: 'Enregistrer' }), 'The button « Enregistrer »')

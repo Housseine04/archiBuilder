@@ -13,8 +13,9 @@ export interface PanelActions {
   back(): void
   /** Chooses these elements instead, and brings them in front of the eyes. */
   select(ids: readonly Id[]): void
-  /** Whether the maquette can be seen beside the panel. */
+  /** Whether the maquette can be seen beside the panel, and whether the plan can. */
   hasPicture: boolean
+  hasPlan: boolean
 }
 
 export const PanelContext = createContext<PanelActions | null>(null)

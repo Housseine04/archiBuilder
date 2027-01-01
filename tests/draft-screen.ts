@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { createEasel, type Easel } from '../src/app/draft/easel'
+import { createEasel, type Easel, type Place } from '../src/app/draft/easel'
 import { listenKeys } from '../src/app/draft/keys'
 import type { Asked } from '../src/app/draft/pad'
 import type { Spot } from '../src/app/draft/view'
@@ -29,7 +29,8 @@ class Box extends EventTarget {
 
 type Kind = 'pen' | 'touch' | 'mouse'
 
-export function createScreen(board: Board) {
+/** Without a place of before, the plan is at its start. */
+export function createScreen(board: Board, before: Place | null = null) {
   let clock = 1000
   let pictures = new Map<number, (now: number) => void>()
   let last = 0
@@ -57,9 +58,9 @@ export function createScreen(board: Board) {
   const figures: string[] = []
   const asked: Asked[] = []
   const easel: Easel = createEasel(
-    { frame, plan: new Box(), over: new Box() } as unknown as Parameters<typeof createEasel>[0], board, (field) => figures.push(field),
+    { frame, plan: new Box(), over: new Box() } as unknown as Parameters<typeof createEasel>[0], board, before, (field) => figures.push(field),
   )
-  easel.state.set({ view: START })
+  if (!before) easel.state.set({ view: START })
   listenKeys({ root: frame as unknown as HTMLElement, board, easel, ask: (one) => asked.push(one) })
 
   function send(target: EventTarget, type: string, fields: object) {

@@ -1,10 +1,11 @@
 import { known, resolve } from '../../core/values'
 import type { Element, Height, Id, Param, Value } from '../../core/types'
+import { unknownFrom } from '../../edit/heights'
 import { useDesk } from '../context'
 import { levelText, UNIT, written, type Unit } from '../number'
 import { given, isShared } from '../sharing'
-import { useBench, type Missing } from './bench'
-import { isUnknown, levelsOf, sharedFor, storeysOf, unknownFrom, UNKNOWN } from './choosing'
+import { useBench } from './bench'
+import { isUnknown, levelsOf, sharedFor, UNKNOWN } from './choosing'
 
 /** One choice of the bar: its name, small, over its value. */
 export function Slot({ label, children, isOpen }: { label: string; children: React.ReactNode; isOpen?: boolean }) {
@@ -160,21 +161,8 @@ export function CheckSlot({ label, isOn, onChange }: { label: string; isOn: bool
   return <button type="button" className="draft-check" role="switch" aria-checked={isOn} onClick={() => onChange(!isOn)}><i aria-hidden="true" />{label}</button>
 }
 
-const NEEDS: Record<Missing, { text: string; button: string }> = {
-  assemblies: { text: 'Aucune composition n’existe encore dans ce projet.', button: 'Créer une composition' },
-  levels: { text: 'Aucun niveau n’existe encore dans ce projet.', button: 'Créer les niveaux' },
-  storeys: { text: 'Aucun étage n’existe encore dans ce projet.', button: 'Créer les étages' },
-}
-
 /** Says what a tool cannot do without, and leads there. */
-export function Need({ what }: { what: Missing }) {
+export function NeedsAssembly() {
   const { onMissing } = useBench()
-  const { text, button } = NEEDS[what]
-  return <p className="draft-need">{text}<button type="button" className="button" onClick={() => onMissing(what)}>{button}</button></p>
-}
-
-/** The first thing that is missing in the project for a tool, or null. */
-export function useMissing(needs: readonly Missing[]): Missing | null {
-  const project = useDesk((state) => state.project)
-  return needs.find((what) => (what === 'storeys' ? storeysOf(project) : Object.keys(project[what])).length === 0) ?? null
+  return <p className="draft-need">Ce projet n'a pas encore de composition.<button type="button" className="button" onClick={onMissing}>Ajouter une composition</button></p>
 }

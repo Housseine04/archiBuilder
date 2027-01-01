@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Id, Point, Project } from '../../core/types'
-import { flatten, storeyPlan, type Polygon } from '../../plan'
+import { flatten, wallShapes, type Polygon } from '../../plan'
 
 /** A plan without any text, in metres. y goes down, as in a picture. */
 export interface PlanLines {
@@ -29,7 +29,7 @@ export function planLines(project: Project, storey: Id): PlanLines | null {
 }
 
 function made(project: Project, storey: Id): PlanLines | null {
-  const { walls } = storeyPlan(project, storey)
+  const walls = wallShapes(project, storey)
   const [solid, openings, lines]: [Point[][], Point[][], Point[][]] = [[], [], []]
   const ringsOf = ({ outer, holes }: Polygon) => [outer, ...holes].map((ring) => [...ring])
   for (const element of Object.values(project.elements)) {

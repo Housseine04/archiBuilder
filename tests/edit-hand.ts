@@ -37,7 +37,7 @@ export function site(more: Command[] = [], start: Project = emptyProject('essai'
     const result = session.run(commands, { author: 'architect', label })
     return result.ok ? null : result.reason
   }
-  for (const commands of start.levels.L0 ? [more] : [SITE, more]) {
+  for (const commands of Object.keys(start.levels).length > 0 ? [more] : [SITE, more]) {
     const problem = apply('Départ', commands)
     if (problem) throw new Error(problem)
   }

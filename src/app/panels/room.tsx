@@ -1,6 +1,8 @@
 import { squareMetres } from '../../core/french'
 import type { Room } from '../../core/types'
-import { useDesk } from '../context'
+import { useDesk, useWorkshop } from '../context'
+import { furnishRoom } from '../furnishing'
+import { ROOM_USES } from '../options'
 import { Choice } from '../parts/choice'
 import { useRefusal } from '../parts/refusal'
 import { TextField } from '../parts/text-field'
@@ -9,10 +11,9 @@ import { FinishPicker } from './finish'
 import { useRun } from './run'
 import { AreaRule } from './settings-link'
 
-const USES = [{ value: 'interior', name: 'Intérieur' }, { value: 'terrace', name: 'Terrasse' }] as const
-
 /** Its name, its area as it is calculated, and the looks chosen for it. */
 export function RoomFields({ rooms }: { rooms: Some<Room> }) {
+  const { desk } = useWorkshop()
   const shapes = useDesk((state) => state.rooms)
   const run = useRun()
   const { tell, refusal } = useRefusal()
@@ -27,7 +28,8 @@ export function RoomFields({ rooms }: { rooms: Some<Room> }) {
       <TextField label="Nom" value={name?.value ?? ''} {...(!name && { placeholder: 'Plusieurs' })} onChange={(text) => run(`Pièce ${text || 'sans nom'}`, setAll('elements', rooms, ['name'], text || null))} />
       <div className="field"><span>Surface{printed !== undefined && <small>Écrite sur la feuille : {squareMetres(printed)}</small>}</span><span>{area === null ? '?' : squareMetres(area)}</span></div>
       <AreaRule />
-      <Choice label="Usage" options={USES} value={use} onChange={(next) => tell(run(`Usage : ${next === 'terrace' ? 'terrasse' : 'intérieur'}`, setAll('elements', rooms, ['use'], next)))} />
+      <Choice label="Usage" options={ROOM_USES} value={use} onChange={(next) => tell(run(`Usage : ${next === 'terrace' ? 'terrasse' : 'intérieur'}`, setAll('elements', rooms, ['use'], next)))} />
+      {rooms.length === 1 && <button type="button" className="button is-wide" onClick={() => void furnishRoom(desk, rooms[0].id).then(tell)}>Meubler la pièce</button>}
       {refusal}
       <FinishPicker label="Sol" elements={rooms} field={['finishes', 'floor']} purpose="floor" own={own} none="Celui du plancher" />
       {use !== 'terrace' && (

@@ -15,7 +15,7 @@ export function Chosen() {
     ...(elements.length > 0 ? [nameOf(project, elements)] : []),
     ...selected.flatMap((id) => find(project.sections, id)?.name ?? []),
   ]
-  return <p className="draft-chosen">{names.length > 0 ? typeset(names.join(', ')) : 'Rien n’est sélectionné.'}</p>
+  return <p className="draft-chosen">{names.length > 0 ? typeset(names.join(', ')) : "Rien n'est sélectionné."}</p>
 }
 
 /** A piece of furniture is called by its model. */

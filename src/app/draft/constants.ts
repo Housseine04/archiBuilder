@@ -33,9 +33,6 @@ export const TURN = 90
 export const EDGE = 56
 /** What an empty storey shows, in metres. */
 export const EMPTY = 16
-export const MOVE_TIME = 240
-/** Time in which a plan let go loses most of its speed. */
-export const GLIDE = 160
 
 /** The colours of app.css, for a canvas. */
 export const COLOUR = {

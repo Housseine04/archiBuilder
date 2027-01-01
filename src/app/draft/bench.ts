@@ -4,9 +4,8 @@ import type { Board, BoardState } from '../../edit/types'
 import { createBoard } from '../../edit'
 import type { Desk } from '../desk'
 import { firstStorey } from './choosing'
+import type { Place } from './easel'
 import type { Asked } from './pad'
-
-export type Missing = 'assemblies' | 'levels' | 'storeys'
 
 /** What every part of the drawing screen uses. */
 export interface Bench {
@@ -15,7 +14,8 @@ export interface Bench {
   ask(asked: Asked | null): void
   /** Says why something was refused that the board knows nothing of, as long as the same elements are selected. */
   tell(reason: string): void
-  onMissing(what: Missing): void
+  /** A tool needs a composition, and the project has none: the architect asks to make it. */
+  onMissing(): void
 }
 
 export const BenchContext = createContext<Bench | null>(null)
@@ -31,15 +31,23 @@ export function useBoard<R>(pick: (state: BoardState) => R): R {
   return useSyncExternalStore(board.subscribe, () => pick(board.state()))
 }
 
-/** One board for each open project: it keeps its tool and its choices while the architect looks at another screen. */
-const boards = new WeakMap<Desk, { project: Id; board: Board }>()
+interface Table {
+  project: Id
+  board: Board
+  /** What was in sight the last time, or null for the whole plan. */
+  place: Place | null
+}
 
-export function boardOf(desk: Desk): Board {
+/** One for each open project: it keeps its tool, its choices and its place while the architect looks at another screen. */
+const tables = new WeakMap<Desk, Table>()
+
+export function tableOf(desk: Desk): Table {
   const { project } = desk.state.get()
-  const kept = boards.get(desk)
-  if (kept?.project === project.id) return kept.board
+  const kept = tables.get(desk)
+  if (kept?.project === project.id) return kept
   const board = createBoard(project, desk.run)
   board.setStorey(firstStorey(project))
-  boards.set(desk, { project: project.id, board })
-  return board
+  const table = { project: project.id, board, place: null }
+  tables.set(desk, table)
+  return table
 }

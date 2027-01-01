@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Item } from '../../core/types'
 import { models, modelOf } from '../../library'
-import { useDesk, useShelf, useWorkshop } from '../context'
+import { useShelf, useWorkshop } from '../context'
 import { ColourField } from '../parts/colour-field'
 import { NameDialog } from '../parts/name-dialog'
 import { NumberField } from '../parts/number-field'
@@ -19,7 +19,6 @@ const MINE = 'mine/'
 export function ItemFields({ items }: { items: Some<Item> }) {
   const { shelf } = useWorkshop()
   const library = useShelf((state) => state.library)
-  const project = useDesk((state) => state.project)
   const run = useRun()
   const { tell, refusal } = useRefusal()
   const [isKeeping, setIsKeeping] = useState(false)

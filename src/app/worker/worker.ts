@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { differences } from '../../core/outputs'
 import type { Id, Project } from '../../core/types'
 import { textureOf } from '../../library'
 import { createShaper, type Shape } from '../../shapes'
@@ -18,9 +19,11 @@ const reasonOf = (error: unknown) => (error instanceof Error ? error.message : S
 async function handle(message: ToWorker): Promise<void> {
   if (message.kind === 'project') {
     const shaper = await starting
-    project = keepSame(project, message.project)
-    drawings.forget(message.changed)
-    const shapes = copied(shaper.update(project, message.changed ?? undefined))
+    const before = project
+    project = keepSame(before, message.project)
+    const changed = before && differences(before, project)
+    drawings.forget(changed)
+    const shapes = copied(shaper.update(project, changed ?? undefined))
     reply({ kind: 'shapes', shapes }, buffersOf(shapes))
     // What an export needs is there before the connection can be lost.
     void import('jspdf').catch(() => undefined)

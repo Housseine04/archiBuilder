@@ -8,7 +8,7 @@ import { crossingsOf } from './crossings'
 import { shapesOf } from './joints'
 import { withoutRepeats, type Missing } from './missing'
 import { area, contains, signedArea, type Polygon } from './polygon'
-import { elementsOf, storeyWalls, structureOf, type StoreyWalls } from './walls'
+import { elementsOf, joinedWalls, structureOf, type JoinedWalls } from './walls'
 
 export interface RoomShape {
   id: Id
@@ -26,15 +26,15 @@ export interface RoomShape {
 /** Railings and walls without thickness run a little past their ends, so that they close against what they touch. */
 const PAST = 0.001
 
-/** The rooms of a storey. `outlines` are those of its walls. */
-export function roomShapes(project: Project, storeyId: Id, storey: StoreyWalls, outlines: Polygon[]): RoomShape[] {
+/** The rooms of a storey. */
+export function roomShapes(project: Project, storeyId: Id, storey: JoinedWalls): RoomShape[] {
   const rooms = elementsOf(project, storeyId, 'room')
   if (rooms.length === 0) return []
   const rule = project.settings.areaRule
   const walls =
     rule === 'structure-faces'
       ? shapesOf(structureOf(project, storey), storey.joints).map(outlineOf)
-      : outlines
+      : storey.outlines
   const pillars = elementsOf(project, storeyId, 'pillar').flatMap(({ outline }) => polygonOf(outline) ?? [])
   const solids = [...walls, ...pillars]
   const interior = [
@@ -76,10 +76,9 @@ export function survey(project: Project): Surveyed[] {
   const storeys = groupBy(Object.values(project.elements).filter(isAroundRooms), (element) => element.storey)
   return [...storeys].map(([id, elements]) => {
     return kept(elements[0]!, [assemblies, globals, levels, settings.areaRule, ...elements], () => {
-      const storey = storeyWalls(project, id)
-      const outlines = shapesOf(storey.bodies, storey.joints).map(outlineOf)
-      const crossings = crossingsOf(outlines.map((outline, i) => ({ id: storey.walls[i]!.id, outline })))
-      return { rooms: roomShapes(project, id, storey, outlines), crossings }
+      const storey = joinedWalls(project, id)
+      const crossings = crossingsOf(storey.outlines.map((outline, i) => ({ id: storey.walls[i]!.id, outline })))
+      return { rooms: roomShapes(project, id, storey), crossings }
     })
   })
 }

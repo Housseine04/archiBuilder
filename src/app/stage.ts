@@ -1,4 +1,5 @@
 import type { Id, Point } from '../core/types'
+import { find as entryOf } from '../core/values'
 import type { Shape } from '../shapes'
 import { GROUND } from '../view/constants'
 import type { Display, Mode, SavedCamera, Scene, StandardView, Viewer, Visitor } from '../view/types'
@@ -41,8 +42,8 @@ export interface Stage {
   /** Why the volume of an element is incomplete, in French. */
   incomplete(id: Id): string[]
   allIncomplete(): Id[]
-  /** Tells what was touched in the picture. */
-  onTouch(listener: (id: Id | null) => void): void
+  /** Tells what was touched in the picture. One listens, or nobody. */
+  onTouch(listener: ((id: Id | null) => void) | null): void
   /** Without a storey, the visit starts behind the front door. */
   enter(storey: Id | null, at?: Point): void
   leave(): void
@@ -53,7 +54,8 @@ export interface Stage {
   image: Viewer['image']
   /** Standard and saved views of the whole building, whatever is on the screen, which is then put back. */
   pictures(views: ReadonlyArray<StandardView | SavedView>, order: ImageOrder, progress: (share: number) => void): Promise<Blob[]>
-  glb(): Promise<Blob>
+  /** `names` says what the elements are called in the file. */
+  glb(names: ReadonlyMap<Id, string>): Promise<Blob>
   size(): { width: number; height: number }
   dispose(): void
 }
@@ -91,6 +93,12 @@ export function createStage(desk: Desk, selection: Selection): Stage {
   }
 
   selection.state.subscribe(() => show({ selected: selection.state.get().ids }))
+
+  // A storey that an undo took away is no longer shown alone.
+  desk.state.subscribe(() => {
+    const { storey } = state.get().display
+    if (storey !== null && !entryOf(desk.state.get().project.storeys, storey)) show({ storey: null })
+  })
 
   desk.onShapes((made) => {
     for (const [id, shape] of made) {
@@ -160,6 +168,12 @@ export function createStage(desk: Desk, selection: Selection): Stage {
     announce()
   }
 
+  function cover(next: boolean) {
+    isCovered = next
+    viewer?.cover(next)
+    look()
+  }
+
   const ready = () => {
     if (!viewer) throw new Error('The 3D view is not ready')
     return viewer
@@ -212,14 +226,13 @@ export function createStage(desk: Desk, selection: Selection): Stage {
       const floor = storey ?? (scene && groundOf(scene, stands))
       if (floor === null) return
       const place = at ? placeOn(stands, floor, at) : placeOn(stands, floor, null, entranceOf(desk.state.get().project, boxes, floor))
-      if (place) viewer?.enter(place)
+      if (!place) return
+      // The building has its place before one goes in, so that one comes out in front of it.
+      cover(false)
+      viewer?.enter(place)
     },
     leave: () => viewer?.leave(),
-    cover(next) {
-      isCovered = next
-      viewer?.cover(next)
-      look()
-    },
+    cover,
     walk: (forward, sideways) => viewer?.walk(forward, sideways),
     image: (options) => ready().image(options),
     async pictures(views, order, progress) {
@@ -241,7 +254,7 @@ export function createStage(desk: Desk, selection: Selection): Stage {
       }
       return images
     },
-    glb: () => ready().glb(),
+    glb: (names) => ready().glb(names),
     size: () => ({ width: canvas?.clientWidth || 1, height: canvas?.clientHeight || 1 }),
     dispose() {
       isGone = true

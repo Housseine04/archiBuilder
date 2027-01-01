@@ -1,14 +1,13 @@
 import { flatten } from '../core/path'
 import type { Element, Id, Opening, Path, Point, Project, Room, SectionLine, Wall } from '../core/types'
-import { resolve } from '../core/values'
+import { neighbour } from '../core/storeys'
+import { find, resolve } from '../core/values'
 import { modelOf, sizeOf } from '../library'
 import { area, assemblyThickness, type Polygon } from '../plan'
 import { arrange, edgesOf, union, type Arrangement, type Line } from '../plan/arrangement'
-import { outlineOf } from '../plan/body'
-import { shapesOf } from '../plan/joints'
 import { boxOf, type Box } from '../plan/polygon'
 import { polygonOf, terraceEdges } from '../plan/rooms'
-import { storeyWalls, type StoreyWalls } from '../plan/walls'
+import { joinedWalls, type StoreyWalls } from '../plan/walls'
 import { ribbon } from '../shapes/ribbon'
 import { angleOf, dot, gap, ofAngle, plus, times, towards, turned } from './plane'
 
@@ -63,6 +62,8 @@ export interface Scene {
   /** Points that a new line may start from: ends and corners of walls, of railings and of outlines. */
   corners: Array<{ at: Point; owner: Id }>
   openings: Map<Id, Opening[]>
+  /** The storey under this one, or null. What is drawn holds on to its walls too, so that the storeys stand on each other. */
+  below(): Scene | null
   /** The two directions of the building, from its longest walls. */
   axes: readonly [Point, Point]
   /** The walls of the storey, joined to each other. */
@@ -106,19 +107,24 @@ function makeScene(project: Project, storey: Id): Scene {
     ...Object.values(project.sections).map(sectionLine),
   ]
   const corners = elements.flatMap((element) => cornersOf(element).map((at) => ({ at, owner: element.id })))
-  const joined = once(() => storeyWalls(project, storey))
+  const joined = once(() => joinedWalls(project, storey))
   const outlines = once(() => {
-    const { walls, bodies, joints } = joined()
-    return new Map(shapesOf(bodies, joints).map((pieces, i) => [walls[i]!.id, outlineOf(pieces)]))
+    const { walls, outlines } = joined()
+    return new Map(walls.map(({ id }, i) => [id, outlines[i]!]))
   })
   const around = once((): Line[] => [
     ...[...outlines().values(), ...placed.flatMap(({ type, body }) => (type === 'pillar' && body ? [body] : []))].flatMap(edgesOf),
     ...joined().incomplete.map(({ wall }) => ({ points: flatten(wall.path, false), closed: false })),
   ])
+  const below = once(() => {
+    const own = find(project.storeys, storey)
+    const under = own && neighbour(project, own, -1)
+    return under ? sceneOf(project, under.id) : null
+  })
   const plates = placed.filter(({ type }) => type === 'slab' || type === 'roof' || type === 'lift' || type === 'footing' || type === 'pillar')
   return {
-    project, storey, placed, walls, edges, corners, openings, joined, outlines,
-    axes: axesOf(edges),
+    project, storey, placed, walls, edges, corners, openings, below, joined, outlines,
+    axes: edges.length > 0 ? axesOf(edges) : (below()?.axes ?? axesOf([])),
     closed: {
       interior: once(() => arrange(around())),
       terrace: once(() => arrange([...around(), ...terraceEdges(project, storey)])),

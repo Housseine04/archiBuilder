@@ -1,6 +1,7 @@
 import { apply } from '../../core'
 import { list, quoted } from '../../core/french'
 import { usersOf } from '../../core/links'
+import { levelAbove, storeysOf } from '../../core/storeys'
 import type { Command, Element, Id, Level, Point, Project, Storey } from '../../core/types'
 import { clean, find, known } from '../../core/values'
 import { storeyName } from '../projects/start'
@@ -8,23 +9,7 @@ import { given } from '../sharing'
 import { addLevel, newId } from './value-commands'
 import { kindsText } from './words'
 
-/** From the lowest to the highest. */
-export const storeysOf = (project: Project): Storey[] => Object.values(project.storeys).sort((a, b) => a.order - b.order)
 const elementsOf = (project: Project, storey: Id): Element[] => Object.values(project.elements).filter((element) => element.storey === storey)
-
-/** Where a storey ends: at the floor of the next one, or at the first level above it that no storey stands on. */
-export function levelAbove(project: Project, storey: Storey): Level | null {
-  const next = storeysOf(project).find(({ order }) => order > storey.order)
-  if (next) return find(project.levels, next.level) ?? null
-  const taken = new Set(Object.values(project.storeys).map(({ level }) => level))
-  const free = Object.values(project.levels).filter(({ id }) => !taken.has(id))
-  const floor = known(find(project.levels, storey.level)?.elevation)
-  const higher = free.flatMap((level) => {
-    const at = known(level.elevation)
-    return at !== undefined && floor !== undefined && at > floor ? [{ level, at }] : []
-  }).sort((a, b) => a.at - b.at)
-  return higher[0]?.level ?? (free.length === 1 && known(free[0]!.elevation) === undefined ? free[0]! : null)
-}
 
 export function heightOfStorey(project: Project, storey: Storey): number | null {
   const [floor, top] = [known(find(project.levels, storey.level)?.elevation), known(levelAbove(project, storey)?.elevation)]

@@ -22,6 +22,8 @@ export function listenKeys({ root, board, easel, ask }: Keys): () => void {
   }
 
   function down(event: KeyboardEvent) {
+    // Behind the list of the projects, nothing changes.
+    if (root.closest('[inert]')) return
     if (event.key === 'Alt') easel.aid({ isFree: true })
     if (event.key === 'Shift') easel.aid({ isStraight: true })
     if (isElsewhere(event.target) || event.metaKey || event.ctrlKey) return

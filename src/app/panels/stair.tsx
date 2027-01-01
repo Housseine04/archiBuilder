@@ -2,12 +2,11 @@ import { metres } from '../../core/french'
 import type { Stair } from '../../core/types'
 import { heightOf, resolve } from '../../core/values'
 import { useDesk } from '../context'
+import { CORNERS } from '../options'
 import { Choice } from '../parts/choice'
 import { useRefusal } from '../parts/refusal'
 import { common, setAll, type Some } from './common'
 import { useRun } from './run'
-
-const CORNERS = [{ value: 'steps', name: 'Marches tournantes' }, { value: 'landing', name: 'Palier' }] as const
 
 export function StairFields({ stairs }: { stairs: Some<Stair> }) {
   const project = useDesk((state) => state.project)
@@ -25,7 +24,7 @@ export function StairFields({ stairs }: { stairs: Some<Stair> }) {
       {turns && (
         <>
           <h4>Dans les angles</h4>
-          <Choice label="Dans les angles" options={CORNERS} value={corners} onChange={(next) => tell(run('Angles de l’escalier', setAll('elements', stairs, ['corners'], next)))} />
+          <Choice label="Dans les angles" options={CORNERS} value={corners} onChange={(next) => tell(run("Angles de l'escalier", setAll('elements', stairs, ['corners'], next)))} />
         </>
       )}
       {refusal}

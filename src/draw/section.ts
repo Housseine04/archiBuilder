@@ -11,6 +11,7 @@ import type { Body, Look as Surface, View } from './faces'
 import { groundMarks, heightMarks } from './heights'
 import { settingsOf, settle } from './label'
 import { lookOf, type Look } from './look'
+import { missingFor } from './missing'
 import { notesFor } from './notes'
 import { boxOf, drawingOf, line, type Box } from './paper'
 import { groundOf, WEIGHT } from './place'
@@ -37,7 +38,7 @@ export function sectionDrawing(project: Project, sectionId: Id, shapes: Readonly
   const section = find(project.sections, sectionId)
   const title = section?.name ?? 'Coupe'
   const scale = project.settings.scales.section
-  const missing = [...(section ? [] : ["Cette coupe n'existe plus."]), ...(scale === null ? ["Choisissez l'échelle des coupes."] : [])]
+  const missing = [...(section ? [] : ["Cette coupe n'existe plus."]), ...missingFor('section', project.settings)]
   if (!section || scale === null) return { id, title, missing }
 
   const mm = 1000 / scale

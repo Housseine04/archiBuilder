@@ -2,7 +2,7 @@ import { isObject } from './check'
 import { copyStorey } from './copy'
 import { Draft } from './draft'
 import { capital, elementName, fieldName, quoted } from './french'
-import { differences } from './outputs'
+import { accepted } from './outputs'
 import { entryOf, fieldOf, put, putSettings, refuse, Refused, remove, withField } from './put'
 import { answerTo } from './questions'
 import { commandProblem } from './shape'
@@ -23,7 +23,7 @@ export function apply(project: Project, commands: Command[], author: Author): Ac
       throw error
     }
   }
-  return { ok: true, project: draft.project, changed: differences(project, draft.project) }
+  return accepted(project, draft.project)
 }
 
 function applyOne(draft: Draft, command: Command, author: Author): void {

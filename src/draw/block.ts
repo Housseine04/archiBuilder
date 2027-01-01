@@ -96,7 +96,7 @@ export const columnBlock = (block: Block, box: Box, letters: Letters): Laid => f
 
 /** From left to right: the project, the added lines, what is still open, the north and the scale bar, the name of the drawing. */
 export const bandBlock = (block: Block, { minX, minY, maxX, maxY }: Box, letters: Letters): Laid => fitted(letters, (own) => {
-  const { by, font } = own
+  const { by } = own
   const whole = maxX - minX
   const widths = { people: whole * BAND.people, lines: block.lines.length > 0 ? whole * BAND.lines : 0, bar: block.bar !== null || block.north !== null ? whole * BAND.bar : 0, title: whole * BAND.title }
   const inside = (from: number, width: number): Box => ({ minX: from + PAD, maxX: from + width - BAND_PAD, minY: minY + BAND_PAD, maxY: maxY - BAND_PAD })

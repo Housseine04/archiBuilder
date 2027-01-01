@@ -83,7 +83,7 @@ export function listen(canvas: HTMLElement, hand: Hand): () => void {
 
   function down(event: PointerEvent) {
     event.preventDefault()
-    canvas.focus({ preventScroll: true })
+    canvas.focus({ preventScroll: true, focusVisible: false })
     const at = spotOf(event)
     const finger: Finger = { at, from: at, since: event.timeStamp, moved: false }
     if (event.pointerType === 'pen') {

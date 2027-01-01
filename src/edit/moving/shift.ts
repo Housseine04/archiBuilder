@@ -3,7 +3,7 @@ import { boxOf } from '../../plan/polygon'
 import { FINEST, HOLD, MOST_CORNERS } from '../limits'
 import { cross, dot, gap, minus, nearest, plus, rounded, times } from '../plane'
 import type { Scene } from '../scene'
-import { nearestAxis, stepOf } from '../snap'
+import { cornersBelow, nearestAxis, stepOf } from '../snap'
 import type { Overlay, Touch } from '../types'
 
 /** What moves as a whole, and what it can hold on to. */
@@ -33,7 +33,7 @@ export function shiftOf(scene: Scene, { corners, moving, only, hasFaces }: Moved
   if (hand.isFree || corners.length > MOST_CORNERS) return { by: steps, marks: [] }
 
   const still = [
-    ...scene.corners.flatMap(({ at, owner }) => (moving.has(owner) ? [] : [at])),
+    ...scene.corners.flatMap(({ at, owner }) => (moving.has(owner) ? [] : [at])), ...cornersBelow(scene),
     ...(hasFaces ? scene.faces().flatMap(({ from, owner }) => (moving.has(owner) ? [] : [from])) : []),
   ]
   if (directions.length === 2) {

@@ -1,9 +1,9 @@
 import { decimal } from '../../core/french'
+import { storeysOf } from '../../core/storeys'
 import type { Id, Project } from '../../core/types'
 import { clean, groupBy } from '../../core/values'
 import type { RoomShape } from '../../plan'
 import type { Cell, Table } from '../../tables'
-import { storeysOf } from './storey-commands'
 
 /** As it is written beside the name of a room, so that the sums agree with the figures that one reads. */
 const inHundredths = (area: number) => Math.round(area * 100) / 100

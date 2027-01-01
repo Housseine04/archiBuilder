@@ -1,20 +1,21 @@
 import { useEffect, useState } from 'react'
 import { find } from '../../core/values'
 import type { Element, ElementType, Height, Id, Opening, Param } from '../../core/types'
+import { unknownFrom } from '../../edit/heights'
 import type { Choices, ToolId } from '../../edit/types'
 import { useDesk } from '../context'
-import { useBench, useBoard, type Missing } from './bench'
+import { CORNERS, OPENING_KINDS, RAILING_STYLES } from '../options'
+import { useBench, useBoard } from './bench'
 import { Chosen } from './chosen'
-import { unknownFrom, UNKNOWN } from './choosing'
-import { AssemblySlot, CheckSlot, FigureSlot, HeightSlot, LevelSlot, Need, ToggleSlot, useMissing, ValueSlot } from './fields'
+import { UNKNOWN } from './choosing'
+import { AssemblySlot, CheckSlot, FigureSlot, HeightSlot, LevelSlot, NeedsAssembly, ToggleSlot, ValueSlot } from './fields'
 import { LineSign, Sign } from './icons'
 import { ItemChoices } from './item-choices'
 import { RoomChoices } from './room-choices'
 import { TOOLS } from './tools'
 
-const NEEDED: Partial<Record<ToolId, Missing[]>> = {
-  wall: ['assemblies', 'levels'], slab: ['assemblies', 'levels'], roof: ['assemblies', 'levels'], stair: ['levels'],
-}
+/** Tools that draw something made of layers. */
+const LAYERED: readonly ToolId[] = ['wall', 'slab', 'roof']
 
 type Choose = (change: Partial<Choices>) => void
 type Of<T extends ElementType> = Extract<Element, { type: T }>
@@ -30,11 +31,11 @@ export function ChoiceBar() {
   const choices = useBoard((state) => state.choices)
   const storey = useBoard((state) => state.storey)
   const level = useDesk(({ project }) => find(project.storeys, storey ?? '')?.level ?? null)
-  const missing = useMissing(NEEDED[tool] ?? [])
+  const hasAssembly = useDesk(({ project }) => Object.keys(project.assemblies).length > 0)
   const choose: Choose = (change) => board.choose(change)
   return (
     <div className="draft-choices" role="group" aria-label={`Choix : ${TOOLS.find(({ id }) => id === tool)!.name}`}>
-      {missing ? <Need what={missing} /> : level && <Fields key={tool} tool={tool} choices={choices} level={level} choose={choose} />}
+      {level && (LAYERED.includes(tool) && !hasAssembly ? <NeedsAssembly /> : <Fields key={tool} tool={tool} choices={choices} level={level} choose={choose} />)}
     </div>
   )
 }
@@ -60,7 +61,7 @@ function Fields({ tool, choices, level, choose }: { tool: ToolId; choices: Choic
     case 'room': return <RoomChoices room={choices.room} onChange={(room) => choose({ room })} />
     case 'item': return <ItemChoices item={choices.item} onChange={(item) => choose({ item })} />
     case 'select': return <Chosen />
-    case 'lift': case 'section': return <p className="draft-chosen">Rien à choisir d’avance pour cet outil.</p>
+    case 'lift': case 'section': return <p className="draft-chosen">Rien à choisir d'avance pour cet outil.</p>
   }
 }
 
@@ -87,10 +88,6 @@ function WallChoices({ wall, level, choose }: { wall: Choices['wall']; level: Id
   )
 }
 
-const KINDS = [
-  { value: 'window', name: 'Fenêtre' }, { value: 'door', name: 'Porte' }, { value: 'glazed', name: 'Baie' }, { value: 'void', name: 'Passage' },
-] as const
-
 /** A new door has a leaf, which the architect can turn before or after it is placed. */
 const LEAF: NonNullable<Opening['leaf']> = { hinge: 'start', side: 'left' }
 
@@ -106,7 +103,7 @@ function OpeningChoices({ opening, choose }: { opening: Choices['opening']; choo
   }
   return (
     <>
-      <ToggleSlot label="Type d'ouverture" options={KINDS} value={kind} onChange={take} />
+      <ToggleSlot label="Type d'ouverture" options={OPENING_KINDS} value={kind} onChange={take} />
       <FigureSlot label="Largeur" unit="m" param={width} paramOf={same((other) => other.width)} onChange={(next) => set({ width: next })} />
       <FigureSlot label="Hauteur" unit="m" param={height} paramOf={same((other) => other.height)} onChange={(next) => set({ height: next })} />
       <FigureSlot label="Allège" unit="m" param={sill} paramOf={same((other) => other.sill)} onChange={(next) => set({ sill: next })} />
@@ -160,8 +157,6 @@ function PlateChoices({ label, plate, level, onChange }: { label: string; plate:
   )
 }
 
-const CORNERS = [{ value: 'steps', name: 'Tournant' }, { value: 'landing', name: 'Palier' }] as const
-
 function StairChoices({ stair, level, choose }: { stair: Choices['stair']; level: Id; choose: Choose }) {
   // It can be drawn at once: all that is not given yet waits.
   useEffect(() => {
@@ -181,12 +176,10 @@ function StairChoices({ stair, level, choose }: { stair: Choices['stair']; level
   )
 }
 
-const STYLES = [{ value: 'bars', name: 'Barreaux' }, { value: 'glass', name: 'Verre' }, { value: 'solid', name: 'Plein' }] as const
-
 function RailingChoices({ railing, choose }: { railing: Choices['railing']; choose: Choose }) {
   return (
     <>
-      <ToggleSlot label="Style" options={STYLES} value={railing.style} onChange={(style) => choose({ railing: { ...railing, style } })} />
+      <ToggleSlot label="Style" options={RAILING_STYLES} value={railing.style} onChange={(style) => choose({ railing: { ...railing, style } })} />
       <FigureSlot label="Hauteur" unit="m" param={railing.height} paramOf={of('railing', ({ height }) => height)} onChange={(height) => choose({ railing: { ...railing, height } })} />
     </>
   )

@@ -6,6 +6,7 @@ import type { Shape } from '../shapes/types'
 import { viewTowards, type Look as Surface } from './faces'
 import { groundMarks, heightMarks } from './heights'
 import { lookOf } from './look'
+import { missingFor } from './missing'
 import { notesFor } from './notes'
 import { ringsByLook } from './outline'
 import { shownOutside } from './outside'
@@ -28,7 +29,7 @@ export function elevationDrawing(project: Project, elevationId: Id, shapes: Read
   const elevation = find(project.elevations, elevationId)
   const title = elevation?.name ?? 'Façade'
   const scale = project.settings.scales.elevation
-  const missing = [...(elevation ? [] : ["Cette façade n'existe plus."]), ...(scale === null ? ["Choisissez l'échelle des façades."] : [])]
+  const missing = [...(elevation ? [] : ["Cette façade n'existe plus."]), ...missingFor('elevation', project.settings)]
   if (!elevation || scale === null) return { id, title, missing }
 
   const mm = 1000 / scale

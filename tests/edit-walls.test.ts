@@ -149,6 +149,16 @@ describe('what holds the hand', () => {
   })
 })
 
+test('the walls of a storey stand on those of the storey below', () => {
+  // A slanted façade whose ends are at no whole step: 5 m at 45 degrees goes 3.5355 m along both axes.
+  const hand = site([wallAt('below', [[0, 0], [3.5355, 3.5355]], FACADE)])
+  hand.board.setStorey('first')
+  hand.board.setTool('wall')
+  hand.board.choose({ wall: FACADE })
+  hand.tap([0.03, 0.01], [3.52, 3.56])
+  expect(hand.walls()[1]).toEqual([[0, 0], [3.5355, 3.5355]])
+})
+
 describe('one wall after the other', () => {
   const start = (...more: Parameters<typeof site>) => {
     const hand = site(...more)

@@ -143,6 +143,23 @@ describe('floors and roofs', () => {
     expect(sorted(hand.all('slab')[0]!.outline.points)).toEqual([[0, 0], [0, 4], [6, 0], [6, 4]])
   })
 
+  test('the first floor of a storey without walls follows the façades under it, and the next one does not', () => {
+    const hand = site(BOX)
+    hand.board.setStorey('first')
+    hand.board.setTool('slab')
+    hand.board.choose({ slab: { assembly: 'floor', level: 'L1' } })
+    hand.tap([3, 2])
+    // The façades below end at 3.00 m, where the top of this floor is: it stays between them.
+    expect(sorted(hand.all('slab')[0]!.outline.points)).toEqual([[0, 0], [0, 4], [6, 0], [6, 4]])
+    hand.board.select([])
+    hand.undo()
+    hand.drag([0, 0], [3, 4])
+    hand.board.select([])
+    hand.tap([5, 2])
+    hand.board.back()
+    expect(hand.all('slab')).toHaveLength(1)
+  })
+
   test('an outline inside the selected floor is a hole', () => {
     const hand = site([slabAt('floor', [[0, 0], [6, 0], [6, 4], [0, 4]])])
     hand.board.select(['floor'])

@@ -109,6 +109,7 @@ small { display: block; font-size: 13px; color: var(--quiet); }
   padding: 10px 16px;
   border: 1px solid var(--ink);
   text-align: center;
+  color: var(--ink);
   background: var(--sheet);
 }
 .button.is-main { background: var(--accent); border-color: var(--accent); color: var(--sheet); }
@@ -169,6 +170,15 @@ small { display: block; font-size: 13px; color: var(--quiet); }
 main { position: relative; flex: 1; min-height: 0; }
 .bench { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: minmax(0, 1fr); height: 100%; }
 
+.bench > .draft { grid-area: 1 / 1; min-width: 0; }
+.bench.is-draft:not(.is-both) .picture { visibility: hidden; }
+/* The maquette beside the plan, above the panel: the plan stays where it is. */
+.bench.is-both { grid-template: 'plan picture rail' minmax(0, 1fr) 'plan panel rail' auto / minmax(0, 1fr) clamp(380px, 38%, 620px) auto; }
+.is-both > .draft { grid-area: plan; }
+.is-both > .picture { grid-area: picture; border-left: 1px solid var(--rule); }
+.is-both > .rail { grid-area: rail; }
+.is-both > .panel { grid-area: panel; width: auto; height: min(58vh, 620px); border-top: 1px solid var(--rule); }
+
 .picture { position: relative; grid-area: 1 / 1; min-width: 0; min-height: 0; overflow: hidden; }
 .picture canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; outline-offset: -3px; }
 /* A visitor walks with the keys wherever the keyboard is. */
@@ -206,6 +216,8 @@ main { position: relative; flex: 1; min-height: 0; }
 .rail button { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 66px; font-size: 12px; color: var(--quiet); }
 .rail button[aria-expanded='true'] { color: var(--accent); }
 .rail button[aria-expanded='true']::before { content: ''; position: absolute; inset: 8px auto 8px -1px; width: 2px; background: var(--accent); }
+.rail .rail-both { margin-bottom: 8px; border-bottom: 1px solid var(--rule); }
+.rail button[aria-pressed='true'] { color: var(--accent); }
 .rail-icon { position: relative; }
 .count {
   position: absolute;
@@ -401,7 +413,9 @@ main { position: relative; flex: 1; min-height: 0; }
 .zoom button + button { border-top: 1px solid var(--rule); }
 
 .before { width: min(480px, 100%); margin: 0 auto; padding: 32px 24px calc(32px + var(--bottom)); overflow-y: auto; }
-.before p { padding-bottom: 16px; }
+.before li { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.before li:first-child { border-top: 1px solid var(--rule); }
+.before .button { margin-top: 20px; }
 
 .progress { display: block; width: 100%; height: 3px; margin: 24px 0 16px; border: 0; appearance: none; background: var(--rule); }
 .progress::-webkit-progress-bar { background: var(--rule); }

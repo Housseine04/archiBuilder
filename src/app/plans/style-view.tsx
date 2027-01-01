@@ -1,12 +1,10 @@
 import { useMemo, useState } from 'react'
-import type { DrawingStyle } from '../../core/types'
+import type { DrawingStyle, Id } from '../../core/types'
 import { useDesk, useShelf, useWorkshop } from '../context'
-import { typeset } from '../number'
 import { Choice } from '../parts/choice'
-import { Dialog } from '../parts/dialog'
 import { Icon } from '../parts/icons'
 import { useRefusal } from '../parts/refusal'
-import { SettingsForm } from './settings-form'
+import { NotDrawn } from './before'
 import { SheetView } from './sheet-view'
 import { groupsOf, useSheets, type DrawingId } from './sheets'
 import { StyleChoices } from './style-choices'
@@ -17,7 +15,7 @@ import './style.css'
 const KINDS: Record<string, string> = { Plans: 'Plan', Coupes: 'Coupe', Façades: 'Façade' }
 
 /** The style of the drawings, beside a drawing that follows every choice. `from` is the one that was open. */
-export function StyleView({ from, onClose }: { from: DrawingId; onClose(): void }) {
+export function StyleView({ from, onDraw, onClose }: { from: DrawingId; onDraw(storey: Id | null): void; onClose(): void }) {
   const { desk, shelf } = useWorkshop()
   const project = useDesk((state) => state.project)
   const library = useShelf((state) => state.library)
@@ -30,7 +28,6 @@ export function StyleView({ from, onClose }: { from: DrawingId; onClose(): void 
   const [kind, setKind] = useState(() => groups.find(({ ids }) => ids.includes(from))?.name ?? groups[0]?.name ?? '')
   const open = (groups.find(({ name }) => name === kind) ?? groups[0])?.ids[0] ?? from
   const known = useSheets(groups, open).get(open)
-  const [isAsking, setIsAsking] = useState(false)
 
   function change(next: DrawingStyle | undefined): string | null {
     const to = next && tidied(next)
@@ -72,14 +69,8 @@ export function StyleView({ from, onClose }: { from: DrawingId; onClose(): void 
       </section>
       <section className="style-sheet" aria-label="Aperçu">
         {groups.length > 1 && <Choice label="Dessin montré" options={groups.map(({ name }) => ({ value: name, name: KINDS[name] ?? name }))} value={kind} onChange={setKind} />}
-        {known && ('sheet' in known ? <SheetView {...known} /> : (
-          <div className="before">
-            {known.missing.map((text) => <p key={text}>{typeset(text)}</p>)}
-            <button type="button" className="button" onClick={() => setIsAsking(true)}>Format et échelles</button>
-          </div>
-        ))}
+        {known && ('sheet' in known ? <SheetView {...known} /> : <NotDrawn {...known} onDraw={onDraw} />)}
       </section>
-      {isAsking && <Dialog title="Format et échelles" onClose={() => setIsAsking(false)}><SettingsForm onDone={() => setIsAsking(false)} /></Dialog>}
     </div>
   )
 }

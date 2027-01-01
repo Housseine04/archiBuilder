@@ -7,21 +7,23 @@ import { needsCopy, saveCopy, uncopiedText } from './projects/actions'
 import { ResetDialog } from './projects/projects'
 import { SettingsDialog } from './projects/settings-form'
 
-export type Tab = 'maquette' | 'visit' | 'plans'
+/** The visit is not a screen of its own: the maquette is seen from inside, and one comes back to where one was. */
+export type Screen = 'draft' | 'maquette' | 'plans'
+export type Tab = Screen | 'visit'
 
-const TABS: Array<{ id: Tab; name: string }> = [{ id: 'maquette', name: 'Maquette' }, { id: 'visit', name: 'Visite' }, { id: 'plans', name: 'Plans' }]
+const TABS: Array<{ id: Tab; name: string }> = [{ id: 'draft', name: 'Dessin' }, { id: 'maquette', name: 'Maquette' }, { id: 'visit', name: 'Visite' }, { id: 'plans', name: 'Plans' }]
 
 const TROUBLE = {
   refused: 'Changements non gardés sur cet appareil',
   overtaken: 'Projet modifié dans un autre onglet : votre dernier changement est à refaire',
 }
 
-export function TopBar({ tab, onTab }: { tab: Tab; onTab(tab: Tab): void }) {
+export function TopBar({ tab, onTab }: { tab: Screen; onTab(tab: Tab): void }) {
   const { desk } = useWorkshop()
   const canUndo = useDesk((state) => state.canUndo)
   const canRedo = useDesk((state) => state.canRedo)
   const keeping = useShelf((state) => state.keeping)
-  const picture = useStage((state) => state.picture)
+  const canVisit = useStage((state) => state.picture === 'shown' && state.canVisit)
   const bar = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -46,7 +48,7 @@ export function TopBar({ tab, onTab }: { tab: Tab; onTab(tab: Tab): void }) {
       <ProjectMenu />
       <nav className="tabs" aria-label="Écrans">
         {TABS.map(({ id, name }) => (
-          <button key={id} type="button" aria-current={id === tab ? 'page' : undefined} disabled={id === 'visit' && picture !== 'shown'} onClick={() => onTab(id)}>{name}</button>
+          <button key={id} type="button" aria-current={id === tab ? 'page' : undefined} disabled={id === 'visit' && !canVisit} onClick={() => onTab(id)}>{name}</button>
         ))}
       </nav>
       <div className="history">

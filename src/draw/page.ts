@@ -1,8 +1,9 @@
-import type { Project, Settings } from '../core/types'
+import type { Project } from '../core/types'
 import { known } from '../core/values'
 import { bandBlock, columnBlock, cornerBlock, PAD, type Block, type Laid } from './block'
 import type { Letters } from './block-parts'
 import { lookOf } from './look'
+import { missingForSheets } from './missing'
 import { line, moved, type Box } from './paper'
 import { atScale } from './remake'
 import { AIR, middleOf, SHEETS, space, type Format, type Place } from './sheets'
@@ -24,14 +25,6 @@ export function pageOf(project: Project, drawing: Drawing): Page | NotYet {
   const place: Spot = [middle[0] - drawing.width / 2, middle[1] - drawing.height / 2]
   const { marks, ...page } = sheet.page
   return { ...page, marks: [...moved(drawing.marks, place).map((mark) => (mark.kind === 'text' ? { ...mark, text: printable(mark.text).text } : mark)), ...marks] }
-}
-
-/** What the project has to say about its sheets before anything is placed on one. */
-export function missingForSheets({ sheetFormat, titleBlock }: Settings): string[] {
-  return [
-    ...(sheetFormat ? [] : ['Choisissez le format des feuilles.']),
-    ...(titleBlock ? [] : ['Complétez le cartouche : projet, client et auteur.']),
-  ]
 }
 
 /** A 3D view, or what `caption` names, on a sheet like those of the drawings. `width` and `height` only give its proportions. Null while `missingForSheets` is not empty. */

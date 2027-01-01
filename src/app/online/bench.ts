@@ -1,4 +1,3 @@
-import { differences } from '../../core/outputs'
 import { analyse, type Id, type Project } from '../../project'
 import type { Shape } from '../../shapes'
 import type { Desk, DeskState } from '../desk'
@@ -29,14 +28,14 @@ export function createBench(id: Id, start: Project, views: SavedView[]): Bench {
     },
     stopped: () => state.set({ isStopped: true }),
   })
-  engine.update(start, null)
+  engine.update(start)
 
   return {
     state,
     ask: engine.ask,
     show(project, change) {
       const before = state.get().project
-      if (project !== before) engine.update(project, differences(before, project))
+      if (project !== before) engine.update(project)
       state.set({ ...(project !== before && lookAt(project)), ...change })
     },
     retry() {

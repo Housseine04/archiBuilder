@@ -1,7 +1,8 @@
 import type { Box } from '../../plan/polygon'
-import { COLOUR, GLIDE, SLIDE, ZOOM_STEP } from '../draft/constants'
+import { COLOUR, SLIDE, ZOOM_STEP } from '../draft/constants'
 import { listen, type Tip } from '../draft/hands'
 import { around, carried, kept, recentred, type Size, type Spot, type View } from '../draft/view'
+import { createMotion } from '../parts/motion'
 import { createStore, type Store } from '../store'
 
 export type Pen = CanvasRenderingContext2D
@@ -52,7 +53,8 @@ export function createLightbox(frame: HTMLElement, canvas: HTMLCanvasElement, gu
   const state = createStore({ view: { x: 0, y: 0, scale: 1 } as View, size: { width: 0, height: 0 } as Size })
   const pen = canvas.getContext('2d')!
   let isWhole = true
-  let [asked, moving, timer] = [0, 0, 0]
+  let [asked, timer] = [0, 0]
+  const motion = createMotion()
   let held: { view: View; at: Spot } | null = null
   const viewNow = () => state.get().view
 
@@ -106,25 +108,9 @@ export function createLightbox(frame: HTMLElement, canvas: HTMLCanvasElement, gu
     ask()
     settle()
   }
-  function stop() {
-    cancelAnimationFrame(moving)
-    moving = 0
-  }
-  function glide([speedX, speedY]: Spot) {
-    let before = performance.now()
-    let left = 1
-    const step = (now: number) => {
-      const time = Math.min(50, now - before)
-      before = now
-      const view = viewNow()
-      show({ ...view, x: view.x + speedX * left * time, y: view.y + speedY * left * time })
-      left *= Math.exp(-time / GLIDE)
-      moving = Math.hypot(speedX, speedY) * left > 0.02 ? requestAnimationFrame(step) : 0
-    }
-    moving = requestAnimationFrame(step)
-  }
+  const slide = (dx: number, dy: number) => show({ ...viewNow(), x: viewNow().x + dx, y: viewNow().y + dy })
   const fit = () => {
-    stop()
+    motion.stop()
     if (state.get().size.width > 0) show(whole(guest.box(), state.get().size), true)
   }
 
@@ -139,16 +125,16 @@ export function createLightbox(frame: HTMLElement, canvas: HTMLCanvasElement, gu
       guest.abandon()
       fit()
     },
-    press: stop,
+    press: motion.stop,
     hold: (at) => { held = { view: viewNow(), at } },
     carry(at, factor) { if (held) show(carried(held.view, held.at, at, factor)) },
     letGo(speed) {
       held = null
-      if (Math.hypot(...speed) > 0.1) glide(speed)
+      motion.coast(speed, slide)
     },
     putBack() { if (held) show(held.view) },
     wheel(at, factor) {
-      stop()
+      motion.stop()
       show(around(viewNow(), at, factor))
     },
     fingerDraws: guest.fingerDraws,
@@ -158,7 +144,7 @@ export function createLightbox(frame: HTMLElement, canvas: HTMLCanvasElement, gu
   const watcher = new ResizeObserver(() => {
     const [before, after] = [state.get().size, { width: frame.clientWidth, height: frame.clientHeight }]
     if (after.width === 0 || after.height === 0 || (after.width === before.width && after.height === before.height)) return
-    stop()
+    motion.stop()
     const ratio = Math.min(devicePixelRatio || 1, FINEST)
     canvas.width = Math.round(after.width * ratio)
     canvas.height = Math.round(after.height * ratio)
@@ -174,7 +160,6 @@ export function createLightbox(frame: HTMLElement, canvas: HTMLCanvasElement, gu
     const { view, size } = state.get()
     show(around(view, [size.width / 2, size.height / 2], factor))
   }
-  const slide = (dx: number, dy: number) => show({ ...viewNow(), x: viewNow().x + dx, y: viewNow().y + dy })
   const key = (event: KeyboardEvent) => {
     const does: Record<string, () => void> = {
       '+': () => zoom(ZOOM_STEP), '=': () => zoom(ZOOM_STEP), '-': () => zoom(1 / ZOOM_STEP), 0: fit,
@@ -199,7 +184,7 @@ export function createLightbox(frame: HTMLElement, canvas: HTMLCanvasElement, gu
     slide,
     dispose() {
       hands.dispose()
-      stop()
+      motion.stop()
       cancelAnimationFrame(asked)
       clearTimeout(timer)
       watcher.disconnect()

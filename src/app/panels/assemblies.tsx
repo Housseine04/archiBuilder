@@ -6,12 +6,14 @@ import { NameDialog } from '../parts/name-dialog'
 import { counted, followers } from '../sharing'
 import { addAssembly, totalOf } from './assembly-commands'
 import { assemblyPage } from './assembly'
-import { usePanel } from './pages'
+import { usePanel, type Page } from './pages'
 import { useRun } from './run'
 import { newId } from './value-commands'
 
+export const assembliesPage: Page = { title: () => 'Compositions', view: <AssembliesPage /> }
+
 /** What walls, floors and roofs are made of. */
-export function AssembliesPage() {
+function AssembliesPage() {
   const project = useDesk((state) => state.project)
   const { open } = usePanel()
   const run = useRun()

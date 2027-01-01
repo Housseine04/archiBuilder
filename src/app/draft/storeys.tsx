@@ -1,20 +1,17 @@
+import { storeysOf } from '../../core/storeys'
 import { useDesk } from '../context'
 import { Icon } from '../parts/icons'
 import { useBench, useBoard } from './bench'
-import { onStorey, storeysOf } from './choosing'
+import { goToStorey } from './follow'
 
 /** The storeys as they stand, the highest first. */
 export function Storeys({ onStoreys }: { onStoreys(): void }) {
   const { board } = useBench()
   const project = useDesk((state) => state.project)
   const storey = useBoard((state) => state.storey)
-  const storeys = storeysOf(project)
-  function goTo(next: string) {
-    if (next === storey) return
-    board.choose(onStorey(project, board.state().choices, storey, next))
-    board.setStorey(next)
-  }
-  return (
+  const storeys = storeysOf(project).reverse()
+  const goTo = (next: string) => goToStorey(board, project, next)
+  return storeys.length > 0 && (
     <nav className="draft-storeys" aria-label="Étages">
       <ul>
         {storeys.map(({ id, name }) => <li key={id}><button type="button" aria-pressed={id === storey} title={name} onClick={() => goTo(id)}>{name}</button></li>)}

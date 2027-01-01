@@ -128,6 +128,17 @@ describe('fingers only navigate', () => {
     near(toPlan(view(), [650, 350]), held[1]!)
   })
 
+  test('the plan comes back where it was left', () => {
+    const { easel, board } = start()
+    expect(easel.dispose()).toBeNull()
+    const other = createScreen(board)
+    other.finger().down([300, 300]).move([460, 380]).up()
+    other.draw()
+    const left = other.view()
+    const back = createScreen(board, other.easel.dispose())
+    expect(back.view()).toEqual(left)
+  })
+
   test('touched twice, the whole plan comes back', () => {
     const { finger, view, easel, wait, draw } = start({ wall: [[0, 0], [4, 0]] })
     easel.show({ marks: [], labels: [], box: { minX: 0, minY: -0.1, maxX: 4, maxY: 0.1 } }, [])

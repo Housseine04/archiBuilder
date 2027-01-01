@@ -97,7 +97,7 @@ export function listen(plan: HTMLElement, hand: Hand): Hands {
 
   function down(event: PointerEvent) {
     event.preventDefault()
-    plan.focus({ preventScroll: true })
+    plan.focus({ preventScroll: true, focusVisible: false })
     const { pointerType, timeStamp: time } = event
     if (pointerType === 'pen') {
       penSeen = time

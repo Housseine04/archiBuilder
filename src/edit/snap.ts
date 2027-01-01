@@ -62,12 +62,16 @@ export function snap(scene: Scene, touch: Touch, aim: Aim = {}): Snap {
   return onEdge(scene, touch, aim, guide) ?? inSpace(scene, touch, aim, guide)
 }
 
-function* cornersFor({ corners }: Scene, { left, moving, own }: Aim): Iterable<Point> {
-  for (const { at, owner } of corners) {
+function* cornersFor(scene: Scene, { left, moving, own }: Aim): Iterable<Point> {
+  for (const { at, owner } of scene.corners) {
     if (left ? gap(left, at) > JOINED : !moving?.has(owner)) yield at
   }
+  yield* cornersBelow(scene)
   yield* own ?? []
 }
+
+/** Of the walls of the storey below. */
+export const cornersBelow = (scene: Scene): Point[] => [...scene.below()?.walls.values() ?? []].flatMap(({ wall }) => wall.path.points)
 
 /** The corners of the walls as they are drawn, with their thickness. */
 function* outsideCorners(scene: Scene, { moving }: Aim): Iterable<Point> {
@@ -114,7 +118,7 @@ function edgesNear(scene: Scene, hand: Point, reach: number, { hasFaces, moving 
     const on = nearestOn(hand, edge.from, edge.to)
     return on.gap <= limit ? [{ edge, ...on }] : []
   })
-  const found = within(scene.edges, reach)
+  const found = [...within(scene.edges, reach), ...within(scene.below()?.edges ?? [], reach)]
   if (hasFaces) found.push(...within(scene.faces(), reach))
   else {
     for (const place of scene.walls.values()) {

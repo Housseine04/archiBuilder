@@ -1,11 +1,12 @@
 import type { Assembly, Element, ElementType, Id, Layer, Opening, Point, Project, Wall } from '../core/types'
+import { memo } from '../core/memo'
 import { byId, find, groupBy, resolve, wallHeight } from '../core/values'
 import { layersOf, merge, outlineOf, spanOf, widthOf, type Body, type Piece } from './body'
 import { joinWalls, shapesOf, type Joint } from './joints'
 import { causeOf, withoutRepeats, type Missing } from './missing'
 import { lengthOf } from '../core/geometry'
 import { segmentsOf } from '../core/path'
-import type { Polygon } from './polygon'
+import { isSame, type Polygon } from './polygon'
 import { stripOf } from './strip'
 
 /** Ends this close are the same point. */
@@ -43,6 +44,12 @@ export interface StoreyWalls {
   bodies: Body[]
   joints: [Joint, Joint][]
   incomplete: { wall: Wall; missing: Missing[] }[]
+}
+
+/** The same walls, cut where they meet. */
+export interface JoinedWalls extends StoreyWalls {
+  pieces: Piece[][]
+  outlines: Polygon[]
 }
 
 type Of<T extends ElementType> = Extract<Element, { type: T }>
@@ -107,25 +114,50 @@ export function storeyWalls(project: Project, storeyId: Id): StoreyWalls {
   return result
 }
 
-/** The shape of each wall of a storey, or only of the wanted one. */
-export function wallShapes(project: Project, storey: StoreyWalls, only?: Id): Map<Id, WallShape> {
-  const shapes = new Map<Id, WallShape>()
-  for (const { wall, missing } of storey.incomplete) shapes.set(wall.id, { ok: false, missing })
-  const openings = groupBy(
-    Object.values(project.elements).filter((element) => element.type === 'opening'),
-    (opening) => opening.wall,
-  )
-  const cut = shapesOf(storey.bodies, storey.joints)
-  storey.walls.forEach((wall, i) => {
-    if (only !== undefined && wall.id !== only) return
-    shapes.set(wall.id, shapeOf(project, wall, storey.bodies[i]!, cut[i]!, openings.get(wall.id) ?? []))
-  })
-  return shapes
+const keptJoined = memo<Wall, JoinedWalls>()
+const keptOutlines = new WeakMap<Wall, Polygon>()
+const keptShapes = memo<Wall, ReadonlyMap<Id, WallShape>>()
+const keptShape = memo<Wall, WallShape>()
+
+/** The rooms, the drawings and the volumes all start here, so the joints of a storey are worked out once for each change of its walls. */
+export function joinedWalls(project: Project, storeyId: Id): JoinedWalls {
+  const all = elementsOf(project, storeyId, 'wall')
+  const make = () => {
+    const storey = storeyWalls(project, storeyId)
+    const pieces = shapesOf(storey.bodies, storey.joints)
+    return { ...storey, pieces, outlines: pieces.map((piece, i) => steady(storey.walls[i]!, outlineOf(piece))) }
+  }
+  return all[0] ? keptJoined(all[0], [project.assemblies, project.globals, project.levels, ...all], make) : make()
 }
 
-function shapeOf(project: Project, wall: Wall, body: Body, pieces: Piece[], openings: Opening[]): WallShape {
+/** The outline that a wall had before, when it is still the same: what was made from it is then still right. */
+function steady(wall: Wall, outline: Polygon): Polygon {
+  const before = keptOutlines.get(wall)
+  if (before && isSame(before, outline)) return before
+  keptOutlines.set(wall, outline)
+  return outline
+}
+
+/** The shape of each wall of a storey, with its openings. */
+export function wallShapes(project: Project, storeyId: Id): ReadonlyMap<Id, WallShape> {
+  const joined = joinedWalls(project, storeyId)
+  const make = () => {
+    const openings = groupBy(elementsOf(project, storeyId, 'opening'), (opening) => opening.wall)
+    return new Map<Id, WallShape>([
+      ...joined.incomplete.map(({ wall, missing }): [Id, WallShape] => [wall.id, { ok: false, missing }]),
+      ...joined.walls.map((wall, i): [Id, WallShape] => {
+        const own = openings.get(wall.id) ?? []
+        const inputs = [joined.outlines[i], project.assemblies, project.globals, project.levels, ...own]
+        return [wall.id, keptShape(wall, inputs, () => shapeOf(project, wall, joined.bodies[i]!, joined.pieces[i]!, joined.outlines[i]!, own))]
+      }),
+    ])
+  }
+  const [first] = elementsOf(project, storeyId, 'wall')
+  return first ? keptShapes(first, [joined, project.globals, ...elementsOf(project, storeyId, 'opening')], make) : make()
+}
+
+function shapeOf(project: Project, wall: Wall, body: Body, pieces: Piece[], outline: Polygon, openings: Opening[]): WallShape {
   const { offsets } = body
-  const outline = outlineOf(pieces)
   const cut = pieces.map((piece) => layersOf(piece, offsets))
   const layers = find(project.assemblies, wall.assembly)!.layers.flatMap((layer, k) => {
     const polygon = merge(cut.flatMap((polygons) => polygons[k] ?? []))

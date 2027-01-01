@@ -55,6 +55,9 @@ const GAP = 6
 export const overlap = (a: Around, b: Around, gap = 0): boolean =>
   a.left < b.right + gap && a.right > b.left - gap && a.top < b.bottom + gap && a.bottom > b.top - gap
 
+/** Under the middle of the plan, where the figures of a tool are too. */
+export const atFoot = (own: Size, size: Size): Spot => [Math.max(EDGE, (size.width - own.width) / 2), size.height - own.height - EDGE]
+
 /** Above what it belongs to, because the hand comes from below. Under it, or at the top of the plan, when there is no room. */
 export function barAt({ left, top, right, bottom }: Around, own: Size, size: Size, tip: Spot | null, figures: readonly Around[] = []): Spot {
   const x = Math.max(EDGE, Math.min((left + right) / 2 - own.width / 2, size.width - own.width - EDGE))

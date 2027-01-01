@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { firstStorey, isUnknown, levelAbove, onStorey, sharedFor, storeysOf, UNKNOWN, unknownFrom } from '../src/app/draft/choosing'
+import { firstStorey, isUnknown, onStorey, sharedFor, UNKNOWN } from '../src/app/draft/choosing'
+import { levelAbove, storeysOf } from '../src/core/storeys'
+import { unknownFrom } from '../src/edit/heights'
 import type { Choices } from '../src/edit/types'
 import { emptyProject } from '../src/project'
 import { sampleVilla } from '../src/samples/villa'
@@ -17,13 +19,13 @@ const CHOICES: Choices = {
 
 describe('the storeys', () => {
   test('stand as in the building, and the drawing begins on the ground floor', () => {
-    expect(storeysOf(VILLA).map(({ name }) => name)).toEqual(['R+2', 'R+1', 'RDC'])
+    expect(storeysOf(VILLA).map(({ name }) => name)).toEqual(['RDC', 'R+1', 'R+2'])
     expect(firstStorey(VILLA)).toBe(ground.id)
     expect(firstStorey(emptyProject('new', 'Essai'))).toBeNull()
   })
 
   test('the level above the ground floor is the floor of the first storey', () => {
-    expect(levelAbove(VILLA, ground.level)).toBe(first.level)
+    expect(levelAbove(VILLA, ground)?.id).toBe(first.level)
   })
 })
 
@@ -36,7 +38,7 @@ describe('the choices on another storey', () => {
   })
 
   test('a height without a counterpart there is unknown again, never invented', () => {
-    const top = Object.values(VILLA.levels).find(({ id }) => levelAbove(VILLA, id) === null)!
+    const top = levelAbove(VILLA, storeysOf(VILLA).at(-1)!)!
     const project = { ...VILLA, storeys: { ...VILLA.storeys, attic: { ...second, id: 'attic', order: 9, level: top.id } } }
     const wall = onStorey(project, { ...CHOICES, wall: { ...CHOICES.wall!, top: { level: first.level } } }, ground.id, 'attic').wall!
     expect(wall.base).toEqual({ level: top.id })

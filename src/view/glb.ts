@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, Group, Mesh, MeshStandardMaterial, RepeatWrapping, Scene as World, SRGBColorSpace, type Texture } from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
-import type { ElementType, Finish, Id } from '../core/types'
+import type { Finish, Id } from '../core/types'
 import type { Piece, Shape } from '../shapes/types'
 import { GLASS_TINT, NEUTRAL } from './constants'
 import { skinOf } from './crease'
@@ -9,13 +9,8 @@ import type { Scene, TextureSource } from './types'
 const PIXELS = 512
 const PLAIN = new Set<Finish['pattern']>(['plain', 'metal', 'glass'])
 
-const NAMES: Record<ElementType, string> = {
-  wall: 'Mur', opening: 'Ouverture', slab: 'Dalle', roof: 'Toiture', stair: 'Escalier', pillar: 'Poteau', railing: 'Garde-corps',
-  lift: 'Ascenseur', footing: 'Fondation', room: 'Pièce', item: 'Mobilier',
-}
-
 /** The building for other software: in metres, y up, a group for each storey, a name for each element and each finish. */
-export async function makeGlb(shapes: Iterable<Shape>, scene: Scene, texture: TextureSource): Promise<Blob> {
+export async function makeGlb(shapes: Iterable<Shape>, names: ReadonlyMap<Id, string>, scene: Scene, texture: TextureSource): Promise<Blob> {
   const finishes = new Map(scene.finishes.map((finish) => [finish.id, finish]))
   const materials = new Map<string, MeshStandardMaterial>()
   const textures: Texture[] = []
@@ -70,7 +65,7 @@ export async function makeGlb(shapes: Iterable<Shape>, scene: Scene, texture: Te
     if (shape.incomplete.length > 0) missing.push(...shape.incomplete)
     if (shape.pieces.length === 0) continue
     const element = new Group()
-    element.name = `${NAMES[shape.type]} ${shape.id}`
+    element.name = names.get(shape.id) ?? ''
     // One mesh for each finish: most software cannot show several on one.
     const looks = new Map<MeshStandardMaterial, Piece[]>()
     for (const piece of shape.pieces) {

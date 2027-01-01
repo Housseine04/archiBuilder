@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useDesk, useStage, useWorkshop } from '../context'
 import { Icon } from '../parts/icons'
 import { groupsOf } from '../plans/sheets'
-import { isIncomplete } from '../plans/settings-form'
+import { awaited } from '../plans/before'
 import { Visit } from '../visit/visit'
 import { GuestPlans } from './guest-plans'
 
@@ -15,7 +15,7 @@ export function GuestProject() {
   const mode = useStage((state) => state.mode)
   const picture = useStage((state) => state.picture)
   const [tab, setTab] = useState<Exclude<Tab, 'visit'>>('maquette')
-  const groups = useMemo(() => (isIncomplete(project.settings) ? [] : groupsOf(project)), [project])
+  const groups = useMemo(() => (awaited(project).length > 0 ? [] : groupsOf(project)), [project])
   const isVisit = mode === 'visit'
   const tabs: Array<{ id: Tab; name: string }> = [{ id: 'maquette', name: 'Maquette' }, { id: 'visit', name: 'Visite' }, ...(groups.length > 0 ? [{ id: 'plans' as const, name: 'Plans' }] : [])]
 

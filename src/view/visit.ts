@@ -3,7 +3,7 @@ import { contains } from '../plan/polygon'
 import { EYE_HEIGHT, FIELD, VISITOR } from './constants'
 import { along, axesOf, RAD, turnTo, type Spot3, type View } from './frame'
 import { findPath } from './path'
-import type { Scene, Visitor } from './types'
+import type { Scene } from './types'
 import type { Floor } from './walk'
 
 /** Times in milliseconds in which the visitor reaches two thirds of the speed asked for, or of the new height. */

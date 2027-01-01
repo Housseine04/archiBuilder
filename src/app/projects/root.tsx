@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import type { Id } from '../../core/types'
-import { App } from '../app'
 import { createWorkshop, disposeOf, WorkshopContext, type Workshop } from '../context'
 import { blank } from '../desk'
 import { EXAMPLES, type ExampleId } from '../examples'
@@ -11,6 +10,9 @@ import { useStore } from '../store'
 import { Projects } from './projects'
 import { troubleOf, type Trouble } from './trouble'
 import './projects.css'
+
+const loadApp = () => import('../app')
+const App = lazy(() => loadApp().then((made) => ({ default: made.App })))
 
 /** The last project that was open, or null when there is none. */
 function lastOf(shelf: Shelf): Kept | null {
@@ -54,6 +56,8 @@ export function Root({ shelf }: { shelf: Shelf }) {
     const last = lastOf(shelf)
     if (last) show(last.id)
     else setIsListing(true)
+    // A project opens at once, also when the connection is lost in the meantime.
+    void loadApp().catch(() => undefined)
   }, [])
 
   useEffect(() => { if (isGone) drop() }, [isGone])
@@ -63,7 +67,7 @@ export function Root({ shelf }: { shelf: Shelf }) {
       {workshop && (
         <WorkshopContext value={workshop}>
           <div className="open-project" inert={isListing}>
-            <Failure key={open} onLeave={drop}><App /></Failure>
+            <Failure key={open} onLeave={drop}><Suspense fallback={<p className="loading" role="status">Chargement du projet</p>}><App /></Suspense></Failure>
           </div>
         </WorkshopContext>
       )}

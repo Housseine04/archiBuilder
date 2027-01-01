@@ -4,7 +4,7 @@ import { sampleVilla } from '../src/samples/villa'
 import { createShaper } from '../src/shapes'
 import { SKIN } from '../src/shapes/display'
 import type { Piece, Shape } from '../src/shapes/types'
-import { add, done, given, set, unknown } from './core-sample'
+import { done, given, set, unknown } from './core-sample'
 import { at, box, element, extent, isClosed, opening, path, pieces, project, shapesOf, volume, wall } from './shapes-building'
 
 const FINISHES = { floor: 'oak', walls: 'plaster', ceiling: 'render' }

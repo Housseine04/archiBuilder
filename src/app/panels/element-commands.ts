@@ -1,12 +1,12 @@
 import { elementName, quoted } from '../../core/french'
 import { contentsOf } from '../../core/shape'
 import type { Rule } from '../../core/check'
+import { levelAbove } from '../../core/storeys'
 import type { Command, Element, Field, Height, Id, Opening, Project, Storey, Wall } from '../../core/types'
 import { find } from '../../core/values'
 import { commandsFor } from '../../edit/change'
 import { reversed } from '../../edit/openings'
 import { setAll, type Some } from './common'
-import { levelAbove } from './storey-commands'
 import type { Place } from './value-commands'
 import { kindsText } from './words'
 

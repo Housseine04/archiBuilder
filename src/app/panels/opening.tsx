@@ -1,6 +1,7 @@
 import type { Opening } from '../../core/types'
 import { find } from '../../core/values'
 import { useDesk } from '../context'
+import { OPENING_KINDS } from '../options'
 import { Choice } from '../parts/choice'
 import { NumberField } from '../parts/number-field'
 import { useRefusal } from '../parts/refusal'
@@ -10,8 +11,6 @@ import { toKind } from './element-commands'
 import { FinishPicker } from './finish'
 import { usePanel } from './pages'
 import { useRun } from './run'
-
-const KINDS = [{ value: 'window', name: 'Fenêtre' }, { value: 'glazed', name: 'Baie' }, { value: 'door', name: 'Porte' }, { value: 'void', name: 'Passage' }] as const
 
 export function OpeningFields({ openings }: { openings: Some<Opening> }) {
   const run = useRun()
@@ -23,7 +22,7 @@ export function OpeningFields({ openings }: { openings: Some<Opening> }) {
   return (
     <section>
       {openings.length === 1 && wall && <button type="button" className="link" onClick={() => select([wall.id])}>Dans : {wall.name || 'son mur'}</button>}
-      <Choice label="Type d'ouverture" options={KINDS} value={kind} onChange={(next) => tell(run(KINDS.find(({ value }) => value === next)!.name, toKind(openings, next)))} />
+      <Choice label="Type d'ouverture" options={OPENING_KINDS} value={kind} onChange={(next) => tell(run(OPENING_KINDS.find(({ value }) => value === next)!.name, toKind(openings, next)))} />
       {(kind === 'window' || kind === 'glazed') && (
         <NumberField
           label="Vantaux" value={panels} unit="count" empty="divers" isPlain={panels === null}

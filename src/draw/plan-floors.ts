@@ -1,3 +1,4 @@
+import { neighbour } from '../core/storeys'
 import type { Id } from '../core/types'
 import { heightOf } from '../core/values'
 import type { Polygon } from '../plan'
@@ -6,7 +7,6 @@ import { polygonOf } from '../plan/rooms'
 import { edgesOutside } from './cut-marks'
 import { line } from './paper'
 import type { PlanStorey } from './plan-storey'
-import { neighbour } from './project'
 import { region, ringsOf } from './region'
 import type { Mark } from './types'
 

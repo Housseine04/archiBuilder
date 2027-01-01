@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { around, barOf, carried, kept, recentred, toPlan, toScreen, whole, type View } from '../src/app/draft/view'
+import { around, barOf, carried, kept, recentred, revealed, toPlan, toScreen, whole, type View } from '../src/app/draft/view'
 
 /** The origin of the plan is 100 px from the left and 500 px from the top, and one metre takes 50 px. */
 const VIEW: View = { x: 100, y: 500, scale: 50 }
@@ -42,6 +42,17 @@ describe('the plan on the screen', () => {
     expect(view.scale).toBeCloseTo(100, 6)
     near(toScreen(view, [0, 0]), [56, 656])
     near(toScreen(view, [10, 5]), [1056, 156])
+  })
+
+  test('what is chosen elsewhere comes into sight, no closer than before', () => {
+    const size = { width: 1000, height: 800 }
+    expect(revealed(VIEW, { minX: 2, minY: 2, maxX: 4, maxY: 4 }, size)).toBe(VIEW)
+    // 30 m away: its middle, (31, 3), comes to the middle of the screen.
+    const far = revealed(VIEW, { minX: 30, minY: 2, maxX: 32, maxY: 4 }, size)
+    expect(far.scale).toBe(50)
+    near(toScreen(far, [31, 3]), [500, 400])
+    // 40 m wide, with 56 px free on each side: (1000 − 112) / 40 = 22.2 px per metre.
+    expect(revealed(VIEW, { minX: 0, minY: 0, maxX: 40, maxY: 10 }, size).scale).toBeCloseTo(22.2, 6)
   })
 
   test('a screen that turns keeps what was in its middle', () => {

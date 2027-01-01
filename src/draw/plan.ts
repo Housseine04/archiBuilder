@@ -1,5 +1,6 @@
 import { capital, elementName } from '../core/french'
 import { memo } from '../core/memo'
+import { neighbour } from '../core/storeys'
 import type { Id, Param, Project, Room, Storey } from '../core/types'
 import { find, resolve } from '../core/values'
 import { flatten, projectRooms, type Polygon, type RoomShape } from '../plan'
@@ -8,6 +9,7 @@ import { cutMarks, outlines, toneOf } from './cut-marks'
 import { symbolOf } from './furniture'
 import type { Row } from './label'
 import { lookOf, type Look } from './look'
+import { missingFor } from './missing'
 import { notesFor } from './notes'
 import { boxOf, drawingOf, grown, line, words, type Box } from './paper'
 import { groundOf, WEIGHT, type Ground } from './place'
@@ -18,7 +20,6 @@ import { outsideChains, outsideOf } from './plan-sizes'
 import { planStorey, type PlanStorey } from './plan-storey'
 import { structureCut, structureOf, uncutMarks, type PlanStructure } from './plan-walls'
 import { wayMarks, waysOf } from './plan-ways'
-import { neighbour } from './project'
 import { remakable } from './remake'
 import { roomKey, type Around, type KeyedRoom } from './room-key'
 import { reachOf, sectionMarks } from './section-marks'
@@ -35,11 +36,7 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   const storey = find(project.storeys, storeyId)
   const title = storey ? `Plan ${storey.name}` : 'Plan'
   const { scales: { plan: scale }, planCut } = project.settings
-  const missing = [
-    ...(storey ? [] : ["Cet étage n'existe plus."]),
-    ...(scale === null ? ["Choisissez l'échelle des plans."] : []),
-    ...(planCut === null ? ['Choisissez la hauteur à laquelle les plans sont coupés.'] : []),
-  ]
+  const missing = [...(storey ? [] : ["Cet étage n'existe plus."]), ...missingFor('plan', project.settings)]
   if (!storey || scale === null || planCut === null) return { id, title, missing }
 
   const mm = 1000 / scale

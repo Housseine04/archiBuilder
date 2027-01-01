@@ -1,32 +1,24 @@
 import type { Point } from '../../core/types'
 import type { Box } from '../../plan/polygon'
+import { scaledAt, type View } from '../parts/motion'
 import { EDGE, SCALE } from './constants'
 
+export type { View }
 export type Spot = readonly [x: number, y: number]
-
-/** What is on the screen: the origin of the plan, in pixels from the top left corner, and the pixels for one metre. */
-export interface View {
-  x: number
-  y: number
-  scale: number
-}
 
 export interface Size {
   width: number
   height: number
 }
 
-/** On a plan, y goes up. On a screen, it goes down. */
+/** The scale of a plan is in pixels for one metre, and y goes up on it. On a screen, it goes down. */
 export const toScreen = ({ x, y, scale }: View, [px, py]: Point): Spot => [x + px * scale, y - py * scale]
 export const toPlan = ({ x, y, scale }: View, [sx, sy]: Spot): Point => [(sx - x) / scale, (y - sy) / scale]
 
 const within = (scale: number) => Math.min(SCALE.close, Math.max(SCALE.far, scale))
 
 /** Larger or smaller, and what is under `at` stays there. */
-export function around({ x, y, scale }: View, [ax, ay]: Spot, factor: number): View {
-  const next = within(scale * factor)
-  return { scale: next, x: ax - ((ax - x) * next) / scale, y: ay - ((ay - y) * next) / scale }
-}
+export const around = (view: View, at: Spot, factor: number): View => scaledAt(view, at, within(view.scale * factor))
 
 /** What was under `from` comes under `to`, that many times larger. */
 export function carried(view: View, from: Spot, to: Spot, factor: number): View {
@@ -39,6 +31,17 @@ export function whole({ minX, minY, maxX, maxY }: Box, { width, height }: Size):
   const edge = Math.min(EDGE, width / 10, height / 10)
   const scale = within(Math.min((width - 2 * edge) / Math.max(maxX - minX, 0.01), (height - 2 * edge) / Math.max(maxY - minY, 0.01)))
   return { scale, x: width / 2 - ((minX + maxX) / 2) * scale, y: height / 2 + ((minY + maxY) / 2) * scale }
+}
+
+/** Brings a part of the plan into sight, no closer than now. The same view when it is in sight already. */
+export function revealed(view: View, box: Box, size: Size): View {
+  const [left, top] = toScreen(view, [box.minX, box.maxY])
+  const [right, bottom] = toScreen(view, [box.maxX, box.minY])
+  const edge = Math.min(EDGE, size.width / 10, size.height / 10)
+  if (left >= edge && top >= edge && right <= size.width - edge && bottom <= size.height - edge) return view
+  const around = whole(box, size)
+  const scale = Math.min(view.scale, around.scale)
+  return { scale, x: size.width / 2 - ((box.minX + box.maxX) / 2) * scale, y: size.height / 2 + ((box.minY + box.maxY) / 2) * scale }
 }
 
 /** Another size of the window keeps what was in its middle. */

@@ -1,12 +1,13 @@
 import { hash } from './hash'
 import { highestPoint } from './highest'
 import { joinsOf, type Joins } from './joins'
-import { memo } from './memo'
+import { lazy, memo } from './memo'
 import { roofContent } from './roof'
 import { extentOf, isInSection, type Extent } from './sections'
 import { sightOf, type Curtain, type Placed } from './sight'
 import { ceilingsOf, edgesOf, solidOf, wallSolid, type Solid, type Upright } from './solids'
-import type { Element, ElevationView, Height, Id, Item, Lift, Opening, OutputId, Param, Point, Project, Roof, Slab, Storey, Wall } from './types'
+import { storeysOf } from './storeys'
+import type { Accepted, Element, ElevationView, Height, Id, Item, Lift, Opening, OutputId, Param, Point, Project, Roof, Slab, Storey, Wall } from './types'
 import { byId, find, groupBy, heightOf, layersOf, resolve } from './values'
 
 /**
@@ -96,7 +97,7 @@ const curtainsOf = (drawn: Map<Id, Drawn>) => [...drawn.values()].flatMap(({ cur
 
 /** What a plan shows of the other storeys: the floors above, the roofs below, the lifts, and the holes left for stairs. */
 function aroundOf(project: Project, storey: Storey, elements: Element[], onStorey: Map<Id, Element[]>): unknown[] {
-  const sorted = Object.values(project.storeys).sort((a, b) => a.order - b.order)
+  const sorted = storeysOf(project)
   const above = sorted.find(({ order }) => order > storey.order)
   const below = sorted.findLast(({ order }) => order < storey.order)
   const on = (one: Storey | undefined) => (one ? (onStorey.get(one.id) ?? []) : [])
@@ -122,6 +123,12 @@ function aroundOf(project: Project, storey: Storey, elements: Element[], onStore
 const INPUTS = [
   'settings', 'globals', 'levels', 'storeys', 'assemblies', 'finishes', 'elements', 'sections', 'elevations',
 ] as const satisfies ReadonlyArray<keyof Project>
+
+/** A change that was accepted. What it changes is only looked for when someone asks: it takes longer than the change itself. */
+export function accepted(before: Project, project: Project): Accepted {
+  const changed = lazy(() => differences(before, project))
+  return { ok: true, project, get changed() { return changed() } }
+}
 
 /** The outputs that differ between two states of a project, including those that appeared or disappeared. */
 export function differences(before: Project, after: Project): OutputId[] {

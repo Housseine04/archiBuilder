@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
+import { storeysOf } from '../src/core/storeys'
 import { clean, find, heightOf, known } from '../src/core/values'
 import type { Element, Project, Wall } from '../src/core/types'
-import { addStorey, contentsText, copyStorey, giveHeight, heightOfStorey, levelsToChoose, nextName, removeStorey, storeysOf } from '../src/app/panels/storey-commands'
+import { addStorey, contentsText, copyStorey, giveHeight, heightOfStorey, levelsToChoose, nextName, removeStorey } from '../src/app/panels/storey-commands'
 import { add, after, building, given, refusal, set, unknown } from './core-sample'
 
 const at = (project: Project, level: string) => known(project.levels[level]!.elevation)

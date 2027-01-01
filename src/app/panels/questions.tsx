@@ -6,11 +6,11 @@ import { typeset, type Unit } from '../number'
 import { NumberField } from '../parts/number-field'
 import { useRefusal } from '../parts/refusal'
 import { followers } from '../sharing'
+import { usePanel } from './pages'
 
 export function QuestionsPanel() {
   const questions = useDesk((state) => state.questions)
   const warnings = useDesk((state) => state.warnings)
-  const { stage } = useWorkshop()
   const project = useDesk((state) => state.project)
   return (
     <>
@@ -23,7 +23,7 @@ export function QuestionsPanel() {
             {warnings.map(({ id, text, concerns }) => (
               <li key={id}>
                 <p>{typeset(text)}</p>
-                <Show ids={concerns.filter((one) => find(project.elements, one))} onShow={stage.find} />
+                <Show ids={concerns.filter((one) => find(project.elements, one))} />
               </li>
             ))}
           </ul>
@@ -34,7 +34,7 @@ export function QuestionsPanel() {
 }
 
 function QuestionItem({ question }: { question: Question }) {
-  const { desk, stage } = useWorkshop()
+  const { desk } = useWorkshop()
   const project = useDesk((state) => state.project)
   const { id, kind, text, candidates } = question
   const { tell, refusal } = useRefusal()
@@ -58,15 +58,16 @@ function QuestionItem({ question }: { question: Question }) {
         )}
       {refusal}
       <div className="question-links">
-        <Show ids={elementsOf(project, question)} onShow={stage.find} />
+        <Show ids={elementsOf(project, question)} />
         {kind === 'contradiction' && <button type="button" className="link" onClick={() => tell(answer('keep'))}>Laisser tel quel</button>}
       </div>
     </li>
   )
 }
 
-function Show({ ids, onShow }: { ids: Id[]; onShow(ids: Id[]): void }) {
-  return ids.length > 0 && <button type="button" className="link" onClick={() => onShow(ids)}>Voir en 3D</button>
+function Show({ ids }: { ids: Id[] }) {
+  const { select } = usePanel()
+  return ids.length > 0 && <button type="button" className="link" onClick={() => select(ids)}>Montrer</button>
 }
 
 function concerned(project: Project, { concerns }: Question): string {

@@ -1,11 +1,11 @@
 import { apply } from '../../core'
 import type { Command, DrawingStyle, Id, Param, Project } from '../../core/types'
 import { find } from '../../core/values'
+import { startProject } from '../../edit/start'
 import type { StartAnswers } from '../../edit/types'
 import { keptFrom } from '../plans/styles'
 import { given } from '../sharing'
 import { draftOf, settingsOf, type SettingsDraft } from './settings-fields'
-import { startProject } from '../../edit'
 
 type Use = StartAnswers['assemblies'][number]['use']
 

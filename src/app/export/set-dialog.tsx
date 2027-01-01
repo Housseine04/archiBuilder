@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { missingForSheets } from '../../draw/page'
+import { missingForSheets } from '../../draw/missing'
 import { space } from '../../draw/sheets'
 import { useDesk, useStage, useWorkshop } from '../context'
 import { Dialog } from '../parts/dialog'

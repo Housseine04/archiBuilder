@@ -1,11 +1,10 @@
-import { button, dialog, needs, open, press, pressButton, see } from '../app.ts'
+import { button, needs, open, press, pressButton, see } from '../app.ts'
+import { board, correct, pick, tracing, undo } from '../board.ts'
 import { fingers, placeOf, tip, type Spot } from '../hands.ts'
 import { boxIn, heightOf } from '../picture.ts'
 import { must, until, wait, type BrowserStep } from '../step.ts'
 import type { Visitor } from '../visitor.ts'
 
-const board = ({ page }: Visitor) => page.getByRole('application', { name: 'Plan à dessiner' })
-const tracing = ({ page }: Visitor) => page.getByRole('group', { name: 'Tracé en cours' })
 const length = (visitor: Visitor) => tracing(visitor).getByRole('button', { name: /^Longueur/ })
 /** The plan glides to its new place. */
 const SETTLES = 700
@@ -24,7 +23,7 @@ async function prepare(visitor: Visitor): Promise<Stroke> {
   await pressButton(visitor, 'Dessin')
   await see(board(visitor), 'The plan to draw on')
   await pressButton(visitor, 'Mur')
-  await visitor.page.getByLabel('Composition').selectOption({ label: 'Mur porteur intérieur' })
+  await pick(visitor, 'Composition', 'Mur porteur intérieur')
   await pressButton(visitor, 'Réduire')
   await wait(SETTLES)
   const { x, y, width, height } = await placeOf(board(visitor), 'The plan to draw on')
@@ -48,18 +47,17 @@ export const sketching: BrowserStep[] = [
     async run(visitor) {
       const { from, to, height } = await prepare(visitor)
       must(await height() === null, 'the free place beside the villa is not empty')
-      const undo = visitor.page.getByRole('banner').getByRole('button', { name: 'Annuler' })
       if (visitor.device === 'ipad') {
         await fingers(visitor).drag([from], [[from[0], from[1] + 40]])
-        must(await undo.isDisabled(), 'a finger that moves the plan draws on it')
+        must(await undo(visitor).isDisabled(), 'a finger that moves the plan draws on it')
       }
       await tip(visitor).drag(from, to)
       await pressButton(visitor, 'Terminer')
       const drawn = await height()
       must(isNear(drawn, to[1] - from[1]), `the wall is ${drawn?.toFixed(0) ?? 'not'} drawn where the hand went, over ${(to[1] - from[1]).toFixed(0)} points of the screen`)
-      await press(visitor, undo, 'The button « Annuler »')
+      await press(visitor, undo(visitor), 'The button « Annuler »')
       await until(height, (now) => now === null, () => 'after « Annuler » the wall is still there', 3000)
-      must(await undo.isDisabled(), 'one wall is more than one step to undo')
+      must(await undo(visitor).isDisabled(), 'one wall is more than one step to undo')
     },
   },
   {
@@ -71,10 +69,7 @@ export const sketching: BrowserStep[] = [
       const text = await length(visitor).innerText()
       const metres = Number(/(\d+,\d+)\s*m/.exec(text)?.[1]?.replace(',', '.'))
       must(before !== null && metres > 0, `the length of the wall is not told: « ${text} »`)
-      await press(visitor, length(visitor), 'The length of the wall')
-      await see(dialog(visitor), 'The figures to type a length')
-      await visitor.page.keyboard.type('4,00')
-      await visitor.page.keyboard.press('Enter')
+      await correct(visitor, 'Longueur', '4,00')
       await until(() => length(visitor).innerText(), (now) => now.includes('4,00'), (now) => `after 4,00 was typed, the length is « ${now} »`)
       const after = await height()
       must(isNear(after, (before * 4) / metres), `a wall of 4,00 m is drawn over ${after?.toFixed(0) ?? 0} points of the screen instead of ${((before * 4) / metres).toFixed(0)}`)

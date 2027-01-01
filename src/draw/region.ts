@@ -1,6 +1,6 @@
 import type { Point } from '../core/types'
 import { arrange, edgesOf } from '../plan/arrangement'
-import { boxesMeet, boxOf, contains, type Polygon } from '../plan/polygon'
+import { boxesMeet, boxOf, contains, isSame, type Box, type Polygon } from '../plan/polygon'
 
 /** Lines closer than this are the same line, in metres. */
 const NEAR = 1e-5
@@ -10,13 +10,51 @@ const SHRUNK = 0.01
 const BESIDE = 1e-6
 
 /** The outline of several polygons taken together, less others. Polygons that touch become one. */
-export function region(polygons: readonly Polygon[], without: readonly Polygon[] = []): Polygon[] {
-  if (polygons.length === 0) return []
+export const region = (polygons: readonly Polygon[], without: readonly Polygon[] = []): Polygon[] =>
+  groupsOf(polygons, without).flatMap((group) => {
+    const key = [group.own.length, group.less.length, ...Object.values(group.box)].join(' ')
+    const before = known.get(key)
+    if (before && areSame(before.own, group.own) && areSame(before.less, group.less)) return before.made
+    const made = outline(group)
+    known.delete(key)
+    known.set(key, { ...group, made })
+    if (known.size > KEPT) known.delete(known.keys().next().value!)
+    return made
+  })
+
+/** Polygons that may touch each other, and what is taken from them. */
+interface Group { own: Polygon[]; less: Polygon[]; box: Box }
+
+/** After a change, most groups are what they were: only the part of a drawing where something moved is made again. */
+const known = new Map<string, Group & { made: Polygon[] }>()
+const KEPT = 500
+
+const areSame = (a: readonly Polygon[], b: readonly Polygon[]): boolean => a.every((one, i) => isSame(one, b[i]!))
+
+function groupsOf(polygons: readonly Polygon[], without: readonly Polygon[]): Group[] {
+  let groups: Group[] = []
+  for (const polygon of polygons) {
+    const box = boxOf(polygon.outer)
+    const [near, far]: [Group[], Group[]] = [[], []]
+    for (const group of groups) (boxesMeet(group.box, box, NEAR) ? near : far).push(group)
+    groups = [...far, { own: [...near.flatMap(({ own }) => own), polygon], less: [], box: near.reduce((all, group) => around(all, group.box), box) }]
+  }
+  for (const polygon of without) {
+    const box = boxOf(polygon.outer)
+    for (const group of groups) if (boxesMeet(group.box, box, NEAR)) group.less.push(polygon)
+  }
+  return groups
+}
+
+const around = (a: Box, b: Box): Box =>
+  ({ minX: Math.min(a.minX, b.minX), minY: Math.min(a.minY, b.minY), maxX: Math.max(a.maxX, b.maxX), maxY: Math.max(a.maxY, b.maxY) })
+
+function outline({ own, less }: Group): Polygon[] {
   const placed = (list: readonly Polygon[]) => list.map((polygon) => {
     const small = scaled(polygon, SHRUNK)
     return { polygon: small, box: boxOf(small.outer) }
   })
-  const [all, taken] = [placed(polygons), placed(without)]
+  const [all, taken] = [placed(own), placed(less)]
   const isIn = (list: ReturnType<typeof placed>, x: number, y: number) => list.some(({ polygon, box }) =>
     x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY && contains(polygon, [x, y]))
   const inside = (x: number, y: number) => isIn(all, x, y) && !isIn(taken, x, y)

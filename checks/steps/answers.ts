@@ -55,6 +55,7 @@ export const answers: ServerStep[] = [
   {
     name: 'the address without encryption leads to the encrypted one', on: 'server', limit: 20,
     async run(address) {
+      if (address.protocol === 'http:') throw new Skipped('this copy is served without encryption')
       const plain = new URL('/quelque-part?a=1', address)
       plain.protocol = 'http:'
       const response = await fetch(plain, { redirect: 'manual' }).catch(() => { throw new Skipped('this machine cannot ask without encryption') })

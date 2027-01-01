@@ -32,8 +32,10 @@ const WIDEST = 132
 export function Foot({ easel, refusal, switches, onSwitch }: { easel: Easel; refusal: Refusal | null; switches: Switches; onSwitch(change: Partial<Switches>): void }) {
   const hint = useBoard((state) => state.hint)
   const selected = useBoard((state) => state.selected)
+  // Without a storey, the middle of the screen says it.
+  const hasStorey = useBoard((state) => state.storey !== null)
   const isTold = refusal?.selected === selected
-  const said = isTold ? refusal.text : hint?.text
+  const said = isTold ? refusal.text : hasStorey ? hint?.text : undefined
   const isRefusal = isTold || hint?.isRefusal === true
   return (
     <footer className="draft-foot">

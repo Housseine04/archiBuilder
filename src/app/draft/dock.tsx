@@ -25,7 +25,7 @@ export function Dock({ easel, asked }: { easel: Easel; asked: Asked | null }) {
       ))}
       {isDrawing && (
         <>
-          <button type="button" className="draft-dock-act" onClick={board.back}><Icon name="undo" />Point précédent</button>
+          <button type="button" className="draft-dock-act" onClick={board.back}><Icon name="undo" /><span>Point précédent</span></button>
           <button type="button" className="draft-dock-act is-main" onClick={board.finish}><Icon name="check" />Terminer</button>
         </>
       )}

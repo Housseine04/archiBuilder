@@ -2,13 +2,14 @@ import type { Point } from '../../core/types'
 import type { Mark } from '../../draw/types'
 import type { Board, Touch } from '../../edit/types'
 import type { Box } from '../../plan/polygon'
+import { createMotion, type View } from '../parts/motion'
 import { createStore, type Store } from '../store'
-import { COLOUR, EMPTY, GLIDE, MOVE_TIME, REACH } from './constants'
+import { COLOUR, EMPTY, REACH } from './constants'
 import { listen, type Tip } from './hands'
 import { paintOverlay, type Figure } from './overlay'
 import { batchesOf, paintBatches, paintGrid, paintLabels, type Name } from './paint'
 import type { Label, Picture } from './picture'
-import { around, carried, kept, recentred, toPlan, whole, type Size, type Spot, type View } from './view'
+import { around, carried, kept, recentred, revealed, toPlan, whole, type Size, type Spot } from './view'
 
 /** Keys that change what the hand does, while they are held, and what the switches say. */
 export interface Aids {
@@ -39,9 +40,15 @@ export interface Easel {
   aid(change: Partial<Aids>): void
   zoom(factor: number): void
   fit(): void
+  /** Brings a part of the plan into sight. */
+  reveal(box: Box): void
   slide(dx: number, dy: number): void
-  dispose(): void
+  /** Gives back what was in sight, for the next time. Null for the whole plan. */
+  dispose(): Place | null
 }
+
+/** A part of a plan on a screen of some size. */
+export type Place = Pick<EaselState, 'view' | 'size'>
 
 interface Sheets {
   frame: HTMLElement
@@ -55,8 +62,8 @@ const FINEST = 3
 const HERE: Point = [0, 0]
 const NOWHERE: Box = { minX: -EMPTY / 2, minY: -EMPTY / 2, maxX: EMPTY / 2, maxY: EMPTY / 2 }
 
-export function createEasel({ frame, plan, over }: Sheets, board: Board, onFigure: (field: string) => void): Easel {
-  const state = createStore<EaselState>({ view: { x: 0, y: 0, scale: 1 }, size: { width: 0, height: 0 }, tip: null, pressed: null, isBusy: false, figures: [] })
+export function createEasel({ frame, plan, over }: Sheets, board: Board, before: Place | null, onFigure: (field: string) => void): Easel {
+  const state = createStore<EaselState>({ view: before?.view ?? { x: 0, y: 0, scale: 1 }, size: { width: 0, height: 0 }, tip: null, pressed: null, isBusy: false, figures: [] })
   const aids: Aids = { isFree: false, isStraight: false, isSliding: false, hasMagnet: true, fingerDraws: false }
   const [planPen, overPen] = [plan.getContext('2d')!, over.getContext('2d')!]
   let drawing: { batches: ReturnType<typeof batchesOf>; below: ReturnType<typeof batchesOf>; labels: readonly Label[] } | null = null
@@ -65,17 +72,20 @@ export function createEasel({ frame, plan, over }: Sheets, board: Board, onFigur
   /** From the hand to the point of the room whose name it took, in metres. */
   let aside: Point = HERE
   /** The whole plan is in view, and stays so when the window changes. */
-  let isWhole = true
+  let isWhole = before === null
+  /** To be brought into sight once the screen has a size. */
+  let sought: Box | null = null
   let isPlanOld = true
   let isOverOld = true
   let asked = 0
-  let moving = 0
   /** The last place of the hand, given to the board once for each picture. */
   let waiting: { what: 'hover' | 'move'; at: Spot | null; tip: Tip } | null = null
   let last: { what: 'hover' | 'move'; at: Spot; tip: Tip } | null = null
   let held: { view: View; at: Spot } | null = null
   /** The stroke began on a figure: it opens it, and draws nothing. */
   let isOnFigure = false
+
+  const motion = createMotion()
 
   const extent = () => box ?? NOWHERE
   const touchOf = (at: Spot, tip: Tip): Touch => {
@@ -147,42 +157,14 @@ export function createEasel({ frame, plan, over }: Sheets, board: Board, onFigur
     ask()
   }
 
-  function stop() {
-    cancelAnimationFrame(moving)
-    moving = 0
-  }
+  const goTo = (goal: View, isAll = false) => motion.goTo(state.get().view, goal, (view) => {
+    show(view)
+    isWhole = isAll
+  })
 
-  function goTo(goal: View, isAll = false) {
-    stop()
-    const [from, since] = [state.get().view, performance.now()]
-    const time = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : MOVE_TIME
-    const step = (now: number) => {
-      const t = time === 0 ? 1 : Math.min(1, Math.max(0, (now - since) / time))
-      const eased = 1 - (1 - t) ** 3
-      const mix = (a: number, b: number) => a + (b - a) * eased
-      // The place under the middle of the movement stays steady when the scale is mixed by its logarithm.
-      const scale = Math.exp(mix(Math.log(from.scale), Math.log(goal.scale)))
-      const part = goal.scale === from.scale ? eased : (scale - from.scale) / (goal.scale - from.scale)
-      show(t === 1 ? goal : { scale, x: from.x + (goal.x - from.x) * part, y: from.y + (goal.y - from.y) * part })
-      isWhole = isAll
-      moving = t < 1 ? requestAnimationFrame(step) : 0
-    }
-    step(since)
-  }
-
-  function glide([speedX, speedY]: Spot) {
-    let [vx, vy, before] = [speedX, speedY, performance.now()]
-    const step = (now: number) => {
-      const time = Math.min(50, now - before)
-      before = now
-      const { view } = state.get()
-      show({ ...view, x: view.x + vx * time, y: view.y + vy * time })
-      const slower = Math.exp(-time / GLIDE)
-      vx *= slower
-      vy *= slower
-      moving = Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(step) : 0
-    }
-    moving = requestAnimationFrame(step)
+  function slide(dx: number, dy: number) {
+    const { view } = state.get()
+    show({ ...view, x: view.x + dx, y: view.y + dy })
   }
 
   function wait(what: 'hover' | 'move', at: Spot | null, tip: Tip) {
@@ -233,20 +215,20 @@ export function createEasel({ frame, plan, over }: Sheets, board: Board, onFigur
       board.tap(touchOf(at, 'finger'))
     },
     twice: () => fit(),
-    press: stop,
+    press: motion.stop,
     hold: (at) => { held = { view: state.get().view, at } },
     carry(at, factor) {
       if (held) show(carried(held.view, held.at, at, factor))
     },
     letGo(speed) {
       held = null
-      if (Math.hypot(...speed) > 0.1) glide(speed)
+      motion.coast(speed, slide)
     },
     putBack() {
       if (held) show(held.view)
     },
     wheel(at, factor) {
-      stop()
+      motion.stop()
       show(around(state.get().view, at, factor))
     },
     fingerDraws: () => aids.fingerDraws,
@@ -255,20 +237,29 @@ export function createEasel({ frame, plan, over }: Sheets, board: Board, onFigur
 
   const fit = () => goTo(whole(extent(), state.get().size), true)
 
+  function reveal(box: Box) {
+    const { view, size } = state.get()
+    sought = size.width === 0 ? box : null
+    if (sought) return
+    const next = revealed(view, box, size)
+    if (next !== view) goTo(next)
+  }
+
   const watcher = new ResizeObserver(() => {
-    const [before, after] = [state.get().size, { width: frame.clientWidth, height: frame.clientHeight }]
-    if (after.width === 0 || after.height === 0 || (after.width === before.width && after.height === before.height)) return
+    const [now, after] = [state.get().size, { width: frame.clientWidth, height: frame.clientHeight }]
+    if (after.width === 0 || after.height === 0 || (after.width === now.width && after.height === now.height)) return
     hands.drop()
-    stop()
+    motion.stop()
     const ratio = Math.min(devicePixelRatio || 1, FINEST)
     for (const canvas of [plan, over]) {
       canvas.width = Math.round(after.width * ratio)
       canvas.height = Math.round(after.height * ratio)
     }
-    state.set({ size: after, view: isWhole ? whole(extent(), after) : recentred(state.get().view, before, after) })
+    state.set({ size: after, view: isWhole ? whole(extent(), after) : recentred(state.get().view, now.width === 0 ? before!.size : now, after) })
     isPlanOld = isOverOld = true
     // At once: a canvas that changes its size is empty.
     draw()
+    if (sought) reveal(sought)
   })
   watcher.observe(frame)
 
@@ -286,7 +277,7 @@ export function createEasel({ frame, plan, over }: Sheets, board: Board, onFigur
       box = picture.box
       isPlanOld = isOverOld = true
       const { size } = state.get()
-      if (isFirst && size.width > 0) state.set({ view: whole(extent(), size) })
+      if (isFirst && isWhole && size.width > 0) state.set({ view: whole(extent(), size) })
       // What is drawn on an empty sheet does not move it under the hand.
       if (!isFirst && wasEmpty) isWhole = false
       ask()
@@ -297,18 +288,19 @@ export function createEasel({ frame, plan, over }: Sheets, board: Board, onFigur
       if (last && ('isFree' in change || 'isStraight' in change)) wait(last.what, last.at, last.tip)
     },
     zoom: (factor) => goTo(around(state.get().view, [state.get().size.width / 2, state.get().size.height / 2], factor)),
-    fit,
+    fit, reveal,
     slide(dx, dy) {
-      stop()
-      const { view } = state.get()
-      show({ ...view, x: view.x + dx, y: view.y + dy })
+      motion.stop()
+      slide(dx, dy)
     },
     dispose() {
+      const { view, size } = state.get()
       hands.dispose()
-      stop()
+      motion.stop()
       cancelAnimationFrame(asked)
       watcher.disconnect()
       unfollow()
+      return isWhole || size.width === 0 ? null : { view, size }
     },
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { paintOverlay } from '../src/app/draft/overlay'
-import { barAt, boxAround, overlap } from '../src/app/draft/where'
+import { atFoot, barAt, boxAround, overlap } from '../src/app/draft/where'
 import type { Entry, Overlay } from '../src/edit/types'
 import { sampleVilla } from '../src/samples/villa'
 
@@ -33,6 +33,13 @@ describe('the bar of the selection', () => {
     expect(barAt({ left: 980, top: 400, right: 1100, bottom: 420 }, BAR, SIZE, null)).toEqual([692, 320])
     // What is selected is further down than what is seen.
     expect(barAt({ left: 400, top: 2000, right: 600, bottom: 2100 }, BAR, SIZE, null)).toEqual([350, 738])
+  })
+
+  test('waits at the foot of the plan while a tool is in hand', () => {
+    // (1000 − 300) / 2 = 350 and 800 − 54 − 8 = 738.
+    expect(atFoot(BAR, SIZE)).toEqual([350, 738])
+    // On a narrow plan it begins at the edge.
+    expect(atFoot(BAR, { width: 310, height: 800 })).toEqual([8, 738])
   })
 })
 
