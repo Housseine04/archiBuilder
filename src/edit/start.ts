@@ -1,6 +1,6 @@
 import { apply, emptyProject } from '../core'
 import type { Command, ElevationView, Id, Project, Value } from '../core/types'
-import { clean, known } from '../core/values'
+import { clean, find, known } from '../core/values'
 import type { StartAnswers } from './types'
 
 /** A new project, with everything that the architect said. What was left for later stays unknown, and the core asks for it. */
@@ -64,11 +64,20 @@ const SIDES = [
 /** Every eighth of a turn from the north, anticlockwise. */
 const WINDS = ['nord', 'nord-ouest', 'ouest', 'sud-ouest', 'sud', 'sud-est', 'est', 'nord-est']
 
+/** "Façade sud": a façade has the name of the side that it faces, which is opposite to where one looks. */
+export const facadeFacing = (towards: number, north: number) => `Façade ${WINDS[((Math.round((towards + 180 - north) / 45) % 8) + 8) % 8]}`
+
 /** The four façades, named by the north when it is known, and otherwise by the side of the plan that they are seen from. */
 function facades(north: Value): ElevationView[] {
   const turn = known(north)
-  return SIDES.map(({ id, towards, from }) => {
-    const wind = turn === undefined ? undefined : WINDS[(((Math.round((towards + 180 - turn) / 45) % 8) + 8) % 8)]
-    return { id, towards, name: wind ? `Façade ${wind}` : `Façade vue ${from} du plan` }
+  return SIDES.map(({ id, towards, from }) => ({ id, towards, name: turn === undefined ? `Façade vue ${from} du plan` : facadeFacing(towards, turn) }))
+}
+
+/** The names of the first four façades for another north, where the architect gave no other name and no other direction. */
+export function facadesRenamed({ settings, elevations }: Project, north: Value): Command[] {
+  const after = facades(north)
+  return facades(settings.north).flatMap(({ id, towards, name }, i): Command[] => {
+    const [now, next] = [find(elevations, id), after[i]!.name]
+    return now?.name === name && now.towards === towards && next !== name ? [{ do: 'set', in: 'elevations', id, field: ['name'], to: next }] : []
   })
 }

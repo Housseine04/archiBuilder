@@ -7,7 +7,7 @@ import { find, known, resolve } from '../core/values'
 import { flatten, projectRooms, type Polygon, type RoomShape } from '../plan'
 import { area as areaOf, contains } from '../plan/polygon'
 import { uncovered } from './clip'
-import { cutMarks, outlines, toneOf } from './cut-marks'
+import { cutMarks, ONE_CURVE, outlines, toneOf } from './cut-marks'
 import { withoutDoubles } from './doubles'
 import { areaOf as areaOfItem, symbolOf } from './furniture'
 import type { Row } from './label'
@@ -61,7 +61,7 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
 
   const furniture = look.hides.has('furniture') ? []
     : uncovered(of('item').flatMap((item) => symbolOf(item) ?? []).map(({ points, closed }) => line('furniture', onPaper(points), closed)), covers)
-  const walls = [...cutMarks(cut, look.cut), ...cutMarks(roofs.cut, look.cut), ...uncut, ...roofs.marks]
+  const walls = [...cutMarks(cut, look.cut, covers, ONE_CURVE * mm), ...cutMarks(roofs.cut, look.cut), ...uncut, ...roofs.marks]
   const floorShown = look.hides.has('finishes') ? floorLines.filter(({ ink }) => ink !== 'finish') : floorLines
   const openingLines = uncovered([
     ...openings.flatMap((opening) => openingMarks(project, opening, onPaper, { hasLeaves: !look.hides.has('doors'), tone: toneOf(look.cut), structure: look.cut.colour })),

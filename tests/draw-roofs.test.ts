@@ -6,7 +6,7 @@ import { boxOf } from '../src/draw/paper'
 import { createShaper } from '../src/shapes'
 import { add, after, given } from './core-sample'
 import { drawn, extent, lengthOf, segmentsOf, textsOf } from './draw-reading'
-import { inFrom, pitched, roofed, unknown } from './roofed-house'
+import { inFrom, OUTLINE, pitched, roofed, unknown } from './roofed-house'
 
 const attic = (project: Project) => drawn(planDrawing(project, 'attic'))
 /** Without the short strokes at the ends of the dimensions. */
@@ -24,6 +24,18 @@ describe('the plan of an attic, cut at 1.20 m', () => {
     expect(extent(segmentsOf(plan, 'cut').flat())).toMatchObject({ bottom: expect.closeTo(outside + 0.05 * Math.SQRT2, 3) })
     // The eaves are 10.00 m long, on both sides.
     expect(segmentsOf(plan, 'edge').filter(([a, b]) => a[1] === b[1] && (Math.abs(a[1]) < 1e-6 || Math.abs(a[1] - 6) < 1e-6)).length).toBeGreaterThanOrEqual(2)
+  })
+
+  test('a gable that is curved ends where the roof is cut as a straight one does, with no line along its face further out', () => {
+    // 6.00 m from end to end, with its middle 1.00 m further out: 1 / 3.
+    const bulges = { 3: -1 / 3 }
+    const house = roofed([
+      { do: 'set', in: 'elements', id: 'attic-3', field: ['path'], to: { points: [OUTLINE[3]!, OUTLINE[0]!], bulges: { 0: bulges[3] } } },
+      pitched({ outline: { points: OUTLINE, bulges } }),
+    ])
+    const { left, bottom, top } = extent(segmentsOf(attic(house), 'cut').flat())
+    expect(left).toBeCloseTo(-1, 2)
+    expect([bottom, 6 - top]).toEqual([expect.closeTo(outside + 0.05 * Math.SQRT2, 3), expect.closeTo(outside + 0.05 * Math.SQRT2, 3)])
   })
 
   test('shows the ridge above the plane, and where the ceiling is as high as the architect says', () => {

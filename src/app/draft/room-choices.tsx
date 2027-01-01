@@ -3,7 +3,7 @@ import { ROOM_USES } from '../options'
 import { ToggleSlot, Slot } from './fields'
 
 /** Names that need no keyboard. Any other one can be written. */
-const NAMES = ['Entrée', 'Séjour', 'Salle à manger', 'Cuisine', 'Chambre', 'Salle de bains', 'WC', 'Bureau', 'Dégagement', 'Cellier']
+const NAMES = ['Entrée', 'Séjour', 'Salle à manger', 'Cuisine', 'Chambre', 'Salle de bains', 'WC', 'Bureau', 'Dégagement', 'Cellier', 'Cave']
 /** The open part of a double height, and a duct. */
 const VOIDS = ['Double hauteur', 'Gaine']
 

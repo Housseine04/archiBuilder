@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import { differences } from '../../core/outputs'
 import type { Id, Project } from '../../core/types'
+import { loadForFiles } from '../../draw'
 import { createLandscaper } from '../../ground/land'
 import type { Land } from '../../ground/types'
 import { textureOf } from '../../library'
@@ -31,7 +32,7 @@ async function handle(message: ToWorker): Promise<void> {
     const land = (await landscaping)(project, changed ?? undefined)
     if (land !== undefined) reply({ kind: 'land', land }, land ? buffersIn(land) : [])
     // What an export needs is there before the connection can be lost.
-    void import('jspdf').catch(() => undefined)
+    void loadForFiles(project.settings.style).catch(() => undefined)
     return
   }
   try {

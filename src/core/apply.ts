@@ -33,7 +33,8 @@ export function apply(project: Project, commands: Command[], author: Author): Ac
     }
   }
   widen(draft)
-  return accepted(project, draft.project)
+  // What was worked out from the draft on the way is kept with the draft, and not with the project that it became.
+  return accepted(project, { ...draft.project })
 }
 
 /** An opening that was placed by its middle, or by its far jamb, opens from there once its width is known. */
@@ -110,7 +111,8 @@ function review(draft: Draft, collection: Collection, id: Id, isKept: boolean): 
 function answer(draft: Draft, { question, value, ...chosen }: Extract<Command, { do: 'answer' }>, author: Author): void {
   const { project } = draft
   if (author !== 'architect') refuse("Claude ne peut pas répondre à la place de l'architecte. Il peut proposer une valeur.")
-  const open = openQuestion(project, question) ?? refuse("Cette question n'existe plus.")
+  // On a copy, because its answer is kept and the draft still changes.
+  const open = openQuestion({ ...project }, question) ?? refuse("Cette question n'existe plus.")
   if (value === 'later') {
     project.settled = { ...project.settled, [laterKey(question)]: { choice: 'keep' } }
     return

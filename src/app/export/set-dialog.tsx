@@ -57,7 +57,7 @@ export function SetDialog({ onClose }: { onClose(): void }) {
   return view ?? (
     <Dialog title="Tout exporter" onClose={onClose}>
       {!contents && <p role="status">Dessins en cours</p>}
-      {contents && <p>{contents.words === '' ? "Rien ne peut encore être exporté." : `Un PDF${sheetFormat ? ` en ${sheetFormat}` : ''} : ${contents.words}.`}</p>}
+      {contents && <p>{contents.words === '' ? "Rien ne peut encore être exporté." : `Un PDF${sheetFormat ? ` en\u00a0${sheetFormat}` : ''}\u00a0: ${contents.words.replace(/(?<!,) /g, '\u00a0')}.`}</p>}
       {contents && contents.left.length > 0 && <Left title="Absent du PDF :" texts={contents.left} />}
       <Switch label="Aussi en images PNG" isOn={hasImages} onChange={setHasImages} />
       <div className="dialog-buttons">

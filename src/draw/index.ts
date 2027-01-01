@@ -1,7 +1,7 @@
 export { elevationDrawing } from './elevation'
 export { missingForSheets } from './missing'
 export { pageOf, picturePage } from './page'
-export { pagesPdf } from './pdf'
+export { loadForFiles, pagesPdf } from './pdf'
 export { planDrawing } from './plan'
 export { roofPlan } from './roof-plan'
 export { sectionDrawing } from './section'

@@ -1,6 +1,6 @@
 # Step 4: pitched roofs, curves, split levels, cellars and double heights
 
-Stories 139 to 144 of [spec.md](spec.md). State of 1 January 2027: the core, the plans, the sections, the façades, the 3D, the visit and the croquis know every shape below. The screens do not offer them all yet: see [what has to be offered](#for-the-screens).
+Stories 139 to 144 of [spec.md](spec.md). State of 1 January 2027: the core, the plans, the sections, the façades, the 3D, the visit and the croquis know every shape below. The screens offer them too, except what is [still missing](#for-the-screens). `checks/steps/levels.ts` draws a house with a cellar, a half storey, a curved wall and a sloped roof in a browser, answers its questions, visits it from the street to the attic and the cellar, and exports it, with the areas calculated by hand.
 
 ## The test buildings
 
@@ -48,16 +48,24 @@ Each one is a file of `tests/`. Use them to look at a change.
 
 ## For the screens
 
-`src/app/answers`, `src/app/details`, `src/app/land` and `src/app/roofs` already hold panels for most of this. What counts for whoever joins them is that **every line below can be reached in the app**. No field is prefilled: a figure that the architect did not give stays empty.
+`src/app/answers`, `src/app/details`, `src/app/land` and `src/app/roofs` already hold panels for most of this. No field is prefilled: a figure that the architect did not give stays empty.
 
 Joined so far: the questions (src/app/panels/side.tsx), the tool « Limite », the use « Vide », and everything of `src/app/details`: in src/app/panels/element.tsx, room.tsx and assembly.tsx, the two rules of the areas in « Tableaux », « Surfaces », and « Version de présentation » in the style of the drawings. The land: panel « Terrain », its plan (src/app/land/plan.tsx) and its signs on the drawing board (src/app/land/on-plan.ts). The roofs: src/app/roofs in src/app/panels/element.tsx, the tool « Toit », and « Plan de toiture » among the plans.
+
+What one meets while drawing:
+
+- A floor or a roof that is touched into place follows the walls marked « Extérieur », of this storey or of the one below, with their curves. A flat roof lies between the façades, a sloped one over them.
+- A gable ends at the height of its walls: « Monter jusqu'au toit », in the panel of the walls, takes them up to the ridge. If the slope changes later, this has to be done again.
+- A railing stands on the floor that is under it, also at a half level. Where a stair arrives, its edge counts as free.
+- A large hole in a floor counts in the room around it, as a stairwell does. When it is much larger than its stairs, the app asks for a name: with the use « Vide » it is a double height and leaves the area.
+- Façades are named by the side of the plan. Once the north is given in the settings, those that still have that name become « Façade sud » and so on.
 
 ### Tools
 
 | Tool | What it needs |
 |---|---|
 | « Toit » | In the choices: `form` (« Plat », « Un versant », « Deux versants », « Tous »), `slope`. With a roof selected: `draws` (« Trou », « Fenêtre de toit », « Lucarne ») |
-| Arcs | Drawing walls and outlines already takes them from the Pencil. Missing: bending a wall, a railing or a limit that exists |
+| Arcs | Walls and outlines are bent while they are drawn: pull the round handle in the middle of the last part, or type « Rayon ». **Still missing**: bending a wall, a railing or a limit that was drawn before |
 | Land | `createLandBoard` of src/edit/land: heights, contour lines, flat areas, wells, ramps, limits of the plot |
 
 ### Fields

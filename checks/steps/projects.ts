@@ -93,14 +93,13 @@ export const projects: BrowserStep[] = [
     async run(visitor) {
       const { page } = visitor
       await start(visitor)
-      // As when no space is left.
+      // As when no space is left: the browser says it once a change is about to be kept.
       await page.evaluate(() => {
-        const { put } = IDBObjectStore.prototype
-        addEventListener('space', () => { IDBObjectStore.prototype.put = put })
-        IDBObjectStore.prototype.put = function (...all: Parameters<typeof put>) {
-          const request = put.apply(this, all)
-          this.transaction.abort()
-          return request
+        const { commit } = IDBTransaction.prototype
+        addEventListener('space', () => { IDBTransaction.prototype.commit = commit })
+        IDBTransaction.prototype.commit = function () {
+          if (this.mode === 'readonly') commit.call(this)
+          else this.abort()
         }
       })
       await openMenu(visitor)

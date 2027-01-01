@@ -454,7 +454,9 @@ main { position: relative; flex: 1; min-height: 0; }
 @media (max-width: 640px), (max-width: 780px) and (orientation: portrait) {
   .bench { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; }
   .rail { grid-area: 3 / 1; flex-direction: row; width: auto; padding: 0 var(--right) var(--bottom) var(--left); border-left: 0; border-top: 1px solid var(--rule); overflow-x: auto; }
-  .rail button { flex: 1 0 auto; min-width: var(--touch); min-height: 58px; padding: 0 2px; font-size: 11px; }
+  .rail button { flex: 1 0 auto; min-width: var(--touch); min-height: 58px; padding: 0 4px; font-size: 11px; }
+  /* All of them do not fit beside each other on a phone, and the questions must stay in sight. */
+  .rail button:last-child { position: sticky; right: 0; background: var(--paper); box-shadow: -8px 0 8px var(--paper); }
   .rail button[aria-expanded='true']::before { inset: -1px 8px auto; width: auto; height: 2px; }
   .panel { grid-area: 2 / 1; width: auto; height: 46dvh; border-left: 0; border-top: 1px solid var(--rule); }
   .panel header { min-height: 48px; padding-top: 0; }

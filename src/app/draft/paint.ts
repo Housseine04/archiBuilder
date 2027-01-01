@@ -117,6 +117,12 @@ export function paintLabels(pen: Canvas, labels: readonly Label[], view: View): 
     if (isFree) taken.push(box)
     return isFree
   }
+  // What is asked and where it is cut are always shown, so that the names give way.
+  for (const { at, look } of labels) {
+    if (look === 'room') continue
+    const [x, y] = toScreen(view, at)
+    taken.push({ minX: x - BADGE, minY: y - BADGE, maxX: x + BADGE, maxY: y + BADGE })
+  }
   const rooms = labels.filter(({ look }) => look === 'room').map((label) => {
     const [x, y] = toScreen(view, label.at)
     const name = [x, y - size * 0.62] as const

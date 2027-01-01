@@ -140,7 +140,15 @@ describe('what is placed in a slope', () => {
     const { drag, roof, hint } = drawRoof({ form: 'two', draws: 'window' })
     drag([2, 0.5], [3, 1])
     expect(roof().openings).toBeUndefined()
-    expect(hint()).toMatchObject({ isRefusal: true, text: expect.stringContaining('pente est donnée') })
+    expect(hint()).toMatchObject({ isRefusal: true, text: 'Il manque la pente du côté 1 et la pente du côté 3.' })
+  })
+
+  test('nor in a roof whose thickness is not known: the slope is there, so the board names the thickness', () => {
+    const { board, session, drag, hint } = drawRoof({ form: 'two', slope: given(60), draws: 'dormer' })
+    session.run([{ do: 'set', in: 'assemblies', id: 'floor', field: ['layers', 0, 'thickness'], to: unknown }], { author: 'architect', label: 'Épaisseur' })
+    board.update(session.project)
+    drag([4, 0.5], [6, 1])
+    expect(hint()).toMatchObject({ isRefusal: true, text: expect.stringMatching(/^Il manque l'épaisseur de la couche/) })
   })
 
   test('a dormer has the width that is drawn: its height and its walls are still to be given', () => {

@@ -14,7 +14,7 @@ export const FILL = { structure: '#5a5a5a', whole: '#111111', light: '#ffffff', 
 export const WAITING = '#fbe6d8'
 
 /** Two edges along one curve are drawn with other steps. In metres, they are never further apart than this. */
-const ONE_CURVE = 1e-3
+export const ONE_CURVE = 1e-3
 
 /** A piece of what has been cut. */
 export interface CutPart {
@@ -65,23 +65,28 @@ const isLight = ({ role }: CutPart): boolean => role !== 'structure' && role !==
 /** The colour of what is cut, when everything has the same. */
 export const toneOf = ({ look, colour }: Look['cut']): string | undefined => (look === 'layers' ? undefined : look === 'empty' ? FILL.light : colour ?? FILL.whole)
 
-/** The fills and lines of cut material: bold around the structure and light between the layers, or the whole in one tone. */
-export function cutMarks({ parts, whole }: CutShape, { look, colour }: Look['cut']): Mark[] {
+/**
+ * The fills and lines of cut material: bold around the structure and light between the layers, or the whole in one tone.
+ * What `covers` it has its own line where they meet. Along a curve, a sliver can be left outside of it, thinner than `near`.
+ */
+export function cutMarks({ parts, whole }: CutShape, { look, colour }: Look['cut'], covers: readonly Polygon[] = [], near = 0): Mark[] {
+  const edges = (ink: Ink, polygons: readonly Polygon[]): Mark[] => (covers.length === 0 ? outlines(ink, polygons)
+    : polygons.flatMap(ringsOf).flatMap((ring) => partsOf([...ring, ring[0]!], covers, 'outside', near).map((points) => line(ink, points))))
   const filled = (polygon: Polygon, tone: string): Mark => ({ kind: 'area', ink: 'cut-fill', rings: ringsOf(polygon) as Spot[][], colour: tone })
   const tone = toneOf({ look, colour })
   if (tone) {
     return [
       ...whole.map((polygon) => filled(polygon, tone)),
-      ...outlines('cut', whole).map((edge) => (colour ? { ...edge, colour } : edge)),
+      ...edges('cut', whole).map((edge) => (colour ? { ...edge, colour } : edge)),
     ]
   }
   const hasStructure = parts.some(({ role }) => role === 'structure')
   return [
     ...parts.map(({ role, polygon }) => role === 'unknown' ? { ...filled(polygon, WAITING), ink: 'incomplete' as const } : filled(polygon, role === 'structure' ? colour ?? FILL.structure : role === 'finish' ? FILL.finish : FILL.light)),
     ...parts.flatMap(({ zigzag }) => zigzag.map((points) => line('insulation', points))),
-    ...parts.flatMap(({ role, polygon }) => outlines(role === 'structure' ? 'cut' : 'far-edge', [polygon])),
+    ...parts.flatMap(({ role, polygon }) => edges(role === 'structure' ? 'cut' : 'far-edge', [polygon])),
     // Seen as a whole, the cut has a clear edge even where a light finish covers the structure.
-    ...outlines(hasStructure ? 'edge' : 'cut', whole),
+    ...edges(hasStructure ? 'edge' : 'cut', whole),
   ]
 }
 

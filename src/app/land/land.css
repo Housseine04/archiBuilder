@@ -4,7 +4,8 @@
 
 /* The small section */
 
-.land-section { display: block; width: 100%; margin-bottom: 12px; border: 1px solid var(--rule); background: var(--sheet); }
+/* Under a wide and low plan, the field below it stays in sight. */
+.land-section { display: block; width: 100%; max-height: 240px; margin-bottom: 12px; border: 1px solid var(--rule); background: var(--sheet); }
 /* What a value changes stays in sight while it is typed. */
 @media (min-height: 700px) and (min-width: 761px) {
   .land-section { position: sticky; z-index: 1; top: 0; box-shadow: 0 -20px var(--paper); }
@@ -89,7 +90,7 @@
 .land-toggle { gap: 0; padding: 0 12px; }
 .land-toggle small { padding-right: 8px; }
 .land-toggle.is-open small { color: var(--incomplete); }
-.draft-slot.land-storey { margin-left: auto; padding: 0; border-left: 1px solid var(--rule); }
+.draft-slot.land-storey { min-width: 112px; margin-left: auto; padding: 0; border-left: 1px solid var(--rule); }
 .land-storey small { position: absolute; top: 9px; left: 14px; pointer-events: none; }
 /* All of it opens the list, not only the name. */
 .draft-slot.land-storey select { max-width: 240px; height: 56px; padding: 20px 36px 0 14px; }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { facadesRenamed } from '../../edit'
 import { useDesk, useWorkshop } from '../context'
 import { typeset } from '../number'
 import { Dialog } from '../parts/dialog'
@@ -21,7 +22,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
 
   function save() {
     const next = settingsOf(draft, settings)
-    const commands = typeof next === 'string' ? [] : changesOf(settings, next)
+    const commands = typeof next === 'string' ? [] : [...changesOf(settings, next), ...facadesRenamed(project, next.north)]
     const reason = typeof next === 'string' ? next : commands.length > 0 ? desk.run('Réglages du projet', commands) : null
     setRefusal(reason)
     if (!reason) onClose()

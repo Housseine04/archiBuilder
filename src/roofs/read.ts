@@ -7,7 +7,7 @@ import { missingValues, readingOf } from '../shapes/reading'
 import { cross, distance, minus, SAME, unit } from './net'
 import type { Answer, DormerForm, RoofForm, SideForm, WindowForm } from './types'
 
-/** Largest gap between an arc and the planes that replace it, in metres. Display precision, not a building value. */
+/** Largest gap between an arc and the planes that replace it, in metres, where the roof slopes down to it. Display precision, not a building value. */
 export const ARC_GAP = 0.005
 
 interface Ring {
@@ -71,20 +71,20 @@ export function readRoof(project: Project, roof: Roof): Answer<RoofReading> {
 const once = (names: string[]) => [...new Set(names)]
 
 /** The outline and the holes as the roof engine goes round them. Null when there is no surface. */
-function ringsOf({ outline, holes }: Roof): Ring[] | null {
+function ringsOf({ outline, holes, slopes }: Roof): Ring[] | null {
   let first = 0
   const [outer, ...inner] = [outline, ...holes].map((path, i) => {
-    const ring = ringOf(path, first, i === 0 ? 1 : -1)
+    const ring = ringOf(path, first, i === 0 ? 1 : -1, (side) => slopes[side] !== undefined)
     first += path.points.length
     return ring
   })
   return outer ? [outer, ...inner.filter((ring) => ring !== null)] : null
 }
 
-function ringOf(path: Path, first: number, turn: 1 | -1): Ring | null {
+function ringOf(path: Path, first: number, turn: 1 | -1, isSloped: (side: number) => boolean): Ring | null {
   const corners = path.points.flatMap((from, i) => {
     const to = path.points[(i + 1) % path.points.length]!
-    return flatten({ points: [from, to], bulges: { 0: path.bulges?.[i] ?? 0 } }, false, ARC_GAP).slice(0, -1).map((point) => ({ point, side: first + i }))
+    return flatten({ points: [from, to], bulges: { 0: path.bulges?.[i] ?? 0 } }, false, isSloped(first + i) ? ARC_GAP : undefined).slice(0, -1).map((point) => ({ point, side: first + i }))
   })
   const points = corners.map(({ point }) => point)
   const sides = corners.map(({ side }) => side)

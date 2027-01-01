@@ -11,7 +11,7 @@ import { stepOf } from './snap'
 import type { Bench } from './tool'
 import type { Overlay, Touch } from './types'
 
-const NO_SLOPE = 'Placez-la dans un versant dont la pente est donnée.'
+const NO_SLOPE = 'Placez-la dans un versant.'
 const NO_SIZE = 'Glissez dans le versant pour donner sa taille.'
 const UNKNOWN: Param = { status: 'unknown' }
 
@@ -52,7 +52,10 @@ export function placed(bench: Bench, roof: Roof, kind: RoofOpening['kind'], { id
   const { project } = bench.scene()
   const start = slopeAt(project, roof, press.at)
   const end = start && (to ? placeIn(project, roof, start.side, to.at) : start)
-  if (!start || !end) return { problem: NO_SLOPE }
+  if (!start || !end) {
+    const answer = roofOf(project, roof)
+    return { problem: answer.ok ? NO_SLOPE : `${capital(answer.reason)}.` }
+  }
   const last = Object.values(project.elements).flatMap((one) => (one.type === 'roof' ? one.openings ?? [] : [])).findLast((one) => one.kind === kind)
   const from = (a: number, b: number) => [settled(Math.min(a, b), press), settled(Math.max(a, b), press)] as const
   if (!to) {

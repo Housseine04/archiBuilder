@@ -1,6 +1,7 @@
-import { button, field, open, openExample, openMenu, panel, press, pressButton, see, seeGone, shown, type, valueOf } from '../app.ts'
+import { button, field, open, openExample, openMenu, panel, press, pressButton, see, shown, type, valueOf } from '../app.ts'
+import { undo } from '../board.ts'
+import { answerWith } from '../house.ts'
 import { until, type BrowserStep } from '../step.ts'
-import type { Visitor } from '../visitor.ts'
 
 const DOORS = 'Hauteur des portes'
 
@@ -47,17 +48,17 @@ export const values: BrowserStep[] = [
       await open(visitor)
       await openExample(visitor, 'incomplete')
       await pressButton(visitor, 'Questions, 3 à répondre')
-      const roof = panel(visitor).getByRole('listitem').filter({ hasText: 'le niveau « Toiture »' })
-      await press(visitor, roof.getByRole('button', { name: '9,40 m, soit 3,10 m au-dessus de « R+2 »' }), 'The answer « 9,40 m » to the question about the level of the roof')
-      await seeGone(roof, 'The question about the level of the roof, which was answered,')
+      await pressButton(visitor, 'Répondre une à une')
+      const title = (text: string | RegExp) => panel(visitor).getByRole('heading', { name: text })
+      await see(title('Hauteur du niveau « Toiture »'), 'The question about the level of the roof')
+      await press(visitor, panel(visitor).getByRole('radio', { name: /^9,40 m/ }), 'The value « 9,40 m », which was found')
+      await pressButton(visitor, 'Retenir 9,40 m')
+      await see(title(/^Épaisseur de la couche « Ossature et gaines »/), 'The next question, about the thickness of a layer')
       await see(button(visitor, 'Questions, 2 à répondre'), 'The count of two questions')
       await answerWith(visitor, '0,20')
       await see(button(visitor, 'Questions, 1 à répondre'), 'The count of one question')
-      await pressButton(visitor, 'Annuler')
+      await press(visitor, undo(visitor), 'The button « Annuler »')
       await see(button(visitor, 'Questions, 2 à répondre'), 'After « Annuler », the question')
     },
   },
 ]
-
-/** An answer that the app does not offer. */
-const answerWith = (visitor: Visitor, value: string) => type(visitor, panel(visitor).getByRole('textbox', { name: 'Votre valeur' }).first(), 'The field « Votre valeur »', value)

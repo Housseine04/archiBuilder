@@ -1,4 +1,5 @@
 import type { jsPDF } from 'jspdf'
+import type { DrawingStyle } from '../core/types'
 import { filesOf, type FontName } from './fonts'
 import { INKS, penOf, type Pen } from './pens'
 import { fontFor, textWidth } from './text'
@@ -7,7 +8,12 @@ import type { Mark, Page, PicturePage, Spot } from './types'
 /** Distance of the control points of a quarter circle, compared with its radius. */
 const curve = (degrees: number) => (4 / 3) * Math.tan((degrees * Math.PI) / 720)
 
-/** Pages in real millimetres, drawn with lines and letters. `title` is the one of the file: without it, that of its first page. The library is loaded only when a PDF is asked for. */
+/** Loads what a file in this style is made with: once it is here, the connection can be lost. The usual font also writes the letters that another one lacks. */
+export async function loadForFiles({ font = 'sans' }: DrawingStyle = {}): Promise<void> {
+  await Promise.all([import('jspdf'), filesOf('sans'), filesOf(font)])
+}
+
+/** Pages in real millimetres, drawn with lines and letters. `title` is the one of the file: without it, that of its first page. */
 export async function pagesPdf(pages: ReadonlyArray<Page | PicturePage>, title?: string): Promise<Uint8Array> {
   const [first] = pages
   if (!first) throw new Error('A PDF needs at least one page')
