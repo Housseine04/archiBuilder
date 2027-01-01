@@ -1,6 +1,5 @@
 import type { Id, Project } from '../../core/types'
 import type { LandBoard, LandBoardState, LandChoices } from '../../edit/land'
-import { storeysOf } from '../draft/choosing'
 
 interface ChoicesProps {
   project: Project
@@ -13,7 +12,7 @@ const HOLD: ReadonlyArray<{ value: NonNullable<LandChoices['hold']>; name: strin
 
 /** What the next part will be, above the plan, and the storey that is shown under the land. */
 export function Choices({ project, board, state: { tool, choices, storey } }: ChoicesProps) {
-  const storeys = storeysOf(project)
+  const storeys = Object.values(project.storeys).sort((a, b) => b.order - a.order)
   return (
     <div className="draft-choices" role="group" aria-label="Réglages de l'outil">
       {(tool === 'point' || tool === 'line' || tool === 'flat') && <Toggle label="Hauteurs depuis" options={ABOVE} value={choices.above} onChange={(above) => board.choose({ above })} />}

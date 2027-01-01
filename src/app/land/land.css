@@ -104,7 +104,11 @@
 @media (max-width: 760px) {
   .land-screen { grid-template: 'head' auto 'plan' minmax(0, 1fr) 'side' 38dvh / minmax(0, 1fr); }
   .land-side { border-left: 0; border-top: 1px solid var(--rule); }
+  .land-toggle { padding: 0 4px; }
   .land-toggle small { display: none; }
+  .draft-slot.land-storey select { max-width: 160px; }
+  /* However low the plan is here, its tools stay: nothing else draws the land. */
+  .land-screen .draft-tools, .land-screen .draft-foot { display: flex; }
   /* The figures take the place of the values, so that the plan stays in sight. */
   .land-screen .draft-pad.is-right { left: 0; bottom: -38dvh; width: 100%; border-width: 1px 0 0; padding-bottom: var(--bottom); }
 }

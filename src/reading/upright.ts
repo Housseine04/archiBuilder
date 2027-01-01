@@ -22,7 +22,7 @@ export function uprightOf(reading: Reading, parts: readonly Part[], sheet: Sheet
   if (marks.length === 0) return null
   const [low, high] = [marks[0]!, marks.at(-1)!]
   const rise = low.thing.at[1] - high.thing.at[1]
-  const scale = scaleOf(reading, sheet) ?? (rise > near && high.value > low.value ? { metresPerPixel: (high.value - low.value) / rise, measures: [], strange: [] } : null)
+  const scale = scaleOf(reading, sheet) ?? (rise > near && high.value > low.value ? { metresPerPixel: (high.value - low.value) / rise, measures: [], strange: [], doubtful: [] } : null)
   if (!scale) return null
   const between = marks.slice(1).flatMap((mark, i): Span[] => {
     const below = marks[i]!

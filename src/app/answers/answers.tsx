@@ -53,7 +53,7 @@ export function Answers({ project, questions, warnings, rooms, run, onUndo, onSh
   const arranged = useMemo(() => arrange(project, rooms, all), [project, rooms, all])
   const { order, parts, placeOf } = arranged
 
-  const open = chosen ?? (room.isWide ? order[0]?.id ?? null : null)
+  const open = chosen ?? (room.hasList ? order[0]?.id ?? null : null)
   const question = order.find(({ id }) => id === open)
 
   useEffect(() => {
@@ -111,8 +111,8 @@ export function Answers({ project, questions, warnings, rooms, run, onUndo, onSh
   const here = part && parts[part].find(({ questions: own }) => own.includes(question))?.questions.length
 
   return (
-    <div ref={ref} className={`answers${room.isWide ? ' is-wide' : ''}`}>
-      {(room.isWide || !question) && (
+    <div ref={ref} className={`answers${room.hasList ? ' is-wide' : room.isLow ? ' is-low' : ''}`}>
+      {(room.hasList || !question) && (
         <Overview project={project} arranged={arranged} warnings={warnings} open={question?.id ?? null} onOpen={openOne} onShow={onShow}>{!question && undo}</Overview>
       )}
       {question && part && (
@@ -126,7 +126,7 @@ export function Answers({ project, questions, warnings, rooms, run, onUndo, onSh
             later: () => putOff(question),
           }}
           onBeside={order.length > 1 ? (way) => openOne(beside(order, question.id, way)) : null}
-          onList={room.isWide ? null : () => openOne(null)}
+          onList={room.hasList ? null : () => openOne(null)}
           onShow={() => show(question)} onSheet={onSheet} onDraw={onDraw && (() => onDraw(question))}
         >
           {undo}

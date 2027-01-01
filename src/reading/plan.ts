@@ -1,26 +1,33 @@
 import { apply } from '../core'
-import type { Command, Element, Opening, Point, Project, Storey } from '../core/types'
-import { clean, find } from '../core/values'
+import type { Command, Element, Opening, Param, Point, Project, Storey } from '../core/types'
+import { clean, find, known } from '../core/values'
 import { cross, gap, minus, nearestOn, towards, wholeTurn } from '../edit/plane'
-import { assemblyFor } from './assemblies'
+import { passingOn } from '../plan/passing'
+import { contains } from '../plan/polygon'
+import { wallsUnder } from './along'
+import { assemblyFor, plateAssembly } from './assemblies'
+import { bulgesOf, straightOf } from './curves'
 import { figureOf, pairOf } from './figures'
-import { topsOf, type Tops } from './heights'
+import { eavesOf, isHalf, storeysOver, topsOf, type Tops } from './heights'
 import { elementId } from './ids'
 import { lettersOf } from './names'
-import type { Note, Of, Step, Thing } from './types'
-import { between, count, figureBeside, seenAt, UNKNOWN, written, type Source } from './values'
-import { drawnWalls, squared, type DrawnWall } from './walls'
+import type { Drawn, Note, Of, Step, Thing } from './types'
+import { between, count, figureBeside, said, seenAt, slopeOf, UNKNOWN, written, type Said, type Source } from './values'
+import { drawnWalls, onWalls, squared, type DrawnWall } from './walls'
 
 /** An opening this far from its wall was given to the wrong one, in metres. */
 const FAR = 0.8
 /** A jamb this close to the end of its wall is at its end: the corner was seen a little off, in metres. */
 const BESIDE = 0.02
+/** Two drawings of the same flight start and end this close to each other, in metres. */
+const SAME = 0.3
 
 interface Plan {
   project: Project
   storey: Storey
   source: Source
   tops: Tops
+  things: readonly Thing[]
   note(thing: Thing, text: string): void
 }
 
@@ -29,8 +36,9 @@ export function planSteps(start: Project, storey: Storey, source: Source, things
   const notes: Note[] = []
   const tops = topsOf(start, storey)
   let project = start
-  const plan = (): Plan => ({ project, storey, source, tops, note: (thing, text) => notes.push({ sheet: source.sheet, at: thing.at, text }) })
-  const walls = drawnWalls(things, source.place, source.unit)
+  const plan = (): Plan => ({ project, storey, source, tops, things, note: (thing, text) => notes.push({ sheet: source.sheet, at: thing.at, text }) })
+  const drawn = drawnWalls(things, source.place, source.unit)
+  const walls = drawn.filter(isNewHere(start, storey, source))
   const steps: Step[] = []
   const add = (thing: Thing, commands: Command[]) => {
     if (commands.length === 0) return
@@ -43,7 +51,8 @@ export function planSteps(start: Project, storey: Storey, source: Source, things
   const hasWalls = steps.length > 0
   for (const thing of things) {
     if (thing.kind === 'wall') {
-      if (!walls.some((wall) => wall.thing === thing)) plan().note(thing, 'Ce mur est trop court pour être repris.')
+      if (!drawn.some((wall) => wall.thing === thing)) plan().note(thing, 'Ce mur est trop court pour être repris.')
+      else if (!walls.some((wall) => wall.thing === thing)) plan().note(thing, "Ce mur vient d'un autre étage, où il est déjà dessiné : il n'est pas repris ici.")
       continue
     }
     const commands = commandsOf(plan(), thing, walls)
@@ -52,14 +61,20 @@ export function planSteps(start: Project, storey: Storey, source: Source, things
   return { steps, notes }
 }
 
+/** Whether a wall is not drawn yet: those of a double height are on the plans of both storeys. */
+function isNewHere(project: Project, { id }: Storey, { place: { lay, precision } }: Source) {
+  const under = wallsUnder(project, id, passingOn(project, id).through.filter((one) => one.type === 'wall'), precision)
+  return ({ points, bulges }: DrawnWall) => under({ points: points.map(lay), ...(bulges && { bulges }) }).length === 0
+}
+
 const element = (entry: Element): Command => ({ do: 'add', to: 'elements', entry: { ...entry } })
 
-function wallCommands({ project, storey, source, tops }: Plan, { thing, points }: DrawnWall): Command[] {
+function wallCommands({ project, storey, source, tops }: Plan, { thing, points, bulges }: DrawnWall): Command[] {
   const external = thing.role === 'external'
   const assembly = assemblyFor(project, source, thing)
   return [...assembly.commands, element({
     id: elementId(source.sheet, thing.id), type: 'wall', storey: storey.id, seen: seenOf(source, thing, thing.points),
-    path: { points: points.map(source.place.lay) }, assembly: assembly.id, line: external ? 'right' : 'centre', external,
+    path: { points: points.map(source.place.lay), ...(bulges && { bulges }) }, assembly: assembly.id, line: external ? 'right' : 'centre', external,
     base: { level: storey.level }, top: external ? tops.facade : tops.inside,
   })]
 }
@@ -67,7 +82,9 @@ function wallCommands({ project, storey, source, tops }: Plan, { thing, points }
 function commandsOf(plan: Plan, thing: Thing, walls: readonly DrawnWall[]): Command[] {
   const { project, storey, source, tops } = plan
   const { metres, lay, turn, precision } = source.place
-  const line = (points: readonly Point[]) => ({ points: squared(points.map(metres), precision).map(lay) })
+  const laid = (drawn: Drawn, points: readonly Point[]) => ({ points: points.map(lay), ...bulgesOf(drawn, points, source.place) })
+  const line = (drawn: Drawn) => laid(drawn, squared(drawn.points.map(metres), precision))
+  const outline = (drawn: Drawn) => laid(drawn, onWalls(aroundOf(drawn.points.map(metres), precision), walls, precision))
   const base = { id: elementId(source.sheet, thing.id), storey: storey.id }
   const floor = { level: storey.level }
   switch (thing.kind) {
@@ -75,14 +92,34 @@ function commandsOf(plan: Plan, thing: Thing, walls: readonly DrawnWall[]): Comm
     case 'room': return [element({
       ...base, type: 'room', name: thing.name, at: lay(metres(thing.at)), use: thing.use, seen: seenAt(source, thing.at, thing.certainty, true), ...printed(source, thing),
     })]
+    case 'limit': return [element({ ...base, type: 'limit', path: line(thing), seen: seenOf(source, thing, thing.points) })]
     case 'stair': {
       // What is drawn on the last storey is the top of the stair that comes from below.
-      const next = Object.values(project.storeys).filter(({ order }) => order > storey.order).sort((a, b) => a.order - b.order)[0]
-      if (!next) return []
+      const next = storeysOver(project, storey)[0]?.storey
+      const path = line(thing)
+      if (!next || isArrival(project, storey, path.points)) return []
       return [element({
-        ...base, type: 'stair', seen: seenOf(source, thing, thing.points), path: line(thing.points), from: floor, to: { level: next.level },
-        width: written(source, thing.width, thing.at, thing.certainty), risers: thing.risers ? count(source.sheet, thing.risers, thing.at, thing.certainty) : UNKNOWN,
+        ...base, type: 'stair', seen: seenOf(source, thing, thing.points), path, from: floor, to: { level: next.level },
+        width: written(source, said(thing, 'width'), thing.at, thing.certainty), risers: count(source.sheet, said(thing, 'risers'), thing.at, thing.certainty),
         thickness: UNKNOWN,
+      })]
+    }
+    case 'slab': {
+      const assembly = plateAssembly(project, 'slab')
+      const holes = plan.things.filter((one) => one.kind === 'hole').filter((hole) => isIn(hole, thing))
+      return [...assembly.commands, element({
+        ...base, type: 'slab', outline: outline(thing), holes: holes.map(outline), assembly: assembly.id, top: floor, seen: seenOf(source, thing, thing.points),
+      })]
+    }
+    case 'hole': {
+      if (!plan.things.some((one) => one.kind === 'slab' && isIn(thing, one))) plan.note(thing, "Cette trémie n'est dans aucun plancher lu : elle n'est pas reprise.")
+      return []
+    }
+    case 'roof': {
+      const [assembly, eaves] = [plateAssembly(project, 'roof'), eavesOf(project, storey)]
+      const slopes = thing.slopes?.flatMap((slope, side): Array<[number, Param]> => (slope === null ? [] : [[side, slopeOf(source.sheet, slope, thing.at, thing.certainty)]]))
+      return [...assembly.commands, ...eaves.commands, element({
+        ...base, type: 'roof', outline: outline(thing), holes: [], assembly: assembly.id, top: eaves.top, slopes: Object.fromEntries(slopes ?? []), seen: seenOf(source, thing, thing.points),
       })]
     }
     case 'block': {
@@ -90,8 +127,8 @@ function commandsOf(plan: Plan, thing: Thing, walls: readonly DrawnWall[]): Comm
       return [element(thing.type === 'pillar' ? { ...base, type: 'pillar', ...shape } : { ...base, type: 'lift', ...shape })]
     }
     case 'railing': return [element({
-      ...base, type: 'railing', seen: seenOf(source, thing, thing.points), path: line(thing.points), base: floor, style: 'bars',
-      height: written(source, thing.height, thing.at, thing.certainty),
+      ...base, type: 'railing', seen: seenOf(source, thing, thing.points), path: line(thing), base: floor, style: 'bars',
+      height: written(source, said(thing, 'height'), thing.at, thing.certainty),
     })]
     case 'item': return [element({
       ...base, type: 'item', model: thing.model, at: lay(metres(thing.at)), rotation: wholeTurn(thing.rotation + turn), seen: seenAt(source, thing.at, thing.certainty),
@@ -113,22 +150,22 @@ function openingCommands({ project, source, note }: Plan, thing: Of<'opening'>, 
   }
   const { place } = source
   const jambs = jambsOf(source, thing.ends)
-  const spots = thing.ends.map((at, i) => ({ at, ...alongWall(wall.points, jambs[i]!) }))
+  const line = straightOf(wall)
+  const spots = thing.ends.map((at, i) => ({ at, ...alongWall(line, jambs[i]!) }))
   const [first, last] = [...spots].sort((a, b) => a.along - b.along) as [typeof spots[0] & object, typeof spots[0] & object]
   if (Math.max(first.gap, last.gap) > FAR || last.along - first.along < BESIDE) {
     note(thing, "Cette ouverture n'est pas sur le mur que la lecture indique : elle n'est pas reprise.")
     return []
   }
-  const pair = thing.width && !thing.height ? pairOf(thing.width) : null
-  const [widthText, heightText] = pair ?? [thing.width, thing.height]
+  const [wide, high] = sizesOf(thing)
   const drawn = last.along - first.along
-  const width = widthText ? written(source, widthText, thing.at, thing.certainty, drawn) : between(source, [first.at, last.at], clean(drawn), thing.at, thing.certainty)
+  const width = wide.text ? written(source, wide, thing.at, thing.certainty, drawn) : between(source, [first.at, last.at], clean(drawn), thing.at, thing.certainty)
   const from = first.along < BESIDE ? 0 : first.along
   const start = wall.points[0] === wall.thing.points[0] ? wall.thing.points[0]! : startOf(wall, place.metres)
   const position = between(source, [start, first.at], clean(from), thing.at, thing.certainty)
   const entry: Opening = {
     id: elementId(source.sheet, thing.id), type: 'opening', storey: find(project.elements, elementId(source.sheet, wall.thing.id))!.storey, wall: elementId(source.sheet, wall.thing.id),
-    kind: thing.type, position, width, height: written(source, heightText, thing.at, thing.certainty), sill: written(source, thing.sill, thing.at, thing.certainty),
+    kind: thing.type, position, width, height: written(source, high, thing.at, thing.certainty), sill: written(source, said(thing, 'sill'), thing.at, thing.certainty),
     seen: seenOf(source, thing, thing.ends),
     ...(thing.type === 'door' && thing.swing && { leaf: leafOf(thing.ends[0] === first.at, wall, place.metres(thing.ends[0]), place.metres(thing.swing)) }),
   }
@@ -156,13 +193,36 @@ function startOf({ thing, points }: DrawnWall, metres: (at: Point) => Point): Po
   return gap(metres(a), points[0]!) <= gap(metres(b), points[0]!) ? a : b
 }
 
-function leafOf(isHingeFirst: boolean, { points }: DrawnWall, hinge: Point, swing: Point): NonNullable<Opening['leaf']> {
-  const { direction } = alongWall(points, hinge)
+function leafOf(isHingeFirst: boolean, wall: DrawnWall, hinge: Point, swing: Point): NonNullable<Opening['leaf']> {
+  const { direction } = alongWall(straightOf(wall), hinge)
   return { hinge: isHingeFirst ? 'start' : 'end', side: cross(direction, minus(swing, hinge)) > 0 ? 'left' : 'right' }
 }
 
-/** The place on a wall that is nearest to a point, and its distance from the start of the path. */
-export function alongWall(points: readonly Point[], at: Point): { along: number; gap: number; direction: Point } {
+/** The width and the height of an opening: « 90/210 » is both. */
+function sizesOf(thing: Of<'opening'>): readonly [Said, Said] {
+  const pairs = thing.height ? [] : [thing.width, thing.others?.width].map((text) => (text === undefined ? null : pairOf(text)))
+  const [pair, other] = pairs
+  return pair ? [{ text: pair[0], other: other?.[0] }, { text: pair[1], other: other?.[1] }] : [said(thing, 'width'), said(thing, 'height')]
+}
+
+/** Where the flight that climbs from the other half of a split level ends, it is drawn once more. */
+const isArrival = (project: Project, storey: Storey, path: readonly Point[]) => Object.values(project.elements).some((one) => {
+  if (one.type !== 'stair' || one.to.level !== storey.level) return false
+  const [from, to] = [one.from.level, one.to.level].map((level) => known(find(project.levels, level)?.elevation))
+  const ends = [one.path.points[0]!, one.path.points.at(-1)!]
+  return isHalf(from === undefined || to === undefined ? undefined : to - from) && [path, path.toReversed()].some((points) => gap(points[0]!, ends[0]!) <= SAME && gap(points.at(-1)!, ends[1]!) <= SAME)
+})
+
+/** An outline, straight along the sheet where it was meant to be, its last side included. */
+function aroundOf(points: readonly Point[], precision: number): Point[] {
+  const [, ...around] = squared([...points, points[0]!], precision)
+  return [around.at(-1)!, ...around.slice(0, -1)]
+}
+
+const isIn = (hole: Thing, slab: Drawn) => contains({ outer: slab.points, holes: [] }, hole.at)
+
+/** The place on a line that is nearest to a point, and its distance from the start of the line. */
+function alongWall(points: readonly Point[], at: Point): { along: number; gap: number; direction: Point } {
   let [before, best] = [0, { along: 0, gap: Infinity, direction: [1, 0] as Point }]
   points.slice(1).forEach((b, i) => {
     const a = points[i]!

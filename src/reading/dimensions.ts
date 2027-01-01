@@ -1,23 +1,39 @@
-import type { Command, Point, WrittenDimension } from '../core/types'
+import type { Command, Id, Point, Project, Tie, WrittenDimension } from '../core/types'
 import { cross, dot, gap, minus, towards } from '../edit/plane'
+import { betweenOn } from '../sheets/between'
 import { elementId } from './ids'
 import type { Measure } from './scale'
 import type { Step } from './types'
-import { seenAt, type Source } from './values'
+import { MEASURED, seenAt, type Source } from './values'
 import { squared } from './walls'
 
-/** The figures of a sheet, kept as they are written. A total that its parts make up is compared with their sum by the core. */
-export function dimensionSteps(source: Source, near: number, name: string): Step[] {
+/** What a plan shows, once it is drawn: what its figures run between. */
+export interface Model {
+  project: Project
+  storey: Id
+}
+
+/** The figures of a sheet, kept as they are written. A total that its parts make up is compared with their sum by the core, and a figure with what it measures. */
+export function dimensionSteps(source: Source, near: number, name: string, model?: Model): Step[] {
   // A total comes after its parts.
   const measures = [...source.scale.measures].sort((a, b) => a.pixels - b.pixels)
   return measures.map(({ figure, length }) => {
     const parts = partsOf(figure.ends, measures.filter((other) => other.figure !== figure), source, near)
+    const between = model && tieOf(model, source, figure)
     const entry: WrittenDimension = {
       id: elementId(source.sheet, figure.id), sheet: source.sheet, value: length, at: figure.ends, seen: seenAt(source, figure.at, figure.certainty, true),
-      measures: parts ? { kind: 'chain', parts: parts.map((part) => elementId(source.sheet, part.figure.id)) } : { kind: 'length', label: `Cote ${figure.text} sur ${name}` },
+      measures: parts ? { kind: 'chain', parts: parts.map((part) => elementId(source.sheet, part.figure.id)), ...(between && { between }) }
+        : { kind: 'length', label: `Cote ${figure.text} sur ${name}`, ...(between && { between }) },
     }
     return { thing: figure.id, commands: [{ do: 'add', to: 'dimensions', entry: { ...entry } } satisfies Command] }
   })
+}
+
+function tieOf({ project, storey }: Model, source: Source, { at, ends, certainty }: Measure['figure']): Tie | null {
+  const { place } = source
+  const isExact = ends.every(place.isWritten)
+  const found = betweenOn(project, storey, ends.map((end) => place.lay(place.metres(end))) as [Point, Point], place.precision)
+  return found && { ...found, seen: seenAt(source, at, isExact ? certainty : certainty * MEASURED) }
 }
 
 /** In metres: the ends of a total and of its parts are at the same place once the figures are laid out. */

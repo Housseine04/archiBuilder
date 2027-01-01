@@ -5,7 +5,7 @@ import type { Polygon } from '../../plan/polygon'
 import { CONTOURS, SAME } from './limits'
 
 /** A line of the land where the height is the same everywhere. */
-export interface Contour {
+interface Contour {
   height: number
   points: Point[]
   /** One line in a few is drawn stronger, and carries its height. */

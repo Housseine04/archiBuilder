@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { sceneOf } from '../src/app/scene'
 import type { Command, Field, Id, Project, Value } from '../src/core/types'
 import { elevationDrawing, planDrawing, roofPlan, sectionDrawing, type Drawing } from '../src/draw'
+import { furnish } from '../src/edit'
 import { createLandscaper, heightOfLand } from '../src/ground'
 import { analyse, answersTo, tables } from '../src/project'
 import { createShaper, type Shape } from '../src/shapes'
@@ -69,6 +70,11 @@ describe('a house with one of everything', () => {
     const rows = tables(house).rooms.rows.map(({ cells }) => cells.slice(0, 4))
     expect(rows).toContainEqual(['Étage', 'Vide sur séjour', 'Vide', ''])
     expect(rows).toContainEqual(['Étage', 'Mezzanine', 'Intérieur', 31.2])
+  })
+
+  test('is furnished where there is a floor: on the mezzanine, and not in the void beside it', () => {
+    expect(furnish(house, 'mezzanine')!.commands.length).toBeGreaterThan(0)
+    expect(furnish(house, 'double')).toBeNull()
   })
 
   test('is made of closed volumes', () => {

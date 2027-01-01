@@ -5,7 +5,7 @@ import type { Measure, Scale } from './scale'
 import type { Figured, Place, Thing, Unit } from './types'
 
 /** A length measured on the picture is less sure than what Claude read there. */
-const MEASURED = 0.7
+export const MEASURED = 0.7
 /** What is written and what is drawn disagree: one of them was misread. */
 const DISAGREES = 0.5
 /** What the eye may miss at both ends counts once and a half. Beyond that, and beyond this share of the length, they disagree. */
@@ -40,8 +40,8 @@ export const said = <K extends Figured>(thing: Pick<Thing, 'others'> & { readonl
 const isFar = (place: Place, value: number, drawn: number) => Math.abs(drawn - value) > Math.max(TOLERATED.eye * place.precision, TOLERATED.share * value)
 
 /**
- * A figure that is written beside what it measures. `drawn` is the same length on the picture, when it can be measured: of two readings, it is
- * the one that fits it. What was found besides is kept with it, for the architect to choose.
+ * A figure that is written beside what it measures. `drawn` is the same length on the picture, when it can be measured: of two readings, the one
+ * that fits it alone is right. What can still be meant is kept beside the value, for the architect to choose.
  */
 export function written({ sheet, unit, place }: Source, { text, other }: Said, at: Point, certainty: number, drawn?: number): Value {
   const read = [text, other].flatMap((one) => {
@@ -49,7 +49,8 @@ export function written({ sheet, unit, place }: Source, { text, other }: Said, a
     return figure && (figure.unit ?? unit) ? [{ value: metres(figure, figure.unit ?? unit!), text: one! }] : []
   })
   const isWrong = ({ value }: { value: number }) => drawn !== undefined && isFar(place, value, drawn)
-  const [first, second] = read.sort((a, b) => Number(isWrong(a)) - Number(isWrong(b)))
+  const fitting = read.filter((one) => !isWrong(one))
+  const [first, second] = fitting.length > 0 ? fitting : read
   if (!first) return UNKNOWN
   const doubt = isWrong(first) || second ? DISAGREES : 1
   return proposed(first.value, { kind: 'written', sheet, at, text: first.text }, certainty * doubt, [

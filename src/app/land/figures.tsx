@@ -5,7 +5,7 @@ import { Figures } from '../draft/pad'
 import { Icon } from '../parts/icons'
 
 /** The figure that is being typed, and what was typed before its field opened. */
-export interface Asked {
+export interface AskedFigure {
   field: string
   typed?: string
 }
@@ -13,7 +13,7 @@ export interface Asked {
 interface DockProps {
   board: LandBoard
   state: LandBoardState
-  asked: Asked | null
+  asked: AskedFigure | null
   onAsk(field: string): void
   isBusy: boolean
   isHigh: boolean
@@ -40,7 +40,7 @@ export function Dock({ board, state: { entries, isDrawing }, asked, onAsk, isBus
 }
 
 /** Large figures beside the plan, so that the keyboard of the tablet stays closed. */
-export function LandPad({ board, state: { entries, isDrawing }, asked: { field, typed }, onAsk, onClose }: { board: LandBoard; state: LandBoardState; asked: Asked; onAsk(field: string): void; onClose(): void }) {
+export function LandPad({ board, state: { entries, isDrawing }, asked: { field, typed }, onAsk, onClose }: { board: LandBoard; state: LandBoardState; asked: AskedFigure; onAsk(field: string): void; onClose(): void }) {
   const entry = entries.find((one) => one.field === field)
   // What was being drawn is finished or forgotten.
   useEffect(() => { if (!entry) onClose() }, [entry, onClose])

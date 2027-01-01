@@ -32,7 +32,9 @@ export function partsOf(points: readonly Point[], polygons: readonly Polygon[], 
   for (let i = 1; i < points.length; i++) {
     const from = points[i - 1]!
     const to = points[i]!
-    const stops = [0, ...near.flatMap((polygon) => ringsOf(polygon).flatMap((ring) => meetings(from, to, ring))), 1].sort((a, b) => a - b)
+    const stops = [0, ...near.flatMap((polygon) => ringsOf(polygon).flatMap((ring) => meetings(from, to, ring, nearness))), 1].sort((a, b) => a - b)
+    /** The part that ends on this side of the line. */
+    let straightOn: Point[] | undefined
     const at = (t: number): Point => (t === 0 ? from : t === 1 ? to : [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t])
     const length = Math.hypot(to[0] - from[0], to[1] - from[1])
     for (let k = 1; k < stops.length; k++) {
@@ -40,18 +42,20 @@ export function partsOf(points: readonly Point[], polygons: readonly Polygon[], 
       if ((end - start) * length <= nearness) continue
       const isInside = near.some((polygon) => contains(polygon, at((start + end) / 2), nearness))
       if (isInside !== (side === 'inside')) continue
-      const last = parts.at(-1)
       const [a, b] = [at(start), at(end)]
+      const last = parts.at(-1)
       const before = last?.at(-1)
-      if (before && Math.hypot(before[0] - a[0], before[1] - a[1]) <= nearness) last!.push(b)
-      else parts.push([a, b])
+      if (!last || !before || Math.hypot(before[0] - a[0], before[1] - a[1]) > nearness) parts.push([a, b])
+      else if (straightOn === last) last[last.length - 1] = b
+      else last.push(b)
+      straightOn = parts.at(-1)
     }
   }
   return parts
 }
 
-/** Where a ring crosses or touches a segment, between 0 and 1 along it. */
-function meetings(from: Point, to: Point, ring: readonly Point[]): number[] {
+/** Where a ring crosses a segment or runs along it, between 0 and 1 along it. */
+function meetings(from: Point, to: Point, ring: readonly Point[], nearness: number): number[] {
   const [dx, dy] = [to[0] - from[0], to[1] - from[1]]
   const length = Math.hypot(dx, dy)
   if (length === 0) return []
@@ -64,8 +68,9 @@ function meetings(from: Point, to: Point, ring: readonly Point[]): number[] {
   ring.forEach(([x, y], i) => {
     const [bx, by] = ring[(i + 1) % ring.length]!
     const [a, b] = [sides[i]!, sides[(i + 1) % ring.length]!]
-    if (Math.abs(a) <= NEAR) add(x, y)
-    else if (Math.abs(b) > NEAR && a > 0 !== b > 0) add(x + ((bx - x) * a) / (a - b), y + ((by - y) * a) / (a - b))
+    // A side that is near in the middle of a part is at most twice as far where it ends.
+    if (Math.abs(a) <= 2 * nearness) add(x, y)
+    if (Math.abs(a) > NEAR && Math.abs(b) > NEAR && a > 0 !== b > 0) add(x + ((bx - x) * a) / (a - b), y + ((by - y) * a) / (a - b))
   })
   return found
 }

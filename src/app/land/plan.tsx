@@ -16,7 +16,7 @@ import { Icon } from '../parts/icons'
 import { useStore } from '../store'
 import { Choices } from './choices'
 import { AROUND } from './constants'
-import { Dock, LandPad, type Asked } from './figures'
+import { Dock, LandPad, type AskedFigure } from './figures'
 import { listenKeys } from './keys'
 import { LandPanel } from './panel'
 import { profileOf, type Way } from './profile'
@@ -70,7 +70,7 @@ export function LandPlan({ project, questions, run, selected = null, onClose }: 
   useLayoutEffect(() => board.update(project), [board, project])
   const state = useSyncExternalStore(board.subscribe, board.state)
   const [way, setWay] = useState<Way | null>(null)
-  const [asked, setAsked] = useState<Asked | null>(null)
+  const [asked, setAsked] = useState<AskedFigure | null>(null)
   const [switches, setSwitches] = useState({ hasMagnet: true, fingerDraws: false })
   const [sheet, setSheet] = useState<LandSheet | null>(null)
   const root = useRef<HTMLDivElement>(null)

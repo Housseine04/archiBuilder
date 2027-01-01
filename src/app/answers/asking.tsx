@@ -9,12 +9,12 @@ import { Keypad } from '../sheets/keypad'
 import '../sheets/sheets.css'
 import { AreaTable } from './area-table'
 import { cardsOf, gapText, takesFigure, type Card } from './candidates'
-import { WAYS } from './constants'
+import { WAYS, type Room } from './constants'
 import { titleOf } from './facts'
 import { QuestionPicture } from './question-picture'
 import { pictureOf } from './picture'
 import { placeText, type Place } from './places'
-import { usePictureSize, type Room } from './use-size'
+import { usePictureSize } from './use-size'
 import { useWays } from './use-ways'
 import { consequences, type Way } from './ways'
 
@@ -116,49 +116,53 @@ export function Asking({ project, question, place, left, last, room, reply, onBe
       </div>
 
       <div className="answers-body">
-        <h3 ref={title} className="answers-title" tabIndex={-1}>{typeset(titleOf(project, question))}</h3>
-        {says && <p className="answers-says">{typeset(says)}</p>}
-        <div ref={ref} className="answers-drawing" style={{ minHeight: size ? 0 : room.picture }}>{picture && <QuestionPicture picture={picture} />}</div>
-
-        {question.kind === 'area' && <AreaTable candidates={question.candidates} />}
-        {question.kind === 'drawing' && onDraw && <button type="button" className="button answers-wide" onClick={onDraw}>Dessiner le contour</button>}
-        {!isKept && cards.length > 0 && (
-          <div className={`answers-cards${cards.some(({ from }) => from !== '') ? '' : ' is-plain'}`} role="radiogroup" aria-label="Valeurs trouvées">
-            {cards.map((card) => (
-              <label key={card.head} className="answers-card">
-                <input type="radio" name="value" checked={typed === null && picked?.head === card.head} onChange={() => look(card, null)} />
-                <strong>{typeset(card.head)}</strong>
-                {card.from && !(card.isShown && card.from.includes('maquette')) && <span>{typeset(capital(card.from))}</span>}
-                {card.isShown && <em>Dans la maquette</em>}
-              </label>
-            ))}
-            {cards.length === 2 && question.difference !== undefined && <span className="answers-gap">{typeset(`écart ${gapText(question.difference, question.unit)}`)}</span>}
-          </div>
-        )}
-        <div className="answers-links">
-          {canType && typed === null && <button type="button" className="link" onClick={() => look(null, '')}>Une autre valeur</button>}
-          {onSheet && sheetsOf(cards).map((sheet) => (
-            <button key={sheet} type="button" className="link" onClick={() => onSheet(sheet)}>{typeset(`Voir « ${find(project.sheets, sheet)?.name ?? sheet} »`)}</button>
-          ))}
+        <div className="answers-about">
+          <h3 ref={title} className="answers-title" tabIndex={-1}>{typeset(titleOf(project, question))}</h3>
+          {says && <p className="answers-says">{typeset(says)}</p>}
+          <div ref={ref} className="answers-drawing" style={{ minHeight: size ? 0 : room.picture }}>{picture && <QuestionPicture picture={picture} />}</div>
         </div>
-        {typed !== null && (
-          <div ref={keys} onKeyDownCapture={enter}>
-            {last !== null && typed === '' && (
-              <button type="button" className="answers-again" onClick={() => look(null, written(last, unit))}><strong>{written(last, unit)}{unit === 'm' && ' '}{UNIT[unit]}</strong> votre dernière réponse</button>
-            )}
-            <Keypad label="Votre valeur" unit={UNIT[unit]} text={typed} isSigned onChange={(text) => look(null, text)} onEnter={submit} />
-          </div>
-        )}
 
-        {ways && ways.length > 1 && <Ways ways={ways} index={index} size={size} project={project} question={question} value={value!} onPick={(next) => { setIndex(next); tell(null) }} />}
-        <div aria-live="polite">
-          {large && <p className="refusal">{typeset(large)}</p>}
-          {way?.problem && <p className="refusal">{typeset(way.problem)}</p>}
-          {(does || also.length > 0) && !way?.problem && (
-            <div className="answers-effect">{does && <p>{typeset(does)}.</p>}{also.map((text) => <p key={text} className="is-also">{typeset(text)}</p>)}</div>
+        <div className="answers-choice">
+          {question.kind === 'area' && <AreaTable candidates={question.candidates} />}
+          {question.kind === 'drawing' && onDraw && <button type="button" className="button answers-wide" onClick={onDraw}>Dessiner le contour</button>}
+          {!isKept && cards.length > 0 && (
+            <div className={`answers-cards${cards.some(({ from }) => from !== '') ? '' : ' is-plain'}`} role="radiogroup" aria-label="Valeurs trouvées">
+              {cards.map((card) => (
+                <label key={card.head} className="answers-card">
+                  <input type="radio" name="value" checked={typed === null && picked?.head === card.head} onChange={() => look(card, null)} />
+                  <strong>{typeset(card.head)}</strong>
+                  {card.from && !(card.isShown && card.from.includes('maquette')) && <span>{typeset(capital(card.from))}</span>}
+                  {card.isShown && <em>Dans la maquette</em>}
+                </label>
+              ))}
+              {cards.length === 2 && question.difference !== undefined && <span className="answers-gap">{typeset(`écart ${gapText(question.difference, question.unit)}`)}</span>}
+            </div>
           )}
+          <div className="answers-links">
+            {canType && typed === null && <button type="button" className="link" onClick={() => look(null, '')}>Une autre valeur</button>}
+            {onSheet && sheetsOf(cards).map((sheet) => (
+              <button key={sheet} type="button" className="link" onClick={() => onSheet(sheet)}>{typeset(`Voir « ${find(project.sheets, sheet)?.name ?? sheet} »`)}</button>
+            ))}
+          </div>
+          {typed !== null && (
+            <div ref={keys} onKeyDownCapture={enter}>
+              {last !== null && typed === '' && (
+                <button type="button" className="answers-again" onClick={() => look(null, written(last, unit))}><strong>{written(last, unit)}{unit === 'm' && ' '}{UNIT[unit]}</strong> votre dernière réponse</button>
+              )}
+              <Keypad label="Votre valeur" unit={UNIT[unit]} text={typed} isSigned onChange={(text) => look(null, text)} onEnter={submit} />
+            </div>
+          )}
+
+          {ways && ways.length > 1 && <Ways ways={ways} index={index} size={size} project={project} question={question} value={value!} onPick={(next) => { setIndex(next); tell(null) }} />}
+          <div aria-live="polite">
+            {large && <p className="refusal">{typeset(large)}</p>}
+            {way?.problem && <p className="refusal">{typeset(way.problem)}</p>}
+            {(does || also.length > 0) && !way?.problem && (
+              <div className="answers-effect">{does && <p>{typeset(does)}.</p>}{also.map((text) => <p key={text} className="is-also">{typeset(text)}</p>)}</div>
+            )}
+          </div>
+          {refusal}
         </div>
-        {refusal}
       </div>
 
       <div className="answers-foot">

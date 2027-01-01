@@ -44,7 +44,10 @@
 .answers-title:focus { outline: none; }
 .answers-says { font-size: 14px; line-height: 1.4; color: var(--quiet); }
 
-.answers-drawing { margin: 14px 0; }
+/* The picture stays in sight while one looks through what can move. */
+.answers-about, .answers-choice { display: contents; }
+.answers-drawing { position: sticky; top: 0; z-index: 1; margin-bottom: 12px; padding: 14px 0 2px; background: var(--paper); }
+.answers-body:has(.sheets-keypad) .answers-drawing { position: static; }
 .answers-picture { display: block; width: 100%; height: auto; border: 1px solid var(--rule); background: var(--sheet); overflow: hidden; }
 .answers-picture path { fill: none; stroke: none; }
 .answers-picture .is-still { fill: #57585a; }
@@ -110,10 +113,19 @@
 
 .is-wide .answers-asking .answers-body, .is-wide .answers-asking .answers-foot { padding-inline: max(28px, calc(50% - 270px)); }
 
+.is-low .answers-asking .answers-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; column-gap: 28px; }
+.is-low .answers-about, .is-low .answers-choice { display: block; }
+.is-low .answers-about { position: sticky; top: 0; }
+.is-low .answers-choice { padding-top: 24px; }
+.is-low .answers-foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; column-gap: 28px; }
+.is-low .answers-foot .answers-done { grid-column: 1 / -1; }
+.is-low .answers-foot .answers-steps { grid-area: auto / 1; order: -1; }
+.is-low .answers-foot .answers-accept { grid-column: 2; }
+
 @media (max-width: 640px) {
   /* One question needs more height than a list of settings, and the building stays in sight above it. */
   .panel:has(.answers) { height: 68dvh; }
   .answers-title { padding-top: 12px; font-size: 18px; }
-  .answers-drawing { margin: 10px 0; }
+  .answers-drawing { padding-top: 10px; }
   .answers-foot { padding-top: 8px; }
 }

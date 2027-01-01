@@ -14,7 +14,7 @@ import { FINER, PIXELS } from './constants'
 import { paintSigns, signPicture, type SignPicture } from './paint'
 
 /** What the plan of the land shows under the hand. */
-export interface LandPicture {
+interface LandPicture {
   /** The building, in millimetres at 1:50. */
   building: readonly Mark[]
   /** The signs of the land for a scale: millimetres of paper for one metre. */
@@ -25,14 +25,14 @@ export interface LandPicture {
   box: Box | null
 }
 
-export interface LandSheetState {
+interface LandSheetState {
   scale: number
   /** A stroke is being made, and whether it began low on the plan. */
   isBusy: boolean
   isLow: boolean
 }
 
-export interface Aids {
+interface Aids {
   isFree: boolean
   isStraight: boolean
   isSliding: boolean

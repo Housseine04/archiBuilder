@@ -1,9 +1,13 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test } from 'vitest'
+import { Asking } from '../src/app/answers/asking'
 import { cardsOf, gapText, summaryOf } from '../src/app/answers/candidates'
+import { roomIn } from '../src/app/answers/constants'
 import { partsOf } from '../src/app/answers/label'
 import { arrange, following } from '../src/app/answers/order'
 import { consequences, waysOf } from '../src/app/answers/ways'
-import { apply, type Project, type Question } from '../src/core'
+import { apply, type Command, type Project, type Question } from '../src/core'
 import { analyse } from '../src/project'
 import { landOf, only, quiet } from './answers-sample'
 import { after, given, set, unknown } from './core-sample'
@@ -88,6 +92,37 @@ describe('before an answer is accepted', () => {
     const question: Question = { id: 'ground:zero', kind: 'missing', importance: 2, text: '', candidates: [], concerns: [], setting: ['ground', 'zero'] }
     const [way] = waysOf(project, question, 72.5)
     expect(way!.after.settings.ground?.zero).toMatchObject({ status: 'confirmed', value: 72.5 })
+  })
+})
+
+/** A question as it opens, in the panel of a tablet. */
+const opened = (commands: Command[], last: number | null = null) => {
+  const { project, question } = only(commands)
+  return renderToStaticMarkup(createElement(Asking, {
+    project, question, last, place: { key: '', title: 'RDC', name: 'Séjour', rank: [0, 0] }, left: { here: 'la dernière ici', all: '1 pour dessiner' }, room: roomIn(380, 918),
+    reply: { answer: () => null, keep: () => null, later() {} }, onBeside: null, onList() {}, onShow() {}, onSheet() {},
+  })).replace(/[\u00a0\u202f]/g, ' ').replaceAll('&#x27;', "'")
+}
+
+describe('a question as it opens', () => {
+  test('two values are offered and none is chosen for the architect', () => {
+    const html = opened([set('window0', ['sill'], shown(0.9, 1))])
+    expect(html.match(/type="radio"/g)).toHaveLength(2)
+    expect(html).not.toContain('checked')
+    expect(html).toContain('écart 10 cm')
+    expect(html).toMatch(/<button type="submit"[^>]* disabled="">Choisissez une valeur</)
+    for (const text of ['Je ne sais pas', 'Une autre valeur', 'Voir « Plan RDC »', 'Voir « Coupe BB »']) expect(html).toContain(text)
+  })
+
+  test('what nobody knows is an empty entry, without any usual figure', () => {
+    const html = opened([set('window0', ['sill'], unknown)])
+    expect(html).toContain('<i>à taper</i> <small>m</small>')
+    expect(html).not.toMatch(/\d,\d/)
+    expect(html).toContain('Je ne sais pas')
+  })
+
+  test('the figure that the architect gave last can be given again', () => {
+    expect(opened([set('window0', ['sill'], unknown)], 0.95)).toContain('<strong>0,95 m</strong> votre dernière réponse')
   })
 })
 

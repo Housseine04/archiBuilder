@@ -69,14 +69,17 @@ function stepsOf(project: Project, sheet: Sheet, kept: KeptReading, reading: Rea
     if (!placing) return say("Aucune cote lue ne donne l'échelle de cette feuille. Donnez-la sur la feuille, puis reprenez sa lecture.")
     const laid = laidOut(project, sheet, storey.id, reading, placing.place)
     const source: Source = { sheet: sheet.id, unit: reading.unit, scale: placing.scale, place: laid.place }
-    const figures = dimensionSteps(source, near, sheet.name)
+    const areOthers = wallsOf(project, storey.id, kept).areOthers
+    const plan = areOthers ? { steps: [], notes: [] } : planSteps(project, storey, source, reading.things)
+    // Figures are tied to what is really there: what the architect refused does not come back.
+    const now = applied(project, plan.steps.filter(({ thing, commands }) => !kept.used.includes(thing) && !isThere(project, commands[0])))
+    const figures = dimensionSteps(source, near, sheet.name, { project: now, storey: storey.id })
     const notes = [...strangeNotes(source), ...placing.disputed.filter(({ measure }) => !isInChain(figures, sheet.id, measure.figure.id)).map(({ measure, length }): Note => ({
       sheet: sheet.id, at: measure.figure.at, text: `La cote « ${measure.figure.text} » ne va pas avec les autres, qui donnent ${metresText(length)}.`,
     })), ...laid.notes]
-    if (wallsOf(project, storey.id, kept).areOthers) {
+    if (areOthers) {
       return { steps: figures, notes: [...notes, { sheet: sheet.id, at: null, text: `${storey.name} est déjà dessiné : comparez cette feuille avec le projet.` }] }
     }
-    const plan = planSteps(project, storey, source, reading.things)
     return { steps: [...plan.steps, ...figures], notes: [...notes, ...plan.notes] }
   }
   const upright = uprightOf(reading, kept.parts, sheet)
@@ -85,14 +88,23 @@ function stepsOf(project: Project, sheet: Sheet, kept: KeptReading, reading: Rea
   const levels = levelSteps(project, source, upright, reading.things, near, sheet.name)
   const view = shows.kind === 'elevation' ? find(project.elevations, shows.side) : undefined
   // The heights of the openings are counted from the levels that this sheet has just given.
-  const now = levels.steps.reduce((before, { commands }) => { const result = apply(before, commands, 'claude'); return result.ok ? result.project : before }, project)
+  const now = applied(project, levels.steps)
   const openings = view ? facadeSteps(now, source, upright, view.towards, reading.things) : { steps: [], notes: [] }
   return { steps: [...levels.steps, ...openings.steps], notes: [...strangeNotes(source), ...levels.notes, ...openings.notes] }
 }
 
-const strangeNotes = ({ sheet, scale }: Source): Note[] => scale.strange.map(({ figure, pixels }) => ({
-  sheet, at: figure.at, text: `La cote « ${figure.text} » mesure ${metresText(Math.round(pixels * scale.metresPerPixel * 100) / 100)} sur le dessin : elle n'est pas reprise.`,
-}))
+/** What a project becomes, without the steps that the core refuses. */
+const applied = (project: Project, steps: readonly Step[]): Project => steps.reduce((before, { commands }) => {
+  const result = apply(before, commands, 'claude')
+  return result.ok ? result.project : before
+}, project)
+
+const strangeNotes = ({ sheet, scale }: Source): Note[] => [
+  ...scale.strange.map(({ figure, pixels }) => ({
+    sheet, at: figure.at, text: `La cote « ${figure.text} » mesure ${metresText(Math.round(pixels * scale.metresPerPixel * 100) / 100)} sur le dessin : elle n'est pas reprise.`,
+  })),
+  ...scale.doubtful.map(({ measure: { figure }, other }) => ({ sheet, at: figure.at, text: `La cote « ${figure.text} » peut aussi se lire « ${other} » : à vérifier sur la feuille.` })),
+]
 
 /** A total and its parts are already compared by the core. */
 const isInChain = (steps: readonly Step[], sheet: Id, figure: Id) => steps.some(({ thing, commands: [command] }) => {

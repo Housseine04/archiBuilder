@@ -1,14 +1,23 @@
 /** Sizes of the screens and of their pictures. Nothing here belongs to a building. */
 
-/** From this width, in pixels, the list stays beside the question. */
-export const WIDE = 760
+/** From this width, in pixels, there is room for two columns, and from this height for a list beside the question. */
+const [WIDE, TALL] = [760, 700]
 /** Under this height, in pixels, the panel is that of a phone. */
 const SHORT = 560
 
-/** How high the picture is, in pixels, in a screen of some height: what one chooses stays in sight under it. */
-export function pictureHeight(isWide: boolean, height: number): number {
-  if (isWide) return Math.round(Math.min(Math.max(height * 0.27, 180), 320))
-  return height < SHORT ? 132 : 196
+export interface Room {
+  /** The list stays beside the question. */
+  hasList: boolean
+  /** The picture stands beside the choices, and not above them. */
+  isLow: boolean
+  /** How high the picture is, in pixels: what one chooses stays in sight with it. */
+  picture: number
+}
+
+export function roomIn(width: number, height: number): Room {
+  const [hasList, isLow] = [width >= WIDE && height >= TALL, width >= WIDE && height < TALL]
+  const within = (wanted: number) => Math.round(Math.min(Math.max(wanted, 132), 320))
+  return { hasList, isLow, picture: isLow ? within(height - 290) : hasList ? within(height * 0.27) : height < SHORT ? 132 : 196 }
 }
 
 /** With no more questions than this, all the places of a part of the list are open. */

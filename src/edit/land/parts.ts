@@ -11,7 +11,7 @@ export function partsOf({ settings: { ground } }: Project): LandPart[] {
 
 export const partOf = (project: Project, id: Id | null): LandPart | undefined => partsOf(project).find((part) => part.id === id)
 
-export const isMark = (part: LandPart): part is LandMark => part.kind === 'point' || part.kind === 'line' || part.kind === 'flat'
+const isMark = (part: LandPart): part is LandMark => part.kind === 'point' || part.kind === 'line' || part.kind === 'flat'
 export const isDig = (part: LandPart): part is Dig => part.kind === 'well' || part.kind === 'ramp'
 export const isClosed = (part: LandPart): boolean => 'outline' in part
 

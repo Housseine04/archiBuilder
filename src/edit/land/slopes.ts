@@ -8,7 +8,7 @@ import { boxOf, contains } from '../../plan/polygon'
 import { clearOf } from './plan'
 
 /** The signs of a slope: its upper edge, and the ticks that go down from it. */
-export interface Slope {
+interface Slope {
   top: Point[][]
   /** From the top downwards, along the steepest way. */
   ticks: Array<readonly [Point, Point]>

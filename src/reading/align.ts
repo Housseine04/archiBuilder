@@ -29,14 +29,13 @@ export function moveOnto(corners: readonly Point[], others: readonly Point[]): P
     .sort((a, b) => b.near - a.near)[0]!.move
 }
 
-/** The corners of the walls and of the lifts of a storey, which the other plans show too. */
+/** The corners of the walls and of the lifts of a storey, which the other plans show too. Walls of other storeys that go through it count. */
 export function cornersOf(project: Project, storey: Id): Point[] {
   const shapes = storeyPlan(project, storey).walls
   return Object.values(project.elements).flatMap((element) => {
-    if (element.storey !== storey) return []
-    if (element.type === 'lift') return element.outline.points
-    if (element.type !== 'wall') return []
+    if (element.type === 'lift') return element.storey === storey ? element.outline.points : []
     const shape = shapes.get(element.id)
+    if (element.type !== 'wall' || !shape) return []
     return [...element.path.points, ...(shape?.ok && element.external ? shape.outline.outer : [])]
   })
 }
