@@ -1,0 +1,68 @@
+/* The six croquis pinned on one board, and one of them on the table with its choices */
+
+.croquis { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--paper); }
+.croquis > header { display: flex; align-items: center; gap: 20px; flex: none; min-height: 60px; padding: 0 calc(16px + var(--right)) 0 calc(20px + var(--left)); border-bottom: 1px solid var(--rule); }
+.croquis > header .icon-button { margin-left: -14px; }
+.croquis > header .choice { margin: 0; }
+.croquis > header .choice button { padding: 4px 16px; white-space: nowrap; }
+.croquis > header .exports { margin-left: auto; }
+.croquis > .refusal { padding: 10px 20px; }
+
+.croquis-lacks { display: flex; align-items: center; flex-wrap: wrap; gap: 0 16px; flex: none; padding: 0 20px; border-bottom: 1px solid var(--rule); font-size: 14px; }
+
+.croquis-board { flex: 1; min-height: 0; display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); gap: 16px; padding: 16px calc(16px + var(--right)) calc(16px + var(--bottom)) calc(16px + var(--left)); background: #e6e2d8; }
+.croquis-board button { display: block; width: 100%; height: 100%; background: #fff; }
+.croquis-board svg { display: block; width: 100%; height: 100%; }
+
+.croquis-open { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) calc(340px + var(--right)); }
+.croquis-table { position: relative; display: flex; min-width: 0; min-height: 0; }
+.croquis-frame { touch-action: none; }
+.croquis-frame > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.croquis-drawing { position: absolute; top: 12px; left: 12px; padding: 6px 12px; background: var(--paper); font-size: 13px; color: var(--quiet); opacity: 0; animation: croquis-late 0s .6s forwards; }
+@keyframes croquis-late { to { opacity: 1; } }
+
+.croquis-chosen { fill: none; stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.croquis-lead { fill: none; stroke: var(--accent); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.croquis-target circle { fill: none; stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.croquis-target circle + circle { fill: var(--accent); }
+
+.croquis-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 calc(20px + var(--right)) calc(28px + var(--bottom)) 20px; border-left: 1px solid var(--rule); touch-action: pan-y; }
+.croquis-panel > header { display: flex; align-items: center; gap: 8px; min-height: 60px; }
+.croquis-panel > header h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.croquis-panel > header .icon-button { margin-right: -14px; }
+.croquis-panel h3 { padding-top: 24px; }
+.croquis-panel .dial { display: block; width: 190px; height: 190px; margin: 4px auto; }
+.croquis-panel .link { text-align: left; }
+.croquis-panel .rows .is-own { color: var(--accent); }
+
+.croquis-buttons { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; padding-bottom: 14px; }
+.croquis-buttons .button { padding: 8px 10px; font-size: 14px; line-height: 1.25; }
+.croquis-words { display: grid; gap: 10px; padding: 4px 0 12px; }
+.croquis-words input { width: 100%; min-height: var(--touch); padding: 0 12px; border: 1px solid var(--ink); background: var(--sheet); }
+.croquis-aimed { min-height: 32px; padding-bottom: 12px; color: var(--accent); font-weight: 500; }
+.croquis-changed { padding: 2px 0 0 12px; margin-bottom: 12px; border-left: 2px solid var(--refused); font-size: 14px; }
+.croquis-aside li { padding: 10px 0 0 12px; margin-bottom: 10px; border-left: 2px solid var(--refused); }
+.croquis-aside div { display: flex; gap: 20px; }
+.croquis-missing { font-size: 14px; }
+.croquis-missing li { padding: 8px 0; border-top: 1px solid var(--rule); }
+.croquis-rooms li { display: grid; grid-template-columns: minmax(0, 1fr) 172px; align-items: center; gap: 12px; padding: 6px 0; }
+.croquis-rooms .choice { margin: 0; }
+
+/* A tablet held upright, and a phone: the croquis stays above its choices */
+
+@media (max-width: 900px), (orientation: portrait) {
+  .croquis-board { grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+  .croquis-open { grid-template: minmax(0, 54%) minmax(0, 1fr) / minmax(0, 1fr); }
+  .croquis-panel { border: 0; border-top: 1px solid var(--rule); }
+  .croquis > header { gap: 12px; }
+  .croquis > header .choice button { padding: 4px 9px; }
+}
+
+@media (max-width: 760px) {
+  .croquis > header { flex-wrap: wrap; gap: 0 12px; padding-block: 8px; }
+  .croquis > header h2 { display: none; }
+  .croquis > header .choice { order: 2; flex: 1 0 100%; overflow-x: auto; }
+  .croquis-board { grid-template: none / minmax(0, 1fr); grid-auto-rows: auto; overflow-y: auto; }
+  .croquis-board button { aspect-ratio: 316 / 271; height: auto; }
+  .croquis-open { grid-template-rows: minmax(0, 44%) minmax(0, 1fr); }
+}

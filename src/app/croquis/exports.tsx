@@ -52,7 +52,7 @@ export function Lacks({ lacks, onSettings }: { lacks: readonly string[]; onSetti
   if (lacks.length === 0) return null
   return (
     <div className="croquis-lacks">
-      <p>Pour exporter : {lacks.map(typeset).join(' ')}</p>
+      <p>Export impossible pour l'instant. {lacks.map(typeset).join(' ')}</p>
       <button type="button" className="link" onClick={onSettings}>Format et échelles</button>
     </div>
   )

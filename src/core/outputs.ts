@@ -1,4 +1,5 @@
 import { contentOf, elementContent, finishOf, openingContent } from './content'
+import { elementName } from './french'
 import { hash } from './hash'
 import { highestPoint } from './highest'
 import { joinsOf, type Joins } from './joins'
@@ -65,9 +66,9 @@ export function outputs(project: Project): Map<OutputId, string> {
   }
 
   const levels = Object.values(project.levels).sort(byId).map((level) => [level.name, resolve(project, level.elevation)])
-  // The ridge of a sloped roof is not calculated here.
+  // The ridge of a sloped roof is not calculated here: what decides it stands beside the highest of the other parts.
   const sloped = elements.filter((element) => element.type === 'roof' && Object.keys(element.slopes).length > 0)
-  const highest = [highestPoint(project), ...sloped.map(({ id }) => drawn.get(id)?.signature)]
+  const highest = [highestPoint(project, () => -Infinity), ...sloped.map(({ id }) => drawn.get(id)?.signature)]
   if (sloped.length > 0) {
     const above = elements.flatMap((element) => {
       if (element.type === 'wall') return [[outlines.get(element.id), heightOf(project, element.top), element.cap && elementContent(project, element)]]
@@ -75,23 +76,25 @@ export function outputs(project: Project): Map<OutputId, string> {
     })
     result.set('roof-plan', sign([sheet, settings.scales.plan, resolve(project, settings.north), sections.map(({ name, from, to }) => [name, from, to]), above]))
   }
+  const isBuried = standsInEarth(project)
+  const buried = land === undefined ? [] : elements.filter((element) => isBuried(element, drawn.get(element.id)?.body.low ?? Infinity))
+  // Every section and façade names the parts in the earth that miss a value.
+  const earth = [land, buried.filter((element) => isWaiting(project, element, drawn.get(element.id)!.body)).map((element) => elementName(project, element))]
   // Sections print the names of the rooms that they cross.
   const named = elements.flatMap((element) => (element.type === 'room' ? [[element.name, rooms.get(element.id)]] : []))
   const visible = (isShown: (id: Id, one: Drawn) => boolean) => [...drawn].flatMap(([id, one]) => (isShown(id, one) ? [one.signature] : []))
   for (const section of sections) {
     const shown = visible((_, { extent }) => isInSection(extent, section))
-    result.set(`section:${section.id}`, sign([sheet, settings.scales.section, section.name, section.from, section.to, levels, highest, land, named, shown]))
+    result.set(`section:${section.id}`, sign([sheet, settings.scales.section, section.name, section.from, section.to, levels, highest, earth, named, shown]))
   }
   const curtains = curtainsOf(drawn)
   for (const elevation of Object.values(project.elevations).sort(byId)) {
     const isSeen = sightOf(elevation, curtains)
     const shown = visible((id, { body }) => isSeen(id, body))
-    result.set(`elevation:${elevation.id}`, sign([sheet, settings.scales.elevation, elevation.name, elevation.towards, levels, highest, land, shown]))
+    result.set(`elevation:${elevation.id}`, sign([sheet, settings.scales.elevation, elevation.name, elevation.towards, levels, highest, earth, shown]))
   }
 
   if (land !== undefined) {
-    const isBuried = standsInEarth(project)
-    const buried = elements.filter((element) => isBuried(element, drawn.get(element.id)?.body.low ?? Infinity))
     // The earth goes around a wall whatever is in it or on it.
     result.set('ground', sign([land, buried.map((element) =>
       (element.type === 'wall' ? [outlines.get(element.id), heightOf(project, element.base), heightOf(project, element.top)] : drawn.get(element.id)?.signature))]))
@@ -115,6 +118,12 @@ export function seenFrom(project: Project, elevation: ElevationView): (id: Id) =
     const body = drawn.get(id)?.body
     return body !== undefined && isSeen(id, body)
   }
+}
+
+/** Whether a value is missing that says how much of the earth a part takes. */
+function isWaiting(project: Project, element: Element, { low, high }: { low: number; high: number }): boolean {
+  if (low === -Infinity || high === Infinity || (element.type === 'footing' && element.extent !== undefined)) return true
+  return 'assembly' in element && layersOf(project, find(project.assemblies, element.assembly)).some(({ thickness }) => thickness === undefined)
 }
 
 const curtainsOf = (drawn: Map<Id, Drawn>) => [...drawn.values()].flatMap(({ curtain }) => curtain ?? [])

@@ -1,29 +1,17 @@
 import type { Point } from '../core/types'
-import { arrange, edgesOf } from '../plan/arrangement'
 import { boxesMeet, boxOf, contains, type Polygon } from '../plan/polygon'
+import { within } from '../shapes/within'
 
 /** Lines closer than this are the same line, in metres. */
 const NEAR = 1e-5
 /** The arrangement joins points that are 1e-7 apart. Seen a hundred times smaller, points up to NEAR are joined. */
 const SHRUNK = 0.01
-/** How far from an edge its two sides are looked at, once shrunk. */
-const BESIDE = 1e-6
 
 /** The outline of several polygons taken together, less others. Polygons that touch become one. */
 export function region(polygons: readonly Polygon[], without: readonly Polygon[] = []): Polygon[] {
   if (polygons.length === 0) return []
-  const placed = (list: readonly Polygon[]) => list.map((polygon) => {
-    const small = scaled(polygon, SHRUNK)
-    return { polygon: small, box: boxOf(small.outer) }
-  })
-  const [all, taken] = [placed(polygons), placed(without)]
-  const isIn = (list: ReturnType<typeof placed>, x: number, y: number) => list.some(({ polygon, box }) =>
-    x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY && contains(polygon, [x, y]))
-  const inside = (x: number, y: number) => isIn(all, x, y) && !isIn(taken, x, y)
-  const lines = [...all, ...taken].flatMap(({ polygon }) => edgesOf(polygon))
-  const { faces } = arrange(lines, ([x, y], [dx, dy]) =>
-    inside(x - dy * BESIDE, y + dx * BESIDE) !== inside(x + dy * BESIDE, y - dx * BESIDE))
-  return faces().flatMap((face) => (inside(...face.inside) ? [scaled(face.polygon, 1 / SHRUNK)] : []))
+  const small = [polygons, without].map((set) => set.map((polygon) => scaled(polygon, SHRUNK)))
+  return within(small, ([all, taken]) => all! > 0 && taken === 0).map((polygon) => scaled(polygon, 1 / SHRUNK))
 }
 
 const scaled = ({ outer, holes }: Polygon, by: number): Polygon => {

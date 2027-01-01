@@ -10,10 +10,10 @@ import type { Drawer } from '../sheets/drawer'
 import { useStore } from '../store'
 import { ClaudeSetup } from './claude-setup'
 import { CopyLine } from './copy-line'
-import { cutSheet } from './cutting'
 import type { Readings } from './home'
 import { desktopAddress, isComputer, NEW_ADDRESS } from './links'
 import { PasteDialog } from './paste-dialog'
+import { prepareSheet } from './prepare'
 import { PasteScene } from './scenes'
 import './reading.css'
 
@@ -62,11 +62,7 @@ export function ReadDialog({ project, drawer, readings, onReview, onClose }: Rea
   async function prepare() {
     for (const [done, sheet] of chosen.entries()) {
       setShown({ is: 'preparing', done, count: chosen.length })
-      const file = await drawer.open(sheet)
-      if (!file) throw new Error(`L'image de « ${sheet.name} » n'est pas sur cet appareil. Décochez-la, ou ouvrez le projet sur l'appareil qui l'a.`)
-      const { parts, pictures } = await cutSheet(file.straight)
-      await readings.home.prepare(sheet.id, parts)
-      for (const [n, picture] of pictures.entries()) await readings.home.send(sheet.id, n, picture)
+      await prepareSheet(sheet, drawer, readings.home)
     }
     const ids = chosen.map(({ id }) => id)
     const work = await claude!.start(ids)

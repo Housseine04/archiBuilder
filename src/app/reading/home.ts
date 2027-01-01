@@ -2,6 +2,7 @@ import type { Command, Id, Project } from '../../core/types'
 import { propose, recorded, type KeptReading, type Part } from '../../reading'
 import type { ClaudeAccount, ReadingApi, SheetState, Taken, Work } from '../../reading/exchange'
 import { createStore, type Store } from '../store'
+import { refused } from './refused'
 
 /** Where the readings of one project are kept, and how Claude gets its work. */
 export interface ReadingHome {
@@ -24,7 +25,7 @@ export interface ClaudeDoor {
   startChange(): Promise<Work>
 }
 
-/** `client.ask` of src/online, once its `Api` holds the addresses of `ReadingApi`. */
+/** `client.ask` of src/online: `client.ask as Ask`, once its `Api` extends `ReadingApi`. */
 export type Ask = <K extends keyof ReadingApi>(what: K, order: { at: Record<string, string>; body?: ReadingApi[K]['takes'] }) => Promise<ReadingApi[K]['gives']>
 
 /** An online project: the server keeps the readings and makes the changes. They come back like those of another screen. */
@@ -59,7 +60,7 @@ export function deviceHome(shelf: ReadingShelf, desk: { project(): Project; run(
     const { commands, used } = propose(desk.project(), states.flatMap(({ reading }) => reading ?? []))
     if (commands.length === 0) return
     const reason = desk.run('Lecture avec Claude', commands)
-    if (reason) throw new Error(reason)
+    if (reason) throw refused(reason)
     await shelf.write(states.map((state) => (state.reading ? { ...state, reading: withUsed(state.reading, used[state.sheet] ?? []) } : state)))
   }
 
@@ -69,9 +70,9 @@ export function deviceHome(shelf: ReadingShelf, desk: { project(): Project; run(
     send: async () => undefined,
     async paste(sheet, lines) {
       const state = (await shelf.read()).find((one) => one.sheet === sheet)
-      if (!state) throw new Error("Préparez d'abord les images de cette feuille.")
+      if (!state) throw refused("Préparez d'abord les images de cette feuille.")
       const made = recorded(state, lines, false, now())
-      if (made.refused !== null) throw new Error(made.refused)
+      if (made.refused !== null) throw refused(made.refused)
       await put({ ...state, reading: made.reading })
       await again()
       return { things: made.things, problems: made.problems }

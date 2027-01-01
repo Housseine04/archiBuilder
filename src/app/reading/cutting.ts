@@ -1,3 +1,4 @@
+import { refused } from './refused'
 import type { Cut } from './worker/cut'
 
 /** Cuts a straight sheet into the pictures that Claude looks at, outside the display. One worker for each sheet: its memory goes away with it. */
@@ -6,12 +7,12 @@ export const cutSheet = (straight: Blob): Promise<Extract<Cut, { parts: unknown 
   const end = () => worker.terminate()
   worker.addEventListener('message', ({ data }: MessageEvent<Cut>) => {
     end()
-    if ('reason' in data) reject(new Error(data.reason))
+    if ('reason' in data) reject(refused(data.reason))
     else resolve(data)
   })
   worker.addEventListener('error', () => {
     end()
-    reject(new Error("Les images de cette feuille n'ont pas pu être préparées. Réessayez."))
+    reject(refused("Les images de cette feuille n'ont pas pu être préparées. Réessayez."))
   })
   worker.postMessage(straight)
 })

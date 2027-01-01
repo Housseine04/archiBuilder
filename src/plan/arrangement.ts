@@ -396,3 +396,5 @@ function vertexFinder(xs: number[], ys: number[]): (x: number, y: number) => num
     return xs.push(x) - 1
   }
 }
+
+export { cut, sortByAngle, startOf, type Net }
