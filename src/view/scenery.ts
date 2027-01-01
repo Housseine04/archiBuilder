@@ -25,6 +25,10 @@ export function createScenery(shared: Shared, world: Scene, casters: Scene) {
       }
       ;(ground.material.uniforms.uGroundEnd!.value as Vector2).set(reach * 1.6, reach * 13)
     },
+    /** The ground of the surroundings takes its place. */
+    show(on: boolean) {
+      ground.visible = measured.visible = on
+    },
     dispose() {
       for (const mesh of [ground, backdrop, measured]) {
         mesh.geometry.dispose()

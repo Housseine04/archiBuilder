@@ -30,6 +30,8 @@ export interface Piece {
 export interface Shape {
   id: Id
   type: ElementType
+  /** Someone of the library, who gives the scale: people are shown or hidden by themselves. */
+  isPerson?: true
   storey: Id
   pieces: Piece[]
   /** The flat outline shown instead of a volume while a height is unknown. `z` is null when even its level is unknown. */

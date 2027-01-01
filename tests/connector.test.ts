@@ -114,7 +114,7 @@ describe('reading sheets with Claude', () => {
     expect(taken.problems).toEqual([{ line: lines.split('\n').length + 1, text: "« balcon » n'est pas un mot prévu" }])
     expect(Object.values((await app.project()).elements).filter(({ type }) => type === 'wall')).toHaveLength(14)
     expect((await app.steps()).at(-1)).toMatchObject({ author: 'claude', label: 'Lecture avec Claude' })
-    await expect(app.connector.paste(app.id, 'plan0', JSON.stringify({ lines: 'Voici ce que je vois sur la feuille.' }))).rejects.toMatchObject({ problem: { code: 'refused', text: "Il manque le code de l'image 1." } })
+    await expect(app.connector.paste(app.id, 'plan0', JSON.stringify({ lines: 'Voici ce que je vois sur la feuille.' }))).rejects.toMatchObject({ problem: { code: 'refused', text: 'Cette réponse ne contient aucune ligne de lecture.' } })
   })
 
   test('a sheet that says what to do changes nothing else', async () => {

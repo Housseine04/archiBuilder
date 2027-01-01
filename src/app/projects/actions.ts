@@ -4,6 +4,7 @@ import { blank, contentOf, type Desk } from '../desk'
 import { EXAMPLES } from '../examples'
 import { deliver } from '../export/deliver'
 import type { Kept, SavedView } from '../keep'
+import { PARTS } from '../part-list'
 import type { Shelf } from '../shelf'
 import { copyOf, readCopy } from './file'
 
@@ -31,7 +32,9 @@ export function add(shelf: Shelf, project: Project, views: SavedView[] = []): Id
 
 export const duplicate = (shelf: Shelf, kept: Kept): Id => {
   const project = contentOf(kept)
-  return add(shelf, { ...project, name: `${project.name} (copie)` }, kept.views)
+  const id = add(shelf, { ...project, name: `${project.name} (copie)` }, kept.views)
+  for (const { keeping } of PARTS) void keeping?.copied?.(kept.id, id).catch(() => undefined)
+  return id
 }
 
 /** Gives the reason in French when the name is refused, or null. */
@@ -44,16 +47,18 @@ export function rename(shelf: Shelf, desk: Desk | null, kept: Kept, name: string
   return null
 }
 
-export async function saveCopy(shelf: Shelf, kept: Kept): Promise<void> {
-  const { id, uncopied } = kept
-  if (await deliver([copyOf(nameOf(kept), { project: contentOf(kept), views: kept.views })]) !== 'done') return
-  // What was changed in the meantime is not in the file.
-  const now = shelf.state.get().all.get(id) ?? kept
-  shelf.put({ ...now, uncopied: now.uncopied - uncopied })
+/** One file for each. */
+export async function saveCopy(shelf: Shelf, ...all: Kept[]): Promise<void> {
+  if (await deliver(all.map((kept) => copyOf(nameOf(kept), { project: contentOf(kept), views: kept.views }))) !== 'done') return
+  for (const kept of all) {
+    // What was changed in the meantime is not in the file.
+    const now = shelf.state.get().all.get(kept.id) ?? kept
+    shelf.put({ ...now, uncopied: now.uncopied - kept.uncopied })
+  }
 }
 
-/** Gives what the project is kept under, or the reason in French why the file is refused. */
-export async function openFile(shelf: Shelf, file: File): Promise<{ id: Id } | string> {
-  const copy = readCopy(file.size > LARGEST ? '' : await file.text().catch(() => ''))
-  return typeof copy === 'string' ? copy : { id: add(shelf, copy.project, copy.views) }
-}
+/** Of the open project, wherever it is. */
+export const saveCopyOf = ({ project, views }: { project: Project; views: SavedView[] }) => deliver([copyOf(project.name, { project, views })])
+
+/** Gives the project of a file, or the reason in French why it is refused. */
+export const readFile = async (file: File) => readCopy(file.size > LARGEST ? '' : await file.text().catch(() => ''))

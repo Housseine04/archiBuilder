@@ -1,7 +1,7 @@
 import { createStore, type Store } from '../app/store'
 import type { Id, Project } from '../core/types'
 import { createAccount, type Account, type Passkeys } from './account'
-import { isRefused, Refused, type Client } from './api'
+import { isRefused, Lost, Refused, type Client } from './api'
 import { createConnection, type Connection, type Signals } from './connection'
 import type { Copies } from './copies'
 import { createFiles, type Files } from './files'
@@ -17,6 +17,8 @@ export interface OnlineState {
   offline: ReadonlySet<Id>
   /** Those with changes that are not online: on their way, or refused. */
   left: ReadonlySet<Id>
+  /** The architect took this device out of the account from another one. What it kept of the account is gone. */
+  isTakenOut: boolean
 }
 
 /** Everything that the screens need of the server. */
@@ -32,14 +34,16 @@ export interface Online {
   picture(id: Id): Promise<Project | null>
   /** Fails when there is no connection and the project was never opened here. */
   open(id: Id): Promise<Line>
-  /** Puts a project of this device online, and keeps a copy here. */
-  bring(project: Project, views: Views): Promise<void>
+  /** Puts a project of this device online, and keeps a copy here. Gives the identifier that it has there. */
+  bring(project: Project, views: Views): Promise<Id>
   change(id: Id, to: { name?: string; isArchived?: boolean }): Promise<void>
   duplicate(id: Id, name: string): Promise<void>
   remove(id: Id): Promise<void>
   takeBack(id: Id): Promise<void>
   /** Takes back the last step without opening the project: the way out when it can no longer be shown. Fails when it is no longer at this version. */
   undo(id: Id, version: number): Promise<void>
+  /** Done once every change of the open projects is at least kept on this device. */
+  settle(): Promise<void>
   /** Changes that would be lost by signing out. */
   countWaiting(): Promise<number>
   /** Nothing of the account stays on this device. */
@@ -54,12 +58,13 @@ export interface OnlineOutside {
   socket(project: Id, since: number): Socket
 }
 
-const NOTHING: OnlineState = { cards: [], storage: null, offline: new Set(), left: new Set() }
+const NOTHING: OnlineState = { cards: [], storage: null, offline: new Set(), left: new Set(), isTakenOut: false }
 
 export function createOnline({ client: { ask: askServer }, passkeys, copies, signals, socket }: OnlineOutside): Online {
   const client: Client = {
     ask: (what, ...order) => askServer(what, ...order).catch((error: unknown) => {
-      if (isRefused(error, 'signed-out')) account.expired()
+      if (isRefused(error, 'signed-out')) expire()
+      if (error instanceof Lost) connection.failed()
       throw error
     }),
   }
@@ -69,7 +74,29 @@ export function createOnline({ client: { ask: askServer }, passkeys, copies, sig
   // Whatever it answers, the server is there.
   const connection = createConnection(() => account.refresh().catch((error: unknown) => { if (!(error instanceof Refused)) throw error }), signals)
   const lines = new Set<Line>()
+  /** Copies of projects whose end nobody knows, by the project they come from: asked again, the server goes on with the same one. */
+  const copying = new Map<Id, Id>()
+  /** What projects of this device were sent under, in the same case. Sent again, they change nothing. */
+  const bringing = new WeakMap<Project, Id>()
   const isIn = () => account.state.get().me?.isSignedIn === true
+
+  /** The server no longer knows this session, and says whether the architect took this device out. */
+  function expire() {
+    if (!isIn()) return
+    account.expired()
+    void account.refresh().catch(() => undefined)
+  }
+
+  async function erase() {
+    await copies.clear()
+    state.set(NOTHING)
+  }
+
+  function leaveDevice() {
+    const isTakenOut = wasHere
+    wasHere = false
+    void erase().catch(() => undefined).then(() => state.set({ isTakenOut }))
+  }
 
   async function noteKept() {
     const ids = await copies.ids().catch(() => [])
@@ -101,6 +128,7 @@ export function createOnline({ client: { ask: askServer }, passkeys, copies, sig
       know(projects)
       state.set({ storage })
       const ids = new Set(projects.map(({ id }) => id))
+      for (const [from, copy] of copying) if (ids.has(copy)) copying.delete(from)
       for (const id of await copies.ids()) if (!ids.has(id)) await copies.forgetProject(id)
       await noteKept()
       void sendLeft().catch(() => undefined)
@@ -148,7 +176,7 @@ export function createOnline({ client: { ask: askServer }, passkeys, copies, sig
       open: (since) => socket(id, since),
       copies, connection, signals,
       onEnd(why) {
-        if (why === 'signed-out') account.expired()
+        if (why === 'signed-out') expire()
         else void list()
       },
     })
@@ -173,8 +201,13 @@ export function createOnline({ client: { ask: askServer }, passkeys, copies, sig
   // An iPad keeps the app open for days, while another device changes the list.
   signals.onChange(() => { if (!signals.isHidden() && !connection.state.get().isLost) void list() })
   let wasIn = false
+  /** Signed in on this device, until it is said to have been taken out. */
+  let wasHere = false
   account.state.subscribe(() => {
     const now = isIn()
+    wasHere ||= now
+    const { me } = account.state.get()
+    if (me?.isSignedIn === false && me.isRemoved) leaveDevice()
     if (now && !wasIn) {
       for (const line of lines) line.resume()
       void list()
@@ -195,12 +228,27 @@ export function createOnline({ client: { ask: askServer }, passkeys, copies, sig
     },
     picture: async (id) => (await copies.project(id).catch(() => undefined))?.project ?? null,
     async bring(project, views) {
-      put(await ask('PUT /api/projects/:id', { at: { id: project.id }, body: { project, views } }))
+      // Taken back on this device after it went online, it may have changed since. The one that is online stays, and this one goes beside it.
+      const isThere = state.get().cards.some((card) => card.id === project.id)
+      const id = bringing.get(project) ?? (isThere ? crypto.randomUUID() : project.id)
+      bringing.set(project, id)
+      put(await ask('PUT /api/projects/:id', { at: { id }, body: { project: { ...project, id }, views } }))
+      bringing.delete(project)
       // It was there without a connection until now, and stays so.
-      await keepCopy(project.id).catch(() => undefined)
+      await keepCopy(id).catch(() => undefined)
+      return id
     },
     async change(id, to) { put(await ask('PATCH /api/projects/:id', { at: { id }, body: to })) },
-    async duplicate(id, name) { put(await ask('POST /api/projects/:id/duplicate', { at: { id }, body: { id: crypto.randomUUID(), name } })) },
+    async duplicate(id, name) {
+      const copy = copying.get(id) ?? crypto.randomUUID()
+      copying.set(id, copy)
+      const made = await ask('POST /api/projects/:id/duplicate', { at: { id }, body: { id: copy, name } }).catch((error: unknown) => {
+        if (error instanceof Refused) copying.delete(id)
+        throw error
+      })
+      copying.delete(id)
+      put(made)
+    },
     async remove(id) { put(await ask('DELETE /api/projects/:id', { at: { id } })) },
     async takeBack(id) { put(await ask('POST /api/projects/:id/back', { at: { id } })) },
     async undo(id, version) {
@@ -208,12 +256,13 @@ export function createOnline({ client: { ask: askServer }, passkeys, copies, sig
       if (state.get().offline.has(id)) await keepCopy(id).catch(() => undefined)
       await list()
     },
+    settle: async () => { await Promise.all([...lines].map((line) => line.settle())) },
     countWaiting: () => copies.countWaiting().catch(() => 0),
     async signOut() {
-      await ask('POST /api/sign-out')
+      // Out already, such as when the answer to the first time was lost.
+      await ask('POST /api/sign-out').catch((error: unknown) => { if (!isRefused(error, 'signed-out')) throw error })
       account.expired()
-      await copies.clear()
-      state.set(NOTHING)
+      await erase()
     },
   }
 }

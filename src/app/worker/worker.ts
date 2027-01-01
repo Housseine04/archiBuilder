@@ -3,6 +3,7 @@ import { differences } from '../../core/outputs'
 import type { Id, Project } from '../../core/types'
 import { textureOf } from '../../library'
 import { createShaper, type Shape } from '../../shapes'
+import { createCroquis } from './croquis'
 import { createDrawings } from './drawings'
 import { storeyMap } from './map'
 import type { About, Asks, FromWorker, ToWorker } from './messages'
@@ -52,6 +53,7 @@ const ANSWERS: { [K in About]: (what: Asks[K]['ask']) => Asks[K]['answer'] | Pro
   sheet: ({ id }) => drawings.sheet(current(), id),
   map: ({ storey }) => storeyMap(current(), storey),
   pdf: (what) => drawings.pdf(current(), what),
+  ...createCroquis(current, () => shown),
 }
 
 /** The volumes stay here for the sections and façades, so the page gets copies. */

@@ -5,6 +5,7 @@ import { useDesk, useStage, useWorkshop } from '../context'
 import { Dialog } from '../parts/dialog'
 import { Switch } from '../parts/switch'
 import { groupsOf } from '../plans/sheets'
+import { credited } from './credit'
 import { fileOf } from './deliver'
 import { sheetPng } from './png'
 import { useExport } from './working'
@@ -34,7 +35,7 @@ export function SetDialog({ onClose }: { onClose(): void }) {
       const [across, up] = sheetFormat && missingForSheets(project.settings).length === 0 ? space(sheetFormat, style?.block?.place) : [0, 0]
       const order = { width: Math.round(across * PICTURE), height: Math.round(up * PICTURE), soft: false, signal }
       const images = across > 0 ? await stage.pictures(views.map((one) => one.view), order, (share) => progress(share * SHARES.pictures)) : []
-      const pictures = images.map((image, i) => ({ title: views[i]!.title, image }))
+      const pictures = await Promise.all(images.map(async (image, i) => ({ title: views[i]!.title, image: await credited(image, project) })))
       const files: File[] = []
       if (hasImages) {
         files.push(...pictures.map(({ title, image }) => fileOf(project.name, title, 'png', image)))

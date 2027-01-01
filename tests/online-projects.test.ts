@@ -116,6 +116,24 @@ test('a project of this device goes online and stays visible without a connectio
   expect(online.state.get().offline.has('c')).toBe(true)
 })
 
+test('a project that is online already does not write over the one that is there', async () => {
+  const online = start()
+  await online.account.signIn()
+  await soon()
+  const sent: string[] = []
+  // The server takes any identifier that it is given.
+  answers = new Proxy(answers, {
+    get: (known, what: string) => (!what.startsWith('PUT ') ? known[what] : (body: any) => {
+      sent.push(what.replace('PUT /api/projects/', ''))
+      return card(body.project.id, { name: body.project.name })
+    }),
+  })
+  const id = await online.bring(emptyProject('a', 'Maison a, reprise ici'), [])
+  expect(sent).toEqual([id])
+  expect(id).not.toBe('a')
+  expect(names(online)).toEqual(expect.arrayContaining(['Maison a', 'Maison a, reprise ici', 'Maison b']))
+})
+
 test('a project deleted for good elsewhere leaves no copy here', async () => {
   const online = start()
   await online.account.signIn()
@@ -166,6 +184,92 @@ test('a refused change stays marked on its project until the architect decides',
   line.dispose()
   await soon()
   expect([...online.state.get().left]).toEqual([])
+})
+
+test('a device that was taken out keeps nothing of the projects, and says so once', async () => {
+  const online = start()
+  await online.account.signIn()
+  await soon()
+  ;(await online.open('a')).dispose()
+  await soon()
+  answers['GET /api/me'] = () => ({ isSignedIn: false, isNew: false, isRemoved: true })
+  answers['GET /api/projects'] = () => problem('signed-out')
+  signals.set({})
+  await vi.waitFor(() => expect(online.state.get().isTakenOut).toBe(true))
+  expect([await copies.project('a'), names(online), await copies.cards()]).toEqual([undefined, [], []])
+  const later = start()
+  await later.refresh()
+  await soon()
+  expect(later.state.get().isTakenOut).toBe(false)
+})
+
+test('a session that only ended keeps the copies for the next sign-in', async () => {
+  const online = start()
+  await online.account.signIn()
+  await soon()
+  ;(await online.open('a')).dispose()
+  await soon()
+  answers['GET /api/me'] = () => ({ isSignedIn: false, isNew: false })
+  answers['GET /api/projects'] = () => problem('signed-out')
+  signals.set({})
+  await vi.waitFor(() => expect(online.account.state.get().me?.isSignedIn).toBe(false))
+  await soon()
+  expect((await copies.project('a'))?.project.name).toBe('Maison a')
+})
+
+test('a copy asked for again after the connection was lost is the same copy', async () => {
+  const online = start()
+  await online.account.signIn()
+  await soon()
+  const sent: string[] = []
+  answers['POST /api/projects/a/duplicate'] = ({ id, name }) => {
+    sent.push(id)
+    if (sent.length === 1) isReachable = false
+    return isReachable ? card(id, { name }) : Promise.reject(new TypeError('Load failed'))
+  }
+  await expect(online.duplicate('a', 'Maison a (copie)')).rejects.toThrow()
+  expect(online.connection.state.get().isLost).toBe(true)
+  isReachable = true
+  await online.duplicate('a', 'Maison a (copie)')
+  // The next one is another copy.
+  await online.duplicate('a', 'Maison a (copie 2)')
+  expect(sent[1]).toBe(sent[0])
+  expect(sent[2]).not.toBe(sent[0])
+})
+
+test('a project sent again after the connection was lost does not arrive twice', async () => {
+  const online = start()
+  await online.account.signIn()
+  await soon()
+  const project = emptyProject('c', 'Maison c')
+  let isFirst = true
+  answers['PUT /api/projects/c'] = () => {
+    if (!isFirst) return card('c')
+    isFirst = false
+    throw new TypeError('Load failed')
+  }
+  await expect(online.bring(project, [])).rejects.toThrow()
+  // It had arrived: the list shows it as soon as the connection is back.
+  answers['GET /api/projects'] = () => ({ projects: [card('a'), card('b'), card('c')], storage: { used: 0, limit: 100 } })
+  await vi.waitFor(() => expect(names(online)).toContain('Maison c'), 3000)
+  expect(await online.bring(project, [])).toBe('c')
+})
+
+test('signing out again after the answer was lost leaves nothing on the device', async () => {
+  const online = start()
+  await online.account.signIn()
+  await soon()
+  ;(await online.open('a')).dispose()
+  answers['POST /api/sign-out'] = () => problem('signed-out')
+  await online.signOut()
+  expect([names(online), await copies.project('a'), online.account.state.get().me?.isSignedIn]).toEqual([[], undefined, false])
+})
+
+test('a registration whose answer was lost says how to go on', async () => {
+  const online = start()
+  answers['POST /api/register/options'] = () => ({})
+  answers['POST /api/register'] = () => { throw new TypeError('Load failed') }
+  expect(await online.account.register('iPad', 'welcome')).toEqual({ reason: 'Pas de connexion. Quand elle sera revenue, essayez de vous connecter avec cet appareil : il est peut-être déjà ajouté. Sinon, recommencez.', isPerhapsDone: true })
 })
 
 test('a list that was asked before a project went online does not hide it', async () => {

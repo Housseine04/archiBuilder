@@ -41,7 +41,7 @@ async function closeEverywhere(online: Online, session: string | null) {
 }
 
 const OPEN: Record<string, Open> = {
-  'GET me': async (visit) => answer(await visit.online.account.me(askerOf(visit))),
+  'GET me': async (visit) => answer({ ...(await visit.online.account.me(askerOf(visit))), ...(visit.online.hasExamples && { hasExamples: true }) }),
   'POST sign-in/options': async (visit) => answer(await visit.online.account.signInOptions(askerOf(visit))),
   'POST sign-in': async (visit) => {
     const { token, me } = await visit.online.account.signIn(askerOf(visit), await small(visit.request))
@@ -133,6 +133,7 @@ const PROJECT: Record<string, Signed> = {
     await checkRoom(online, (await online.account.projects.card(id)).used)
     // The project comes last: as long as it is not in the list, asking again goes on with the files.
     await online.files(copy).copyFrom(id)
+    await online.claude.copy(id, copy)
     await online.account.projects.add(copy, await online.room(copy).create(copy, text))
     await online.account.projects.setUsed(copy, await online.files(copy).used())
     return answer(await online.account.projects.card(copy))
@@ -181,7 +182,7 @@ const PROJECT: Record<string, Signed> = {
 
   'GET projects/:/readings': async ({ online, id }) => answer(await online.claude.readings(id)),
   'POST projects/:/readings': async ({ online, id }) => answer(await online.claude.takeAgain(id)),
-  'PUT projects/:/readings/:': async ({ request, online, id, parts }) => answer(await online.claude.prepare(id, parts[1]!, await small(request))),
+  'PUT projects/:/readings/:': async ({ request, online, id, parts }) => answer(await online.claude.prepare(id, parts[1]!, await textOf(request, LARGEST_READING))),
   'PUT projects/:/readings/:/pictures/#': async ({ request, online, id, parts }) => {
     const bytes = await bytesOf(request, PIECE)
     return answer(await online.claude.putPicture(id, parts[1]!, Number(parts[2]), bytes.buffer))

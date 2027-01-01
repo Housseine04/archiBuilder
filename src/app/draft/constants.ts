@@ -44,6 +44,7 @@ export const FONT = "'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', sans
 /** Pens of the plan on the screen. Widths and dashes in pixels: they stay the same at any zoom. */
 export const PENS: Record<Ink, Pen> = {
   finish: { width: 0.6, colour: '#cfcabd', fill: '#f4f1e9' },
+  person: { width: 0, colour: '#d9cfbf' },
   furniture: { width: 0.8, colour: '#a7a396' },
   'cut-fill': { width: 0, colour: '#4b4c48', fill: '#4b4c48' },
   insulation: { width: 0.5, colour: '#8d8b83' },

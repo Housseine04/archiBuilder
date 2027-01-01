@@ -66,7 +66,7 @@ export function angleSketch(subject: Subject): Sketch {
   }
 
   const entrances = entrancesOf(subject).filter(({ out }) => out[0] * eye.ahead[0] + out[1] * eye.ahead[1] < -0.1)
-  if (!choices.hides?.includes('people')) {
+  if (choices.people) {
     for (const [place, way] of walkers(entrances[0]?.at, entrances[0]?.out, box, eye)) {
       const [feet, head] = [spotAt(place), spotAt([place[0], place[1], 1.7])]
       if (feet && head && Math.abs(feet[0] - FIELD.width / 2) < FIELD.width / 2 - 8 && view.visible([place[0], place[1], 0.2], [place[0], place[1], 1.6]).length > 0) person(pad, feet, (head[1] - feet[1]) / 1.7, way)

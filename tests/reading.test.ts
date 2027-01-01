@@ -54,7 +54,7 @@ describe('the lines of Claude', () => {
     const said = (lines: string) => codesProblem(kept('plan0', lines, two))
     expect(said('vu 1 K7TD\npiece 1:50,50 "Séjour"')).toBeNull()
     expect(said('vu 1 k7td\nvu 2 M4XC\npiece 2:50,50 "Séjour"')).toBeNull()
-    expect(said('vu 1 AAAA\npiece 1:50,50 "Séjour"')).toBe("Le code de l'image 1 n'est pas le bon.")
+    expect(said('vu 1 AAAA\npiece 1:50,50 "Séjour"')).toBe("Le code de l'image 1 n'est pas le bon. Cette lecture est peut-être celle d'une autre feuille.")
     expect(said('vu 1 K7TD\npiece 2:50,50 "Séjour"')).toBe("Il manque le code de l'image 2.")
     expect(said('piece 1:50,50 "Séjour"')).toBe("Il manque le code de l'image 1.")
     // A code that is only mentioned in a name of the sheet is not a code.

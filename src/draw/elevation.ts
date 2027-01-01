@@ -2,6 +2,7 @@ import { highestPoint } from '../core/highest'
 import { memo } from '../core/memo'
 import type { ElevationView, Id, Point, Project } from '../core/types'
 import { find } from '../core/values'
+import type { Polygon } from '../plan'
 import type { Shape } from '../shapes/types'
 import { viewTowards, type Look as Surface } from './faces'
 import { groundMarks, heightMarks } from './heights'
@@ -11,6 +12,7 @@ import { notesFor } from './notes'
 import { ringsByLook } from './outline'
 import { shownOutside } from './outside'
 import { boxOf, drawingOf } from './paper'
+import { peopleMarks } from './people'
 import { waitingLines } from './places'
 import { isProposed } from './project'
 import { remakable } from './remake'
@@ -36,7 +38,7 @@ export function elevationDrawing(project: Project, elevationId: Id, shapes: Read
   const onPaper = ([u, v]: Point): Spot => [u * mm, v * mm]
   const look = lookOf(project.settings.style)
   const lacking = withoutVolume(project, shapes, shownOutside(project, elevation))
-  const { seen, surfaces } = geometryOf(project, elevation, shapes, lacking)
+  const { seen, surfaces, earth } = geometryOf(project, elevation, shapes, lacking)
   const isWaiting = (id: Id) => {
     const element = find(project.elements, id)
     return shapes.get(id)!.incomplete.length > 0 || (element !== undefined && isProposed(project, element))
@@ -50,7 +52,8 @@ export function elevationDrawing(project: Project, elevationId: Id, shapes: Read
   })
   const building = [...tones, ...seenMarks(seen, isWaiting, mm)]
   const box = boxOf(building)
-  const marks = [...building, ...groundMarks(box, null, look), ...heightMarks(project, box, highestPoint(project), mm, look)]
+  const people = look.hides.has('people') ? [] : peopleMarks(project, shapes, elevation, { view: viewTowards(elevation.towards), screens: earth, from: NEAREST }, mm)
+  const marks = [...building, ...people, ...groundMarks(box, null, look), ...heightMarks(project, box, highestPoint(project), mm, look)]
   const notes = notesFor(project, everything([...seen.shown, ...lacking.map((one) => one.id)]), lacking)
   return remakable(drawingOf({ id, title, scale, notes }, marks), project, 'elevation', (other) => elevationDrawing(other, elevationId, shapes))
 }
@@ -58,6 +61,8 @@ export function elevationDrawing(project: Project, elevationId: Id, shapes: Read
 interface Geometry {
   seen: Seen
   surfaces: { look: Surface; rings: Point[][] }[]
+  /** The ground, which hides the foundations. */
+  earth: Polygon[]
 }
 
 const kept = memo<ElevationView, Geometry>()
@@ -71,13 +76,14 @@ function geometryOf(project: Project, elevation: ElevationView, shapes: Readonly
 function makeGeometry(project: Project, { towards }: ElevationView, shapes: ReadonlyMap<Id, Shape>, lacking: readonly LeftOut[]): Geometry {
   const view = viewTowards(towards)
   const bodies = bodiesOf([...shapes.values()].filter(({ type }) => type !== 'item'), view)
-  // The ground hides the foundations.
-  const earth = groundUnder(bodies)
-  const ground = screenOf(earth.between(earth.from, earth.to), NEAREST)
-  const horizon = ground.slice(0, 1).map(({ body }) => ({ body, a: [earth.from, 0, NEAREST] as const, b: [earth.to, 0, NEAREST] as const }))
+  const level = groundUnder(bodies)
+  const earth = [level.between(level.from, level.to)]
+  const ground = earth.flatMap((polygon) => screenOf(polygon, NEAREST))
+  const horizon = ground.slice(0, 1).map(({ body }) => ({ body, a: [level.from, 0, NEAREST] as const, b: [level.to, 0, NEAREST] as const }))
   const sight = sightOf(bodies, { fronts: ground, edges: horizon })
   return {
     seen: seenOf(sight, waitingLines(shapes, lacking, placesOf(project, shapes, lacking), view, sight)),
+    earth,
     surfaces: [...ringsByLook(sight.strokes)].filter(([look]) => look.type !== 'screen').map(([look, rings]) => ({ look, rings })),
   }
 }

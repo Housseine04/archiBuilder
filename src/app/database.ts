@@ -8,7 +8,7 @@ const FIRST = 'projects'
 
 /** All of it is done, or nothing. */
 function upgrade({ result: database, transaction }: IDBOpenDBRequest) {
-  for (const table of TABLES) database.createObjectStore(table, { keyPath: 'id' })
+  for (const table of TABLES) if (!database.objectStoreNames.contains(table)) database.createObjectStore(table, { keyPath: 'id' })
   if (!database.objectStoreNames.contains(FIRST)) return
   const reading: IDBRequest<FirstKept[]> = transaction!.objectStore(FIRST).getAll()
   reading.onsuccess = () => {

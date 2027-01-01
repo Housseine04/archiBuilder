@@ -342,6 +342,8 @@ export interface DrawingStyle {
   dimensions?: { ends?: 'tick' | 'arrow' | 'dot'; unit?: 'cm' | 'm'; show?: 'all' | 'outside' | 'none' }
   /** Parts that can be left out. Shown when absent. */
   hides?: ReadonlyArray<'furniture' | 'areas' | 'room-names' | 'levels' | 'finishes' | 'doors' | 'north' | 'scale-bar' | 'section-marks'>
+  /** The people of the library. They are not shown when absent. */
+  people?: boolean
   block?: {
     place?: 'corner' | 'bottom' | 'right'
     /** A small PNG or SVG, as a data address. */
@@ -396,7 +398,9 @@ export interface CroquisChoices {
   eye?: 'street' | 'above'
   section?: Id
   /** Parts that can be left out. Shown when absent. */
-  hides?: ReadonlyArray<'facts' | 'people'>
+  hides?: ReadonlyArray<'facts'>
+  /** Scale figures. They are not shown when absent. */
+  people?: boolean
   /** Rooms that the architect counts as serving, or as served, whatever their name says. */
   serving?: Record<Id, boolean>
   notes?: Record<Id, CroquisNote>

@@ -3,18 +3,19 @@ import { capital, metres } from '../../core/french'
 import { emptyProject } from '../../core/empty'
 import { RULES } from '../../core/check'
 import type { Id, Project } from '../../core/types'
+import type { Online } from '../../online/online'
 import { contentOf } from '../desk'
 import { typeset, written } from '../number'
 import { Choice } from '../parts/choice'
 import { NumberField } from '../parts/number-field'
 import { SelectField } from '../parts/select-field'
 import { TextField } from '../parts/text-field'
+import type { Spot } from '../opening'
 import { keptStyle } from '../plans/styles'
 import type { Shelf } from '../shelf'
-import { add } from './actions'
 import { AreaField, keepEnter, LATER, NorthField, PlaceFields, SheetFields, type SettingsDraft } from './settings-fields'
 import { choicesOf, emptyDraft, floorsOf, started, storeysText, USES, type StartDraft } from './start'
-import { troubleOf } from './trouble'
+import { troubleOf, troubleOfProject } from './trouble'
 
 type Step = 'name' | 'storeys' | 'assemblies' | 'sheets' | 'site'
 
@@ -24,18 +25,33 @@ const STEPS: Array<{ id: Step; name: string }> = [
 /** Far above any building: it only stops slips of the finger. */
 const MOST_STOREYS = 150
 
+interface NewProjectProps {
+  shelf: Shelf
+  /** Null when nobody is signed in. */
+  online: Online | null
+  onClose(): void
+  onDone(project: Project, where: Spot['where']): void
+}
+
 /** Starts a project from its name alone, or from as much as the architect wants to say now. */
-export function NewProject({ shelf, onClose, onDone }: { shelf: Shelf; onClose(): void; onDone(id: Id): void }) {
+export function NewProject({ shelf, online, onClose, onDone }: NewProjectProps) {
   const [draft, setDraft] = useState<StartDraft>(() => emptyDraft(emptyProject('', '').settings))
   const [earlier, setEarlier] = useState<Id | null>(null)
   const [step, setStep] = useState<Step>('name')
   const [refusal, setRefusal] = useState<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
-  const [projects] = useState(() => [...shelf.state.get().all.values()]
+  const [where, setWhere] = useState<Spot['where']>(online && !online.connection.state.get().isLost ? 'online' : 'here')
+  const [projects, setProjects] = useState(() => [...shelf.state.get().all.values()]
     .filter((kept) => kept.example === null && kept.removed === null && !troubleOf(kept)).sort((a, b) => b.changed - a.changed).map((kept) => ({ id: kept.id, project: contentOf(kept) })))
   const source = projects.find(({ id }) => id === earlier)?.project ?? null
 
   useEffect(() => { body.current?.scrollTo(0, 0) }, [step])
+  // Those that are online can be taken as a model too, as far as this device has a copy of them.
+  useEffect(() => {
+    const cards = online?.state.get().cards.filter(({ removed }) => !removed).sort((a, b) => b.changed - a.changed) ?? []
+    void Promise.all(cards.map(async ({ id }) => ({ id, project: await online!.picture(id) })))
+      .then((found) => setProjects((here) => [...found.flatMap(({ id, project }) => (project && !troubleOfProject(project) ? [{ id, project }] : [])), ...here.filter((own) => !found.some(({ id }) => id === own.id))]))
+  }, [online])
 
   const change = (next: Partial<StartDraft>) => {
     setDraft((before) => ({ ...before, ...next }))
@@ -56,7 +72,7 @@ export function NewProject({ shelf, onClose, onDone }: { shelf: Shelf; onClose()
   function create() {
     const project = started(crypto.randomUUID(), draft, source, keptStyle(shelf.state.get().library)?.style)
     if (typeof project === 'string') return setRefusal(project)
-    onDone(add(shelf, project))
+    onDone(project, where)
   }
 
   return (
@@ -85,6 +101,13 @@ export function NewProject({ shelf, onClose, onDone }: { shelf: Shelf; onClose()
             <>
               <h2>Comment s'appelle le projet ?</h2>
               <input className="wide-input" type="text" autoFocus aria-label="Nom du projet" value={draft.name} onChange={(event) => change({ name: event.target.value })} />
+              {online && (
+                <>
+                  <h3>Où le garder</h3>
+                  <Choice<Spot['where']> label="Où le garder" value={where} onChange={setWhere} options={[{ value: 'online', name: 'En ligne' }, { value: 'here', name: 'Sur cet appareil seulement' }]} />
+                  <p className="note is-quiet">En ligne, il s'ouvre sur tous vos appareils.</p>
+                </>
+              )}
               {projects.length > 0 && (
                 <>
                   <h3>D'après un autre projet</h3>

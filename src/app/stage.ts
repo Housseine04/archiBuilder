@@ -47,6 +47,8 @@ export interface Stage {
   /** Without a storey, the visit starts behind the front door. */
   enter(storey: Id | null, at?: Point): void
   leave(): void
+  /** Gives the viewer, now when there is one and again after each retry, to a part that shows something of its own in it. */
+  onViewer(listener: (viewer: Viewer) => void): () => void
   /** The picture is not drawn while the drawings are in front of it. */
   cover(isCovered: boolean): void
   walk(forward: number, sideways: number): void
@@ -63,7 +65,10 @@ export interface Stage {
 /** The graphics card is often given back at once. After this time, in milliseconds, it probably is not. */
 const PATIENCE = 4000
 
-const START: Display = { furniture: true, labels: false, storey: null, apart: 0, cut: null, sun: null, selected: [] }
+const START: Display = { furniture: true, people: false, surroundings: true, labels: false, storey: null, apart: 0, cut: null, sun: null, selected: [] }
+
+/** Views saved before there were people and surroundings say nothing of them. */
+const displayOf = (display: SavedView['display']): Omit<Display, 'selected'> => ({ people: START.people, surroundings: START.surroundings, ...display })
 
 export function createStage(desk: Desk, selection: Selection): Stage {
   const state = createStore<StageState>({ display: START, mode: 'maquette', visitor: null, picture: 'waiting', attempt: 0, extent: null, canVisit: false })
@@ -80,6 +85,7 @@ export function createStage(desk: Desk, selection: Selection): Stage {
   let scene: Scene | null = null
   let sent = ''
   let touched: ((id: Id | null) => void) | null = null
+  const watchers = new Set<(viewer: Viewer) => void>()
   let losing = 0
   let isGone = false
 
@@ -160,6 +166,7 @@ export function createStage(desk: Desk, selection: Selection): Stage {
     })
     viewer.cover(isCovered)
     viewer.setDisplay(state.get().display)
+    for (const watcher of watchers) watcher(viewer)
     if (!isMade) return
     sent = ''
     sendScene()
@@ -201,7 +208,7 @@ export function createStage(desk: Desk, selection: Selection): Stage {
       return { camera: viewer.camera(), display }
     },
     recall({ camera, display }, options) {
-      show(display)
+      show(displayOf(display))
       viewer?.setCamera(camera, options)
     },
     find(ids) {
@@ -232,6 +239,11 @@ export function createStage(desk: Desk, selection: Selection): Stage {
       viewer?.enter(place)
     },
     leave: () => viewer?.leave(),
+    onViewer(listener) {
+      watchers.add(listener)
+      if (viewer) listener(viewer)
+      return () => watchers.delete(listener)
+    },
     cover,
     walk: (forward, sideways) => viewer?.walk(forward, sideways),
     image: (options) => ready().image(options),
@@ -243,7 +255,7 @@ export function createStage(desk: Desk, selection: Selection): Stage {
         for (const [i, view] of views.entries()) {
           show({ storey: null, apart: 0, cut: null, sun: null, selected: [], labels: false, furniture: true })
           if (typeof view === 'object' && 'camera' in view) {
-            show(view.display)
+            show(displayOf(view.display))
             ready().setCamera(view.camera, { instant: true })
           } else ready().goTo(view, { instant: true })
           images.push(await ready().image({ ...order, progress: (share) => progress((i + share) / views.length) }))

@@ -1,7 +1,8 @@
 import type { Command, Id, Project } from '../../core/types'
 import { propose, recorded, type KeptReading, type Part } from '../../reading'
-import type { ClaudeAccount, ReadingApi, SheetState, Taken, Work } from '../../reading/exchange'
+import type { SheetState, Taken, Work } from '../../reading/exchange'
 import { createStore, type Store } from '../store'
+import type { Ask, Gate } from './gate'
 import { refused } from './refused'
 
 /** Where the readings of one project are kept, and how Claude gets its work. */
@@ -14,19 +15,9 @@ export interface ReadingHome {
   paste(sheet: Id, lines: string): Promise<Taken>
   /** Puts in the project what the kept readings give now, once a sheet is named or placed. */
   again(): Promise<void>
-  /** Null on a project that is only on this device: Claude cannot reach it, and everything goes by copy and paste. */
-  claude: ClaudeDoor | null
+  /** The lines to give to Claude. Null on a project that is only on this device: Claude cannot reach it, and everything goes by copy and paste. */
+  claude: { start(sheets: Id[]): Promise<Work>; startChange(): Promise<Work> } | null
 }
-
-export interface ClaudeDoor {
-  account(): Promise<ClaudeAccount>
-  disconnect(connection: Id): Promise<void>
-  start(sheets: Id[]): Promise<Work>
-  startChange(): Promise<Work>
-}
-
-/** `client.ask` of src/online: `client.ask as Ask`, once its `Api` extends `ReadingApi`. */
-export type Ask = <K extends keyof ReadingApi>(what: K, order: { at: Record<string, string>; body?: ReadingApi[K]['takes'] }) => Promise<ReadingApi[K]['gives']>
 
 /** An online project: the server keeps the readings and makes the changes. They come back like those of another screen. */
 export function onlineHome(ask: Ask, id: Id): ReadingHome {
@@ -37,8 +28,6 @@ export function onlineHome(ask: Ask, id: Id): ReadingHome {
     paste: (sheet, lines) => ask('POST /api/projects/:id/readings/:sheet', { at: { id, sheet }, body: { lines } }),
     async again() { await ask('POST /api/projects/:id/readings', { at: { id } }) },
     claude: {
-      account: () => ask('GET /api/claude', { at: {} }),
-      async disconnect(connection) { await ask('DELETE /api/claude/connections/:connection', { at: { connection } }) },
       start: (sheets) => ask('POST /api/projects/:id/claude', { at: { id }, body: { kind: 'read', sheets } }),
       startChange: () => ask('POST /api/projects/:id/claude', { at: { id }, body: { kind: 'change' } }),
     },
@@ -84,27 +73,20 @@ export function deviceHome(shelf: ReadingShelf, desk: { project(): Project; run(
 
 const withUsed = (reading: KeptReading, more: readonly Id[]): KeptReading => ({ ...reading, used: [...new Set([...reading.used, ...more])] })
 
-export interface ReadingsState {
-  /** Null until they are known. */
-  sheets: ReadonlyMap<Id, SheetState> | null
-  account: ClaudeAccount | null
-}
-
 /** What the screens follow: it is asked again after each thing that changes it. */
 export interface Readings {
   home: ReadingHome
-  state: Store<ReadingsState>
+  /** Null where Claude cannot reach the project. */
+  gate: Gate | null
+  /** Null until they are known. */
+  state: Store<{ sheets: ReadonlyMap<Id, SheetState> | null }>
   refresh(): Promise<void>
 }
 
-export function createReadings(home: ReadingHome): Readings {
-  const state = createStore<ReadingsState>({ sheets: null, account: null })
+export function createReadings(home: ReadingHome, gate: Gate | null): Readings {
+  const state = createStore<{ sheets: ReadonlyMap<Id, SheetState> | null }>({ sheets: null })
   return {
-    home,
-    state,
-    async refresh() {
-      const [all, account] = await Promise.all([home.all(), home.claude?.account() ?? null])
-      state.set({ sheets: new Map(all.map((one) => [one.sheet, one])), account })
-    },
+    home, gate, state,
+    refresh: async () => state.set({ sheets: new Map((await home.all()).map((one) => [one.sheet, one])) }),
   }
 }

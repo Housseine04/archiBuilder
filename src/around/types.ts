@@ -113,6 +113,8 @@ export interface AroundModel {
   /** Heights of the ground from level 0.00, at the crossings of the relief: see `groundUnder` in model/under.ts. */
   levels: { across: number; heights: Float32Array }
   ground: GroundPicture
+  /** What the building covers, where the ground is cut out. */
+  footprint: Polygon[]
   /** Middle in plan and radius of what is shown: it melts into the horizon near the edge. */
   centre: Point
   radius: number

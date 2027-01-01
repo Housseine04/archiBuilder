@@ -7,7 +7,7 @@ export type Spot = readonly [x: number, y: number]
 
 /** What a mark stands for. Its pen, colour and layer in the exported file follow from it. */
 export type Ink =
-  | 'cut' | 'cut-fill' | 'insulation' | 'edge' | 'far-edge' | 'hidden' | 'above' | 'opening' | 'furniture'
+  | 'person' | 'cut' | 'cut-fill' | 'insulation' | 'edge' | 'far-edge' | 'hidden' | 'above' | 'opening' | 'furniture'
   | 'finish' | 'dimension' | 'level' | 'text' | 'mark' | 'incomplete' | 'frame'
 
 export type Mark =

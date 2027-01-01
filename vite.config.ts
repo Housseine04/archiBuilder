@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 import { POLICY, written } from './hosting/headers.ts'
+import { offline } from './src/online/offline/build.ts'
 
 function contentPolicy(): Plugin {
   return {
@@ -18,7 +19,7 @@ function contentPolicy(): Plugin {
 export default defineConfig({
   // Works at any address, also in a folder of a site.
   base: './',
-  plugins: [react(), contentPolicy()],
+  plugins: [react(), contentPolicy(), offline({ '': 'index.html' })],
   build: { target: 'es2023', sourcemap: false },
   worker: { format: 'es' },
   test: {

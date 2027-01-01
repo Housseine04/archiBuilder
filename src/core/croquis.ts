@@ -21,7 +21,8 @@ export const croquis: Check = object({}, {
   towards: number(),
   eye: choice('street', 'above'),
   section: identifier,
-  hides: list(choice('facts', 'people')),
+  hides: list(choice('facts')),
+  people: flag,
   serving: byName(flag),
   notes: byName(object(
     { croquis: choice('angle', 'site', 'volume', 'section', 'plans', 'facades'), on: object({}, { element: identifier, at: three }) },

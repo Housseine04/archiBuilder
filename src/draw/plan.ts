@@ -3,6 +3,7 @@ import { memo } from '../core/memo'
 import { neighbour } from '../core/storeys'
 import type { Id, Param, Project, Room, Storey } from '../core/types'
 import { find, resolve } from '../core/values'
+import { isPerson } from '../library'
 import { flatten, projectRooms, type Polygon, type RoomShape } from '../plan'
 import { contains } from '../plan/polygon'
 import { cutMarks, outlines, toneOf } from './cut-marks'
@@ -46,8 +47,8 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   const rooms = projectRooms(project)
   const { structure, cut, uncut, openings, floors, floorLines, ways, circulation, outside } = geometryOf(plan, rooms)
 
-  const furniture = look.hides.has('furniture') ? []
-    : of('item').flatMap((item) => symbolOf(item) ?? []).map(({ points, closed }) => line('furniture', onPaper(points), closed))
+  const furniture = of('item').filter(({ model }) => !look.hides.has(isPerson(model) ? 'people' : 'furniture'))
+    .flatMap((item) => symbolOf(item) ?? []).map(({ points, closed }) => line('furniture', onPaper(points), closed))
   const walls = [...cutMarks(cut, look.cut), ...uncut]
   const floorShown = look.hides.has('finishes') ? floorLines.filter(({ ink }) => ink !== 'finish') : floorLines
   const openingLines = openings.flatMap((opening) => openingMarks(project, opening, onPaper, { hasLeaves: !look.hides.has('doors'), tone: toneOf(look.cut) }))

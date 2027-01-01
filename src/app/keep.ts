@@ -7,14 +7,15 @@ export interface SavedView {
   id: string
   name: string
   camera: SavedCamera
-  display: Omit<Display, 'selected'>
+  /** What was not there yet when the view was saved is absent. */
+  display: Omit<Display, 'selected' | 'people' | 'surroundings'> & Partial<Pick<Display, 'people' | 'surroundings'>>
 }
 
 /**
  * Of the database, of each record and of each copy in a file.
  * It goes up with every addition to the project format or to what is kept, so that an older app says so instead of misreading it.
  */
-export const VERSION = 2
+export const VERSION = 3
 
 /** What is kept of one project. Times are in milliseconds since 1970. */
 export interface Kept {

@@ -163,6 +163,9 @@ small { display: block; font-size: 13px; color: var(--quiet); }
   background: var(--sheet);
   color: inherit;
 }
+/* Under its button, also with a line above the app. */
+.project { anchor-name: --project; }
+#project-menu { inset: auto; margin: 0; position-anchor: --project; position-area: bottom span-right; }
 .menu button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: var(--touch); padding: 8px 14px; }
 .menu hr { border: 0; border-top: 1px solid var(--rule); margin: 6px 14px; }
 .menu .icon { color: var(--accent); }
@@ -184,8 +187,16 @@ main { position: relative; flex: 1; min-height: 0; }
 /* A visitor walks with the keys wherever the keyboard is. */
 .picture:has(.visit) canvas { outline: none; }
 
+/* A screen of its own over the plan and the maquette. */
+.apart { position: absolute; inset: 0; background: var(--paper); }
+
 .loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; color: var(--quiet); background: var(--paper); text-align: center; padding: 24px; }
 .loading[role='alert'] { color: var(--ink); }
+/* What is there in a moment needs no word. */
+.loading.is-late { opacity: 0; animation: late 0s .5s forwards; }
+/* Over the list of the projects. */
+.loading.is-opening { z-index: 5; }
+@keyframes late { to { opacity: 1; } }
 
 .stopped {
   position: fixed;
@@ -386,6 +397,10 @@ main { position: relative; flex: 1; min-height: 0; }
 
 /* Plans */
 
+.plans-pages { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--paper); }
+.plans-pages > .tabs { flex: none; justify-content: center; height: var(--touch); border-bottom: 1px solid var(--rule); font-size: 14px; }
+.plans-pages > div { position: relative; flex: 1; min-height: 0; }
+
 .plans { position: absolute; inset: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); background: var(--paper); }
 .drawings { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 20px calc(24px + var(--bottom)) calc(20px + var(--left)); border-right: 1px solid var(--rule); touch-action: pan-y; }
 .drawings > .button { width: 100%; }
@@ -439,6 +454,11 @@ main { position: relative; flex: 1; min-height: 0; }
   .visit-hint { top: calc(72px + var(--top)); bottom: auto; left: calc(16px + var(--left)); max-width: calc(100vw - 296px); transform: none; text-align: left; }
 }
 
+@media (min-width: 641px) and (max-width: 900px) {
+  .tabs button { padding: 0 12px; }
+  .tabs button[aria-current]::after { inset-inline: 12px; }
+}
+
 /* Phone held upright: everything under the thumb */
 
 @media (max-width: 640px) {
@@ -450,8 +470,8 @@ main { position: relative; flex: 1; min-height: 0; }
 
   .bench { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; }
   .rail { grid-area: 3 / 1; flex-direction: row; width: auto; padding: 0 var(--right) var(--bottom) var(--left); border-left: 0; border-top: 1px solid var(--rule); }
-  .rail button { flex: 1 0 auto; min-width: 40px; min-height: 58px; padding: 0 2px; font-size: 11px; }
-  .rail button[aria-expanded='true']::before { inset: -1px 8px auto; width: auto; height: 2px; }
+  .rail button { flex: 1 0 auto; min-width: var(--touch); min-height: 58px; padding: 0 2px; font-size: 11px; }
+  .rail button[aria-expanded='true']::before { inset: 0 8px auto; width: auto; height: 2px; }
   .panel { grid-area: 2 / 1; width: auto; height: 46dvh; border-left: 0; border-top: 1px solid var(--rule); }
   .panel header { min-height: 48px; padding-top: 0; }
 

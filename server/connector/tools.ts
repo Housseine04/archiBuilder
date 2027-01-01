@@ -1,7 +1,7 @@
 import type { Command, Id, Project } from '../../src/core/types'
 import { apply } from '../../src/core'
 import { find } from '../../src/core/values'
-import { GUIDE, sheetWork } from '../../src/reading/guide'
+import { guideFor, sheetWork } from '../../src/reading/guide'
 import type { SheetState, Taken } from '../../src/reading/exchange'
 import { propose } from '../../src/reading/propose'
 import { recorded } from '../../src/reading/record'
@@ -12,7 +12,7 @@ import type { Online } from '../online'
 import { Refusal } from '../refusal'
 import type { Errand, Keeping } from './keeping'
 import { commandsOf } from './plain'
-import { concerned, effectOf, overview } from './words'
+import { concerned, effectOf, GUIDE, overview } from './words'
 
 /** What one tool gives back to Claude. */
 export interface Result {
@@ -130,22 +130,22 @@ export function createTools(keeping: Keeping, online: Pick<Online, 'account' | '
     return (id && keeping.sheets.find(project, id)) || refuse(`Il n'y a pas de feuille ${String(feuille)} dans ce travail.`)
   }
 
-  /** The sheets that are still to be read, one line for each. */
-  function leftOf({ project, sheets }: Errand, now: Project): string[] {
+  /** The sheets that are still to be read: what each one shows, and one line for it. */
+  function leftOf({ project, sheets }: Errand, now: Project) {
     return sheets.flatMap((id, i) => {
       const entry = find(now.sheets, id)
       const state = keeping.sheets.find(project, id)
-      return entry && state && !state.reading ? [sheetWork(now, entry, i + 1, state.parts.length)] : []
+      return entry && state && !state.reading ? [{ shows: entry.shows.kind, line: sheetWork(now, entry, i + 1, state.parts.length) }] : []
     })
   }
 
   const work = {
     async get_work(errand: Errand, given: Given) {
       const { project } = await open(errand.project)
-      if (errand.kind === 'change') return text(typeof given.cherche === 'string' && given.cherche.trim() !== '' ? concerned(project, given.cherche) : overview(project))
+      if (errand.kind === 'change') return text(`${GUIDE}\n\n${typeof given.cherche === 'string' && given.cherche.trim() !== '' ? concerned(project, given.cherche) : overview(project)}`)
       const left = leftOf(errand, project)
       if (left.length === 0) return text("Toutes les feuilles de ce travail sont lues. L'architecte vérifie le résultat dans l'application.")
-      return text(`${GUIDE}\n\nPour chaque feuille : regarde toutes ses images avec look_at_picture, puis enregistre sa lecture une fois avec save_reading, puis passe à la suivante.\n${left.join('\n')}`)
+      return text(`${guideFor(left.map(({ shows }) => shows))}\n\nPour chaque feuille : demande toutes ses images ensemble avec look_at_picture, enregistre sa lecture en une fois avec save_reading, puis passe à la suivante.\n${left.map(({ line }) => line).join('\n')}`)
     },
 
     async look_at_picture(errand: Errand, given: Given) {
@@ -168,7 +168,7 @@ export function createTools(keeping: Keeping, online: Pick<Online, 'account' | '
         `${things} choses enregistrées.`,
         ...problems.slice(0, MOST_PROBLEMS).map(({ line, text }) => `ligne ${line} : ${text}`),
         ...(problems.length > 0 ? ["Ces lignes n'ont pas été comprises. Renvoie seulement celles-là, corrigées, avec ajout."] : []),
-        ...(left.length > 0 ? ['Reste à lire :', ...left] : ["Tout est lu. Dis à l'architecte de vérifier dans l'application."]),
+        ...(left.length > 0 ? ['Reste à lire :', ...left.map(({ line }) => line)] : ["Tout est lu. Dis à l'architecte de vérifier dans l'application."]),
       ].join('\n'))
     },
 

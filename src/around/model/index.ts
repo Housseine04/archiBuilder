@@ -85,7 +85,7 @@ export function makeModel({ relief, neighbours, trees, grounds: areas, radius }:
     crowns: { balls: new Float32Array(balls), owners: new Uint16Array(ballOwners) },
     relief: shown,
     levels: { across: relief.across, heights: Float32Array.from(relief.heights, (height) => height - zero) },
-    ground: groundPicture(areas, relief.reach, back),
+    ground: groundPicture(areas, relief.reach, back), footprint,
     centre: place([0, 0]), radius, low, high, counts,
   }
 }

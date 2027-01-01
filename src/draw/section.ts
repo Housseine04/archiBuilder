@@ -14,6 +14,7 @@ import { lookOf, type Look } from './look'
 import { missingFor } from './missing'
 import { notesFor } from './notes'
 import { boxOf, drawingOf, line, type Box } from './paper'
+import { peopleMarks } from './people'
 import { groundOf, WEIGHT } from './place'
 import { waitingLines } from './places'
 import { isProposed } from './project'
@@ -66,7 +67,9 @@ export function sectionDrawing(project: Project, sectionId: Id, shapes: Readonly
     ...cutPlaces(places, section, view, mm),
   ]
   const box = boxOf([...material, ...beyond])
+  const people = look.hides.has('people') ? [] : peopleMarks(project, shapes, section, { view, screens: [...cut, ...gaps].map(({ polygon }) => polygon), from: 0 }, mm)
   const marks = [
+    ...people,
     ...beyond, ...material,
     ...(look.hides.has('room-names') ? [] : roomNames(project, section, view, solid.map(shape), beyond, box, mm, look)),
     ...groundMarks(box, ground && [ground[0] * mm, ground[1] * mm], look),
@@ -114,7 +117,7 @@ function geometryOf(project: Project, section: SectionLine, shapes: ReadonlyMap<
 
 function makeGeometry(project: Project, section: SectionLine, shapes: ReadonlyMap<Id, Shape>, { lacking, places, hasFurniture }: Wanted): Geometry {
   const view = viewOf(section)
-  const bodies = bodiesOf([...shapes.values()].filter(({ type }) => hasFurniture || type !== 'item'), view)
+  const bodies = bodiesOf([...shapes.values()].filter(({ type, isPerson }) => type !== 'item' || (hasFurniture && !isPerson)), view)
   const cut = bodies.flatMap((body) => crossSection(body).map((polygon): CutPiece => {
     const { shape, look: { key, role, type } } = body
     return { polygon, shape, role: roleOf(body), kind: role, isLift: type === 'lift', look: key }

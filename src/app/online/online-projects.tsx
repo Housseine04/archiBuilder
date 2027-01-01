@@ -10,12 +10,15 @@ import { NameDialog } from '../parts/name-dialog'
 import { PlanPicture } from '../parts/plan-picture'
 import { useStore } from '../store'
 import { LinksDialog } from './links'
+import { sizeText } from './size'
 import { UndoDialog } from './undo-dialog'
 import { useTask } from './use-task'
 import { onDay } from './when'
 
 interface OnlineProjectsProps {
   online: Online
+  /** Whether a project of this name is one that is looked for. */
+  isFound(name: string): boolean
   onOpen(id: Id): void
   onSignIn(): void
   onAccount(): void
@@ -24,7 +27,7 @@ interface OnlineProjectsProps {
 type Asked = { what: 'rename' | 'remove'; card: ProjectCard } | { what: 'links'; card: ProjectCard; project: Project } | { what: 'undo'; card: ProjectCard; opened: Opened }
 
 /** The part of the list that is online: the same on every device of the architect. */
-export function OnlineProjects({ online, onOpen, onSignIn, onAccount }: OnlineProjectsProps) {
+export function OnlineProjects({ online, isFound, onOpen, onSignIn, onAccount }: OnlineProjectsProps) {
   const me = useStore(online.account.state, (state) => state.me)
   const isLost = useStore(online.connection.state, (state) => state.isLost)
   const { cards, storage, offline, left } = useStore(online.state, (state) => state)
@@ -44,8 +47,9 @@ export function OnlineProjects({ online, onOpen, onSignIn, onAccount }: OnlinePr
   }
 
   const latest = [...cards].sort((a, b) => b.changed - a.changed)
-  const active = latest.filter(({ removed, isArchived }) => !removed && !isArchived)
-  const archived = latest.filter(({ removed, isArchived }) => !removed && isArchived)
+  const there = latest.filter((card) => !card.removed)
+  const active = there.filter((card) => !card.isArchived && isFound(card.name))
+  const archived = there.filter((card) => card.isArchived && isFound(card.name))
   const removed = latest.filter((card) => card.removed)
 
   async function showLinks(card: ProjectCard) {
@@ -81,7 +85,8 @@ export function OnlineProjects({ online, onOpen, onSignIn, onAccount }: OnlinePr
       </header>
       {isLost && <p className="note">Pas de connexion. Les projets déjà ouverts ici peuvent être regardés, pas changés.</p>}
       {refusal}
-      {active.length === 0 && storage !== null && <p className="projects-none">Aucun projet en ligne.</p>}
+      {there.length === 0 && storage !== null && <p className="projects-none">Aucun projet en ligne.</p>}
+      {there.length > 0 && active.length + archived.length === 0 && <p className="projects-none">Aucun projet de ce nom.</p>}
       {list(active, 'Projets en ligne')}
       {archived.length > 0 && (
         <details className="fold removed">
@@ -102,6 +107,7 @@ export function OnlineProjects({ online, onOpen, onSignIn, onAccount }: OnlinePr
           </ul>
         </details>
       )}
+      {storage && storage.used > 0 && <p className="note is-quiet">{`Place des fichiers : ${sizeText(storage.used)} sur ${sizeText(storage.limit)}.`}</p>}
 
       {asked?.what === 'links' && <LinksDialog online={online} id={asked.card.id} project={asked.project} onClose={() => setAsked(null)} />}
       {asked?.what === 'undo' && (
@@ -154,9 +160,11 @@ function OnlineCard({ online, card, isHere, isLate, isLost, actions, onOpen }: O
   const [project, setProject] = useState<Project | null>(null)
   useEffect(() => { if (isHere) void online.picture(card.id).then(setProject) }, [online, card.id, card.changed, isHere])
   const isOut = isLost && !isHere
+  const isEmpty = project !== null && Object.keys(project.elements).length === 0
+  const word = isOut ? 'Connexion nécessaire' : !isHere ? 'Pas encore ouvert ici' : isEmpty ? 'À dessiner' : null
   return (
     <li className="card">
-      <div className="card-plan">{isHere ? <PlanPicture project={project} /> : <small>{isOut ? 'Connexion nécessaire' : 'Pas encore ouvert ici'}</small>}</div>
+      <div className="card-plan">{word ? <small>{word}</small> : <PlanPicture project={project} />}</div>
       <div className="card-foot">
         <button type="button" className="card-open" disabled={isOut} onClick={onOpen}>
           <span className="card-name">{card.name}</span>

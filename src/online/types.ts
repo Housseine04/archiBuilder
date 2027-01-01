@@ -33,8 +33,8 @@ export interface Problem {
 // ---------------------------------------------------------------- the account
 
 export type Me =
-  /** `isNew`: nobody is registered yet, the first invitation is awaited. */
-  | { isSignedIn: false; isNew: boolean }
+  /** `isNew`: nobody is registered yet, the first invitation is awaited. `isRemoved`: the architect took this device out, and nothing of the account may stay on it. */
+  | { isSignedIn: false; isNew: boolean; isRemoved?: true }
   | { isSignedIn: true; device: string; codesLeft: number }
 
 /** What lets a passkey be registered. Without it, the present session does, when its passkey was used in the last minutes. */
@@ -187,11 +187,16 @@ export interface Upload {
 
 // ---------------------------------------------------------------- links for clients
 
-/** What a visitor receives. Whatever is not chosen is absent from what is sent, and so are always the sheets, questions, origins, notes, history, place and client. */
+/** What a visitor receives. Whatever is not chosen is absent from what is sent, and so are always the sheets, questions, origins, notes, history, address and client. */
 export interface Shows {
   /** Null: all of them. */
   storeys: Id[] | null
   furniture: boolean
+  people: boolean
+  /** With their names. Without them, the building is in one neutral tone. */
+  finishes: boolean
+  /** The real neighbourhood, which tells where the building is. */
+  surroundings: boolean
   /** Names of the rooms. */
   rooms: boolean
   sections: boolean
@@ -226,8 +231,8 @@ export interface Shared {
 
 /** `takes` is the body, `gives` the answer. Everything needs a session, except what is marked. */
 export interface Api extends ReadingApi {
-  /** Open to all, as are the five that follow. */
-  'GET /api/me': { takes: null; gives: Me }
+  /** Open to all, as are the five that follow. `hasExamples`: this is the test address, see src/online/site.ts. */
+  'GET /api/me': { takes: null; gives: Me & { hasExamples?: true } }
   'POST /api/sign-in/options': { takes: null; gives: PublicKeyCredentialRequestOptionsJSON }
   'POST /api/sign-in': { takes: { response: AuthenticationResponseJSON }; gives: Me }
   'POST /api/sign-in/code': { takes: { code: string }; gives: Me }
@@ -273,6 +278,7 @@ export interface Api extends ReadingApi {
   'DELETE /api/projects/:id/files/:file': { takes: null; gives: null }
 
   'GET /api/projects/:id/links': { takes: null; gives: { links: Link[] } }
-  'POST /api/projects/:id/links': { takes: { title: string; shows: Shows; ends: number | null }; gives: NewLink }
+  /** Sent again with the same id, it gives the link another address: nobody has seen the first one. */
+  'POST /api/projects/:id/links': { takes: { id: Id; title: string; shows: Shows; ends: number | null }; gives: NewLink }
   'DELETE /api/projects/:id/links/:link': { takes: null; gives: null }
 }

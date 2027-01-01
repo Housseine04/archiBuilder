@@ -15,7 +15,7 @@ export function Failed({ onLeave }: Escape) {
   }
   return (
     <div className="loading" role="alert">
-      <p>Une erreur est survenue. Vos projets sont gardés sur cet appareil.</p>
+      <p>Une erreur est survenue. Vos projets sont gardés.</p>
       <button type="button" className="button" onClick={retry}>Réessayer</button>
       {isOffline && <p>Pas de connexion. Réessayez quand elle sera revenue.</p>}
       {onLeave && <button type="button" className="link" onClick={onLeave}>Voir tous les projets</button>}

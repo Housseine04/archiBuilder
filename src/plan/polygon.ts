@@ -64,7 +64,7 @@ function inRing(ring: readonly Point[], x: number, y: number): boolean {
   return inside
 }
 
-function gapToRing(ring: readonly Point[], x: number, y: number): number {
+export function gapToRing(ring: readonly Point[], x: number, y: number): number {
   let least = Infinity
   let a = ring[ring.length - 1]!
   for (const b of ring) {

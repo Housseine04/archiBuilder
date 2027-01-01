@@ -6,10 +6,13 @@ h1 { font-size: 28px; font-weight: 400; letter-spacing: -.015em; line-height: 1.
 
 .projects { position: fixed; z-index: 4; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--paper); touch-action: pan-y; }
 .projects-page { width: min(1240px, 100%); margin: 0 auto; padding: calc(36px + var(--top)) calc(40px + var(--right)) calc(48px + var(--bottom)) calc(40px + var(--left)); }
-.projects header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-bottom: 28px; }
+.projects-page > header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-bottom: 28px; }
 .projects h1 { flex: 1; }
 .projects-page > h2 { margin-top: 48px; padding: 20px 0 16px; border-top: 1px solid var(--rule); }
+.projects-page > :is(.cards, .projects-none) + .online-projects { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--rule); }
 .projects-none { padding: 8px 0 16px; color: var(--quiet); }
+.projects-advice { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin-bottom: 28px; border-block: 1px solid var(--rule); font-size: 14px; }
+.projects-advice span { flex: 1 1 260px; padding: 11px 0; }
 
 .search { display: flex; align-items: center; gap: 8px; min-height: var(--touch); padding: 0 10px; border: 1px solid var(--rule); background: var(--sheet); }
 .search:focus-within { box-shadow: inset 0 -2px var(--accent); }
@@ -120,7 +123,7 @@ h1 { font-size: 28px; font-weight: 400; letter-spacing: -.015em; line-height: 1.
 @media (max-width: 640px) {
   .projects-page { padding: calc(20px + var(--top)) calc(16px + var(--right)) calc(32px + var(--bottom)) calc(16px + var(--left)); }
   .projects h1 { flex: 1 0 100%; }
-  .projects header .button { flex: 1; }
+  .projects-page > header .button { flex: 1; }
   .search { flex: 1 0 100%; }
   .search input { flex: 1; width: auto; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; }

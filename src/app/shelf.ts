@@ -23,6 +23,8 @@ export interface Shelf {
   forgetMine(id: Id): void
   /** Told when another tab changed a project. */
   onTheirs(listener: (kept: Kept) => void): () => void
+  /** Done once every change is written. Fails when this device does not keep one of them. */
+  settle(): Promise<void>
 }
 
 const DAY = 24 * 60 * 60 * 1000
@@ -35,7 +37,7 @@ export type Found = { all: Kept[]; library: Mine[] } | null
 export const readAll = async (place: Place): Promise<Found> => ({ all: await place.list(), library: await place.library() })
 
 export function createShelf(place: Place, found: Found): Shelf {
-  const isOver = ({ removed, version }: Kept) => version === VERSION && removed !== null && Date.now() - removed > KEEPING_DAYS * DAY
+  const isOver = ({ removed, version }: Kept) => version <= VERSION && removed !== null && Date.now() - removed > KEEPING_DAYS * DAY
   const all = found?.all ?? []
   const state = createStore<ShelfState>({ all: new Map(all.filter((one) => !isOver(one)).map((one) => [one.id, one])), library: found?.library ?? [], keeping: 'kept' })
   const listeners = new Set<(kept: Kept) => void>()
@@ -118,6 +120,13 @@ export function createShelf(place: Place, found: Found): Shelf {
     onTheirs(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
+    },
+    async settle() {
+      // Nothing is ever written then, and the architect was told.
+      if (!found) return
+      next(write)
+      for (let last; last !== storage;) await (last = storage)
+      if (due.size > 0) throw new Error('This device keeps no more')
     },
   }
 }

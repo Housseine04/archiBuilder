@@ -47,6 +47,9 @@ export const MUTED = 0.72
 export const MUTED_COLOUR = '#f3f1ec'
 export const GROUND_COLOUR = '#cbc8c2'
 export const INK = '#23262a'
+export const PAPER = '#fffefb'
+/** What is written in a picture. */
+export const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif'
 export const GLASS_TINT = '#c7dbe0'
 
 /**

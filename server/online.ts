@@ -26,6 +26,8 @@ interface FilesExtras {
 
 /** Every object of the online part. The connector of Claude uses it too. */
 export interface Online {
+  /** Whether this is the test address, which shows the invented examples. */
+  hasExamples: boolean
   account: Far<Account>
   /** The connector of Claude, one for the account. */
   claude: Far<Connector>

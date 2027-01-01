@@ -2,6 +2,7 @@ import type { Finish, Id, Point, Project } from '../../core/types'
 import type { Drawing, NotYet } from '../../draw'
 import type { Texture } from '../../library'
 import type { Shape } from '../../shapes'
+import type { CroquisAsks } from './croquis'
 
 /** A drawing on its sheet, ready to be shown or exported. */
 export interface Sheet {
@@ -33,7 +34,7 @@ export interface Picture {
 }
 
 /** What can be asked to the worker, and what it answers. */
-export interface Asks {
+export interface Asks extends CroquisAsks {
   texture: { ask: { finish: Pick<Finish, 'pattern' | 'colour'>; pixels: number }; answer: Texture }
   sheet: { ask: { id: Drawing['id'] }; answer: Sheet | NotYet }
   map: { ask: { storey: Id }; answer: StoreyMap | null }

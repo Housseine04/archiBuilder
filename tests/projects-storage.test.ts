@@ -163,6 +163,23 @@ test('a change that the device refuses is announced, and kept with the next one'
   expect(doorsOf(kept.get(one)!.project!)).toBe(2.4)
 })
 
+test('before an update, every change is written, or the update waits', async () => {
+  const { kept, state, tab } = device()
+  const shelf = await tab()
+  const id = add(shelf, { ...sampleVilla(), name: 'Maison des Tilleuls' })
+  const desk = open(shelf, id)
+  desk.run('Hauteur', height(2.3))
+  await shelf.settle()
+  expect(doorsOf(kept.get(id)!.project!)).toBe(2.3)
+
+  state.isRefusing = true
+  desk.run('Hauteur', height(2.4))
+  await expect(shelf.settle()).rejects.toThrow()
+  state.isRefusing = false
+  await shelf.settle()
+  expect(doorsOf(kept.get(id)!.project!)).toBe(2.4)
+})
+
 test('a project kept by a newer version of the app stays as it is', async () => {
   const newer = { ...blank('mine', null, sampleVilla()), version: VERSION + 1, revision: 5 }
   const { kept, tab } = device([newer])

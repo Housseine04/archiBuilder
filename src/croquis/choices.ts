@@ -19,8 +19,9 @@ export const withHand = (choices: CroquisChoices, hand: CroquisHand): CroquisCho
 export const withView = (choices: CroquisChoices, view: { [K in 'towards' | 'eye' | 'section']?: CroquisChoices[K] | undefined }): CroquisChoices =>
   filled({ ...choices, ...view } as CroquisChoices)
 
-export const withPart = (choices: CroquisChoices, part: 'facts' | 'people', isShown: boolean): CroquisChoices =>
-  filled({ ...choices, hides: [...(choices.hides ?? []).filter((one) => one !== part), ...(isShown ? [] : [part])] })
+export const withFacts = (choices: CroquisChoices, areShown: boolean): CroquisChoices => filled({ ...choices, hides: areShown ? [] : ['facts'] })
+
+export const withPeople = ({ people: _before, ...choices }: CroquisChoices, areShown: boolean): CroquisChoices => ({ ...choices, ...(areShown && { people: true }) })
 
 /** `isServing` is null when the name of the room decides. */
 export function withServing(choices: CroquisChoices, room: Id, isServing: boolean | null): CroquisChoices {

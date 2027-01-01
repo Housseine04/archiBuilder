@@ -12,6 +12,7 @@ export interface Pen {
 /** Drawing conventions, not building data. The order is the order of drawing: the last ones are on top. */
 export const PENS: Record<Ink, Pen> = {
   finish: { width: 0.09, colour: '#b3aca2', fill: '#f1efea' },
+  person: { width: 0, colour: '#d9cfbf' },
   'cut-fill': { width: 0, colour: '#3d3d3d', fill: '#5a5a5a' },
   insulation: { width: 0.1, colour: '#8a8a8a' },
   furniture: { width: 0.1, colour: '#9b9b9b' },

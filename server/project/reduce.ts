@@ -2,6 +2,7 @@ import { COLLECTIONS } from '../../src/core/links'
 import { contentsOf } from '../../src/core/shape'
 import type { Collection, Element, Id, Project } from '../../src/core/types'
 import { byId, find } from '../../src/core/values'
+import { isPerson } from '../../src/library/people'
 import type { Shared, Shows, Views } from '../../src/online/types'
 
 /**
@@ -10,7 +11,7 @@ import type { Shared, Shows, Views } from '../../src/online/types'
  */
 export function reduced(project: Project, views: Views, title: string, shows: Shows): Pick<Shared, 'project' | 'views'> {
   const storeys = Object.keys(project.storeys).filter((id) => shows.storeys === null || shows.storeys.includes(id))
-  const isShown = (element: Element) => storeys.includes(element.storey) && (shows.furniture || element.type !== 'item')
+  const isShown = (element: Element) => storeys.includes(element.storey) && (element.type !== 'item' || (isPerson(element.model) ? shows.people : shows.furniture))
   const copy: Project = {
     format: 1,
     id: 'visit',
@@ -24,6 +25,7 @@ export function reduced(project: Project, views: Views, title: string, shows: Sh
       planCut: project.settings.planCut,
       titleBlock: null,
       ...(project.settings.style && { style: withoutBlock(project.settings.style) }),
+      ...(shows.surroundings && project.settings.around && { around: plain(project, project.settings.around) }),
       tolerance: project.settings.tolerance,
     },
     globals: {}, levels: {}, storeys: {}, assemblies: {}, finishes: {}, elements: {}, sheets: {}, dimensions: {}, sections: {}, elevations: {}, settled: {},
@@ -31,8 +33,9 @@ export function reduced(project: Project, views: Views, title: string, shows: Sh
 
   const take = (collection: Collection, id: Id) => {
     const entries: Record<Id, object> = copy[collection]
-    const entry = find<object>(project[collection], id)
-    if (!entry || Object.hasOwn(entries, id)) return
+    const whole = find<object>(project[collection], id)
+    if (!whole || Object.hasOwn(entries, id)) return
+    const entry = shows.finishes ? whole : bare(whole)
     entries[id] = plain(project, nameless(collection, entry, shows))
     for (const ref of contentsOf(collection, entry).refs) if (ref.in === 'levels' || ref.in === 'assemblies' || ref.in === 'finishes') take(ref.in, ref.id)
   }
@@ -75,6 +78,11 @@ function withoutBlock({ block: _, ...style }: NonNullable<Project['settings']['s
   return style
 }
 
+/** The fields that say which finish something has. */
+const FINISHED = new Set(['finish', 'finishes', 'material'])
+
+const bare = <T>(data: T): T => without(data, (key) => FINISHED.has(key))
+
 /** A name that the visitor would not see is a note of the architect. */
 const UNNAMED = '–'
 
@@ -83,7 +91,7 @@ function nameless(collection: Collection, entry: object, shows: Shows): object {
     const { layers, ...assembly } = entry as Project['assemblies'][Id]
     return { ...assembly, name: UNNAMED, layers: layers.map((layer) => ({ ...layer, name: UNNAMED })) }
   }
-  if (collection === 'finishes' || (collection === 'levels' && !shows.sections && !shows.elevations)) return { ...entry, name: UNNAMED }
+  if (collection === 'levels' && !shows.sections && !shows.elevations) return { ...entry, name: UNNAMED }
   if (collection !== 'elements') return entry
   const { name } = entry as Element
   const element = unnamed(entry as Element)
@@ -93,10 +101,13 @@ function nameless(collection: Collection, entry: object, shows: Shows): object {
 }
 
 /** Without its name, nor those of what it holds, such as the windows of a roof. */
-function unnamed<T>(data: T): T {
-  if (Array.isArray(data)) return data.map((item) => unnamed(item) as unknown) as T
+const unnamed = <T>(data: T): T => without(data, (key) => key === 'name')
+
+/** Without some fields, at any depth. */
+function without<T>(data: T, isLeft: (key: string) => boolean): T {
+  if (Array.isArray(data)) return data.map((item) => without(item, isLeft) as unknown) as T
   if (typeof data !== 'object' || data === null) return data
-  return Object.fromEntries(Object.entries(data).filter(([key]) => key !== 'name').map(([key, item]) => [key, unnamed(item) as unknown])) as T
+  return Object.fromEntries(Object.entries(data).filter(([key]) => !isLeft(key)).map(([key, item]) => [key, without(item, isLeft) as unknown])) as T
 }
 
 /** Every figure without where it comes from, and a global value replaced by its figure. What is unknown or to be confirmed still says so. */

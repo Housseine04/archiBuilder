@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { useDesk, useStage, useWorkshop } from '../context'
 import { Dialog } from '../parts/dialog'
 import { Switch } from '../parts/switch'
+import { credited } from './credit'
 import { fileOf } from './deliver'
 import { useExport } from './working'
 
 /** An image of the 3D view as it is on the screen. */
 export function ImageDialog({ onClose }: { onClose(): void }) {
-  const { stage } = useWorkshop()
+  const { desk, stage } = useWorkshop()
   const name = useDesk((state) => state.project.name)
   const isReady = useStage((state) => state.picture === 'shown')
   const [screen] = useState(() => {
@@ -22,7 +23,7 @@ export function ImageDialog({ onClose }: { onClose(): void }) {
   async function make() {
     await run("Calcul de l'image", async ({ progress, signal }) => {
       const image = await stage.image({ width: size.width, height: size.height, soft: isSoft, progress, signal })
-      return { files: [fileOf(name, 'Vue 3D', 'png', image)] }
+      return { files: [fileOf(name, 'Vue 3D', 'png', await credited(image, desk.state.get().project))] }
     })
   }
 

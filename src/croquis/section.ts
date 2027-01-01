@@ -115,7 +115,7 @@ export function sectionSketch(subject: Subject): Sketch {
   for (const body of bodies.filter((one) => !solid.includes(one))) for (const { outer } of crossSection(body)) pad.path(outer.map(onPaper), 'thin', { isClosed: true })
   earth(pad, poche, onPaper)
   for (const { name, at } of names) write(pad, [name], at, { size: NAME, align: 'centre' })
-  if (!choices.hides?.includes('people')) {
+  if (choices.people) {
     for (const [i, { from, to, level }] of widest(rooms).entries()) person(pad, onPaper([from + (to - from) * (i % 2 ? 0.28 : 0.7), level]), scale, i % 2 ? 1 : -1)
   }
   levels(pad, subject, onPaper([right, 0])[0] + 9, onPaper)
