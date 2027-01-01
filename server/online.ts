@@ -1,4 +1,6 @@
-import type { Account } from './account/account'
+import type { Account, Source } from './account/account'
+import type { Entrance } from '../src/reading/exchange'
+import type { Connector } from './connector/connector'
 import type { Files } from './files/files'
 import type { Room } from './project/room'
 
@@ -25,6 +27,15 @@ interface FilesExtras {
 /** Every object of the online part. The connector of Claude uses it too. */
 export interface Online {
   account: Far<Account>
+  /** The connector of Claude, one for the account. */
+  claude: Far<Connector>
+  /** How Claude is let in. `origin` is the address of the app. */
+  access: {
+    entrance(origin: string, query: string): Promise<Entrance>
+    letIn(origin: string, query: string, source: Source & { name: string }): Promise<{ to: string }>
+    disconnect(origin: string, connection: string): Promise<void>
+    disconnectAll(origin: string): Promise<void>
+  }
   room(project: string): Far<Room> & RoomExtras
   files(project: string): Omit<Far<Files>, 'copyFrom' | 'copy'> & FilesExtras
 }

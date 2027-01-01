@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import type { Roof } from '../src/core/types'
 import type { Link, NewLink, Problem, Shared, Shows } from '../src/online/types'
 import { analyse, apply, type Command, type Origin, type Project, type Value } from '../src/project'
 import { incompleteVilla, sampleVilla } from '../src/samples/villa'
@@ -19,6 +20,7 @@ function secretVilla(): Project {
   const villa = sampleVilla()
   const wall = Object.values(villa.elements).find((element) => element.type === 'wall')!
   const room = Object.values(villa.elements).find((element) => element.type === 'room')!
+  const given = (value: number): Value => ({ status: 'confirmed', value, origin: { kind: 'architect' } })
   const commands: Command[] = [
     { do: 'rename', name: 'Maison SECRET' },
     { do: 'settings', field: ['titleBlock'], to: { project: 'SECRET', client: 'SECRET', author: 'SECRET' } },
@@ -30,10 +32,17 @@ function secretVilla(): Project {
     { do: 'set', in: 'elements', id: wall.id, field: ['name'], to: 'Mur SECRET' },
     { do: 'set', in: 'elements', id: room.id, field: ['printedArea'], to: { value: 21.9876, origin: at } },
     { do: 'set', in: 'elements', id: wall.id, field: ['seen'], to: { status: 'proposed', origin: at, certainty: 0.4321 } },
+    { do: 'set', in: 'elements', id: 'roof', field: ['slopes'], to: { 0: given(30) } },
+    { do: 'set', in: 'elements', id: 'roof', field: ['openings'], to: [
+      { id: 'skylight', kind: 'window', name: 'Fenêtre SECRET', side: 0, position: given(1), up: given(1), width: given(0.8), length: given(1.2) },
+      { id: 'dormer', kind: 'dormer', name: 'Lucarne SECRET', side: 0, position: given(4), up: given(1), width: given(2), height: given(1.5), walls: given(0.15), slopes: {} },
+    ] },
     { do: 'settings', field: ['croquis'], to: { notes: { 'note-SECRET': { croquis: 'angle', on: {}, text: 'SECRET' } } } },
     { do: 'settings', field: ['style'], to: { lines: 1.5, block: { lines: [{ label: 'SECRET', text: 'SECRET' }] } } },
     { do: 'add', to: 'finishes', entry: { id: 'finish-SECRET', name: 'Jamais posée SECRET', pattern: 'wood', colour: '#123456' } },
     ...Object.keys(villa.assemblies).map((id): Command => ({ do: 'set', in: 'assemblies', id, field: ['name'], to: `Mur SECRET ${id}` })),
+    // No screen of a visitor names a finish.
+    ...Object.keys(villa.finishes).map((id): Command => ({ do: 'set', in: 'finishes', id, field: ['name'], to: `Devis SECRET ${id}` })),
   ]
   const result = apply(villa, commands, 'architect')
   if (!result.ok) throw new Error(result.reason)
@@ -66,6 +75,8 @@ test('nothing private is in what a visitor receives', async () => {
   for (const word of [SECRET, project, 'written', 'measured', '12.3456', '65.4321', '0.4321', '21.9876', 'printedArea', '"global"', 'croquis', 'around']) expect(text, word).not.toContain(word)
   const { project: shown } = JSON.parse(text) as Shared
   expect(shown).toMatchObject({ globals: {}, sheets: {}, dimensions: {}, settled: {}, settings: { location: null, titleBlock: null, style: { lines: 1.5 } } })
+  // The windows of the roof are there, as they were drawn.
+  expect((shown.elements.roof as Roof).openings).toMatchObject([{ id: 'skylight', kind: 'window', width: { value: 0.8 } }, { id: 'dormer', kind: 'dormer', width: { value: 2 } }])
   // It is still a project that the core accepts, and an unconfirmed figure still says so.
   expect(apply(shown, [{ do: 'rename', name: 'Essai' }], 'architect').ok).toBe(true)
   expect(analyse(shown).rooms.size).toBe(analyse(secret).rooms.size)
@@ -86,6 +97,10 @@ test('what is not chosen is absent, with all that belongs to it', async () => {
   expect(nameless.every((room) => !('name' in room))).toBe(true)
   const closed = await shown({ sections: false, elevations: false, views: false })
   expect([closed.project.sections, closed.project.elevations, closed.views]).toEqual([{}, {}, []])
+  // The names of the levels are written beside the sections and the façades only.
+  const levels = (one: Shared) => Object.values(one.project.levels).map(({ name }) => name)
+  expect(levels(await shown({ elevations: false }))).toEqual(expect.arrayContaining(Object.values(villa.storeys).map(({ level }) => villa.levels[level]!.name)))
+  expect(new Set(levels(closed))).toEqual(new Set(['–']))
 
   const ground = await shown({ storeys: ['ground'] })
   expect(Object.keys(ground.project.storeys)).toEqual(['ground'])

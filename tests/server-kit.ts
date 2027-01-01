@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { createAccount } from '../server/account/account'
+import { createAccess, type AccessEnv } from '../server/connector/access'
+import { createConnector, type Connector } from '../server/connector/connector'
 import { createFiles } from '../server/files/files'
 import { createPieces } from '../server/files/pieces'
-import type { Online } from '../server/online'
+import type { Far, Online } from '../server/online'
 import { createRoom } from '../server/project/room'
 import { routeTo } from '../server/route'
 import type { Store } from '../server/store'
@@ -32,6 +34,19 @@ function createStore(): Store {
         database.exec('ROLLBACK')
         throw error
       }
+    },
+  }
+}
+
+/** The little of KV that the tokens of Claude need. */
+function createKv() {
+  const kept = new Map<string, { value: string; metadata: unknown }>()
+  return {
+    async get(key: string) { return JSON.parse(kept.get(key)?.value ?? 'null') as unknown },
+    async put(key: string, value: string, { metadata }: { metadata?: unknown } = {}) { kept.set(key, { value, metadata }) },
+    async delete(key: string) { kept.delete(key) },
+    async list({ prefix }: { prefix: string }) {
+      return { keys: [...kept].filter(([name]) => name.startsWith(prefix)).map(([name, { metadata }]) => ({ name, metadata })), list_complete: true }
     },
   }
 }
@@ -89,9 +104,26 @@ export function createServer({ hasInvitation = true } = {}) {
     }),
   } as unknown as Online
 
+  const claude = createConnector({ store: createStore(), now, online })
+  const tokens = createKv()
+  const env = { OAUTH_KV: tokens } as unknown as AccessEnv
+  const access = createAccess(() => claude as unknown as Far<Connector>)
+  Object.assign(online, {
+    claude,
+    access: {
+      entrance: (origin, query) => access.entrance(origin, query, env),
+      letIn: (origin, query, source) => access.letIn(origin, query, source, env),
+      disconnect: (origin, connection) => access.disconnect(origin, connection, env),
+      disconnectAll: (origin) => access.disconnectAll(origin, env),
+    },
+  } satisfies { claude: Connector; access: Online['access'] })
+
   return {
-    answer: (request: Request) => routeTo(request, online),
+    answer: async (request: Request) => await access.fetch(request, env, {} as never) ?? routeTo(request, online),
     online,
+    claude,
+    /** What is kept of the tokens of Claude. */
+    tokens,
     screens,
     wait(duration: number) { time += duration },
     now,
@@ -100,6 +132,7 @@ export function createServer({ hasInvitation = true } = {}) {
       for (const id of account.projects.over()) {
         files.erase(id)
         rooms.erase(id)
+        claude.forget(id)
         account.forget(id)
       }
     },

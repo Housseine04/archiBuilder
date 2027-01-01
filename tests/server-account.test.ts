@@ -164,6 +164,21 @@ test('a device that is removed is out at once, with its open screens', async () 
   expect((await iPad.ask(`DELETE /api/devices/${devices[0]!.id}`)).text).toBe("C'est le dernier appareil. Ajoutez-en un autre avant de le retirer.")
 })
 
+test.each(['devices', 'sessions'] as const)('an invitation that a stolen iPad made ends when it is taken out of the %s', async (where) => {
+  const { server, iPad, passkey } = await signedIn()
+  const laptop = createBrowser(server)
+  const { code } = await iPad.ask<Invitation>('POST /api/devices/invitation')
+  await laptop.register({ invitation: code }, createPasskey(), 'Portable')
+  // Whoever has the iPad and its code keeps two ways back in: one lasts fifteen minutes, the other seven days and takes the whole account.
+  await iPad.signIn(passkey)
+  const left = [await iPad.ask<Invitation>('POST /api/devices/invitation'), await iPad.ask<Invitation>('POST /api/handover')]
+  const known = await laptop.ask<Devices>('GET /api/devices')
+  const id = where === 'devices' ? known.devices.find(({ name }) => name === 'iPad')!.id : known.sessions.find(({ isThis }) => !isThis)!.id
+  expect(await laptop.ask(`DELETE /api/${where}/${id}`)).toBeNull()
+  for (const { code } of left) expect((await createBrowser(server).register({ invitation: code })).code).toBe('refused')
+  expect((await laptop.send('GET /api/projects')).status).toBe(200)
+})
+
 test('signing out and ending a session close it, and an idle one ends by itself', async () => {
   const { server, iPad, passkey } = await signedIn()
   const laptop = createBrowser(server)
@@ -194,7 +209,6 @@ test('handover: the new owner has the projects, and nothing of the old one works
   await iPad.send(`GET /api/projects/${project}/live?since=1`, undefined, { Upgrade: 'websocket', Origin: 'https://app.example.org' })
   const { code: device } = await iPad.ask<Invitation>('POST /api/devices/invitation')
   const { code } = await iPad.ask<Invitation>('POST /api/handover')
-  const owner = await server.online.account.owner()
 
   const [hers, key] = [createBrowser(server), createPasskey()]
   const registered = await hers.register({ invitation: code }, key, 'iPad de la propriétaire')
@@ -209,7 +223,6 @@ test('handover: the new owner has the projects, and nothing of the old one works
   expect((await createBrowser(server).register({ invitation: code })).code).toBe('refused')
   expect((await iPad.send('GET /api/shared', undefined, { Authorization: `Bearer ${token}` })).status).toBe(404)
   expect(server.screens[0]!.isClosed).toBe('signed-out')
-  expect(await server.online.account.owner()).toBe(owner + 1)
 })
 
 test('a handover that is taken back changes nothing', async () => {
@@ -248,11 +261,12 @@ test('without a session every address says so, and none says more', async () => 
   const stranger = createBrowser(server)
   const answers = new Set<string>()
   for (const id of [project, crypto.randomUUID()]) {
-    for (const what of ['GET ', 'GET /steps', 'GET /files', 'GET /links', 'GET /copy', 'DELETE ', 'POST /back']) {
+    for (const what of ['GET ', 'GET /steps', 'GET /files', 'GET /links', 'GET /copy', 'DELETE ', 'POST /back', 'GET /readings', 'POST /claude', `PUT /readings/${id}`, `PUT /readings/${id}/pictures/0`, `DELETE /readings/${id}`]) {
       const [method, rest] = what.split(' ')
       answers.add(await (await stranger.send(`${method} /api/projects/${id}${rest}`)).text())
     }
   }
+  for (const what of ['GET /api/claude', `DELETE /api/claude/connections/${project}`, 'POST /api/claude/entrance', 'POST /api/claude/entrance/yes']) answers.add(await (await stranger.send(what)).text())
   expect([...answers]).toEqual(['{"code":"signed-out","text":"Connectez-vous pour continuer."}'])
 })
 

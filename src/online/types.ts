@@ -3,6 +3,7 @@ import type {
 } from '@simplewebauthn/browser'
 import type { HistoryEntry, Version } from '../core/session'
 import type { Collection, Command, Id, Project } from '../core/types'
+import type { ReadingApi } from '../reading/exchange'
 
 /**
  * What the app and the server say to each other. Everything is JSON, except the bytes of the files and the copy of a project.
@@ -224,7 +225,7 @@ export interface Shared {
 // ---------------------------------------------------------------- addresses
 
 /** `takes` is the body, `gives` the answer. Everything needs a session, except what is marked. */
-export interface Api {
+export interface Api extends ReadingApi {
   /** Open to all, as are the five that follow. */
   'GET /api/me': { takes: null; gives: Me }
   'POST /api/sign-in/options': { takes: null; gives: PublicKeyCredentialRequestOptionsJSON }
@@ -238,7 +239,7 @@ export interface Api {
 
   'POST /api/sign-out': { takes: null; gives: null }
   'GET /api/devices': { takes: null; gives: { devices: Device[]; sessions: SignedIn[] } }
-  /** Also ends its sessions. */
+  /** Also ends its sessions. Both end the connections of Claude that were let in from there, and every invitation that was not used yet. Signing out does not. */
   'DELETE /api/devices/:device': { takes: null; gives: null }
   'DELETE /api/sessions/:session': { takes: null; gives: null }
   /** These three ask for a recent passkey: see `confirm`. */

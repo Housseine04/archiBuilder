@@ -3,6 +3,8 @@
   "name": "app",
   "main": ".site/index.ts",
   "compatibility_date": "2026-12-01",
+  // Who a client of the connector says that it is, is read at an address that it gives: only public ones are asked.
+  "compatibility_flags": ["global_fetch_strictly_public"],
   "workers_dev": true,
   "preview_urls": false,
   "send_metrics": false,
@@ -13,8 +15,14 @@
     "bindings": [
       { "name": "ACCOUNT", "class_name": "AccountObject" },
       { "name": "PROJECTS", "class_name": "ProjectObject" },
-      { "name": "FILES", "class_name": "FilesObject" }
+      { "name": "FILES", "class_name": "FilesObject" },
+      { "name": "CLAUDE", "class_name": "ClaudeObject" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AccountObject", "ProjectObject", "FilesObject"] }]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["AccountObject", "ProjectObject", "FilesObject"] },
+    { "tag": "v2", "new_sqlite_classes": ["ClaudeObject"] }
+  ],
+  // The tokens of Claude. Whoever deploys writes here the id that `wrangler kv namespace create OAUTH_KV` gave. Each deployed copy needs its own.
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "TO_FILL_IN" }]
 }

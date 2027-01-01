@@ -9,6 +9,10 @@ export const DAY = 24 * 60 * MINUTE
 export const LARGEST_TEXT = 5 * MB
 /** Every other request. */
 export const LARGEST_REQUEST = 64 * KB
+/** What Claude sends to have its tokens, well under 2 KB. Anybody can send it, and it is read in a time that grows with the square of its fields. */
+export const LARGEST_FORM = 4 * KB
+/** One message of Claude, or the lines of a sheet that the architect pastes. */
+export const LARGEST_READING = 256 * KB
 export const LARGEST_VIEWS = 1 * MB
 
 /** Below the largest row of the database, and sent again in a few seconds when the connection drops. */
@@ -25,12 +29,12 @@ export const KEEPING = 30 * DAY
 
 /** How long the browser has to answer with a passkey. */
 export const CHALLENGE = 5 * MINUTE
-/** How long after its passkey a session may add a device, renew the codes or hand over. */
+/** How long after its passkey a session may add a device, let Claude in, renew the codes or hand over. */
 export const PROVED = 10 * MINUTE
 export const SESSION_IDLE = 60 * DAY
 export const DEVICE_INVITATION = 15 * MINUTE
 export const HANDOVER_INVITATION = 7 * DAY
-/** Wrong attempts from one place, then a pause. Other places are not concerned. */
+/** Wrong attempts from one place, or from one connection of Claude, then a pause. The others are not concerned. */
 export const ATTEMPTS = { count: 10, pause: 10 * MINUTE }
 
 export const sizeText = (bytes: number) =>

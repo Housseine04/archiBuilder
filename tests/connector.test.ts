@@ -213,6 +213,20 @@ describe('who can come in', () => {
     expect(await use('get_work', { code })).toMatchObject({ isRefused: true })
   })
 
+  test('after ten wrong codes one connection waits ten minutes, even with the right one, and no other does', async () => {
+    const app = await connected(emptyVilla())
+    const { use } = await app.claude()
+    const { code } = await app.askForChange()
+    for (let n = 0; n < 9; n++) expect((await use('get_work', { code: 'AAAAAA' })).text).toMatch(/^Ce code ne convient pas/)
+    // A right one starts the count again, and those that are asked together are not taken for wrong ones.
+    expect((await Promise.all(Array.from({ length: 30 }, () => use('get_work', { code })))).some(({ isRefused }) => isRefused)).toBe(false)
+    for (let n = 0; n < 10; n++) await use(n % 2 ? 'change_project' : 'look_at_picture', { code: 'AAAAAA' })
+    expect(await use('get_work', { code })).toEqual({ isRefused: true, picture: undefined, text: "Trop de codes qui ne conviennent pas. Attends 10 min, puis demande à l'architecte la ligne qu'il a copiée dans archiBuilder." })
+    expect((await (await app.claude(await app.letIn())).use('get_work', { code })).isRefused).toBe(false)
+    app.server.wait(10 * MINUTE)
+    expect((await use('get_work', { code })).isRefused).toBe(false)
+  })
+
   test('another site, another method, another version', async () => {
     const { fetch } = await connected(emptyVilla())
     const status = async (init: RequestInit) => (await fetch('https://app.example.org/mcp', init)).status

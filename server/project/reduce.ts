@@ -58,11 +58,20 @@ function nameless(collection: Collection, entry: object, shows: Shows): object {
     const { layers, ...assembly } = entry as Project['assemblies'][Id]
     return { ...assembly, name: UNNAMED, layers: layers.map((layer) => ({ ...layer, name: UNNAMED })) }
   }
+  if (collection === 'finishes' || (collection === 'levels' && !shows.sections && !shows.elevations)) return { ...entry, name: UNNAMED }
   if (collection !== 'elements') return entry
-  const { name, ...element } = entry as Element
+  const { name } = entry as Element
+  const element = unnamed(entry as Element)
   if (element.type !== 'room') return element
   const { printedArea: _, ...room } = element
   return shows.rooms && name !== undefined ? { ...room, name } : room
+}
+
+/** Without its name, nor those of what it holds, such as the windows of a roof. */
+function unnamed<T>(data: T): T {
+  if (Array.isArray(data)) return data.map((item) => unnamed(item) as unknown) as T
+  if (typeof data !== 'object' || data === null) return data
+  return Object.fromEntries(Object.entries(data).filter(([key]) => key !== 'name').map(([key, item]) => [key, unnamed(item) as unknown])) as T
 }
 
 /** Every figure without where it comes from, and a global value replaced by its figure. What is unknown or to be confirmed still says so. */
