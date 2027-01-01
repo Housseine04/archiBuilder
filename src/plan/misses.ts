@@ -31,15 +31,18 @@ const isLoose = ({ joints }: JoinedWalls) => ({ body, side }: Tip) => joints[bod
 /** The ends of walls that meet nothing. */
 export const looseEnds = (storey: JoinedWalls): Point[] => tipsOf(storey).filter(isLoose(storey)).map(({ end }) => end.at)
 
+/** The corners of a storey that are not quite made. */
 export function missesOf(storey: JoinedWalls): Miss[] {
   const { bodies, joints, outlines } = storey
   const tips = tipsOf(storey)
   const miss = (a: Tip, other: number, isOpen: boolean, by: number[]): Miss => ({ walls: [bodies[a.body]!.id, bodies[other]!.id], isOpen, by, at: a.end.at })
 
-  const corners = tips.flatMap((a): Miss[] => {
-    const joint = joints[a.body]![a.side]
-    if (joint.kind !== 'mitre' || 2 * joint.body + joint.side < 2 * a.body + a.side) return []
-    const b = tips[2 * joint.body + joint.side]!
+  const corners = tips.flatMap((tip): Miss[] => {
+    const joint = joints[tip.body]![tip.side]
+    if (joint.kind !== 'mitre' || 2 * joint.body + joint.side < 2 * tip.body + tip.side) return []
+    const other = tips[2 * joint.body + joint.side]!
+    // Seen from the wall that starts there, whatever the walls are called.
+    const [a, b] = tip.side > other.side ? [other, tip] : [tip, other]
     if (gapBetween(a.end, b.end) <= EXACT) return []
     const by = [asideOf(a.end, b.end), asideOf(b.end, a.end)].filter((distance) => distance > EXACT)
     return by.length > 0 ? [miss(a, b.body, false, by)] : []

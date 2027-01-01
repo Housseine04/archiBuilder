@@ -325,17 +325,6 @@ main { position: relative; flex: 1; min-height: 0; }
 .swatches button > span { display: block; padding-top: 5px; font-size: 11.5px; line-height: 1.25; color: var(--quiet); }
 .swatches button[aria-pressed='true'] > span { color: var(--accent); }
 
-/* Questions */
-
-.questions li:not(.candidates li) { padding: 16px 0 6px; border-bottom: 1px solid var(--rule); }
-.questions > li:first-child { border-top: 1px solid var(--rule); }
-.questions .note { padding: 4px 0 10px; }
-.question-links { display: flex; justify-content: space-between; }
-.candidates { display: grid; gap: 8px; padding-bottom: 6px; }
-.candidates .button { width: 100%; text-align: left; font-size: 14px; }
-.questions .number { border: 0; padding: 4px 0; }
-.questions .number-name { font-size: 14px; }
-
 /* Dialogs */
 
 .dialog {

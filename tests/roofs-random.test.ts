@@ -3,9 +3,10 @@ import type { Point } from '../src/core'
 import { area, contains, signedArea, type Polygon } from '../src/plan/polygon'
 import { union } from '../src/plan/arrangement'
 import { buildRoof } from '../src/roofs/build'
-import { footprintOf } from '../src/roofs/footprint'
+import { outlineOf, pushed } from '../src/roofs/footprint'
 import { aboveCeiling } from '../src/roofs/under'
 import type { RoofForm, SideForm } from '../src/roofs/types'
+import { build, thickness } from './roofs-sample'
 import { isClosed, volume } from './shapes-building'
 
 /** Always the same numbers for the same seed. */
@@ -68,7 +69,7 @@ test('500 random outlines: every place is covered once, and every layer is close
       refused.push(`${kind}: ${answer.reason}`)
       continue
     }
-    const print = footprintOf(form)
+    const print = pushed(outlineOf(form), ({ form: own }) => own?.overhang ?? 0)
     const edges = print.loops.map((loop): Polygon => ({ outer: loop.map(({ point }) => print.points[point]!), holes: [] }))
     const surface = edges.reduce((total, { outer: edge }) => total + signedArea(edge), 0)
     for (const planes of answer.made.surfaces) {
@@ -81,7 +82,37 @@ test('500 random outlines: every place is covered once, and every layer is close
     }
     for (const solid of [...answer.made.layers, aboveCeiling(answer.made, 200)]) expect([isClosed(solid), volume(solid) > 0], `outline ${seed}`).toEqual([true, true])
   }
-  // Gables can leave a part without any slope, and a very short side can lie between very different slopes: the roof is then refused.
-  expect(refused.filter((reason) => !/^(gables|everything|several slopes): /.test(reason))).toEqual([])
-  expect(refused.length).toBeLessThan(20)
+  // Overhangs of slopes and gables of all kinds that cover a courtyard of 2 m can have no edge in common.
+  expect(refused.filter((reason) => reason !== 'everything: ses débords se rejoignent dans un endroit trop étroit')).toEqual([])
+  expect(refused.length).toBeLessThan(5)
+})
+
+/** An L or a T at right angles, whose sides have one of two slopes, sometimes with a gable at each end. */
+function house(next: () => number) {
+  const halves = (from: number, to: number) => from + Math.floor(next() * (2 * (to - from) + 1)) / 2
+  const [width, depth, start, wing] = [halves(12, 16), halves(5, 7), halves(2, 5), halves(3, 6)]
+  const end = depth + halves(1, 6)
+  const isT = next() < 0.5
+  const points: Point[] = isT
+    ? [[0, 0], [width, 0], [width, depth], [start + wing, depth], [start + wing, end], [start, end], [start, depth], [0, depth]]
+    : [[0, 0], [width, 0], [width, depth], [wing, depth], [wing, end], [0, end]]
+  const gables = isT && next() < 0.3 ? [1, 4, 7] : []
+  const [flat, steep] = [[30, 45], [40, 60], [35, 50], [15, 45]][Math.floor(next() * 4)] as [number, number]
+  const overhang = [0, 0.3, 0.5][Math.floor(next() * 3)]!
+  return { points, sides: points.map((_, i) => ({ slope: gables.includes(i) ? null : next() < 0.5 ? flat : steep, overhang })) }
+}
+
+test('400 ordinary houses: none is refused, every side has its slope, and no layer is too thin or too thick', { timeout: 60_000 }, () => {
+  for (let seed = 0; seed < 400; seed++) {
+    const { points, sides } = house(numbers(seed))
+    const roof = build(points, sides, { layers: [0.1, 0.2] })
+    const sloped = sides.flatMap(({ slope }, i) => (slope === null ? [] : [{ side: i, upright: 0.3 / Math.cos((slope * Math.PI) / 180) }]))
+    const [least, most] = thickness(roof)
+    expect(least, `house ${seed}`).toBeGreaterThan(Math.min(...sloped.map(({ upright }) => upright)) - 1e-3)
+    expect(most, `house ${seed}`).toBeLessThan(Math.max(...sloped.map(({ upright }) => upright)) + 1e-3)
+    for (const surface of roof.surfaces) {
+      expect([...new Set(surface.flatMap((plane) => plane.sides))].sort(), `house ${seed}`).toEqual(sloped.map(({ side }) => side))
+    }
+    expect(roof.layers.every((layer) => isClosed(layer) && volume(layer) > 0), `house ${seed}`).toBe(true)
+  }
 })

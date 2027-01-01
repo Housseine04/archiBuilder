@@ -1,6 +1,7 @@
 import { ShapeUtils, Vector2 } from 'three'
 import type { Point } from '../../core/types'
-import { boxOf, signedArea, type Polygon } from '../../plan/polygon'
+import { triangulate } from '../../ground/triangles'
+import { boxOf, contains, signedArea, type Polygon } from '../../plan/polygon'
 import type { Mesh, Relief } from '../types'
 
 /** The height of the relief at a place of the extract. Outside, that of the nearest edge. */
@@ -19,17 +20,22 @@ export function heightsOf({ reach, step, across, heights }: Relief): (at: Point)
 const PAD = -0.03
 /** The sides of the cut stand just inside the walls, so that a basement hides them. */
 const INSET = 0.02
+/** A crossing of the relief nearer to the cut than this share of a step is left out. */
+const BESIDE = 0.1
+/** They go this much under the land of the architect, which has corners between theirs. */
+const UNDER = 0.5
 
+/** What is taken out of the relief. Its sides go to the floor of a building, `closed` or `open` below, or down `to` another ground. */
 export interface Cut {
   footprint: readonly Polygon[]
-  isClosed: boolean
+  to: 'closed' | 'open' | ((at: Point) => number)
 }
 
 /**
- * The relief inside a circle, in project axes, with the building cut out: it neither floats nor is buried by the ground.
+ * The relief inside a circle, in project axes, with the building or its whole plot cut out: it neither floats nor is buried by the ground.
  * `place` goes from the extract to the project, `back` the other way, `height` is that of the ground in project axes.
  */
-export function reliefMesh({ reach, step, across }: Relief, place: (at: Point) => Point, back: (at: Point) => Point, height: (at: Point) => number, { footprint, isClosed }: Cut): Mesh {
+export function reliefMesh({ reach, step, across }: Relief, place: (at: Point) => Point, back: (at: Point) => Point, height: (at: Point) => number, { footprint, to }: Cut): Mesh {
   const positions: number[] = []
   const triangles: number[] = []
   const add = ([x, y]: Point, z: number) => positions.push(x, y, z) / 3 - 1
@@ -65,15 +71,23 @@ export function reliefMesh({ reach, step, across }: Relief, place: (at: Point) =
   }
   if (isIn) {
     const [left, low, right, top] = isIn
-    const edge: number[] = []
-    for (let column = left; column < right; column++) edge.push(corner(column, low))
-    for (let row = low; row < top; row++) edge.push(corner(right, row))
-    for (let column = right; column > left; column--) edge.push(corner(column, top))
-    for (let row = top; row > low; row--) edge.push(corner(left, row))
+    const isTaken = (at: Point, margin = 0) => footprint.some((one) => contains(one, at, margin))
     const walls = footprint.map(({ outer }) => divided(outer, step).map((at) => add(at, height(at))))
-    const flat = (index: number) => new Vector2(positions[index * 3], positions[index * 3 + 1])
-    const all = [edge, ...walls].flat()
-    for (const face of ShapeUtils.triangulateShape(edge.map(flat), walls.map((wall) => wall.map(flat)))) triangles.push(...upwards(face.map((i) => all[i!]!), positions))
+    const all = walls.flat()
+    for (let row = low; row <= top; row++) for (let column = left; column <= right; column++) {
+      if (!isTaken(place(spot(column, row)), step * BESIDE)) all.push(corner(column, row))
+    }
+    const flat = (index: number): Point => [positions[index * 3]!, positions[index * 3 + 1]!]
+    let before = 0
+    const lines = walls.flatMap((wall) => {
+      const first = before
+      before += wall.length
+      return wall.map((_, i) => [first + i, first + ((i + 1) % wall.length)] as const)
+    })
+    for (const face of triangulate(all.map(flat), lines).triangles) {
+      const [a, b, c] = face.map((i) => flat(all[i]!)) as [Point, Point, Point]
+      if (!isTaken([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3])) triangles.push(...upwards(face.map((i) => all[i]!), positions))
+    }
   }
 
   const normals = upNormals(positions, triangles)
@@ -81,16 +95,19 @@ export function reliefMesh({ reach, step, across }: Relief, place: (at: Point) =
     const wall = divided(outer, step)
     const sign = signedArea(wall) > 0 ? 1 : -1
     wall.forEach((from, i) => {
-      const to = wall[(i + 1) % wall.length]!
-      const long = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1
-      const out: Point = [(sign * (to[1] - from[1])) / long, (-sign * (to[0] - from[0])) / long]
+      const next = wall[(i + 1) % wall.length]!
+      const long = Math.hypot(next[0] - from[0], next[1] - from[1]) || 1
+      const out: Point = [(sign * (next[1] - from[1])) / long, (-sign * (next[0] - from[0])) / long]
       const inside = ([x, y]: Point): Point => [x - out[0] * INSET, y - out[1] * INSET]
-      const [a, b] = [add(inside(from), Math.min(height(from), PAD)), add(inside(to), Math.min(height(to), PAD))]
-      const [c, d] = [add(inside(to), PAD), add(inside(from), PAD)]
-      for (let n = 0; n < 4; n++) normals.push(Math.round(out[0] * 32767), Math.round(out[1] * 32767), 0, 0)
-      triangles.push(...(sign > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]))
+      // Under a building one looks at them from outside. Beside a lower land, from that land.
+      const [facing, low, high] = typeof to === 'function'
+        ? [-1, (at: Point) => Math.min(height(at), to(inside(at)) - UNDER), height] as const
+        : [1, (at: Point) => Math.min(height(at), PAD), () => PAD] as const
+      const [a, b, c, d] = [add(inside(from), low(from)), add(inside(next), low(next)), add(inside(next), high(next)), add(inside(from), high(from))]
+      for (let n = 0; n < 4; n++) normals.push(Math.round(facing * out[0] * 32767), Math.round(facing * out[1] * 32767), 0, 0)
+      triangles.push(...(sign * facing > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]))
     })
-    if (!isClosed) continue
+    if (to !== 'closed') continue
     const floor = outer.map((at) => add(at, PAD))
     for (let n = 0; n < floor.length; n++) normals.push(0, 0, 32767, 0)
     for (const face of ShapeUtils.triangulateShape(outer.map(([x, y]) => new Vector2(x, y)), [])) triangles.push(...upwards(face.map((i) => floor[i!]!), positions))

@@ -1,11 +1,12 @@
 import type { Point, SectionLine } from '../core/types'
 import { across, type View } from '../draw/faces'
-import { partsOf, region } from '../draw/region'
+import { partsOf } from '../draw/region'
 import { viewOf } from '../draw/section-plane'
 import type { Polygon } from '../plan/polygon'
 import { UNDER } from './constants'
+import { levelAt, levelled, outlined, type Band } from './strips'
 import { lowestOf, type Stretch } from './surface'
-import { crossedBy, levelAt, linesOf, straightened, topAlong, type Crossed } from './top'
+import { crossedBy, linesOf, straightened, topAlong, type Crossed } from './top'
 import type { Cut, GroundSection, Terrain } from './types'
 
 /** Further than any plot, in metres. */
@@ -28,23 +29,19 @@ export function lowOf({ surface, cuts }: Terrain): number {
 
 function partOf(terrain: Terrain, view: View, from: Point, to: Point, low: number): GroundSection {
   const { top, land, cuts } = topAlong(terrain, from, to)
+  const held = crossedBy(terrain.walls, from, to)
   const start = across(view)(from)
   const placed = ([distance, height]: readonly [number, number]): Point => [start + distance, height]
-  const line = [land[0]!.from, ...land.flatMap((one, i) => (i > 0 && one.from[1] !== land[i - 1]!.to[1] ? [one.from, one.to] : [one.to]))].map(placed)
-  const [left, right] = [line[0]!, line.at(-1)!]
-  const sky = Math.max(...line.map(([, z]) => z)) + 1
-  const above = (crossed: Crossed<unknown>, high: number): Polygon => {
-    const [a, b] = [placed(crossed.from), placed(crossed.to)]
-    return { outer: [a, b, [b[0], high], [a[0], high]], holes: [] }
-  }
-  const isReal = ({ from, to, of }: Crossed<Cut>) => to[0] - from[0] > 1e-6 && of.high > Math.min(from[1], to[1])
-  const taken = cuts.filter(isReal).map((cut) => above(cut, Math.min(sky, cut.of.high)))
-  const land2d: Polygon = { outer: [[left[0], low], [right[0], low], ...line.toReversed()], holes: [] }
-  const overLand: Polygon = { outer: [...line, [right[0], sky + 1], [left[0], sky + 1]], holes: [] }
-  const built = cuts.filter((cut) => cut.of.by !== 'dig' && isReal(cut)).map((cut) => above(cut, Math.min(sky, cut.of.high)))
+  const drawn = (polygons: readonly Polygon[]) => polygons.map(({ outer, holes }): Polygon => ({ outer: outer.map(placed), holes: holes.map((ring) => ring.map(placed)) }))
+  // Over the land, and over the slopes that go on above it.
+  const sky = [...land, ...cuts, ...held].reduce((most, { from, to }) => Math.max(most, from[1], to[1]), low) + 1
+  const spaceOf = (cut: Crossed<Cut>): Band => ({ low: cut, high: levelled(cut, Math.min(sky, cut.of.high)) })
   return {
-    earth: region([land2d], taken),
-    walls: region(crossedBy(terrain.walls, from, to).map((wall) => above(wall, sky)), [overLand, ...built]),
+    earth: drawn(outlined(land.map((high) => ({ low: levelled(high, low), high })), cuts.map(spaceOf))),
+    walls: drawn(outlined(
+      held.map((wall) => ({ low: wall, high: levelled(wall, sky) })),
+      [...land.map((one) => ({ low: one, high: levelled(one, sky) })), ...cuts.filter(({ of }) => of.by !== 'dig').map(spaceOf)],
+    )),
     top: linesOf(top).map(({ kind, points }) => ({ kind, points: points.map(placed) })),
     before: beforeOf(top, land).map((points) => straightened(points).map(placed)),
   }

@@ -1,6 +1,6 @@
 import { fieldName, grouped } from './french'
 import { areaOf, crossesItself } from './geometry'
-import type { Collection, ElementType, Field, GlobalValue, Id, Origin, Param, Path, Point } from './types'
+import type { Candidate, Collection, ElementType, Field, GlobalValue, Id, Origin, Param, Path, Point } from './types'
 
 /**
  * Small checkers for data that comes from outside. Each one returns a French problem, or undefined.
@@ -56,7 +56,7 @@ const upTo = (most: number, unit: string) => (value: number) => {
 const within = (most: number) => (value: number) =>
   Math.abs(value) > most ? `il faut une valeur entre −${grouped(most)} et ${grouped(most)} m` : undefined
 
-export type Rule = 'size' | 'thickness' | 'distance' | 'altitude' | 'slope' | 'direction' | 'count'
+export type Rule = 'size' | 'thickness' | 'distance' | 'altitude' | 'slope' | 'angle' | 'direction' | 'count'
 
 /** `problem` says why a number does not suit. */
 export const RULES: Record<Rule, { unit: GlobalValue['unit']; problem(value: number): string | undefined }> = {
@@ -65,6 +65,7 @@ export const RULES: Record<Rule, { unit: GlobalValue['unit']; problem(value: num
   distance: { unit: 'm', problem: within(LIMITS.distance) },
   altitude: { unit: 'm', problem: within(LIMITS.altitude) },
   slope: { unit: 'deg', problem: (v) => (v > 0 && v < 90 ? undefined : 'il faut un angle entre 0 et 90 degrés') },
+  angle: { unit: 'deg', problem: (v) => (v > 0 && v < 180 ? undefined : 'il faut un angle entre 0 et 180 degrés') },
   direction: { unit: 'deg', problem: () => undefined },
   count: {
     unit: 'count',
@@ -191,7 +192,7 @@ export const pixel = pair(LIMITS.pixels, 'il faut un point de la feuille')
 const chord = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
 const path = (closed: boolean): Check => (data, at, found) => {
-  const problem = object({ points: list(point, 0, '', LIMITS.points) }, { bulges: anything })(data, at, found)
+  const problem = object({ points: list(point, 0, '', LIMITS.points) }, { bulges: anything, sources: list(object({ at: point, seen }), 0, '', LIMITS.points) })(data, at, found)
   if (problem) return problem
   const { points, bulges } = data as Path
   const curved = isObject(bulges) && Object.values(bulges).some((bulge) => bulge !== 0)
@@ -242,22 +243,24 @@ export const seen = claim(variant('status', {
   confirmed: object({ status: anything, origin }),
 }))
 
+const candidates = list(claim(object({ value: number(), origin, certainty })), 1)
+
 const valueShape = claim(variant('status', {
-  unknown: object({ status: anything }),
+  unknown: object({ status: anything }, { candidates }),
   proposed: object({
     status: anything,
     value: number(),
     origin,
     certainty,
-  }),
+  }, { candidates }),
   confirmed: object({ status: anything, value: number(), origin }),
 }))
 
 export const value = (rule: Rule): Check => (data, at, found) => {
   const problem = valueShape(data, at, found)
   if (problem) return problem
-  const { value: figure } = data as { value?: number }
-  const unfit = figure === undefined ? undefined : RULES[rule].problem(figure)
+  const { value: figure, candidates: others = [] } = data as { value?: number; candidates?: Candidate[] }
+  const unfit = [...(figure === undefined ? [] : [figure]), ...others.map((other) => other.value)].flatMap((one) => RULES[rule].problem(one) ?? [])[0]
   if (unfit) return fail(at, unfit)
   found.values.push({ at, param: data as Param, rule })
   return undefined

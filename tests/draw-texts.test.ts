@@ -71,10 +71,10 @@ describe('dimensions', () => {
       ...one, top: { level: 'level', offset: known(2.8) }, path: i === 0 ? { ...one.path, bulges: { 0: -0.25 } } : one.path,
     }))
     const curved = drawn(planDrawing(withSettings(storey([assembly('plain', 0.2)], [...walls, room('hall', [5, 3])])), 'ground'))
-    // 10.00 + 0.20 = 10.20 m below and above. On both sides the wall, the curve, and both together.
+    // 10.00 + 0.20 = 10.20 m below and above. On both sides the wall, the curve, and both together. Along the curve, its length and its radius.
     const figures = outside(curved)
     expect(figures.filter((text) => text === '10,20')).toHaveLength(2)
-    expect(figures).toHaveLength(8)
+    expect(figures).toHaveLength(10)
   })
 
   test('chains stand outside, also while a room is not closed', () => {

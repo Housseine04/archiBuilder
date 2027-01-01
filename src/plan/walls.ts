@@ -1,13 +1,19 @@
-import type { Assembly, Element, ElementType, Id, Layer, Opening, Point, Project, Wall } from '../core/types'
 import { memo } from '../core/memo'
-import { byId, find, groupBy, resolve, wallHeight } from '../core/values'
-import { layersOf, merge, outlineOf, spanOf, widthOf, type Body, type Piece } from './body'
+import type { Element, ElementType, Field, Height, Id, Opening, Param, Point, Project, Storey, Wall } from '../core/types'
+import { byId, clean, find, groupBy, heightOf, resolve, wallHeight } from '../core/values'
+import { merge, outlineOf, spanOf, widthOf, type Body, type Lean, type Piece } from './body'
 import { joinWalls, shapesOf, type Joint } from './joints'
+import { offsetsOf, partOf, thicknesses, type Part } from './layers'
 import { causeOf, withoutRepeats, type Missing } from './missing'
+import { passingOn } from './passing'
 import { lengthOf } from '../core/geometry'
+import { sizesOf } from '../core/opening'
 import { segmentsOf } from '../core/path'
 import { isSame, type Polygon } from './polygon'
 import { stripOf } from './strip'
+import { topsOf, type Tops } from './tops'
+
+export { assemblyThickness } from './layers'
 
 /** Ends this close are the same point. */
 const SAME = 0.001
@@ -16,29 +22,36 @@ const NEAR = 1e-4
 
 interface PlacedOpening {
   id: Id
-  /** Through the whole thickness, cut square to the path at both jambs. */
+  /** Through the whole thickness, from one jamb to the other. */
   polygon: Polygon
   /** Distances along the wall path. */
   from: number
   to: number
+  lean: Lean
 }
+
+/** `sill` and `head` are heights above the base of the wall. */
+type CompleteOpening = PlacedOpening & { sill: number; head: number }
 
 /** `ok` is false when the wall cannot be drawn at all: its path or its thickness is not known. */
 export type WallShape =
-  | {
+  | Part & {
       ok: true
-      outline: Polygon
-      layers: { layer: Layer; polygon: Polygon }[]
       thickness: number
-      /** `sill` and `head` are heights above the base of the wall. */
-      openings: (PlacedOpening & { sill: number; head: number })[]
+      openings: CompleteOpening[]
       /** Openings that have a place in plan but are not cut: their sill or height is unknown, or they do not fit in the wall. */
       incomplete: PlacedOpening[]
+      /**
+       * Its part above a height, when it is made of something else, with the same openings, and what covers it, from the height where it begins.
+       * These are above the base of the wall, and undefined while a value that decides them is unknown.
+       */
+      upper?: Part & { from: number | undefined; openings: CompleteOpening[] }
+      cap?: { outline: Polygon; from: number | undefined }
       missing: Missing[]
     }
   | { ok: false; missing: Missing[] }
 
-/** The walls of one storey, ready to be shaped. Those that cannot be shaped yet are listed with what they miss. */
+/** The walls of one storey and those that pass through it, ready to be shaped. Those that cannot be shaped yet are listed with what they miss. */
 export interface StoreyWalls {
   walls: Wall[]
   bodies: Body[]
@@ -60,29 +73,9 @@ export function elementsOf<T extends ElementType>(project: Project, storey: Id, 
     .sort(byId)
 }
 
-function thicknesses(project: Project, id: Id): { assembly: Assembly; values: number[] } | { missing: Missing[] } {
-  const assembly = find(project.assemblies, id)
-  if (!assembly) return { missing: [{ in: 'assemblies', id }] }
-  const missing: Missing[] = []
-  const values = assembly.layers.map((layer, i) => {
-    const where: Missing = { in: 'assemblies', id, field: ['layers', i, 'thickness'] }
-    const value = resolve(project, layer.thickness)
-    if (value !== undefined && value >= 0) return value
-    missing.push(value === undefined ? causeOf(project, layer.thickness, where) : where)
-    return Number.NaN
-  })
-  if (missing.length > 0) return { missing }
-  if (!values.some((value) => value > 0)) return { missing: [{ in: 'assemblies', id, field: ['layers'] }] }
-  return { assembly, values }
-}
-
-const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
-
-/** The sum of the layers. Undefined as long as one of them is unknown. */
-export function assemblyThickness(project: Project, assemblyId: Id): number | undefined {
-  const found = thicknesses(project, assemblyId)
-  return 'values' in found ? sum(found.values) : undefined
-}
+/** The walls that stand on a storey, and those of other storeys that its plan cuts. */
+export const wallsOn = (project: Project, storeyId: Id): Wall[] =>
+  [...elementsOf(project, storeyId, 'wall'), ...passingOn(project, storeyId).through.filter((element) => element.type === 'wall')].sort(byId)
 
 export function storeyWalls(project: Project, storeyId: Id): StoreyWalls {
   const result: StoreyWalls = { walls: [], bodies: [], joints: [], incomplete: [] }
@@ -92,7 +85,7 @@ export function storeyWalls(project: Project, storeyId: Id): StoreyWalls {
     if (!near) ends.push(point)
     return near ?? point
   }
-  for (const wall of elementsOf(project, storeyId, 'wall')) {
+  for (const wall of wallsOn(project, storeyId)) {
     const found = thicknesses(project, wall.assembly)
     const missing = 'missing' in found ? found.missing : []
     const { points, bulges } = wall.path
@@ -103,9 +96,7 @@ export function storeyWalls(project: Project, storeyId: Id): StoreyWalls {
       result.incomplete.push({ wall, missing })
       continue
     }
-    const total = sum(found.values)
-    const offsets = [wall.line === 'left' ? 0 : wall.line === 'right' ? total : total / 2]
-    for (const value of found.values) offsets.push(offsets.at(-1)! - value)
+    const offsets = offsetsOf(wall.line, 0, found.values)
     const widest = Math.max(offsets[0]!, -offsets.at(-1)!)
     result.walls.push(wall)
     result.bodies.push({ id: wall.id, strips: segments.map((segment) => stripOf(segment, widest)), offsets, height: wallHeight(project, wall), leftOut: 0 })
@@ -114,20 +105,20 @@ export function storeyWalls(project: Project, storeyId: Id): StoreyWalls {
   return result
 }
 
-const keptJoined = memo<Wall, JoinedWalls>()
+const keptJoined = memo<Storey, JoinedWalls>()
 const keptOutlines = new WeakMap<Wall, Polygon>()
-const keptShapes = memo<Wall, ReadonlyMap<Id, WallShape>>()
+const keptShapes = memo<Storey, ReadonlyMap<Id, WallShape>>()
 const keptShape = memo<Wall, WallShape>()
 
 /** The rooms, the drawings and the volumes all start here, so the joints of a storey are worked out once for each change of its walls. */
 export function joinedWalls(project: Project, storeyId: Id): JoinedWalls {
-  const all = elementsOf(project, storeyId, 'wall')
+  const entry = find(project.storeys, storeyId)
   const make = () => {
     const storey = storeyWalls(project, storeyId)
     const pieces = shapesOf(storey.bodies, storey.joints)
     return { ...storey, pieces, outlines: pieces.map((piece, i) => steady(storey.walls[i]!, outlineOf(piece))) }
   }
-  return all[0] ? keptJoined(all[0], [project.assemblies, project.globals, project.levels, ...all], make) : make()
+  return entry ? keptJoined(entry, [project.assemblies, project.globals, project.levels, ...wallsOn(project, storeyId)], make) : make()
 }
 
 /** The outline that a wall had before, when it is still the same: what was made from it is then still right. */
@@ -138,70 +129,107 @@ function steady(wall: Wall, outline: Polygon): Polygon {
   return outline
 }
 
-/** The shape of each wall of a storey, with its openings. */
+/** The shape of each wall of a storey and of those that pass through it, with its openings. */
 export function wallShapes(project: Project, storeyId: Id): ReadonlyMap<Id, WallShape> {
   const joined = joinedWalls(project, storeyId)
+  const ids = new Set(joined.walls.map(({ id }) => id))
+  const all = Object.values(project.elements).filter((element) => element.type === 'opening').filter(({ wall }) => ids.has(wall)).sort(byId)
   const make = () => {
-    const openings = groupBy(elementsOf(project, storeyId, 'opening'), (opening) => opening.wall)
+    const openings = groupBy(all, (opening) => opening.wall)
+    const tops = topsOf(project, joined)
     return new Map<Id, WallShape>([
       ...joined.incomplete.map(({ wall, missing }): [Id, WallShape] => [wall.id, { ok: false, missing }]),
       ...joined.walls.map((wall, i): [Id, WallShape] => {
-        const own = openings.get(wall.id) ?? []
-        const inputs = [joined.outlines[i], project.assemblies, project.globals, project.levels, ...own]
-        return [wall.id, keptShape(wall, inputs, () => shapeOf(project, wall, joined.bodies[i]!, joined.pieces[i]!, joined.outlines[i]!, own))]
+        const [own, top] = [openings.get(wall.id) ?? [], tops.get(wall.id)]
+        const inputs = [joined.outlines[i], top, project.assemblies, project.globals, project.levels, ...own]
+        return [wall.id, keptShape(wall, inputs, () => shapeOf(project, wall, joined.bodies[i]!, joined.pieces[i]!, own, top))]
       }),
     ])
   }
-  const [first] = elementsOf(project, storeyId, 'wall')
-  return first ? keptShapes(first, [joined, project.globals, ...elementsOf(project, storeyId, 'opening')], make) : make()
+  const entry = find(project.storeys, storeyId)
+  return entry ? keptShapes(entry, [joined, project.globals, ...all], make) : make()
 }
 
-function shapeOf(project: Project, wall: Wall, body: Body, pieces: Piece[], outline: Polygon, openings: Opening[]): WallShape {
-  const { offsets } = body
-  const cut = pieces.map((piece) => layersOf(piece, offsets))
-  const layers = find(project.assemblies, wall.assembly)!.layers.flatMap((layer, k) => {
-    const polygon = merge(cut.flatMap((polygons) => polygons[k] ?? []))
-    return polygon ? [{ layer, polygon }] : []
-  })
-
+function shapeOf(project: Project, wall: Wall, body: Body, pieces: Piece[], openings: Opening[], top: Tops | undefined): WallShape {
   const length = lengthOf(wall.path)
   const missing: Missing[] = []
-  const complete: (PlacedOpening & { sill: number; head: number })[] = []
+  const read = (param: Param, id: Id, field: Field) => {
+    const value = resolve(project, param)
+    if (value === undefined) missing.push(causeOf(project, param, { in: 'elements', id, field }))
+    return value
+  }
+  /** What keeps a height from being known. */
+  const seek = ({ level, offset }: Height, id: Id, field: Field) => {
+    if (heightOf(project, { level }) === undefined) missing.push({ in: 'levels', id: level, field: ['elevation'] })
+    if (offset) read(offset, id, [...field, 'offset'])
+  }
+
+  const complete: CompleteOpening[] = []
   const incomplete: PlacedOpening[] = []
   for (const opening of openings) {
-    const read = (field: 'position' | 'width' | 'sill' | 'height') => {
-      const value = resolve(project, opening[field])
-      if (value === undefined) missing.push(causeOf(project, opening[field], { in: 'elements', id: opening.id, field: [field] }))
-      return value
-    }
-    const from = read('position')
-    const width = read('width')
-    const sill = read('sill')
-    const height = read('height')
+    const { id, sillAt, headAt, jambs } = opening
+    const from = read(opening.position, id, ['position'])
+    const width = read(opening.width, id, ['width'])
+    const { sill, height } = sizesOf(project, opening)
+    if (sillAt) seek(sillAt, id, ['sillAt'])
+    else read(opening.sill, id, ['sill'])
+    if (headAt) seek(headAt, id, ['headAt'])
+    else read(opening.height, id, ['height'])
+    if (sillAt || headAt) seek(wall.base, wall.id, ['base'])
+    // While its angle is unknown, a jamb is shown square to the wall.
+    const [start = 90, end = 90] = (['start', 'end'] as const).map((side) => jambs?.[side] && read(jambs[side], id, ['jambs', side]))
     if (from === undefined || width === undefined) continue
     const to = from + width
-    const polygon = between(body, pieces, from, to)
+    const lean = [leanOf(start), leanOf(end)] as const
+    const polygon = between(body, pieces, from, to, lean)
     if (!polygon) continue
-    const placed = { id: opening.id, polygon, from, to }
+    const placed = { id, polygon, from, to, lean }
     const isTooHigh = sill !== undefined && height !== undefined && body.height !== undefined && sill + height > body.height + NEAR
     const isInside = from >= -NEAR && to <= length + NEAR && !isTooHigh && !(sill !== undefined && sill < -NEAR)
-    if (sill === undefined || height === undefined || !isInside) incomplete.push(placed)
+    if (sill === undefined || height === undefined || height <= NEAR || !isInside || crosses(placed, body)) incomplete.push(placed)
     else complete.push({ ...placed, sill, head: sill + height })
   }
   const inOrder = (a: PlacedOpening, b: PlacedOpening) => a.from - b.from || (a.id < b.id ? -1 : 1)
-  return {
-    ok: true,
-    outline,
-    layers,
-    thickness: offsets[0]! - offsets.at(-1)!,
-    openings: complete.sort(inOrder),
+  complete.sort(inOrder)
+
+  const shape = {
+    ...partOf(project, wall.assembly, body, pieces),
+    ok: true as const,
+    thickness: widthOf(body),
+    openings: complete,
     incomplete: incomplete.sort(inOrder),
+  }
+  if (!top) return { ...shape, missing: withoutRepeats(missing) }
+
+  const aboveBase = (height: number | undefined) => {
+    const base = heightOf(project, wall.base)
+    return height === undefined || base === undefined ? undefined : clean(height - base)
+  }
+  const { upper, cap } = top
+  missing.push(...top.missing)
+  if (wall.upper) seek(wall.upper.from, wall.id, ['upper', 'from'])
+  return {
+    ...shape,
+    ...(wall.upper && upper && {
+      upper: {
+        ...partOf(project, wall.upper.assembly, upper.body, upper.pieces),
+        from: aboveBase(heightOf(project, wall.upper.from)),
+        openings: complete.map((one) => ({ ...one, polygon: between(upper.body, upper.pieces, one.from, one.to, one.lean) ?? one.polygon })),
+      },
+    }),
+    ...(cap && { cap: { outline: cap.outline, from: body.height === undefined || cap.thickness === undefined ? undefined : clean(body.height - cap.thickness) } }),
     missing: withoutRepeats(missing),
   }
 }
 
+const leanOf = (angle: number) => (angle === 90 ? 0 : 1 / Math.tan((angle * Math.PI) / 180))
+
+/** Whether the two jambs of an opening meet before they have gone through the wall. */
+export const crosses = ({ from, to, lean: [start, end] }: Pick<PlacedOpening, 'from' | 'to' | 'lean'>, { offsets }: Pick<Part, 'offsets'>): boolean =>
+  [offsets[0]!, offsets.at(-1)!].some((offset) => to + end * offset - from - start * offset <= NEAR)
+
 /** The part of a wall between two distances along its path. Null when the wall has nothing there. */
-function between(body: Body, pieces: Piece[], from: number, to: number): Polygon | null {
+function between(body: Body, pieces: Piece[], from: number, to: number, lean: Lean): Polygon | null {
   const near = 1e-6
   const parts: Polygon[] = []
   let start = 0
@@ -212,7 +240,7 @@ function between(body: Body, pieces: Piece[], from: number, to: number): Polygon
     if (piece && b - a > near) {
       const cutStart = i === 0 || from - start > -near
       const cutEnd = i === body.strips.length - 1 || to - start < strip.length + near
-      const part = spanOf(piece, body.offsets, cutStart ? a : null, cutEnd ? b : null)
+      const part = spanOf(piece, body.offsets, cutStart ? a : null, cutEnd ? b : null, lean)
       if (part) parts.push(part)
     }
     start += strip.length

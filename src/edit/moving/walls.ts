@@ -124,6 +124,13 @@ export function pullCorner(scene: Scene, at: Point): (to: Point) => Wall[] {
   }
 }
 
+/** Whether an end of a side stands against a wall that goes on past it, and makes no corner there. */
+export function stopsAt(scene: Scene, side: Side, end: 'start' | 'end'): boolean {
+  const at = end === 'start' ? side.from : side.to
+  const isCorner = wallsAt(scene, at).some(({ wall, indexes }) => wall.id !== side.wall.id || indexes.some((i) => i > 0 && i < wall.path.points.length - 1))
+  return !isCorner && touching(scene, at, side.wall.id).some((other) => !isParallel(other, side))
+}
+
 /** One side of a wall gets another length. One of its ends stays, and the walls that form a corner with the other one move parallel to themselves. */
 export function stretch(scene: Scene, { wall, index, direction, ...ends }: Side, length: number, stays: 'start' | 'end' = 'start'): Wall[] {
   const [from, to] = stays === 'start' ? [ends.from, ends.to] : [ends.to, ends.from]

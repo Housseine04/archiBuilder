@@ -1,6 +1,7 @@
 import { arcSteps, segmentsOf, type Segment } from '../core/path'
 import type { Path, Point } from '../core/types'
 import type { Polygon } from '../plan'
+import type { Lean } from '../plan/body'
 
 const SAME = 1e-6
 /** How far a corner may stand from the path, compared with the offset. */
@@ -10,9 +11,11 @@ const SHARPEST = 4
 export interface Station {
   at: Point
   left: Point
+  /** From the start of the path. */
+  distance: number
 }
 
-function placeOn({ from, to, length, arc }: Segment, distance: number): Station {
+function placeOn({ from, to, length, arc }: Segment, distance: number): Omit<Station, 'distance'> {
   const t = distance / length
   if (!arc) {
     const [dx, dy] = [to[0] - from[0], to[1] - from[1]]
@@ -30,31 +33,37 @@ function mitre(before: Point, after: Point): Point {
   return [(before[0] + after[0]) / scale, (before[1] + after[1]) / scale]
 }
 
-/** The places that describe a path between two distances: both ends, its corners, and short steps along its curves. */
-export function stationsOf(path: Path, from: number, to: number): Station[] {
+/** An end of a band that is not square to its path. */
+const leaning = ({ left: [x, y], ...station }: Station, lean: number): Station => ({ ...station, left: [x + y * lean, y - x * lean] })
+
+/** The places that describe a path between two distances: both ends, its corners, and short steps along its curves. `lean` is for the ends. */
+export function stationsOf(path: Path, from: number, to: number, lean: Lean = [0, 0]): Station[] {
   const stations: Station[] = []
   let start = 0
   let before: Point | undefined
   for (const segment of segmentsOf(path, false)) {
     const { length, arc } = segment
-    const [first, last] = [Math.max(from - start, 0), Math.min(to - start, length)]
+    const begin = start
+    const [first, last] = [Math.max(from - begin, 0), Math.min(to - begin, length)]
     start += length
     if (last - first < SAME) continue
     const steps = arc ? arcSteps(arc.sweep, arc.radius) : 1
     const inside = Array.from({ length: steps - 1 }, (_, k) => (length * (k + 1)) / steps)
-    const [head, ...rest] = [first, ...inside.filter((at) => at > first + SAME && at < last - SAME), last].map((at) => placeOn(segment, at))
+    const [head, ...rest] = [first, ...inside.filter((at) => at > first + SAME && at < last - SAME), last]
+      .map((at): Station => ({ ...placeOn(segment, at), distance: begin + at }))
     stations.pop()
-    stations.push(before ? { at: head!.at, left: mitre(before, head!.left) } : head!, ...rest)
+    stations.push(before ? { ...head!, left: mitre(before, head!.left) } : head!, ...rest)
     before = rest.at(-1)!.left
   }
-  return stations
+  const [first, last] = [stations[0], stations.at(-1)]
+  return !first || !last || (lean[0] === 0 && lean[1] === 0) ? stations : [leaning(first, lean[0]), ...stations.slice(1, -1), leaning(last, lean[1])]
 }
 
 const beside = ({ at, left }: Station, offset: number): Point => [at[0] + left[0] * offset, at[1] + left[1] * offset]
 
 /** The band along a path between two distances and two offsets to its left. Null when it has no length. */
-export function ribbon(path: Path, from: number, to: number, left: number, right: number): Polygon | null {
-  const stations = stationsOf(path, from, to)
+export function ribbon(path: Path, from: number, to: number, left: number, right: number, lean?: Lean): Polygon | null {
+  const stations = stationsOf(path, from, to, lean)
   if (stations.length < 2) return null
   return { outer: [...stations.map((one) => beside(one, right)), ...stations.map((one) => beside(one, left)).reverse()], holes: [] }
 }

@@ -1,11 +1,11 @@
-import type { Command, Id, Project, Value, WrittenDimension } from '../core/types'
+import type { Command, Id, Project, Tie, Value, WrittenDimension } from '../core/types'
 import { differ, find, known } from '../core/values'
-import { assemblyThickness } from '../plan'
+import { PLATES } from './assemblies'
 import { dimensionSteps } from './dimensions'
 import { figureOf, metres } from './figures'
 import { elementId, sharedId } from './ids'
 import type { Note, Of, Step, Thing } from './types'
-import { between, seenAt, written, type Source } from './values'
+import { between, said, seenAt, withFound, written, type Source } from './values'
 import type { Upright } from './upright'
 
 /** Two levels this close are the same one, in metres: what a screed or a rounded figure changes. */
@@ -13,7 +13,7 @@ const SAME = 0.12
 
 /** What a section or a façade says about heights: the levels, the figures between them and the thickness of the floors. */
 export function levelSteps(project: Project, source: Source, upright: Upright, things: readonly Thing[], near: number, name: string): { steps: Step[]; notes: Note[] } {
-  const marks = things.flatMap((thing) => (thing.kind === 'level' ? elevationOf(thing, source) : []))
+  const marks = things.flatMap((thing) => (thing.kind === 'level' ? elevationOf(thing, source) : [])).map((mark) => fitting(mark, upright))
   const matched = matchLevels(project, marks)
   const steps: Step[] = []
   const notes: Note[] = []
@@ -23,13 +23,17 @@ export function levelSteps(project: Project, source: Source, upright: Upright, t
   for (const mark of marks) {
     const level = [...matched].find(([, one]) => one === mark || (one.value === mark.value))?.[0]
     if (!level) {
+      const entry = zero && roofHeight(project, mark, zero)
+      if (entry) {
+        steps.push({ thing: mark.thing.id, commands: [dimension({ id: elementId(source.sheet, mark.thing.id), sheet: source.sheet, seen: seenAt(source, mark.thing.at, mark.thing.certainty, true), ...entry })] })
+        continue
+      }
       notes.push({ sheet: source.sheet, at: mark.thing.at, text: `Le niveau « ${mark.thing.text} »${mark.thing.name ? ` (${mark.thing.name})` : ''} ne correspond à aucun étage : il n'est pas repris.` })
       continue
     }
     const commands: Command[] = []
     if (find(project.levels, level)!.elevation.status === 'unknown' && !given.has(level)) {
-      const elevation: Value = { status: 'proposed', value: mark.value, origin: { kind: 'written', sheet: source.sheet, at: mark.thing.at, text: mark.thing.text }, certainty: mark.thing.certainty }
-      commands.push({ do: 'set', in: 'levels', id: level, field: ['elevation'], to: elevation })
+      commands.push({ do: 'set', in: 'levels', id: level, field: ['elevation'], to: foundElevation(source, mark) })
       given.add(level)
     }
     if (zero && zero !== level && mark.value !== 0) {
@@ -65,11 +69,44 @@ const dimension = (entry: WrittenDimension): Command => ({ do: 'add', to: 'dimen
 export interface Mark {
   thing: Of<'level'>
   value: number
+  /** What else it may say. */
+  other?: { value: number; text: string }
 }
 
 export function elevationOf(thing: Of<'level'>, { unit }: Pick<Source, 'unit'>): Mark[] {
-  const figure = figureOf(thing.text)
-  return figure ? [{ thing, value: metres(figure, figure.unit ?? (figure.number === 0 ? 'm' : unit ?? 'm')) }] : []
+  const [value, other] = [thing.text, thing.others?.text].map((text) => {
+    const figure = text === undefined ? null : figureOf(text)
+    return figure ? metres(figure, figure.unit ?? (figure.number === 0 ? 'm' : unit ?? 'm')) : undefined
+  })
+  return value === undefined ? [] : [{ thing, value, ...(other !== undefined && other !== value && { other: { value: other, text: thing.others!.text! } }) }]
+}
+
+/** Of two readings, the one that is where the mark is drawn. When both can be there, they both stay. */
+function fitting(mark: Mark, { elevation, place }: Upright): Mark {
+  const { thing, value, other } = mark
+  if (!other) return mark
+  const drawn = elevation(thing.at[1])
+  const [far, otherFar] = [value, other.value].map((one) => Math.abs(one - drawn)) as [number, number]
+  const [near, further] = [Math.min(far, otherFar), Math.max(far, otherFar)]
+  const [first, second]: [Mark, Mark['other']] = far <= otherFar ? [{ thing, value }, other] : [{ thing: { ...thing, text: other.text }, value: other.value }, { value, text: thing.text }]
+  return near <= place.precision && further > 2 * place.precision ? first : { ...first, other: second! }
+}
+
+function foundElevation({ sheet }: Source, { thing: { at, text, certainty }, value, other }: Mark): Value {
+  const from = (written: string) => ({ kind: 'written', sheet, at, text: written }) as const
+  return { status: 'proposed', value, origin: from(text), certainty, ...(other && { candidates: [{ value: other.value, origin: from(other.text), certainty }] }) }
+}
+
+/** « Faîtage » and « Égout » are heights of a roof, which no level of the project has. */
+const ROOF_MARKS = [{ kind: 'ridge', words: /fa[îi]t/i, label: 'Hauteur du faîtage' }, { kind: 'top', words: /[ée]gout|rive/i, label: "Hauteur de l'égout" }] as const
+
+/** The roof is the one that has slopes. Null when the project has none, or several. */
+function roofHeight(project: Project, { thing, value }: Mark, zero: Id): Pick<WrittenDimension, 'value' | 'measures'> | null {
+  const mark = ROOF_MARKS.find(({ words }) => words.test(thing.name ?? ''))
+  const roofs = Object.values(project.elements).filter((element) => element.type === 'roof' && Object.keys(element.slopes).length > 0)
+  if (!mark || roofs.length !== 1 || value <= 0) return null
+  const between: Tie = { from: { kind: 'level', level: zero }, to: { kind: mark.kind, element: roofs[0]!.id } }
+  return { value, measures: { kind: 'length', label: mark.label, between } }
 }
 
 /** Which level of the project each mark gives: by its name, by its height when it is known, then by order when there are as many. */
@@ -101,17 +138,25 @@ export function matchLevels(project: Project, marks: readonly Mark[]): Map<Id, M
 function floorCommands(project: Project, source: Source, upright: Upright, floor: Of<'floor'>): Command[] {
   const [top, bottom] = [...floor.ends].sort((a, b) => a[1] - b[1]) as [typeof floor.ends[0], typeof floor.ends[0]]
   const drawn = upright.elevation(top[1]) - upright.elevation(bottom[1])
-  const thickness = floor.thickness ? written(source, floor.thickness, floor.at, floor.certainty, drawn) : between(source, [top, bottom], drawn, floor.at, floor.certainty)
+  const thickness = floor.thickness ? written(source, said(floor, 'thickness'), floor.at, floor.certainty, drawn) : between(source, [top, bottom], drawn, floor.at, floor.certainty)
   const value = known(thickness)
   if (value === undefined || value <= 0) return []
   const level = Object.values(project.levels).find(({ elevation }) => !differ(known(elevation) ?? Infinity, upright.elevation(top[1]), SAME))
   const isRoof = level !== undefined && !Object.values(project.storeys).some((storey) => storey.level === level.id)
   const under = find(project.globals, sharedId(isRoof ? 'under-roof' : 'under-floor'))
-  const words = isRoof ? /toit/i : /plancher|dalle/i
-  const open = Object.values(project.assemblies).find(({ id, name, layers }) => words.test(name) && layers.length === 1 && assemblyThickness(project, id) === undefined)
+  const plates = Object.values(project.assemblies).flatMap(({ id, name, layers }) => {
+    const [layer] = layers
+    return PLATES[isRoof ? 'roof' : 'slab'].words.test(name) && layers.length === 1 && 'status' in layer!.thickness ? [{ id, thickness: layer!.thickness }] : []
+  })
+  const plate = plates.find((one) => one.thickness.status === 'unknown') ?? plates[0]
+  const [below, whole] = [under && withFound(under.value, downwards(thickness), source), plate && withFound(plate.thickness, thickness, source)]
   return [
-    ...(under?.value.status === 'unknown' ? [{ do: 'set', in: 'globals', id: under.id, field: ['value'], to: { ...thickness, value: -value } } satisfies Command] : []),
-    ...(open && 'status' in open.layers[0]!.thickness && open.layers[0]!.thickness.status === 'unknown'
-      ? [{ do: 'set', in: 'assemblies', id: open.id, field: ['layers', 0, 'thickness'], to: thickness } satisfies Command] : []),
+    ...(below ? [{ do: 'set', in: 'globals', id: under!.id, field: ['value'], to: below } satisfies Command] : []),
+    ...(whole ? [{ do: 'set', in: 'assemblies', id: plate!.id, field: ['layers', 0, 'thickness'], to: whole } satisfies Command] : []),
   ]
 }
+
+/** From a thickness to how far under the next level the walls stop. */
+const downwards = (value: Value): Value => ({
+  ...value, ...('value' in value && { value: -value.value }), ...('candidates' in value && value.candidates && { candidates: value.candidates.map((one) => ({ ...one, value: -one.value })) }),
+}) as Value

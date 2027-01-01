@@ -255,6 +255,29 @@ describe('T junctions', () => {
   })
 })
 
+describe('a wall that ends inside the corner of two others', () => {
+  /** The outer corner is at (−0,15 ; −0,15): only the mitre fills the square between it and the ends of the two paths. */
+  const ending = (x: number) => plan([thick, thin], [
+    wall('a', straight([0, 0], [4, 0]), 'thick'), wall('b', straight([0, 0], [0, 4]), 'thick'),
+    wall('c', straight([-4, -0.05], [x, -0.05]), 'thin'), wall('d', straight([-4, 4], [-4, -0.05]), 'thin'), wall('e', straight([0, 4], [-4, 4]), 'thin'),
+    room('yard', [-2, 2]),
+  ])
+
+  test.each([-0.155, -0.15, -0.145, -0.1, -0.05, -0.005])('ends at its faces, wherever it was drawn: %f', (x) => {
+    const { project, walls } = ending(x)
+    expect(total(walls)).toBeCloseTo(together(walls).area, 6)
+    expect(together(walls).parts).toHaveLength(1)
+    // From the corner of its outer faces at −4,05 to the outer face of the corner at −0,15, and back along the inner face from −3,95.
+    expectPoints(walls[2]!.outline.outer, [[-4.05, -0.1], [-0.15, -0.1], [-0.15, 0], [-3.95, 0]])
+    // Between the faces: 3,95 − 0,15 = 3,80 by 3,95 − 0 = 3,95.
+    expect(projectRooms(project).get('yard')!.area).toBeCloseTo(3.8 * 3.95, 6)
+  })
+
+  test('the corner itself stays as it was', () => {
+    expectPoints(ending(-0.05).walls[0]!.outline.outer, [[-0.15, -0.15], [4, -0.15], [4, 0.15], [0.15, 0.15]])
+  })
+})
+
 describe('walls never overlap and leave no gap', () => {
   const fan = (count: number, of: (i: number) => string) =>
     Array.from({ length: count }, (_, i) => {

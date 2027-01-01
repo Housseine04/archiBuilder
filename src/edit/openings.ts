@@ -1,6 +1,7 @@
 import { elementName, metres, nounOf } from '../core/french'
 import { lengthOf, segmentsOf } from '../core/geometry'
-import type { Element, Id, Opening, Path, Point, Project, Wall } from '../core/types'
+import { sizesOf } from '../core/opening'
+import type { Element, Id, Opening, Param, Path, Point, Project, Wall } from '../core/types'
 import { clean, resolve } from '../core/values'
 import { given } from './change'
 import { FINEST, HOLD, JOINED } from './limits'
@@ -46,12 +47,11 @@ export function openingProblem(scene: Scene, { wall, length }: WallPlace, openin
   if (width > length + NEAR) return `${name} (${metres(width)}) est plus large que son mur (${metres(length)}).`
   if (from < -NEAR) return `${name} commence avant le début du mur.`
   if (from + width > length + NEAR) return `${name} dépasse la fin du mur.`
-  const heights = (one: Opening) => [resolve(project, one.sill), resolve(project, one.height)] as const
-  const [sill, height] = heights(opening)
+  const { sill, height } = sizesOf(project, opening)
   const other = spansOn(scene, wall.id, opening.id).find((span) => {
     const isBeside = from >= span.to - NEAR || from + width <= span.from + NEAR
     if (isBeside && Math.abs(from - span.from) > NEAR) return false
-    const [low, high] = heights(project.elements[span.id] as Opening)
+    const { sill: low, height: high } = sizesOf(project, project.elements[span.id] as Opening)
     const isAbove = low !== undefined && sill !== undefined && ((height !== undefined && low >= sill + height - NEAR) || (high !== undefined && sill >= low + high - NEAR))
     return !isAbove
   })
@@ -79,7 +79,9 @@ export function keptOpenings(scene: Scene, wall: Wall): Opening[] {
     if (from === undefined) return []
     const middle = from + (resolve(scene.project, opening.width) ?? 0) / 2
     const i = Math.max(0, old.findLastIndex(({ start }) => start <= middle + NEAR))
-    const [was, is] = [old[i]!, now[i]!]
+    const [was, is] = [old[i], now[i]]
+    // A side that the hand has brought to nothing.
+    if (!was || !is) return []
     const [ahead, behind] = [minus(is.from, was.from), minus(is.to, was.to)]
     const isWhole = gap(ahead, behind) <= NEAR
     const by = isWhole || Math.hypot(...ahead) <= NEAR ? is.start - was.start
@@ -126,28 +128,54 @@ export function wallUnder(scene: Scene, { at, reach }: Touch): WallPlace | undef
   })
 }
 
-/** The face that a line follows, once the line is travelled the other way. */
-export const OTHER_WAY = { left: 'right', centre: 'centre', right: 'left' } as const
+/** What is on one side of a line, once the line is travelled the other way. */
+const OTHER_WAY = { left: 'right', centre: 'centre', right: 'left' } as const
 
-/** The same wall travelled the other way: only the order of its layers turns. It stays where it is, and so do its openings. */
+/** The same wall travelled the other way, without its openings: only the order of its layers turns. */
+export function turnedWall(wall: Wall): Wall {
+  const { path, line, cap, upper } = wall
+  return {
+    ...wall, path: reversedPath(path), line: OTHER_WAY[line],
+    ...(cap && { cap: withSides(cap, { left: cap.right, right: cap.left }) }),
+    ...(upper && { upper: { ...upper, flush: OTHER_WAY[upper.flush] } }),
+  }
+}
+
+/** The same wall travelled the other way. It stays where it is, and so do its openings. */
 export function reversed(project: Project, wall: Wall, openings: readonly Opening[]): [Wall, ...Opening[]] {
   const { length } = placeOf(project, wall)
-  return [{ ...wall, path: reversedPath(wall.path), line: OTHER_WAY[wall.line] }, ...openings.map((opening): Opening => {
+  return [turnedWall(wall), ...openings.map((opening): Opening => {
     const [from, width] = [resolve(project, opening.position), resolve(project, opening.width)]
-    const { leaf } = opening
+    const { leaf, jambs, mullions, ledge } = opening
     return {
       ...opening,
       ...(from !== undefined && { position: given(length - from - (width ?? 0)) }),
-      ...(leaf && { leaf: { ...leaf, hinge: leaf.hinge === 'start' ? 'end' : 'start', side: leaf.side === 'left' ? 'right' : 'left' } }),
+      ...(leaf && { leaf: { ...leaf, hinge: leaf.hinge === 'start' ? 'end' : 'start', side: OTHER_WAY[leaf.side] } }),
+      ...(jambs && { jambs: withSides(jambs, { start: jambs.end, end: jambs.start }) }),
+      ...(mullions && width !== undefined && { mullions: mullions.map((at) => fromEnd(project, at, width)).toReversed() }),
+      ...(ledge && { ledge: { ...ledge, side: OTHER_WAY[ledge.side] } }),
     }
   })]
+}
+
+/** The same with its two sides changed, without those that are not given. */
+function withSides<T extends object>(whole: T, sides: Partial<T>): T {
+  const kept = { ...whole, ...sides }
+  for (const side of Object.keys(sides) as (keyof T)[]) if (kept[side] === undefined) delete kept[side]
+  return kept
+}
+
+/** A distance from the first jamb, counted from the other one. It stays unknown when it is. */
+function fromEnd(project: Project, at: Param, width: number): Param {
+  const distance = resolve(project, at)
+  return distance === undefined ? at : given(width - distance)
 }
 
 export function reversedPath({ points, bulges }: Path): Path {
   const last = points.length - 2
   return {
     points: points.toReversed(),
-    ...(bulges && { bulges: Object.fromEntries(Object.entries(bulges).map(([i, bulge]) => [last - Number(i), clean(-bulge)])) }),
+    ...(bulges && { bulges: Object.fromEntries(Object.entries(bulges).map(([i, bulge]) => [last - Number(i), -bulge])) }),
   }
 }
 

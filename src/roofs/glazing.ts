@@ -1,5 +1,5 @@
 import { FRAME } from '../shapes/display'
-import type { Volume } from '../shapes/kit'
+import type { Volume } from '../shapes/types'
 import type { Spot, WindowHole } from './types'
 
 /** The frame and the glass of a roof window, flush with the top of the roof. */

@@ -1,8 +1,8 @@
 import { apply } from './apply'
-import { PARTS } from './links'
+import { keyOf, PARTS } from './links'
 import { accepted } from './outputs'
 import { conflicts } from './put'
-import { contentsOf } from './shape'
+import { contentsOf, refsOfSetting } from './shape'
 import type { Accepted, Author, Collection, Command, Element, Id, Project, Refusal } from './types'
 
 export interface HistoryEntry {
@@ -251,14 +251,12 @@ const refersTo = (a: Patch, b: Patch) => [...a.values()].some((change) => refsOf
 
 const kindOf = (entry: unknown) => (entry === undefined ? 'nothing' : (entry as Partial<Element> | null)?.type)
 
-function refsOf({ part, before, after }: Change): string[] {
+function refsOf({ part, id, before, after }: Change): string[] {
   if (part === 'name' || part === 'settled' || part === 'replaced') return []
   return [before, after].flatMap((entry) => {
     if (typeof entry !== 'object' || entry === null) return []
-    if (part !== 'settings') return contentsOf(part, entry).refs.map((ref) => `${ref.in}/${ref.id}`)
-    // Among the settings, only the north direction can come from a sheet.
-    const sheet = (entry as { origin?: { sheet?: Id } }).origin?.sheet
-    return sheet === undefined ? [] : [`sheets/${sheet}`]
+    if (part !== 'settings') return contentsOf(part, entry).refs.map(keyOf)
+    return refsOfSetting(id, entry).map(keyOf)
   })
 }
 

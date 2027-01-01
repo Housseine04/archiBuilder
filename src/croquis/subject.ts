@@ -1,13 +1,15 @@
-import { highestPoint } from '../core/highest'
-import { segmentsOf } from '../core/path'
 import type { CroquisChoices, Id, Opening, Point, Project, Storey } from '../core/types'
 import { heightOf, known } from '../core/values'
-import { pathLength, pointAt, type Polygon } from '../plan'
-import { contains } from '../plan/polygon'
-import { elementsOf } from '../plan/walls'
-import { outdoorSides, placedWalls, roomFaces } from '../shapes/storeys'
+import type { Digger } from '../ground'
+import type { Polygon } from '../plan'
+import { where } from '../plan/arrangement'
+import { area, contains } from '../plan/polygon'
+import { topOfBuilding } from '../shapes/roofs'
+import { roomFaces } from '../shapes/storeys'
 import type { Shape } from '../shapes/types'
 import type { Place, Volume } from './eye'
+import { landAround, type Land } from './land'
+import { baysOf, closedRooms, indoors, sidesOf } from './outside'
 import { volumesOf } from './scene'
 import { sunOf, type Sun } from './sunlight'
 import { handOf } from './tools'
@@ -29,6 +31,7 @@ export interface Subject {
   hand: Hand
   choices: CroquisChoices
   neighbours: readonly Neighbour[]
+  land: Land
   storeys: FloorOf[]
   bays: Bay[]
   sides: Side[]
@@ -42,9 +45,9 @@ export interface Subject {
 export interface FloorOf {
   storey: Storey
   level: number
-  /** The level of the storey above, or the top of the building. Null when unknown. */
+  /** The level of the storey over it, or the top of what covers it. Null when unknown. */
   ceiling: number | null
-  /** Closed rooms and terraces, up to their faces. */
+  /** Closed rooms, voids and terraces, up to their faces. */
   rooms: ReadonlyMap<Id, Polygon>
 }
 
@@ -75,23 +78,19 @@ export interface Side {
   glazed: number
 }
 
-/** How far behind an opening one is surely in the room, in metres. */
-const INSIDE = 0.5
-
-export function subjectOf(project: Project, shapes: ReadonlyMap<Id, Shape>, neighbours: readonly Neighbour[] = []): Subject {
+/** `dig` makes the ground on which the building stands. */
+export function subjectOf(project: Project, shapes: ReadonlyMap<Id, Shape>, dig: Digger, neighbours: readonly Neighbour[] = []): Subject {
   const choices = project.settings.croquis ?? {}
-  const top = highestPoint(project)
-  const levels = Object.values(project.storeys).flatMap((storey) => {
-    const level = heightOf(project, { level: storey.level })
-    return level === undefined ? [] : [{ storey, level, rooms: roomFaces(project, storey.id) }]
-  }).sort((a, b) => a.level - b.level)
-  const storeys = levels.map((one, i): FloorOf => ({ ...one, ceiling: levels[i + 1]?.level ?? top }))
-  const bays = storeys.flatMap((storey) => baysOf(project, storey))
+  const top = topOfBuilding(project)
   const volumes = volumesOf(shapes.values())
-  const within = indoors(project, storeys)
+  const land = landAround(project, dig, Math.min(0, ends(volumes)[0]) - 1)
+  const storeys = storeysOf(project, shapes, top)
+  const isClosed = closedRooms(project, storeys)
+  const bays = storeys.flatMap((storey) => baysOf(project, storey, isClosed))
+  const within = indoors(project, storeys, isClosed)
   return {
-    project, shapes, neighbours, choices, storeys, top, bays,
-    sides: sidesOf(project, storeys, bays),
+    project, shapes, neighbours, land, choices, storeys, top, bays,
+    sides: sidesOf(project, storeys, bays, land, isClosed),
     volumes, outer: volumes.filter(({ id }) => !within.has(id)),
     hand: handOf(choices),
     north: known(project.settings.north) ?? null,
@@ -99,89 +98,60 @@ export function subjectOf(project: Project, shapes: ReadonlyMap<Id, Shape>, neig
   }
 }
 
-/** Places along a wall where both its sides are looked at. */
-const BESIDE = [0.1, 0.5, 0.9]
+/** Two storeys whose levels are closer stand beside each other. In metres. */
+const BESIDE = 1
+/** Smaller than this, two storeys only touch. In square metres. */
+const LEAST = 0.5
 
-/** Walls between two rooms, what is in them, and stairs in a closed room. Glass is drawn dark, so nobody sees them from outside. */
-function indoors(project: Project, storeys: readonly FloorOf[]): Set<Id> {
-  const within = new Set<Id>()
-  for (const { storey, rooms } of storeys) {
-    const closed = [...rooms].flatMap(([id, boundary]) => {
-      const room = project.elements[id]
-      return room?.type === 'room' && room.use !== 'terrace' ? [boundary] : []
-    })
-    const isIn = (point: Point) => closed.some((room) => contains(room, point))
-    for (const [id, { shape, offsets }] of placedWalls(project, storey.id)) {
-      const wall = project.elements[id]
-      if (!shape.ok || wall?.type !== 'wall') continue
-      const length = pathLength(wall.path)
-      const beside = BESIDE.flatMap((t) => [offsets[0]! + 0.05, offsets.at(-1)! - 0.05].map((aside): Point => {
-        const { at: [x, y], direction: [dx, dy] } = pointAt(wall.path, length * t)
-        return [x - dy * aside, y + dx * aside]
-      }))
-      if (beside.every(isIn)) within.add(id)
-    }
-    for (const { id, wall } of elementsOf(project, storey.id, 'opening')) if (within.has(wall)) within.add(id)
-    for (const { id, path } of elementsOf(project, storey.id, 'stair')) if (path.points.every(isIn)) within.add(id)
-  }
-  return within
-}
-
-function baysOf(project: Project, { storey, rooms }: FloorOf): Bay[] {
-  const [placed, outdoors] = [placedWalls(project, storey.id), outdoorSides(project, storey.id)]
-  return elementsOf(project, storey.id, 'wall').flatMap((wall) => {
-    const [own, sides, base] = [placed.get(wall.id), outdoors.get(wall.id), heightOf(project, wall.base)]
-    if (!own?.shape.ok || !sides || base === undefined || sides.left === sides.right) return []
-    const face = sides.left ? own.offsets[0]! : own.offsets.at(-1)!
-    return own.shape.openings.flatMap(({ id, from, to, sill, head, polygon }): Bay[] => {
-      const opening = project.elements[id]
-      if (opening?.type !== 'opening' || opening.kind === 'void') return []
-      const { at: [x, y], direction: [dx, dy] } = pointAt(wall.path, (from + to) / 2)
-      const out: Point = sides.left ? [-dy, dx] : [dy, -dx]
-      const at: Place = [x - dy * face, y + dx * face, base + (sill + head) / 2]
-      const depth = Math.abs(own.offsets[0]! - own.offsets.at(-1)!) + INSIDE
-      const inside: Point = [at[0] - out[0] * depth, at[1] - out[1] * depth]
-      const room = [...rooms].find(([, boundary]) => contains(boundary, inside))?.[0] ?? null
-      return [{
-        opening, at, out, polygon, room, width: to - from, low: base + sill, high: base + head,
-        isGlazed: opening.kind !== 'door', area: (to - from) * (head - sill),
-      }]
-    })
+function storeysOf(project: Project, shapes: Subject['shapes'], top: number | null): FloorOf[] {
+  const all = Object.values(project.storeys).flatMap((storey) => {
+    const level = heightOf(project, { level: storey.level })
+    return level === undefined ? [] : [{ storey, level, rooms: roomFaces(project, storey.id) }]
+  }).sort((a, b) => a.level - b.level)
+  return all.map((one, i): FloorOf => {
+    const over = all.slice(i + 1).find((other) => other.level - one.level > BESIDE && isOver(other, one))
+    const own = [...shapes.values()].filter(({ type, storey }) => storey === one.storey.id && type !== 'item' && type !== 'opening' && type !== 'stair').flatMap(({ pieces }) => pieces)
+    return { ...one, ceiling: over?.level ?? (i === all.length - 1 || own.length === 0 ? top : ends(own)[1]) }
   })
 }
 
-/** Walls whose directions differ by less than this are one side, as a cosine. */
-const SAME_SIDE = Math.cos((8 * Math.PI) / 180)
-
-function sidesOf(project: Project, storeys: readonly FloorOf[], bays: readonly Bay[]): Side[] {
-  const sides: Side[] = []
-  const sideOf = (out: Point) => {
-    const found = sides.find((side) => side.out[0] * out[0] + side.out[1] * out[1] > SAME_SIDE)
-    if (found) return found
-    const made: Side = { out, area: 0, glazed: 0 }
-    sides.push(made)
-    return made
-  }
-  for (const { storey } of storeys) {
-    const outdoors = outdoorSides(project, storey.id)
-    for (const wall of elementsOf(project, storey.id, 'wall')) {
-      const [faces, base, top] = [outdoors.get(wall.id), heightOf(project, wall.base), heightOf(project, wall.top)]
-      if (!faces || faces.left === faces.right || base === undefined || top === undefined) continue
-      for (const { from: [ax, ay], to: [bx, by], length } of segmentsOf(wall.path, false)) {
-        const out: Point = faces.left ? [(ay - by) / length, (bx - ax) / length] : [(by - ay) / length, (ax - bx) / length]
-        sideOf(out).area += length * (top - base)
-      }
-    }
-  }
-  for (const { out, area, isGlazed } of bays) if (isGlazed) sideOf(out).glazed += area
-  return sides
+/** Storeys of which one does not know what they cover count as one above the other. */
+function isOver({ rooms: above }: Pick<FloorOf, 'rooms'>, { rooms: under }: Pick<FloorOf, 'rooms'>): boolean {
+  if (above.size === 0 || under.size === 0) return true
+  const isIn = (rooms: Iterable<Polygon>, at: Point) => [...rooms].some((room) => contains(room, at))
+  const shared = where([...above.values(), ...under.values()], (at) => isIn(above.values(), at) && isIn(under.values(), at))
+  return shared.reduce((total, polygon) => total + area(polygon), 0) > LEAST
 }
 
-/** The way in: doors on the lowest storey that is not under the ground, the widest one first. */
-export function entrancesOf({ bays, storeys }: Subject): Bay[] {
-  const ground = storeys.find(({ level }) => level >= 0)?.storey.id
-  return bays.filter(({ opening }) => opening.kind === 'door' && opening.storey === ground)
-    .sort((a, b) => Number(!!b.opening.leaf?.double) - Number(!!a.opening.leaf?.double) || b.area - a.area)
+/** The lowest and the highest height of some volumes. */
+function ends(volumes: readonly Pick<Volume, 'positions'>[]): [low: number, high: number] {
+  let [low, high] = [Infinity, -Infinity]
+  for (const { positions } of volumes) {
+    for (let i = 2; i < positions.length; i += 3) [low, high] = [Math.min(low, positions[i]!), Math.max(high, positions[i]!)]
+  }
+  return [low, high]
+}
+
+/** The storey that is over some places of another one: its level, or what the whole storey has above it. */
+export function ceilingOver({ storeys }: Subject, floor: FloorOf, places: readonly Point[]): number | null {
+  const over = storeys.find(({ level, rooms }) => level - floor.level > BESIDE && places.some((at) => [...rooms.values()].some((room) => contains(room, at))))
+  return over?.level ?? floor.ceiling
+}
+
+/** Doors whose sills are this close above each other are on the same ground, and a door further from the ground is not a way in. In metres. */
+const SILL = { same: 0.5, most: 1.5 }
+/** How far in front of a door the ground is looked at, in metres. */
+const BEFORE = 0.6
+const CARS = /garage|parking|carport/i
+
+/** The ways in: the doors that are nearest to the ground in front of them, the widest one first, and those of the cars last. */
+export function entrancesOf({ project, bays, land }: Subject): Bay[] {
+  const doors = bays.filter(({ opening }) => opening.kind === 'door')
+    .map((bay) => ({ bay, from: Math.abs(bay.low - land.heightAt([bay.at[0] + bay.out[0] * BEFORE, bay.at[1] + bay.out[1] * BEFORE])) }))
+  const nearest = Math.min(...doors.map(({ from }) => from))
+  const forCars = ({ room }: Bay) => Number(CARS.test(roomName(project, room) ?? ''))
+  return doors.filter(({ from }) => from <= Math.min(nearest + SILL.same, SILL.most)).map(({ bay }) => bay)
+    .sort((a, b) => forCars(a) - forCars(b) || Number(!!b.opening.leaf?.double) - Number(!!a.opening.leaf?.double) || b.area - a.area)
 }
 
 export const roomName = (project: Project, id: Id | null): string | null => {

@@ -54,6 +54,9 @@ export function boxesMeet(a: Box, b: Box, margin = 0): boolean {
   )
 }
 
+export const isInBox = ({ minX, minY, maxX, maxY }: Box, [x, y]: Point, margin = 0): boolean =>
+  x >= minX - margin && x <= maxX + margin && y >= minY - margin && y <= maxY + margin
+
 function inRing(ring: readonly Point[], x: number, y: number): boolean {
   let inside = false
   let a = ring[ring.length - 1]!
@@ -97,7 +100,7 @@ export function tidy(ring: readonly Point[]): Point[] {
   for (let i = 0; i < ring.length; i++) {
     const before = kept.at(-1) ?? ring[ring.length - 1]!
     const at = ring[i]!
-    const after = ring[(i + 1) % ring.length]!
+    const after = ring[i + 1] ?? kept[0] ?? ring[0]!
     const dx = after[0] - before[0]
     const dy = after[1] - before[1]
     const twice = Math.abs((at[0] - before[0]) * dy - (at[1] - before[1]) * dx)

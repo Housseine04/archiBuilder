@@ -99,11 +99,24 @@ describe('the fonts', SLOW, () => {
     expect(pdf).toContain(`/BaseFont /${font}`)
   })
 
-  test('without a font, the files stay as light as before', async () => {
+  test('the usual font: its widths are those of its files, for every letter that it has', async () => {
+    const files = await filesOf('sans')
+    for (const [file, strong] of [[files.regular, false], [files.strong, true]] as const) {
+      const { perSize, glyph } = lettersOf(file)
+      for (const letter of 'AZaz059 ,.:+²°àçéœŒ«»’–€ŁłĆćĐőșěΑΩλАЯяґễ≥→') {
+        expect(textWidth(letter, 1000, { strong }), `${letter} ${strong}`).toBeCloseTo((glyph(letter).width * 1000) / perSize, -0.3)
+      }
+    }
+  })
+
+  test('the usual font is in the PDF file too, and the SVG file leaves it to the screen', async () => {
     const svg = await pageSvg(pageFor({ texts: 1.2 }))
     expect(svg).toContain('<text')
     expect(svg).not.toContain('<defs>')
-    expect(Buffer.from(await pagesPdf([pageFor({ texts: 1.2 })])).toString('latin1')).not.toContain('/FontFile2')
+    const pdf = Buffer.from(await pagesPdf([pageFor({ texts: 1.2 })])).toString('latin1')
+    expect(pdf.match(/\/FontFile2/g)).toHaveLength(2)
+    // Without a file, a font is of this kind: the printer looks for it, and puts another one in its place.
+    expect(pdf).not.toContain('/Subtype /Type1')
   })
 })
 

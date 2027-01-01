@@ -1,4 +1,5 @@
 import { analyse, createSession, type Command, type Id, type Project, type Question, type RoomShape, type Warning } from '../project'
+import type { Land } from '../ground/land'
 import type { Shape } from '../shapes'
 import { createEngine, type Engine } from './engine'
 import { EXAMPLES, type ExampleId } from './examples'
@@ -16,6 +17,8 @@ export interface DeskState {
   questions: Question[]
   warnings: Warning[]
   rooms: ReadonlyMap<Id, RoomShape>
+  /** The ground around the building, or null while a flat one is enough. It follows a change a little later. */
+  land: Land | null
   views: SavedView[]
   canUndo: boolean
   canRedo: boolean
@@ -61,7 +64,7 @@ export function createDesk(shelf: Shelf, first: Kept): Desk {
   let undone = 0
 
   const lookAt = (project: Project) => ({ project, ...analyse(project) })
-  const state = createStore<DeskState>({ id, example, views: first.views, ...lookAt(start), canUndo: false, canRedo: false, isStopped: false })
+  const state = createStore<DeskState>({ id, example, views: first.views, ...lookAt(start), land: null, canUndo: false, canRedo: false, isStopped: false })
 
   const engine = createEngine({
     shapes(made) {
@@ -71,6 +74,7 @@ export function createDesk(shelf: Shelf, first: Kept): Desk {
       }
       listener?.(made)
     },
+    land: (land) => state.set({ land }),
     stopped: () => state.set({ isStopped: true }),
   })
   engine.update(start)

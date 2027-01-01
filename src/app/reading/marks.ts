@@ -1,6 +1,7 @@
 import type { Point } from '../../core/types'
 import { elementId } from '../../reading/ids'
 import type { Difference, Finding, Thing } from '../../reading'
+import { drawnLine, slabAround } from '../../reading/curves'
 
 /** What Claude read, drawn over the sheet. Places are in pixels of the sheet. */
 export interface Mark {
@@ -28,7 +29,8 @@ export function marksOf(sheet: string, things: readonly Thing[], findings: reado
   const byPlace = new Map(findings.flatMap((finding) => (finding.at ? [[finding.at.join(), finding] as const] : [])))
   const shown = new Set<string>()
   const read = things.map((thing): Mark => {
-    const finding = byEntry.get(elementId(sheet, thing.id)) ?? byPlace.get(thing.at.join())
+    const { id } = (thing.kind === 'hole' && slabAround(things, thing)) || thing
+    const finding = byEntry.get(elementId(sheet, id)) ?? byPlace.get(thing.at.join())
     if (finding) shown.add(finding.id)
     return { of: finding?.id ?? null, lines: linesOf(thing), at: thing.at, text: textOf(thing), state: stateOf(finding), isFigure: thing.kind === 'figure' }
   })
@@ -44,7 +46,8 @@ const stateOf = (finding: Finding | undefined): Mark['state'] => (!finding ? 'do
 
 function linesOf(thing: Thing): Point[][] {
   switch (thing.kind) {
-    case 'wall': case 'stair': case 'railing': return [thing.points]
+    case 'wall': case 'stair': case 'railing': case 'limit': return [drawnLine(thing)]
+    case 'slab': case 'hole': case 'roof': return [drawnLine(thing, true)]
     case 'figure': case 'section': return [[...thing.ends]]
     case 'opening': return thing.wall === undefined ? [around(thing.ends)] : [[...thing.ends]]
     case 'block': case 'floor': case 'apart': return [around(thing.ends)]

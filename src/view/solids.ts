@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Box3, DoubleSide, Ray, Vector3, type Intersection, type Side } from 'three'
+import { BufferAttribute, BufferGeometry, Box3, DoubleSide, Ray, Vector3, type Intersection, type Side, type Vector4 } from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
 import type { Id } from '../core/types'
 import type { Piece, Shape } from '../shapes/types'
@@ -73,6 +73,16 @@ export interface Sight {
   lift: number
   near: number
   far: number
+}
+
+/** The part of a line that a plane leaves of what is raised by `lift`. What lies beyond the plane is hidden. */
+export function sightPast(plane: Vector4 | null, lift: number, origin: Vector3, direction: Vector3): Sight | null {
+  if (!plane) return { lift, near: 0, far: Infinity }
+  const { x, y, z, w } = plane
+  const room = w - (origin.x * x + origin.y * y + origin.z * z)
+  const towards = direction.x * x + direction.y * y + direction.z * z
+  if (room >= 0) return { lift, near: 0, far: towards > 0 ? room / towards : Infinity }
+  return towards < 0 ? { lift, near: room / towards, far: Infinity } : null
 }
 
 interface Search {

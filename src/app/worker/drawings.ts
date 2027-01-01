@@ -1,5 +1,5 @@
 import type { Id, OutputId, Project } from '../../core/types'
-import { elevationDrawing, missingForSheets, pageOf, pageSvg, pagesPdf, picturePage, planDrawing, sectionDrawing } from '../../draw'
+import { elevationDrawing, missingForSheets, pageOf, pageSvg, pagesPdf, picturePage, planDrawing, roofPlan, sectionDrawing } from '../../draw'
 import type { Drawing, NotYet, Page } from '../../draw'
 import { isProposed } from '../../draw/project'
 import { analyse } from '../../project'
@@ -20,9 +20,14 @@ export function createDrawings(shapes: () => ReadonlyMap<Id, Shape>) {
   let written = ''
   let checked: Project | null = null
 
-  function make(project: Project, id: Drawing['id']): Made {
+  function draw(project: Project, id: Drawing['id']): Drawing | NotYet {
+    if (id === 'roof-plan') return roofPlan(project)
     const [kind, of] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)]
-    const drawing = kind === 'plan' ? planDrawing(project, of) : kind === 'section' ? sectionDrawing(project, of, shapes()) : elevationDrawing(project, of, shapes())
+    return kind === 'plan' ? planDrawing(project, of) : kind === 'section' ? sectionDrawing(project, of, shapes()) : elevationDrawing(project, of, shapes())
+  }
+
+  function make(project: Project, id: Drawing['id']): Made {
+    const drawing = draw(project, id)
     if ('missing' in drawing) {
       // Everything that is missing is said at once.
       const missing = { ...drawing, missing: [...drawing.missing, ...missingForSheets(project.settings)] }

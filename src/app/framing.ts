@@ -1,4 +1,5 @@
 import type { Shape } from '../shapes'
+import { GROUND } from '../view/constants'
 import type { SavedCamera } from '../view/types'
 
 type Spot3 = readonly [number, number, number]
@@ -40,6 +41,17 @@ export function joined(boxes: readonly Box[]): Box | null {
   if (boxes.length === 0) return null
   const along = (axis: 0 | 1 | 2, end: 'min' | 'max') => boxes.reduce((best, box) => (end === 'min' ? Math.min(best, box.min[axis]) : Math.max(best, box.max[axis])), end === 'min' ? Infinity : -Infinity)
   return { min: [along(0, 'min'), along(1, 'min'), along(2, 'min')], max: [along(0, 'max'), along(1, 'max'), along(2, 'max')] }
+}
+
+/**
+ * Around what stands out of the ground, or around everything when nothing does. The 3D view measures it in the same way, because a cut is
+ * placed from its middle. `foot` is the lowest land at the building, or null for a flat ground. Land opens with the cut: the box then goes
+ * down to the lowest floor.
+ */
+export function extentOf(boxes: readonly Box[], foot: number | null): Box | null {
+  const all = joined(boxes)
+  const out = joined(boxes.filter(({ max }) => max[2] > (foot ?? GROUND))) ?? all
+  return foot === null || !all || !out ? out : { min: [out.min[0], out.min[1], all.min[2]], max: out.max }
 }
 
 export const middleOf = ({ min, max }: Box): Spot3 => [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2]

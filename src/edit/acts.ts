@@ -2,7 +2,7 @@ import { capital } from '../core/french'
 import type { Command, Element, Id, Opening, Point, SectionLine } from '../core/types'
 import { find, resolve } from '../core/values'
 import { commandsFor, given, sectionCommands } from './change'
-import { pierced } from './holes'
+import { pierced, withoutHole } from './holes'
 import { COPY } from './limits'
 import { centreOf } from './moving/shift'
 import { shifter } from './moving/grab'
@@ -12,7 +12,7 @@ import { turned } from './plane'
 import type { Scene } from './scene'
 import { cornersSeen } from './seen'
 import { nextName } from './tools/section'
-import { namesOf, theElement } from './words'
+import { holeWords, namesOf, theElement } from './words'
 
 /** One step on what is selected, or the reason why there is none. */
 export type Act = { label: string; commands: Command[]; select?: readonly Id[] } | { problem: string }
@@ -36,11 +36,14 @@ export function removal(scene: Scene, selected: readonly Id[]): Act {
   return { label: `Supprimer ${namesOf(scene.project, selected)}`, commands, select: [] }
 }
 
-/** Takes away one hole of a floor or a roof. */
+/** Takes away one hole of a floor, a roof or a footing. */
 export function closing(scene: Scene, selected: readonly Id[], index: number): Act {
   const element = pierced(scene, selected)
   if (!element) return NOTHING
-  return { label: 'Supprimer la trémie', commands: commandsFor(scene.project, [{ ...element, holes: element.holes.filter((_, i) => i !== index) }]), select: selected }
+  const commands = commandsFor(scene.project, [withoutHole(element, index)])
+  // The sides of a roof exist as long as its holes: they are counted again first.
+  const isHoles = (command: Command) => command.do === 'set' && 'field' in command && command.field[0] === 'holes'
+  return { label: holeWords(element.type).remove, commands: [...commands.filter((one) => !isHoles(one)), ...commands.filter(isHoles)], select: selected }
 }
 
 export function copy(scene: Scene, selected: readonly Id[], idOf: (kind: string) => Id): Act {

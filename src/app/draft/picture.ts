@@ -13,7 +13,7 @@ import { region, ringsOf } from '../../draw/region'
 import type { Mark, Spot } from '../../draw/types'
 import type { ToolId } from '../../edit/types'
 import { flatten, type RoomShape } from '../../plan'
-import { boxOf, type Box } from '../../plan/polygon'
+import { boxOf, type Box, type Polygon } from '../../plan/polygon'
 import { waitingOf } from './waiting'
 
 /** The marks are those of a sheet at 1:50, in millimetres of paper for one metre. */
@@ -47,12 +47,12 @@ export function pictureOf(project: Project, storeyId: Id, rooms: ReadonlyMap<Id,
   const plan = planStorey(project, storey, planCut ?? Number.NaN, PAPER)
   const { of, onPaper } = plan
   const structure = structureOf(plan)
-  const openings = openingsOf(project, structure.walls, plan.cut)
-  const terraces = of('room').filter(({ use }) => use === 'terrace').flatMap(({ id }) => rooms.get(id)?.boundary ?? [])
+  const [terraces, inside] = [true, false].map((isTerrace) => of('room').filter(({ use }) => (use === 'terrace') === isTerrace).flatMap(({ id }) => rooms.get(id)?.boundary ?? [])) as [Polygon[], Polygon[]]
+  const openings = openingsOf(project, structure.walls, plan.cut, { storey: storey.id, rooms: inside })
   const waiting = waitingOf(plan, structure)
   const marks = [
     ...floorMarks(plan, floorsOf(plan), terraces, [...structure.solid, ...structure.low]),
-    ...of('footing').map(({ outline }) => line('hidden', onPaper(outline.points), true)),
+    ...of('footing').flatMap(({ outline, holes = [] }) => [outline, ...holes]).map((path) => line('hidden', onPaper(flatten(path, true)), true)),
     ...of('item').flatMap((item) => symbolOf(item) ?? []).map(({ points, closed }) => line('furniture', onPaper(points), closed)),
     ...structureMarks(plan, structure, openings.filter(({ at }) => at === 'open').map(({ polygon }) => polygon)),
     ...openings.flatMap((opening) => openingMarks(project, opening, onPaper)),
@@ -60,9 +60,12 @@ export function pictureOf(project: Project, storeyId: Id, rooms: ReadonlyMap<Id,
     ...waiting.marks,
   ]
   const sections = Object.values(project.sections)
-  const named = of('room').map(({ id, at, name }): Label => {
-    const area = rooms.get(id)?.area ?? null
-    return { id, at, text: name || 'Sans nom', figure: area === null ? 'surface à compléter' : squareMetres(area), look: 'room', isIncomplete: area === null }
+  const named = of('room').map(({ id, at, name, use }): Label => {
+    const { area = null, boundary = null } = rooms.get(id) ?? {}
+    const text = name || 'Sans nom'
+    // A void has no area: all that it can miss is its contour.
+    if (use === 'void') return { id, at, text, ...(!boundary && { figure: 'contour à fermer' }), look: 'room', isIncomplete: !boundary }
+    return { id, at, text, figure: area === null ? 'surface à compléter' : squareMetres(area), look: 'room', isIncomplete: area === null }
   })
   const all = [...placesOf(marks), ...named.map(({ at }) => at), ...sections.flatMap(({ from, to }) => [from, to])]
   return {

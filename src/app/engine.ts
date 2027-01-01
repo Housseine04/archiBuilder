@@ -1,4 +1,5 @@
 import type { Id, Project } from '../core/types'
+import type { Land } from '../ground/land'
 import type { Shape } from '../shapes'
 import type { About, AskMessage, Asks, FromWorker, ToWorker } from './worker/messages'
 
@@ -14,6 +15,8 @@ export interface Engine {
 
 interface Listeners {
   shapes(shapes: Map<Id, Shape | null>): void
+  /** The ground is another one. Null: a flat one is enough. */
+  land(land: Land | null): void
   /** The worker stopped, or could not start. */
   stopped(): void
 }
@@ -24,7 +27,7 @@ interface Waiting {
   reject(error: Error): void
 }
 
-export function createEngine({ shapes, stopped }: Listeners): Engine {
+export function createEngine({ shapes, land, stopped }: Listeners): Engine {
   const waiting = new Map<number, Waiting>()
   let count = 0
   let worker = start()
@@ -58,6 +61,7 @@ export function createEngine({ shapes, stopped }: Listeners): Engine {
       }
       return
     }
+    if (message.kind === 'land') return land(message.land)
     // Without a number it is the building itself that could not be made.
     if (message.number === null) return stop()
     const asked = waiting.get(message.number)

@@ -4,5 +4,6 @@
  */
 export { areaUnder, type AreaUnder } from './area'
 export { makeRoof, roofOf, type ProjectRoof } from './shape'
+export { heightOn } from './slopes'
 export type { BuiltRoof, Dormer, Plane, RoofLine, Spot, Surface, WindowHole } from './types'
-export { aboveCeiling, heightAt, heightsAlong, type Stretch } from './under'
+export { aboveCeiling, belowCeiling, heightAt, heightsAlong, lowerThan, type Stretch } from './under'

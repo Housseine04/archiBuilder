@@ -1,5 +1,6 @@
 import type { Finish, Id, Point, Project } from '../../core/types'
 import type { Drawing, NotYet } from '../../draw'
+import type { Land } from '../../ground/land'
 import type { Texture } from '../../library'
 import type { Shape } from '../../shapes'
 
@@ -51,5 +52,7 @@ export type ToWorker =
 
 export type FromWorker =
   | { kind: 'shapes'; shapes: Map<Id, Shape | null> }
+  /** Only when the ground is another one. Null: a flat one is enough. */
+  | { kind: 'land'; land: Land | null }
   | { kind: 'answer'; number: number; answer: unknown }
   | { kind: 'failed'; number: number | null; reason: string }

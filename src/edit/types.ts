@@ -6,15 +6,24 @@ import type { Command, Finish, Id, Item, Opening, Param, Point, Project, Railing
  */
 
 export type ToolId =
-  | 'select' | 'wall' | 'opening' | 'slab' | 'roof' | 'stair' | 'railing' | 'pillar' | 'lift' | 'footing' | 'room' | 'item' | 'section'
+  | 'select' | 'wall' | 'opening' | 'slab' | 'roof' | 'stair' | 'railing' | 'pillar' | 'lift' | 'footing' | 'room' | 'limit' | 'item' | 'section'
 
 /** What the next element will be. Kept while the architect goes on drawing. A value that was not given stays unknown and becomes a question. */
 export interface Choices {
   wall: Pick<Wall, 'assembly' | 'line' | 'external' | 'base' | 'top'> | null
   opening: Pick<Opening, 'kind' | 'width' | 'height' | 'sill' | 'leaf' | 'panels'>
-  /** Slabs, flat roofs: their composition and the level of their top. */
+  /** Slabs and roofs: their composition and the level of their top, along the edges of a sloped roof. */
   slab: { assembly: Id; level: Id } | null
-  roof: { assembly: Id; level: Id } | null
+  roof: {
+    assembly: Id
+    level: Id
+    /** Which sides get a slope: none when absent, the longest one, those along it, or all. */
+    form?: 'flat' | 'one' | 'two' | 'all'
+    /** The slope that the architect gave last. */
+    slope?: Value
+    /** What is drawn inside the roof that is selected: a hole through it when absent, a roof window or a dormer. */
+    draws?: 'hole' | 'window' | 'dormer'
+  } | null
   stair: Pick<Stair, 'width' | 'risers' | 'thickness' | 'from' | 'to'> & { corners: 'steps' | 'landing' } | null
   railing: Pick<Railing, 'height' | 'style'>
   /** Sides of a rectangular pillar. */

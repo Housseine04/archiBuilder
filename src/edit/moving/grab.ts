@@ -130,7 +130,7 @@ function cornerMovement(scene: Scene, at: Point, press: Touch): (hand: Touch) =>
 /** The lengths of the sides of walls that touch a place. */
 const lengthsOf = (scene: Scene, walls: readonly Wall[], at: Point): Overlay[] => walls.flatMap((wall) => {
   const sides = sidesOfWall(wall)
-  return sidesSeen(scene, wall).filter((_, i) => gap(sides[i]!.from, at) < 1e-6 || gap(sides[i]!.to, at) < 1e-6).map(({ from, to }) => measure(from, to))
+  return sidesSeen(scene, wall, walls).filter((_, i) => gap(sides[i]!.from, at) < 1e-6 || gap(sides[i]!.to, at) < 1e-6).map(({ from, to }) => measure(from, to))
 })
 
 /** Walls that go aside. Those that are held by others only move square to themselves. */
@@ -152,7 +152,7 @@ function sideMovement(scene: Scene, sides: readonly Side[], press: Touch): (hand
     const beside = own ? asideFigures(scene, own) : { marks: [], entries: [] }
     return {
       ...nothing, label: `Déplacer ${namesOf(scene.project, walls.map(({ id }) => id))}`, ...wallChange(scene, changed, true),
-      marks: [...measured.flatMap((wall) => sidesSeen(scene, wall).map(({ from, to }) => measure(from, to))), ...beside.marks, ...marks],
+      marks: [...measured.flatMap((wall) => sidesSeen(scene, wall, changed).map(({ from, to }) => measure(from, to))), ...beside.marks, ...marks],
       entries: [{ field: 'shift', label: 'Déplacement', unit: 'm', value: Math.hypot(...by) }, ...beside.entries],
     }
   }

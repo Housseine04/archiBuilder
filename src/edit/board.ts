@@ -39,7 +39,7 @@ export const createBoard: CreateBoard = (first, run) => {
     scene,
     choices: () => choices,
     choose(change) {
-      choices = { ...choices, ...change }
+      choices = stillValid(project, { ...choices, ...change })
     },
     selected: () => selected,
     select(ids) {

@@ -1,5 +1,6 @@
 import type { Point } from '../src/core'
-import { area } from '../src/plan/polygon'
+import { area, contains } from '../src/plan/polygon'
+import { heightAt } from '../src/roofs'
 import { buildRoof } from '../src/roofs/build'
 import type { BuiltRoof, LineKind, RoofForm, RoofLine, SideForm } from '../src/roofs/types'
 
@@ -45,9 +46,22 @@ export const heights = ({ lines }: Pick<BuiltRoof, 'lines'>, kind: LineKind) => 
 /** What a surface covers in plan, in square metres, by side: "flat" for its flat part. */
 export function areas(surface: BuiltRoof['surfaces'][number]): Record<string, number> {
   const all: Record<string, number> = {}
-  for (const { side, run, polygon } of surface) {
-    const name = side === null ? 'flat' : run === 0 ? String(side) : `${side}'`
+  for (const { sides, run, polygon } of surface) {
+    const name = sides.length === 0 ? 'flat' : run === 0 ? sides.join('+') : `${sides.join('+')}'`
     all[name] = Math.round(((all[name] ?? 0) + area(polygon)) * 1000) / 1000
   }
   return all
+}
+
+/** The least and the greatest upright thickness of the layers together, over the outline, every 0.20 m. */
+export function thickness({ form: { rings }, surfaces, ceiling }: BuiltRoof): [number, number] {
+  const [outer, ...holes] = rings.map(({ points }) => points)
+  const [right, top] = [0, 1].map((axis) => Math.max(...outer!.map((point) => point[axis]!))) as [number, number]
+  const all: number[] = []
+  for (let x = 0.1; x < right; x += 0.2) {
+    for (let y = 0.1; y < top; y += 0.2) {
+      if (contains({ outer: outer!, holes }, [x, y])) all.push(heightAt(surfaces[0]!, [x, y])! - heightAt(ceiling, [x, y])!)
+    }
+  }
+  return [Math.min(...all), Math.max(...all)].map((value) => Math.round(value * 1000) / 1000) as [number, number]
 }

@@ -129,7 +129,7 @@ export function Review({ project, sheet, drawer, reading, others, run, onAgain, 
       key={finding.id} finding={finding} isOpen={finding.id === chosen} onOpen={() => look(finding.id === chosen ? null : finding)}
       onAccept={() => void settle(`Accepter : ${finding.text}`, accepted([finding]), [finding])}
       onReject={() => void settle(`Refuser : ${finding.text}`, rejected(project, [finding]), [finding])}
-      onCorrect={(field, value) => settle(`Corriger : ${finding.text}`, corrected(finding, field, value), [finding])}
+      onCorrect={(field, value, origin) => settle(`Corriger : ${finding.text}`, corrected(finding, field, value, origin), [finding])}
     />
   )
 

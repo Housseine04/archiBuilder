@@ -17,14 +17,17 @@ const NEAR = 0.5
 const TRIED = 11
 const INSIDE = [1.5, 0.8, 0.4, 0]
 
-/** Every place to stand. `volumes` are the boxes of the elements that have a volume, because nobody stands on a floor without thickness. */
-export function standsOf({ elements }: Project, { storeys, rooms }: Scene, volumes: ReadonlyMap<Id, Box>): Stand[] {
+/**
+ * Every place to stand. `volumes` are the boxes of the elements that have a volume, because nobody stands on a floor without thickness.
+ * `land` is the height of the ground at a place.
+ */
+export function standsOf({ elements }: Project, { storeys, rooms }: Scene, volumes: ReadonlyMap<Id, Box>, land: (at: Point) => number): Stand[] {
   const floors = Object.values(elements).flatMap((element) => {
     if (element.type !== 'slab' && element.type !== 'roof') return []
     const [box, polygon] = [volumes.get(element.id), polygonOf(element.outline, element.holes)]
     return box && polygon ? [{ top: box.max[2], polygon }] : []
   })
-  const isCarried = ([x, y, z]: Stand['at']) => Math.abs(z) <= NEAR || floors.some(({ top, polygon }) => Math.abs(top - z) <= NEAR && contains(polygon, [x, y]))
+  const isCarried = ([x, y, z]: Stand['at']) => Math.abs(z - land([x, y])) <= NEAR || floors.some(({ top, polygon }) => Math.abs(top - z) <= NEAR && contains(polygon, [x, y]))
   const inRooms = rooms.filter(({ at }) => isCarried(at))
   return [
     ...inRooms,

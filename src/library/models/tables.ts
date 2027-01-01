@@ -39,6 +39,21 @@ function round(id: string, name: string, width: number, height: number): Variant
   }
 }
 
+/** A plain round top on four straight legs. */
+function legged(id: string, name: string, width: number, height: number): Variant {
+  const [at, rail] = [width * 0.28, height - TOP - 0.065]
+  return {
+    id, name, size: [width, width, height],
+    pieces: () => [
+      piece(palette.oak, true, turned([[width / 2 - 0.008, height - TOP], [width / 2, height - TOP + 0.008], [width / 2, height - 0.005], [width / 2 - 0.005, height]], 40)),
+      piece(palette.oak, false,
+        ...corners(at, at, (x, y) => move(cylinder(0.018, height - TOP, 16, 0, 0.024), x, y)),
+        ...[-1, 1].flatMap((side) => [move(box(2 * at, 0.02, 0.065, rail), 0, side * at), move(box(0.02, 2 * at, 0.065, rail), side * at, 0)])),
+    ],
+    symbol: () => [oval(0, 0, width)],
+  }
+}
+
 function ovalTable(): Variant {
   const [width, depth, height] = [1.9, 1, 0.75]
   return {
@@ -59,6 +74,8 @@ const shapes = [
   ovalTable(),
   round('round', 'Ronde, 1,10 m', 1.1, 0.75),
   round('round-large', 'Ronde, 1,40 m', 1.4, 0.75),
+  legged('round-plain', 'Ronde à quatre pieds, 1,20 m', 1.2, 0.75),
+  legged('round-small', 'Ronde à quatre pieds, 0,80 m', 0.8, 0.75),
   rectangular('low-rect', 'Basse, 1,20 × 0,60 m', 1.2, 0.6, 0.38),
   round('low-round', 'Basse ronde, 0,90 m', 0.9, 0.36),
 ]

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { find } from '../../core/values'
 import type { Element, ElementType, Id } from '../../core/types'
 import { useDesk, useWorkshop } from '../context'
+import { holeWords } from '../../edit/words'
 import { furnishRoom } from '../furnishing'
 import { Icon } from '../parts/icons'
 import { useStore } from '../store'
@@ -44,7 +45,7 @@ export function SelectionBar({ easel, onValues }: { easel: Easel; onValues(): vo
       {flipsOf(only).map(({ what, name, sign }) => <Act key={what} name={name} onClick={() => board.flip(what)}><Sign name={sign} /></Act>)}
       {elements.length > 0 && elements.every(({ type }) => TURNS.includes(type)) && <Act name="Tourner" onClick={() => board.turn(TURN)}><Sign name="turn" /></Act>}
       {elements.length > 0 && !hasHole && <Act name="Dupliquer" onClick={board.duplicate}><Sign name="duplicate" /></Act>}
-      <Act name={hasHole ? 'Supprimer la trémie' : 'Supprimer'} onClick={board.remove}><Icon name="remove" /></Act>
+      <Act name={hasHole ? holeWords(only?.type).remove : 'Supprimer'} onClick={board.remove}><Icon name="remove" /></Act>
     </Floating>
   )
 }

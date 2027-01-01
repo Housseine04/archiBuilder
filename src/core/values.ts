@@ -5,6 +5,9 @@ export function find<T>(record: Record<Id, T>, id: Id): T | undefined {
   return Object.hasOwn(record, id) ? record[id] : undefined
 }
 
+/** What the architect says. */
+export const given = (value: number): Value => ({ status: 'confirmed', value, origin: { kind: 'architect' } })
+
 export function known(value: Value | undefined): number | undefined {
   return value === undefined || value.status === 'unknown' ? undefined : value.value
 }

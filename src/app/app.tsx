@@ -6,6 +6,7 @@ import { ImageDialog } from './export/image-dialog'
 import type { FirstStep } from './first-step'
 import { loadFurnish } from './furnishing'
 import { CutSign } from './panels/cut-sign'
+import { LandSign } from './panels/land-sign'
 import { isUseful, Rail, SidePanel, type PanelId } from './panels/side'
 import { Plans } from './plans/plans'
 import { TopBar, type Screen, type Tab } from './top-bar'
@@ -13,6 +14,8 @@ import { Visit } from './visit/visit'
 
 const loadDraft = () => import('./draft/draft')
 const Draft = lazy(() => loadDraft().then((made) => ({ default: made.Draft })))
+const loadLandPlan = () => import('./land/plan')
+const LandPlan = lazy(() => loadLandPlan().then((made) => ({ default: made.LandPlan })))
 
 /** From this width on, the plan and the maquette have room beside each other. */
 const WIDE = matchMedia('(min-width: 1180px)')
@@ -25,6 +28,8 @@ interface Opened {
   id: PanelId
   /** Opens the compositions at once, for who needs one to draw with. */
   isForAssembly?: boolean
+  /** The part of the land that its panel shows first. */
+  landPart?: Id | null
 }
 
 export function App() {
@@ -33,12 +38,14 @@ export function App() {
   const [opened, setOpened] = useState<Opened | null>(null)
   const [wantsBoth, setWantsBoth] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
+  /** The plan of the land stands in front of everything else, and alone hears the keys. */
+  const [drawsLand, setDrawsLand] = useState(false)
   const isWide = useIsWide()
   const isVisit = useStage((state) => state.mode === 'visit')
-  const isDraft = screen === 'draft' && !isVisit
+  const isDraft = screen === 'draft' && !isVisit && !drawsLand
   const isBoth = isDraft && wantsBoth && isWide
-  const hasPicture = isVisit || screen === 'maquette' || isBoth
-  const panel = !isVisit && opened && isUseful(opened.id, hasPicture) ? opened : null
+  const hasPicture = isVisit || (!drawsLand && (screen === 'maquette' || isBoth))
+  const panel = !isVisit && !drawsLand && opened && isUseful(opened.id, hasPicture) ? opened : null
   /** Opened by a touch in the picture, the panel closes with a touch beside the building. */
   const isTouched = useRef(false)
 
@@ -54,7 +61,7 @@ export function App() {
 
   useEffect(() => stage.cover(!hasPicture), [stage, hasPicture])
   // They are there at once, also when the connection is lost in the meantime.
-  useEffect(() => void Promise.all([loadDraft(), loadFurnish()]).catch(() => undefined), [])
+  useEffect(() => void Promise.all([loadDraft(), loadLandPlan(), loadFurnish()]).catch(() => undefined), [])
 
   function open(next: Opened | null) {
     isTouched.current = false
@@ -68,8 +75,14 @@ export function App() {
   }
 
   function goTo(next: Tab) {
+    setDrawsLand(false)
     if (next === 'visit') stage.enter(null)
     else setScreen(next)
+  }
+
+  function drawLand(landPart: Id | null) {
+    open({ id: 'land', landPart })
+    setDrawsLand(true)
   }
 
   function begin(step: FirstStep) {
@@ -88,6 +101,13 @@ export function App() {
     if (hasPicture) stage.find(ids)
   }
 
+  /** Its values stay open beside the plan, where its corners are pulled. */
+  const complete = (id: Id) => {
+    setScreen('draft')
+    selection.seek([id])
+    open({ id: 'values' })
+  }
+
   return (
     <div className="app">
       {!isVisit && <TopBar tab={screen} onTab={goTo} />}
@@ -97,16 +117,17 @@ export function App() {
           className={`bench${isDraft ? ' is-draft' : ''}${isBoth ? ' is-both' : ''}${screen === 'plans' ? ' is-behind' : ''}`} inert={screen === 'plans' && !isVisit}
           onKeyDown={(event) => { if (event.key === 'Escape' && panel && !(event.target as Element).closest('.draft')) close() }}
         >
-          <Picture isCovered={!hasPicture} onBegin={begin} />
+          <Picture isCovered={!hasPicture} onBegin={begin} onLand={() => open({ id: 'land' })} />
           {isDraft && (
             <Suspense fallback={<div className="draft" />}>
               <Draft onMissing={() => open({ id: 'values', isForAssembly: true })} onValues={() => open({ id: 'values' })} onStoreys={() => open({ id: 'storeys' })} />
             </Suspense>
           )}
-          {!isVisit && <Rail open={panel?.id ?? null} hasPicture={hasPicture} both={isDraft && isWide ? { isOn: isBoth, onSwitch: () => setWantsBoth(!isBoth) } : null} onOpen={(id) => open(id && { id })} />}
-          {panel && <SidePanel {...panel} isForAssembly={panel.isForAssembly ?? false} hasPicture={hasPicture} hasPlan={isDraft} onClose={close} onExport={() => setIsExporting(true)} onShow={show} />}
+          {!isVisit && !drawsLand && <Rail open={panel?.id ?? null} hasPicture={hasPicture} both={isDraft && isWide ? { isOn: isBoth, onSwitch: () => setWantsBoth(!isBoth) } : null} onOpen={(id) => open(id && { id })} />}
+          {panel && <SidePanel {...panel} isForAssembly={panel.isForAssembly ?? false} landPart={panel.landPart ?? null} hasPicture={hasPicture} hasPlan={isDraft} onClose={close} onExport={() => setIsExporting(true)} onShow={show} onDraw={complete} onDrawLand={drawLand} />}
         </div>
         {screen === 'plans' && !isVisit && <Plans onDraw={draw} onStoreys={() => { setScreen('draft'); open({ id: 'storeys' }) }} />}
+        {drawsLand && <Suspense><Land selected={opened?.landPart ?? null} onClose={() => setDrawsLand(false)} /></Suspense>}
         {isExporting && <ImageDialog onClose={() => setIsExporting(false)} />}
       </main>
       <Stopped />
@@ -114,7 +135,14 @@ export function App() {
   )
 }
 
-function Picture({ isCovered, onBegin }: { isCovered: boolean; onBegin(step: FirstStep): void }) {
+function Land(ways: { selected: Id | null; onClose(): void }) {
+  const { desk } = useWorkshop()
+  const project = useDesk((state) => state.project)
+  const questions = useDesk((state) => state.questions)
+  return <LandPlan project={project} questions={questions} run={desk.run} {...ways} />
+}
+
+function Picture({ isCovered, onBegin, onLand }: { isCovered: boolean; onBegin(step: FirstStep): void; onLand(): void }) {
   const { stage } = useWorkshop()
   const attempt = useStage((state) => state.attempt)
   const picture = useStage((state) => state.picture)
@@ -133,6 +161,7 @@ function Picture({ isCovered, onBegin }: { isCovered: boolean; onBegin(step: Fir
       )}
       {picture === 'shown' && isEmpty && <Begin onBegin={onBegin} />}
       {!isCovered && <CutSign />}
+      {!isCovered && <LandSign onOpen={onLand} />}
       {mode === 'visit' && <Visit />}
     </div>
   )

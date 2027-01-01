@@ -36,6 +36,7 @@ function shared(): Command[] {
     setting(['sheetFormat'], 'A2'),
     setting(['scales'], { plan: 50, section: 50, elevation: 100 }),
     setting(['planCut'], 1.2),
+    setting(['stairsInRooms'], true),
     setting(['titleBlock'], { project: "Villa d'exemple", client: "Client d'exemple", author: "Architecte d'exemple" }),
 
     level('ground', 'RDC', 0),

@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'vitest'
-import { firstStorey, isUnknown, onStorey, sharedFor, UNKNOWN } from '../src/app/draft/choosing'
+import { firstStorey, isUnknown, LEAF, onStorey, openingAs, sharedFor, UNKNOWN, wallOf } from '../src/app/draft/choosing'
 import { levelAbove, storeysOf } from '../src/core/storeys'
 import { unknownFrom } from '../src/edit/heights'
 import type { Choices } from '../src/edit/types'
 import { emptyProject } from '../src/project'
 import { sampleVilla } from '../src/samples/villa'
+import { BOX, FACADE, openingAt, PARTITION, site, wallAt } from './edit-hand'
 
 const VILLA = sampleVilla()
 const byName = (name: string) => storeysOf(VILLA).find((storey) => storey.name === name)!
@@ -57,5 +58,27 @@ describe('shared values offered for a field', () => {
     const [global] = Object.values(VILLA.globals)
     const offered = sharedFor(VILLA, 'Hauteur', 'm', (element) => (element.type === 'railing' ? { global: global!.id } : undefined))
     expect(offered).toEqual([global])
+  })
+})
+
+describe('what was given last', () => {
+  const opening = (id: string, kind: 'window' | 'door', sizes: readonly [number, number, number]) => openingAt(id, 'south', kind === 'door' ? 3 : 1, sizes[0], { kind, ...sizesOf(sizes) })
+  const value = (of: number) => ({ status: 'confirmed', value: of, origin: { kind: 'architect' } })
+  const sizesOf = ([width, height, sill]: readonly [number, number, number]) => ({ width: value(width), height: value(height), sill: value(sill) })
+
+  test('for a window is offered again after a door, on another storey as well', () => {
+    const { session } = site([...BOX, opening('w1', 'window', [1.2, 1.2, 0.9]), opening('d1', 'door', [0.9, 2.1, 0])])
+    expect(openingAs(session.project, 'ground', 'window')).toEqual({ kind: 'window', ...sizesOf([1.2, 1.2, 0.9]) })
+    expect(openingAs(session.project, 'first', 'door')).toEqual({ kind: 'door', ...sizesOf([0.9, 2.1, 0]), leaf: LEAF })
+    // Nothing was given for a glazed wall: everything is asked.
+    expect(openingAs(session.project, 'ground', 'glazed')).toEqual({ kind: 'glazed', width: UNKNOWN, height: UNKNOWN, sill: UNKNOWN })
+  })
+
+  test('for a composition says whether its next wall is outside, and along which line it is drawn', () => {
+    const outside = { ...FACADE!, external: true, line: 'right' as const }
+    const { session } = site([wallAt('south', [[0, 0], [6, 0]], outside), wallAt('middle', [[3, 0], [3, 4]], PARTITION)])
+    const partition = wallOf(session.project, 'ground', outside, PARTITION!.assembly)
+    expect(partition).toMatchObject({ assembly: PARTITION!.assembly, external: false, line: 'centre' })
+    expect(wallOf(session.project, 'first', partition, FACADE!.assembly)).toMatchObject({ assembly: FACADE!.assembly, external: true, line: 'right' })
   })
 })

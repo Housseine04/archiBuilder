@@ -1,0 +1,131 @@
+/* The screen takes the whole height of what it stands in, and scrolls by itself: its button never leaves the thumb. */
+.panel-body:not([hidden]):has(> .answers) { display: flex; padding: 0; overflow: hidden; }
+.answers { flex: 1; display: flex; min-width: 0; min-height: 0; height: 100%; }
+.answers.is-wide { display: grid; grid-template-columns: minmax(300px, 38%) minmax(0, 1fr); }
+.answers.is-wide .answers-overview { border-right: 1px solid var(--rule); }
+
+.answers-overview, .answers-asking { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.answers-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 20px; touch-action: pan-y; }
+.answers-foot { flex: none; padding: 10px 20px calc(10px + var(--bottom)); border-top: 1px solid var(--rule); background: var(--paper); }
+.answers-accept { display: block; width: 100%; min-height: 52px; font-weight: 500; }
+.answers-accept:disabled { opacity: 1; border-color: var(--rule); background: none; color: var(--quiet); font-weight: 400; }
+
+/* The list */
+
+.answers-count { display: flex; align-items: center; gap: 16px; padding: 4px 0 8px; }
+.answers-count strong { font-size: 52px; font-weight: 300; line-height: 1; letter-spacing: -.03em; color: var(--accent); }
+.answers-count p { line-height: 1.35; }
+.answers-count small { padding-top: 3px; }
+.answers-overview h3 { padding: 24px 0 0; font-size: 15px; color: var(--ink); }
+.answers-overview h3 span { font-weight: 400; color: var(--quiet); }
+.answers-overview h4 { padding: 14px 0 2px; font-size: 13px; font-weight: 400; color: var(--quiet); }
+.answers-overview h3 + .fold { margin-top: 8px; border-top: 1px solid var(--rule); }
+.answers-group > ul { border: 1px solid var(--rule); border-width: 1px 0; }
+.fold .answers-group:last-child > ul { border-bottom: 0; }
+.answers-row { display: grid; gap: 2px; align-content: center; width: 100%; min-height: 52px; padding: 7px 0; line-height: 1.3; }
+.answers-group li + li > .answers-row { border-top: 1px solid var(--rule); }
+.answers-row[aria-current='true'] { color: var(--accent); font-weight: 500; }
+.answers-row small { font-weight: 400; }
+.answers-row:active { background: var(--accent-wash); }
+.is-later { color: var(--quiet); }
+.is-later h3 { color: var(--quiet); }
+.answers-warnings li { padding: 12px 0 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+.answers-warnings li:first-child { margin-top: 8px; border-top: 1px solid var(--rule); }
+.answers-warnings li:not(:has(.link)) { padding-bottom: 12px; }
+
+/* One question */
+
+.answers-top { flex: none; display: flex; align-items: center; min-height: 52px; padding: 0 20px 0 8px; border-bottom: 1px solid var(--rule); }
+.answers-top > :first-child:not(.icon-button) { padding-left: 12px; }
+.answers-place { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: var(--touch); padding: 4px 0; font-size: 14px; line-height: 1.25; }
+.answers-place .icon { width: 20px; height: 20px; color: var(--accent); }
+.answers-left { flex: none; font-size: 13px; color: var(--quiet); text-align: right; }
+.answers-title { display: block; padding: 18px 0 4px; font-size: 19px; line-height: 1.25; letter-spacing: -.01em; color: var(--ink); text-wrap: balance; }
+.answers-title:focus { outline: none; }
+.answers-says { font-size: 14px; line-height: 1.4; color: var(--quiet); }
+
+/* The picture stays in sight while one looks through what can move. */
+.answers-about, .answers-choice { display: contents; }
+.answers-drawing { position: sticky; top: 0; z-index: 1; margin-bottom: 12px; padding: 14px 0 2px; background: var(--paper); }
+.answers-body:has(.sheets-keypad) .answers-drawing { position: static; }
+.answers-picture { display: block; width: 100%; height: auto; border: 1px solid var(--rule); background: var(--sheet); overflow: hidden; }
+.answers-picture path { fill: none; stroke: none; }
+.answers-picture .is-still { fill: #57585a; }
+.answers-picture .is-gap { fill: var(--sheet); stroke: #57585a; stroke-width: .8; }
+.answers-picture .is-line { stroke: #a5a299; stroke-width: 1; }
+.answers-picture .is-asked { fill: rgb(31 90 71 / .14); stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; }
+.answers-picture .is-was { stroke: var(--quiet); stroke-width: 1; stroke-dasharray: 4 3; }
+.answers-picture .is-now { fill: var(--accent); }
+.answers-picture path.is-new { stroke: var(--accent); stroke-width: 1.8; }
+.answers-picture .is-apart { fill: rgb(154 52 18 / .12); stroke: var(--refused); stroke-width: 1; }
+.answers-picture .is-dim path { stroke: var(--ink); stroke-width: 1; }
+.answers-picture .is-dim .is-foot { stroke: #a5a299; stroke-width: .8; }
+.answers-picture .is-dim.is-quiet path { stroke: #a5a299; }
+.answers-picture .is-arrow path { stroke: var(--accent); stroke-width: 2; }
+/* An arrow is also read over a wall. */
+.answers-picture .is-arrow .is-clear { stroke: var(--sheet); stroke-width: 13; }
+.answers-picture marker path { fill: var(--accent); }
+.answers-picture text { font-size: 14px; font-weight: 500; fill: var(--ink); stroke: var(--sheet); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; }
+.answers-picture text.is-quiet, .answers-picture .is-quiet text { font-size: 12px; font-weight: 400; fill: var(--quiet); }
+.answers-picture text.is-light { font-size: 12px; font-weight: 400; fill: var(--sheet); stroke: none; }
+.answers-picture text.is-new { fill: var(--accent); }
+.answers-picture text.is-figure { font-size: 20px; }
+.answers-picture .is-arrow text { fill: var(--accent); stroke: none; }
+.answers-picture .is-arrow rect { fill: var(--sheet); }
+
+.answers-cards { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.answers-card { position: relative; display: grid; align-content: start; gap: 4px; min-height: 92px; padding: 12px; border: 1px solid #a5a299; background: var(--sheet); font-size: 13px; line-height: 1.3; cursor: pointer; }
+.answers-card strong { font-size: 22px; font-weight: 500; line-height: 1.2; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.answers-card span, .answers-card em { color: var(--quiet); font-style: normal; }
+.answers-card em { padding-top: 2px; color: var(--accent); }
+.is-plain .answers-card { min-height: 56px; align-content: center; }
+.answers-card input, .answers-ways input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.answers-card:has(:checked) { border-color: var(--accent); background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent); }
+.answers-card:has(:focus-visible), .answers-ways label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* How far apart the two are, on the line between them. */
+.answers-gap { position: absolute; top: -11px; left: 50%; padding: 2px 7px; transform: translateX(-50%); border: 1px solid var(--rule); background: var(--paper); font-size: 12px; white-space: nowrap; pointer-events: none; }
+.answers-links { display: flex; flex-wrap: wrap; column-gap: 20px; }
+.answers-wide { width: 100%; }
+.answers-again { width: 100%; min-height: var(--touch); margin-bottom: 8px; padding: 8px 14px; border: 1px solid var(--rule); font-size: 14px; color: var(--quiet); }
+.answers-again strong { font-weight: 500; color: var(--ink); }
+
+.answers-ways { min-width: 0; margin: 0; padding: 16px 0 0; border: 0; }
+.answers-ways legend { float: left; width: 100%; padding-bottom: 6px; font-size: 14px; color: var(--quiet); }
+.answers-ways label { clear: both; position: relative; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px 6px 8px; border: 1px solid var(--rule); background: var(--sheet); font-size: 14px; line-height: 1.3; cursor: pointer; }
+.answers-ways label + label { border-top: 0; }
+.answers-ways label .icon { color: var(--accent); }
+.answers-ways label:has(:checked) { background: var(--accent-wash); box-shadow: inset 2px 0 var(--accent); }
+
+.answers-effect { display: grid; gap: 4px; margin-top: 14px; padding-left: 12px; border-left: 2px solid var(--accent); font-size: 14px; }
+.answers-effect .is-also { color: var(--quiet); }
+.answers-body .refusal { padding: 12px 0 4px; }
+
+.answers-areas { width: 100%; border-collapse: collapse; font-size: 14px; }
+.answers-areas th { padding: 9px 8px 9px 0; text-align: left; font-weight: 400; }
+.answers-areas td, .answers-areas thead th + th { padding: 9px 0 9px 8px; text-align: right; white-space: nowrap; }
+.answers-areas thead th { font-size: 13px; color: var(--quiet); }
+.answers-areas tr { border-bottom: 1px solid var(--rule); }
+
+.answers-steps { display: flex; align-items: center; justify-content: space-between; margin: 4px -10px -6px; }
+.answers-steps .link { flex: 1; text-align: center; color: var(--ink); text-decoration-color: var(--quiet); }
+.answers-done { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: -6px; font-size: 13px; color: var(--quiet); }
+.answers-done span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.is-wide .answers-asking .answers-body, .is-wide .answers-asking .answers-foot { padding-inline: max(28px, calc(50% - 270px)); }
+
+.is-low .answers-asking .answers-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; column-gap: 28px; }
+.is-low .answers-about, .is-low .answers-choice { display: block; }
+.is-low .answers-about { position: sticky; top: 0; }
+.is-low .answers-choice { padding-top: 24px; }
+.is-low .answers-foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; column-gap: 28px; }
+.is-low .answers-foot .answers-done { grid-column: 1 / -1; }
+.is-low .answers-foot .answers-steps { grid-area: auto / 1; order: -1; }
+.is-low .answers-foot .answers-accept { grid-column: 2; }
+
+@media (max-width: 640px) {
+  /* One question needs more height than a list of settings, and the building stays in sight above it. */
+  .panel:has(.answers) { height: 68dvh; }
+  .answers-title { padding-top: 12px; font-size: 18px; }
+  .answers-drawing { padding-top: 10px; }
+  .answers-foot { padding-top: 8px; }
+}

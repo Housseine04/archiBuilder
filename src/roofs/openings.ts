@@ -37,7 +37,9 @@ export function openingsOf(form: RoofForm, depths: readonly number[], surfaces: 
       continue
     }
     const { slopes, ...own } = hole.made
-    const planes = surfaces.map((surface, i) => holder(surface, slopes[i]!, [...(i === 0 ? own.outline : []), ...own.loops[i]!]))
+    // The front of a dormer may be in line with the edge of the roof: what is open starts behind its walls.
+    const [strict, touching] = own.dormer ? [[], own.outline] : [own.outline, []]
+    const planes = surfaces.map((surface, i) => holder(surface, slopes[i]!, [...(i === 0 ? strict : []), ...own.loops[i]!], i === 0 ? touching : []))
     const other = placed.find(({ outline }) => outline.some((a) => own.outline.some((b) => overlap(a, b))))
     if (planes.includes(-1)) left.push(`${own.name} dépasse de son versant`)
     else if (other) left.push(`${own.name} chevauche ${other.name}`)

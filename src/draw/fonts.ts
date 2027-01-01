@@ -1,7 +1,11 @@
 import type { Font } from './look'
 
+/** One of them, or the usual one. */
+export type FontName = Font | 'sans'
+
 /** The files of a font as data addresses: the letters of every day, and the strong ones. Each font is loaded when a drawing needs it. */
-const FILES: Record<Font, () => Promise<[regular: { default: string }, strong: { default: string }]>> = {
+const FILES: Record<FontName, () => Promise<[regular: { default: string }, strong: { default: string }]>> = {
+  sans: () => Promise.all([import('./fonts/sheet-sans-regular.ttf?inline'), import('./fonts/sheet-sans-bold.ttf?inline')]),
   serif: () => Promise.all([import('./fonts/spectral-regular.ttf?inline'), import('./fonts/spectral-semibold.ttf?inline')]),
   narrow: () => Promise.all([import('./fonts/barlow-condensed-regular.ttf?inline'), import('./fonts/barlow-condensed-semibold.ttf?inline')]),
   hand: () => Promise.all([import('./fonts/architects-daughter-regular.ttf?inline'), import('./fonts/architects-daughter-bold.ttf?inline')]),
@@ -13,7 +17,7 @@ export interface FontFiles {
   strong: string
 }
 
-export async function filesOf(font: Font): Promise<FontFiles> {
+export async function filesOf(font: FontName): Promise<FontFiles> {
   const [regular, strong] = (await FILES[font]()).map(({ default: address }) => address.slice(address.indexOf(',') + 1)) as [string, string]
   return { regular, strong }
 }

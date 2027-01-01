@@ -101,8 +101,8 @@ function leafRings(place: WallPlace, from: number, width: number, { hinge, side,
 
 function ringsOf({ project }: Scene, element: Exclude<Element, Wall | Opening>): Point[][] {
   switch (element.type) {
-    case 'slab': case 'roof': return [element.outline, ...element.holes].map((path) => flatten(path, true))
-    case 'pillar': case 'lift': case 'footing': return [flatten(element.outline, true)]
+    case 'slab': case 'roof': case 'footing': return [element.outline, ...element.holes ?? []].map((path) => flatten(path, true))
+    case 'pillar': case 'lift': return [flatten(element.outline, true)]
     case 'railing': {
       const band = ribbon(element.path, 0, Infinity, RAILING.rail.width / 2, -RAILING.rail.width / 2)
       return band ? [band.outer] : []
@@ -114,6 +114,7 @@ function ringsOf({ project }: Scene, element: Exclude<Element, Wall | Opening>):
       const band = width === undefined ? null : ribbon(element.path, 0, Infinity, width / 2, -width / 2)
       return [...(band ? [band.outer] : []), open(flatten(element.path, false))]
     }
+    case 'limit': return [open(flatten(element.path, false))]
     case 'room': return [nameMark(element.at)]
     case 'item': return symbolOf(element)?.map(({ points, closed }) => (closed ? points : open(points))) ?? [nameMark(element.at)]
   }

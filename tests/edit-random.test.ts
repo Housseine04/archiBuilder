@@ -62,14 +62,15 @@ function gesture({ board, session, steps, undo, redo }: Site, { next, among, cha
     return `tap ${at.at}`
   }
   if (roll < 0.55) {
-    const [from, to] = [touch(), touch()]
+    const handles = board.state().overlay.flatMap((one) => (one.kind === 'handle' ? [one.at] : []))
+    const [from, to] = [handles.length > 0 && chance(0.4) ? touch(among(handles)) : touch(), touch()]
     board.hover(from)
     board.down(from)
     board.move({ ...to, at: [(from.at[0] + to.at[0]) / 2, (from.at[1] + to.at[1]) / 2] })
     board.state()
     board.move(to)
     if (chance(0.15)) {
-      const field = among(['length', 'width', 'depth', 'shift', 'before'])
+      const field = among(['length', 'radius', 'width', 'depth', 'shift', 'before'])
       const value = among([0, 0.05, 1.2, 3, 25, -1])
       board.type(field, value)
       board.up(to)
@@ -116,7 +117,7 @@ function gesture({ board, session, steps, undo, redo }: Site, { next, among, cha
   return `${act}`
 }
 
-test.each([1, 2, 3, 4])('two thousand gestures by chance leave a project that is right, and undo comes back to the start (%i)', { timeout: 120_000 }, (seed) => {
+test.each([1, 2, 3, 4, 14])('two thousand gestures by chance leave a project that is right, and undo comes back to the start (%i)', { timeout: 120_000 }, (seed) => {
   const hand = site([
     ...BOX, wallAt('middle', [[3, 0], [3, 4]]), openingAt('window', 'south', 1, 1.2), openingAt('door', 'middle', 1, 0.9, { kind: 'door', sill: given(0) } as Partial<Opening>),
     slabAt('floor', [[0, 0], [6, 0], [6, 4], [0, 4]]), roomAt('room', 'Chambre', [4, 2]), itemAt('bed', 'bed-double', [5, 2]),

@@ -1,9 +1,14 @@
 import type { Element, Id, Opening, Project } from '../core/types'
+import { sizesOf } from '../core/opening'
 import { find, heightOf, resolve } from '../core/values'
 import { warnings } from '../core/warnings'
-import type { Polygon } from '../plan'
+import { wallShape, type Polygon } from '../plan'
+import { ribbon } from '../shapes/ribbon'
 import type { Shape } from '../shapes/types'
 import { isMissing } from './project'
+
+/** In metres: too thin to be taken for a width. */
+const THIN = 0.002
 
 /** A part that a drawing leaves out, with the reason when it is not a missing value. */
 export interface LeftOut {
@@ -22,8 +27,7 @@ export function withoutVolume(project: Project, shapes: ReadonlyMap<Id, Shape>, 
 
 function leftOut(project: Project, element: Element, reason: string): LeftOut {
   const { id } = element
-  const isPitched = element.type === 'roof' && Object.keys(element.slopes).length > 0
-  return !isPitched && isMissing(project, element) ? { id } : { id, reason: warningAbout(project, id) ?? reason }
+  return isMissing(project, element) ? { id } : { id, reason: warningAbout(project, id) ?? reason }
 }
 
 /** The warning of the core says more than the shape, such as by how much a window passes the top of its wall. */
@@ -44,10 +48,20 @@ export interface Place {
 
 export function placesOf(project: Project, shapes: ReadonlyMap<Id, Shape>, missing: readonly LeftOut[]): Map<Id, Place> {
   return new Map(missing.flatMap(({ id }) => {
-    const [opening, polygon] = [find(project.elements, id), shapes.get(id)?.outline?.polygon]
+    const opening = find(project.elements, id)
+    const polygon = opening?.type === 'opening' && (shapes.get(id)?.outline?.polygon ?? startOf(project, opening))
     const place = opening?.type === 'opening' && polygon ? placeOf(project, opening, polygon) : null
     return place ? [[id, place]] : []
   }))
+}
+
+/** Without its width, an opening is only known by the jamb, or the middle, from which it is measured. */
+function startOf(project: Project, { wall: id, position, width, anchor }: Opening): Polygon | null {
+  const [wall, at] = [find(project.elements, id), resolve(project, position)]
+  const shape = wall?.type === 'wall' ? wallShape(project, id) : null
+  if (wall?.type !== 'wall' || !shape?.ok || at === undefined || resolve(project, width) !== undefined) return null
+  const [from, to] = anchor === 'end' ? [at - THIN, at] : [at, at + THIN]
+  return ribbon(wall.path, from, to, shape.offsets[0]!, shape.offsets.at(-1)!)
 }
 
 function placeOf(project: Project, opening: Opening, polygon: Polygon): Place | null {
@@ -55,7 +69,7 @@ function placeOf(project: Project, opening: Opening, polygon: Polygon): Place | 
   if (wall?.type !== 'wall') return null
   const [base, top] = [heightOf(project, wall.base), heightOf(project, wall.top)]
   if (base === undefined || top === undefined || top <= base) return null
-  const [sill, height] = [resolve(project, opening.sill), resolve(project, opening.height)]
+  const { sill, height } = sizesOf(project, opening)
   const low = sill === undefined ? base : Math.max(base, base + sill)
   const high = sill === undefined || height === undefined ? top : Math.min(top, base + sill + height)
   return high > low ? { polygon, low, high } : { polygon, low: base, high: top }

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { groundSection, readGround, type LandMark, type Relief } from '../src/ground'
-import { above, box, flat, given, line, noSea, nothing, plot, point, terrainOf, unknown } from './ground-building'
+import { above, areaOf, box, flat, given, house, line, noSea, nothing, plot, point, terrainOf, unknown } from './ground-building'
+
+const contour = (id: string, points: [number, number][], height: number, end?: number): LandMark =>
+  ({ id, name: id, kind: 'line', path: { points }, height: above(height), ...(end !== undefined && { end: above(end) }) })
 
 /** The heights of the ground along a section line, as the architect would read them on the drawing. */
 function read(marks: LandMark[], y: number, sea = noSea) {
@@ -33,6 +36,17 @@ describe('the land through a few heights', () => {
     const { top } = groundSection(terrainOf(plot([flat('haut', box(-20, -20, 4, 20), 0), flat('bas', box(4, -20, 20, 20), -1.2)])), line([-20, 0], [20, 0]))
     const step = top.flatMap(({ points }) => points).filter(([x]) => Math.abs(x - 4) < 0.01)
     expect(step.map(([, z]) => Math.round(z * 1000) / 1000)).toEqual([0, -1.2])
+  })
+
+  it('keeps a step between a flat area and a line along its edge', () => {
+    const heights = read([flat('terrasse', box(-20, -20, 4, 20), 0), contour('pied', [[4, -20], [4, 20]], -1)], 0)
+    expect([3.9, 4.1].map((x) => heights(x)?.height)).toEqual([0, -1])
+  })
+
+  it('is whole in a section where the slope changes a hair from the edge of the plot', () => {
+    const { earth } = groundSection(terrainOf(plot([contour('a', [[-25, -20], [-25, 20]], 5), contour('b', [[-19.99997, -20], [-19.99997, 20]], 0), contour('c', [[0, -20], [0, 20]], 2)])), line([-20, 0], [20, 0]))
+    // From 0,00 to +2,00 over 20 m, then level at +2,00 over 20 m, down to 1 m under the lowest place: 20 × 2 + 20 × 3 = 100 m².
+    expect(areaOf(earth)).toBeCloseTo(100, 1)
   })
 
   it('lets a small flat area count inside a larger one', () => {
@@ -77,6 +91,12 @@ describe('the relief of a map', () => {
     expect(questions[0]!.candidates.map(({ value, label }) => [value, label])).toEqual([[103.15, '103,15 m, d\'après la carte à l\'endroit du point « Seuil »']])
   })
 
+  it('offers the height of the map at a point between its places', () => {
+    const { questions } = readGround(nothing, plot([point('Seuil', [2.4, 0], above(0))]), { zero: unknown, relief })
+    // 102,00 + 2,40 / 10 = 102,24. The nearest place of the map, at x = 0, says 102,00.
+    expect(questions[0]!.candidates.map(({ value }) => value)).toEqual([102.24])
+  })
+
   it('takes levels of a surveyor in the same way', () => {
     const survey = (id: string, x: number, height: number): LandMark => ({ id, kind: 'point', at: [x, 0], height: { above: 'sea', value: given(height) } })
     expect(read([survey('a', -10, 54.2), survey('b', 10, 55.2)], 0, { zero: given(55) })(0)?.height).toBe(-0.3)
@@ -107,7 +127,55 @@ describe('heights that are missing or that disagree', () => {
     expect(contradiction([flat('Terrasse', box(0, 0, 5, 5), 0), point('Borne', [2, 2], above(-0.3))]))
       .toEqual(["Le terrain a deux hauteurs au même endroit : 0,00 m pour la zone plate « Terrasse » et −0,30 m pour le point « Borne ». Corrigez l'une des deux."])
     expect(contradiction([flat('Cour', box(0, 0, 5, 5), 0), flat('Allée', box(3, 1, 12, 4), 0.5)])).toHaveLength(1)
-    const contour = (id: string, points: [number, number][], height: number): LandMark => ({ id, name: id, kind: 'line', path: { points }, height: above(height) })
     expect(contradiction([contour('a', [[-5, 0], [5, 0]], 1), contour('b', [[0, -5], [0, 5]], 2)])).toHaveLength(1)
+    // One outline twice, a point on a line, two lines that share 5 m, and a line that crosses itself at two of its heights.
+    expect(contradiction([flat('A', box(0, 0, 5, 5), 0), flat('B', box(0, 0, 5, 5), 1)])).toHaveLength(1)
+    expect(contradiction([contour('a', [[-5, 0], [5, 0]], 1), point('P', [0, 0], above(2))]))
+      .toEqual(["Le terrain a deux hauteurs au même endroit : 1,00 m pour la ligne « a » et 2,00 m pour le point « P ». Corrigez l'une des deux."])
+    expect(contradiction([contour('a', [[-5, 0], [5, 0]], 1), contour('b', [[0, 0], [10, 0]], 2)])).toHaveLength(1)
+    expect(contradiction([contour('a', [[-5, -5], [5, 5], [5, -5], [-5, 5]], 0, 3)])).toHaveLength(1)
   })
+
+  it('takes one height that is given twice', () => {
+    // Along the line from +1,00 to +2,00, the point in the middle is at +1,50.
+    expect(read([contour('a', [[-5, 0], [5, 0]], 1, 2), point('P', [0, 0], above(1.5))], 0)(2.5)?.height).toBe(1.75)
+    expect(read([contour('a', [[-5, 0], [5, 0]], 1), contour('b', [[0, 0], [10, 0]], 1)], 0)(8)?.height).toBe(1)
+    expect(read([flat('A', box(0, 0, 5, 5), 1), flat('B', box(0, 0, 5, 5), 1)], 2)(2)?.height).toBe(1)
+  })
+
+  it('says which mark it leaves out, and draws the land without it', () => {
+    const left = (mark: LandMark) => {
+      const { terrain, problems } = readGround(nothing, plot([point('A', [9, 9], above(0)), mark]), noSea)
+      expect(terrain?.surface.points.every(([, , z]) => z === 0)).toBe(true)
+      return problems
+    }
+    expect(left(flat('Cour', { points: [[0, 0], [5, 0], [2, 0]] }, 1))).toEqual(["La zone plate « Cour » ne compte pas : son contour n'entoure aucune surface."])
+    expect(left(flat('Cour', { points: [[0, 0], [2, 3], [2, 0], [0, 5]] }, 1))).toEqual(['La zone plate « Cour » ne compte pas : son contour se croise.'])
+    expect(left(contour('Muret', [[0, 0]], 1))).toEqual(["La ligne « Muret » ne compte pas : elle n'a aucune longueur."])
+  })
+
+  it('does not draw a plot whose outline crosses itself', () => {
+    const { terrain, problems } = readGround(nothing, { ...plot([point('A', [1, 1], above(0))]), outline: { points: [[0, 0], [2, 3], [2, 0], [0, 5]] } }, noSea)
+    expect([terrain, problems]).toEqual([null, ["Le terrain n'est pas dessiné : son contour se croise."]])
+  })
+})
+
+describe('the land of a large survey', () => {
+  // 20 contour lines of 150 points, 0,25 m higher each time.
+  const survey = plot(Array.from({ length: 20 }, (_, i) =>
+    contour(`c${i}`, Array.from({ length: 150 }, (_, k): [number, number] => [-19 + (38 * k) / 149, -19 + 2 * i + 0.4 * Math.sin(k / 9 + i)]), i * 0.25)))
+
+  it('is worked out in less than two seconds', () => {
+    const start = performance.now()
+    const { terrain } = readGround(nothing, survey, noSea)
+    expect(performance.now() - start).toBeLessThan(2000)
+    expect(terrain?.surface.points.length).toBeGreaterThanOrEqual(3000)
+  }, 20_000)
+
+  it('is kept while only the building or a dig changes', () => {
+    const before = readGround(nothing, survey, noSea)
+    const after = readGround(house, { ...survey, digs: [] }, { zero: { status: 'unknown' } })
+    expect(after.terrain!.surface).toBe(before.terrain!.surface)
+    expect(after.terrain!.cuts.length).toBeGreaterThan(0)
+  }, 20_000)
 })

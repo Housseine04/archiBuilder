@@ -20,8 +20,8 @@ export function EndFields({ elements, end, isOnly }: { elements: Some<Element>; 
   const level = common(elements, (element) => heightAt(element, end)!.level)
   const absolute = common(elements, (element) => heightOf(project, heightAt(element, end)!) ?? null)
   const onLevel = elements.filter((element) => heightAt(element, end)!.offset === undefined)
-  // A lift or a footing that has a single height shows its top.
-  const name = isOnly ? 'Dessus' : NAMES[end]
+  // A floor or a footing has a single height, that of its top. A railing stands on its own.
+  const name = isOnly && end === 'top' ? 'Dessus' : NAMES[end]
   const heights = (id: Id) => known(find(project.levels, id)!.elevation)
   const levels = Object.values(project.levels).sort((a, b) => (heights(b.id) ?? Infinity) - (heights(a.id) ?? Infinity))
   const setOffset = (some: readonly Element[], to: Value | null, label: string) => tell(run(`${name} : ${label}`, setAll('elements', some, [end, 'offset'], to)))

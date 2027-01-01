@@ -1,4 +1,4 @@
-import { inflateSync } from 'node:zlib'
+import { lettersIn, streamAt } from './pdf-letters.ts'
 import { must } from './step.ts'
 
 /** Measures an exported drawing as one does on paper, with a ruler. Everything is in millimetres of the sheet. */
@@ -39,12 +39,10 @@ const linesOf = (spots: readonly Spot[], isClosed: boolean): Line[] =>
 /** One sheet for each page. Lines are read as they are written: in points, without any other scale. */
 export function readPdf(file: Buffer): Sheet[] {
   const text = file.toString('latin1')
+  const readable = lettersIn(file)
   return [...text.matchAll(/\/Type \/Page\b[^]*?\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\][^]*?\/Contents (\d+) 0 R/g)].map(([, width, height, contents]) => {
     const start = text.search(new RegExp(`(?:^|\\n)${contents} 0 obj\\b`))
-    const from = text.indexOf('stream', start) + 'stream'.length
-    const body = file.subarray(from + (text[from] === '\r' ? 2 : 1), text.indexOf('endstream', from))
-    const isPacked = text.slice(start, from).includes('/FlateDecode')
-    return { width: Number(width) * POINT, height: Number(height) * POINT, ...readPage((isPacked ? inflateSync(body) : body).toString('latin1')) }
+    return { width: Number(width) * POINT, height: Number(height) * POINT, ...readPage(readable(streamAt(file, text, start))) }
   })
 }
 

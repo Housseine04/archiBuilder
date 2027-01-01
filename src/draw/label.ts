@@ -1,3 +1,4 @@
+import { READABLE } from './block-parts'
 import type { Font } from './look'
 import { words, type Box } from './paper'
 import { bestPlace, placesIn } from './place'
@@ -30,7 +31,7 @@ interface Label {
 
 /** From one row to the next, as a part of the size. */
 const LINE = 1.25
-/** Smaller letters, down to 1.7 mm for the area of a room. */
+/** Smaller letters. None of the usual ones gets too small to be read. */
 const SMALLER = [{ by: 1, cost: 0 }, { by: 0.85, cost: 6 }, { by: 0.7, cost: 14 }, { by: 0.6, cost: 26 }]
 const TWO_ROWS = 4
 /** "Chambre 4" is not cut before its number. */
@@ -47,7 +48,7 @@ export function settingsOf([first, ...others]: readonly [Row, ...Row[]]): Settin
     ...(halves && isWorthIt ? [{ rows: [...halves.map((text) => ({ ...first, text })), ...others], cost: TWO_ROWS }] : []),
   ]
   return SMALLER.flatMap(({ by, cost }) => ways.map((way): Setting => {
-    const rows = way.rows.map((row) => ({ ...row, size: row.size * by }))
+    const rows = way.rows.map((row) => ({ ...row, size: Math.max(row.size * by, Math.min(row.size, READABLE)) }))
     return {
       rows, cost: way.cost + cost,
       width: Math.max(...rows.map((row) => textWidth(row.text, row.size, row))),

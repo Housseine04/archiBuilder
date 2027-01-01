@@ -179,9 +179,10 @@ describe('names of rooms without place', SLOW, () => {
     let listed = 0
     for (const storey of Object.keys(villa.storeys)) {
       const { marks, origin, title } = plan(undefined, storey, scale)
-      const walls = extent(segments(marks, 'cut').flat())
+      const circles = marks.flatMap((mark) => (mark.kind === 'arc' && mark.to - mark.from === 360 ? [mark.centre] : []))
       const numbers = marks.flatMap((mark) => (mark.kind === 'text' && mark.ink === 'text' && /^\d+$/.test(mark.text) ? [mark] : []))
-      const isInside = ({ at: [x, y] }: { at: Dot }) => x > walls.left && x < walls.right && y > walls.bottom && y < walls.top
+      // The number in a room has a circle around it, the one in the list has none.
+      const isInside = ({ at: [x, y] }: { at: Dot }) => circles.some(([cx, cy]) => Math.abs(cx - x) < 0.01 && Math.abs(cy - y) < 2)
       const [within, beside] = [numbers.filter(isInside), numbers.filter((one) => !isInside(one))]
       expect(within.map(({ text }) => text).sort(), title).toEqual(beside.map(({ text }) => text).sort())
       for (const line of beside) {

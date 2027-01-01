@@ -12,8 +12,8 @@ export interface Run {
   from: number
   offset: number
   speed: number
-  /** Names the plane that it draws. */
-  face: number
+  /** Names the plane that it draws. A side that draws none only ends what is beside it. */
+  face?: number
 }
 
 /** Sides on the same line with the same runs must be the same side. */
@@ -23,8 +23,10 @@ export interface Side {
   along: Point
   /** From the lowest to the highest. Below the first one, and always when there is none, the side stands still. */
   runs: readonly Run[]
-  /** Around an inner corner, its plane goes on below its start, to meet that of a neighbour that starts lower. */
-  reaches: boolean
+  /** Names the straight front on which it was drawn. None for an upright step. */
+  front: number | null
+  /** How long it was drawn, from its first point to its last: where two sides come to one line, the longer one goes on. */
+  span: number
 }
 
 /** Where a side starts. */
@@ -83,12 +85,18 @@ const STOPS = 20
 const isSameWay = (a: Point, b: Point) => Math.abs(cross(a, b)) < PARALLEL && dot(a, b) > 0
 const isSame = (a: State, b: State) => a.side === b.side && a.run === b.run && a.isHeld === b.isHeld
 const after = <T>(list: readonly T[], i: number) => list[(i + 1) % list.length]!
+/** The length of a side between its two neighbours, for each metre by which it is inwards of the point where they meet. 0 when it turns between them one way and then the other. */
+const widening = (before: Point, own: Point, next: Point) => {
+  const [first, second] = [cross(before, own), cross(own, next)]
+  return first * second > PARALLEL ** 2 ? dot(before, own) / first + dot(own, next) / second : 0
+}
 /** Whether a corner was between them before. */
 const wereNeighbours = (a: Stretch, b: Stretch) => a.parts.length > 0 && a.parts.at(-1)!.was.end === b.parts[0]?.was.start
 
 /** Raises the edge of a roof until nothing is left, or until a height. */
 export function rise(net: Net, outline: ReadonlyArray<readonly Corner[]>, given: readonly Side[], until = Infinity): Risen {
   const sides = [...given]
+  const order = outline.map((corners) => corners.map(({ side }) => side))
   const faces = new Map<number, Piece[]>()
   let height = Math.min(until, ...outline.flat().flatMap(({ side }) => sides[side]!.runs[0]?.from ?? []))
   let loops = outline.map((corners) => {
@@ -98,10 +106,14 @@ export function rise(net: Net, outline: ReadonlyArray<readonly Corner[]>, given:
 
   const alongOf = ({ side }: State) => sides[side]!.along
   const isFlush = (a: State, b: State) => isSameWay(alongOf(a), alongOf(b))
-  const runOf = ({ side, run }: State) => sides[side]!.runs[run]
-  const nextRunOf = ({ side, run, isHeld }: State) => (isHeld ? undefined : sides[side]!.runs[run + 1])
+  const isOneFront = (a: State, b: State) => sides[a.side]!.front !== null && sides[a.side]!.front === sides[b.side]!.front
+  const runsOf = ({ side }: State) => sides[side]!.runs
+  const runOf = (state: State) => runsOf(state)[state.run]
+  const nextRunOf = (state: State) => (state.isHeld ? undefined : runsOf(state)[state.run + 1])
   const speedOf = (state: State) => runOf(state)?.speed ?? 0
   const offsetAt = (run: Run | undefined) => (run ? run.offset + run.speed * (height - run.from) : 0)
+  const isEnd = (state: State) => runOf(state) !== undefined && runOf(state)!.face === undefined
+  const spanOf = (state: State) => (state.isHeld || runsOf(state).length === 0 ? -1 : sides[state.side]!.span)
   const placeOf = (tip: Tip, at = height) => moved(tip.at, tip.speed, at - tip.height)
 
   const surround = (state: State, from: number, to: number) => {
@@ -137,68 +149,70 @@ export function rise(net: Net, outline: ReadonlyArray<readonly Corner[]>, given:
     return state
   }
 
-  /** Two sides that come to one line go on with the slope of the faster one, so that no wall appears in the middle of a roof. */
+  /**
+   * Two planes that come to one line go on as the longer side, or as the steeper one when they are as long, so that no wall appears in
+   * the middle of a roof. What was drawn decides, and not the height.
+   */
   const taken = (stretches: Stretch[]): Stretch[] => {
     const i = stretches.findIndex((a, i) => {
       const b = after(stretches, i)
-      return isFlush(a, b) && speedOf(a) !== speedOf(b) && !wereNeighbours(a, b)
+      return isFlush(a, b) && speedOf(a) !== speedOf(b) && !isEnd(a) && !isEnd(b) && !isOneFront(a, b)
     })
     if (i < 0) return stretches
     const j = (i + 1) % stretches.length
-    const [winner, loser] = speedOf(stretches[i]!) > speedOf(stretches[j]!) ? [i, j] : [j, i]
+    const [a, b] = [stretches[i]!, stretches[j]!]
+    const gap = spanOf(a) - spanOf(b)
+    const [winner, loser] = (Math.abs(gap) > SAME ? gap > 0 : speedOf(a) < speedOf(b)) ? [i, j] : [j, i]
     const { side, run, isHeld } = stretches[winner]!
     return taken(joined(stretches.with(loser, { ...stretches[loser]!, side, run, isHeld })))
   }
 
-  /** Two sides that were drawn on one line and have different slopes are kept apart by an upright step. */
+  /** Other sides on one line that do not go at the same pace are kept apart by an upright step, and those of one front when they ever will. */
   const stepped = (here: Net, stretches: Stretch[]): Stretch[] => stretches.flatMap((a, i) => {
     const b = after(stretches, i)
-    if (!isFlush(a, b) || speedOf(a) === speedOf(b)) return [a]
+    const isApart = speedOf(a) !== speedOf(b) || (isOneFront(a, b) && runsOf(a).at(-1)?.from !== runsOf(b).at(-1)?.from)
+    if (!isApart || !(isFlush(a, b) || isOneFront(a, b))) return [a]
     const inwards = leftOf(alongOf(a))
     const along: Point = speedOf(a) > speedOf(b) ? [-inwards[0], -inwards[1]] : inwards
-    const side = sides.push({ at: here.points[a.to]!, along, runs: [], reaches: false }) - 1
+    const side = sides.push({ at: here.points[a.to]!, along, runs: [], front: null, span: 0 }) - 1
     return [a, { side, run: -1, isHeld: true, from: a.to, to: a.to, parts: [] }]
   })
 
-  /** At an inner corner, the plane of a side that starts higher goes on below, over the edge of the one that starts now. */
-  const reaching = (here: Net, stretches: Stretch[]): Stretch[] => stretches.flatMap((own, i) => {
-    const { side, run, parts } = own
-    if (run !== 0 || !sides[side]!.reaches || !parts.every(({ was }) => was.side === side && was.run === -1 && !was.isHeld)) return [own]
-    const held: State = { side, run: -1, isHeld: true }
-    let [low, high, middle] = [[] as Stretch[], [] as Stretch[], own]
-    for (const isAfter of [true, false]) {
-      const other = isAfter ? after(stretches, i) : stretches.at(i - 1)!
-      const [first] = sides[other.side]!.runs
-      const turn = cross(alongOf(own), alongOf(other)) * (isAfter ? 1 : -1)
-      if (other.run !== -1 || other.isHeld || !first || first.from <= height + LEVEL || !sides[other.side]!.reaches || turn > -PARALLEL) continue
-      const corner = here.points[isAfter ? own.to : own.from]!
-      const at = moved(corner, meeting(own, other, 0, offsetAt(first)))
-      const covered = dot(minus(at, corner), alongOf(own)) * (isAfter ? -1 : 1)
-      const room = dot(minus(here.points[middle.to]!, here.points[middle.from]!), alongOf(own))
-      if (covered < 2 * SAME || covered > room - 10 * SAME) continue
-      const spot = here.id(at)
-      const [before, next] = divided(here, middle, spot)
-      const early: Stretch = { side: other.side, run: 0, isHeld: false, from: spot, to: spot, parts: [] }
-      if (isAfter) [middle, high] = [before, [early, { ...next, ...held }]]
-      else [low, middle] = [[{ ...before, ...held }, early], next]
-    }
-    return [...low, middle, ...high]
-  })
-
-  const divided = (here: Net, stretch: Stretch, spot: number): [Stretch, Stretch] => {
-    const along = alongOf(stretch)
-    const place = (one: number) => dot(here.points[one]!, along)
-    const [before, next]: [Part[], Part[]] = [[], []]
-    for (const part of stretch.parts) {
-      if (part.to === spot || place(part.to) < place(spot)) before.push(part)
-      else if (part.from === spot || place(part.from) > place(spot)) next.push(part)
-      else {
-        before.push({ ...part, to: spot })
-        next.push({ ...part, from: spot })
+  /**
+   * Sides that had disappeared before they did all that they do. They come back at the corner of their neighbours when it has passed them:
+   * a half hip over a ridge, or the eaves of a short side whose plane does not reach them.
+   */
+  const waiting = new Set<number>()
+  const entering = (before: State, next: State): number[] => [...waiting].filter((own) => order.some((ring) => {
+    const place = ring.indexOf(own)
+    const seen = (step: number) => {
+      for (let i = 1; i < ring.length; i++) {
+        const side = ring.at((place + step * i) % ring.length)!
+        if (!waiting.has(side)) return side
       }
+      return undefined
     }
-    return [{ ...stretch, to: spot, parts: before }, { ...stretch, from: spot, parts: next }]
+    return place >= 0 && seen(-1) === before.side && seen(1) === next.side
+  }))
+  /** How long a side is between two others that meet at a tip, and how fast it gets longer. It is negative as long as it is not there. */
+  const lengthOf = (own: number, run: Run, before: State, next: State, tip: Tip) => {
+    const { at, along } = sides[own]!
+    const inwards = leftOf(along)
+    const widens = widening(alongOf(before), along, alongOf(next))
+    return { length: widens * (offsetAt(run) - dot(minus(placeOf(tip), at), inwards)), growth: widens * (run.speed - dot(tip.speed, inwards)) }
   }
+  const back = (here: Net, stretches: Stretch[]): Stretch[] => (waiting.size === 0 ? stretches : stretches.flatMap((a, i) => {
+    const b = after(stretches, i)
+    const own = entering(a, b).find((side) => {
+      const run = runOf(started({ side, run: -1, isHeld: false }))
+      if (!run) return false
+      const { length, growth } = lengthOf(side, run, a, b, tipAt(here.points[a.to]!, a, b))
+      return growth > 0 && length > -SAME
+    })
+    if (own === undefined) return [a]
+    waiting.delete(own)
+    return [a, { ...started({ side: own, run: -1, isHeld: false }), from: a.to, to: a.to, parts: [] }]
+  }))
 
   /** Brings the sides to the present height: joins those that met, and starts those whose slope begins or changes here. */
   const settle = () => {
@@ -214,7 +228,7 @@ export function rise(net: Net, outline: ReadonlyArray<readonly Corner[]>, given:
     const staying = new Set<Tip>()
     const settled = trace(here.points, kept).map((loop) => {
       const own = loop.map((part): Stretch => ({ from: part.from, to: part.to, parts: [part], ...started(part.was) }))
-      const stretches = reaching(here, stepped(here, taken(joined(own))))
+      const stretches = back(here, stepped(here, taken(joined(own))))
       for (const stretch of stretches) {
         for (const { was, from, to } of stretch.parts) {
           if (runOf(was) === runOf(stretch)) continue
@@ -233,6 +247,8 @@ export function rise(net: Net, outline: ReadonlyArray<readonly Corner[]>, given:
     for (const loop of loops) {
       for (const [i, edge] of loop.entries()) if (!staying.has(edge.end)) finish(edge.end, edge, after(loop, i), point(spots.get(edge.end)!))
     }
+    const present = new Set(settled.flat().map(({ side }) => side))
+    for (const { side } of loops.flat()) if (!present.has(side) && (sides[side]!.runs.at(-1)?.from ?? -Infinity) > height + LEVEL) waiting.add(side)
     loops = settled
   }
 
@@ -248,6 +264,13 @@ export function rise(net: Net, outline: ReadonlyArray<readonly Corner[]>, given:
     for (const loop of loops) {
       for (const [i, before] of loop.entries()) {
         const next = after(loop, i)
+        for (const own of waiting.size > 0 ? entering(before, next) : []) {
+          for (const [k, run] of sides[own]!.runs.entries()) {
+            const { length, growth } = lengthOf(own, run, before, next, before.end)
+            const at = Math.max(height, run.from, growth > 0 ? height - length / growth : Infinity)
+            if (at < (sides[own]!.runs[k + 1]?.from ?? Infinity)) stop = Math.min(stop, at)
+          }
+        }
         if (cross(alongOf(before), alongOf(next)) > PARALLEL) continue
         const tip = before.end
         for (const edge of edges) {

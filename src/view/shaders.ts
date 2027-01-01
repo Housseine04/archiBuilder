@@ -275,25 +275,48 @@ void main() {
 export const ground = {
   vertex: /* glsl */`
 varying vec3 vWorld;
+varying vec3 vNormal;
 void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
   vWorld = world.xyz;
+  vNormal = normal;
   gl_Position = projectionMatrix * viewMatrix * world;
 }
 `,
   fragment: /* glsl */`
 varying vec3 vWorld;
-${film}${sky}${light}
+varying vec3 vNormal;
+${cut}${film}${sky}${light}
 uniform vec3 uGroundColour;
+uniform vec3 uSoilColour;
 /** Where the ground starts to melt into the horizon, and where it is gone. */
 uniform vec2 uGroundEnd;
 
 void main() {
-  vec3 up = vec3(0.0, 0.0, 1.0);
+  HIDE_CUT
+  vec3 n = normalize(vNormal);
   vec3 v = normalize(cameraPosition - vWorld);
   float away = smoothstep(uGroundEnd.x, uGroundEnd.y, distance(vWorld.xy, uSkyBall[0].xy));
-  vec3 near = shade(uGroundColour, 0.95, 0.0, vWorld, up, up, v, skySeen(vWorld, up));
-  gl_FragColor = vec4(film(mix(near, uHorizon, away)), 1.0);
+  // Where it was dug upright, the earth itself is seen.
+  vec3 colour = mix(uSoilColour, uGroundColour, smoothstep(0.1, 0.3, n.z));
+  vec3 near = shade(colour, 0.95, 0.0, vWorld, n, n, v, skySeen(vWorld, n));
+  gl_FragColor = vec4(film(mix(near, uHorizon, away)), kept);
+}
+`,
+}
+
+/** The cut face of the earth: one tone, which melts away at both ends like the ground over it. */
+export const soil = {
+  vertex: ground.vertex,
+  fragment: /* glsl */`
+varying vec3 vWorld;
+${film}
+uniform vec3 uTone;
+uniform vec3 uHorizon;
+uniform vec4 uSkyBall[${SKY}];
+uniform vec2 uGroundEnd;
+void main() {
+  gl_FragColor = vec4(mix(uTone, film(uHorizon), smoothstep(uGroundEnd.x, uGroundEnd.y, distance(vWorld.xy, uSkyBall[0].xy))), 1.0);
 }
 `,
 }
@@ -382,18 +405,25 @@ void main() {
 /** Writes no colour: only how far things are, or how many surfaces lie in front. */
 export const shape = {
   vertex: /* glsl */`
-varying vec3 vWorld;
+varying vec3 vMiddle;
+centroid varying vec3 vInside;
 void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
-  vWorld = world.xyz;
+  vMiddle = vInside = world.xyz;
   gl_Position = projectionMatrix * viewMatrix * world;
 }
 `,
   fragment: /* glsl */`
-varying vec3 vWorld;
+/** In the middle of the pixel, and where the face covers it. */
+varying vec3 vMiddle;
+centroid varying vec3 vInside;
+vec3 vWorld;
 ${cut}
 uniform vec4 uTone;
 void main() {
+  // A face seen from its edge goes metres away within one pixel, and would leave a hair beyond the cut.
+  bool isEdgeOn = distance(vMiddle, vInside) > 4.0 * min(length(dFdx(vMiddle)), length(dFdy(vMiddle)));
+  vWorld = isEdgeOn ? vInside : vMiddle;
   HIDE_CUT
   gl_FragColor = uTone * vec4(1.0, 1.0, 1.0, kept);
 }

@@ -1,7 +1,8 @@
 import { elementName, quoted, squareMetres } from './french'
-import type { Open, Outcome } from './questions'
+import type { Open, Outcome } from './open'
+import { besideOf } from './room-names'
 import type { Id, Project, Room } from './types'
-import { byId, clean, find } from './values'
+import { byId, clean } from './values'
 
 const PREFIX = 'area:'
 
@@ -26,21 +27,27 @@ export function areaQuestions(project: Project, areas: Map<Id, number | null>): 
     if (rooms.length === 0) return []
     const id = `${PREFIX}${storey.id}#${rooms.map(({ key }) => key).join('#')}`
     const details = rooms.map(({ room, area, printedArea }) =>
-      `${elementName(project, room)} fait ${squareMetres(printedArea.value)} sur la feuille et ${squareMetres(area)} au calcul`)
+      `${elementName(project, room)}${besideOf(project, room)} fait ${squareMetres(printedArea.value)} sur la feuille et ${squareMetres(area)} au calcul`)
     return [{
       question: {
         id,
         kind: 'area',
         importance: 3,
         text: `À l'étage ${quoted(storey.name)}, des surfaces écrites ne correspondent pas aux surfaces calculées : ${details.join(' ; ')}. Garder les surfaces calculées ?`,
-        candidates: rooms.flatMap(({ room, area, printedArea, calculated }) => [
-          { value: printedArea.value, origin: printedArea.origin, label: `${room.name ?? 'Pièce'} : ${squareMetres(printedArea.value)} sur la feuille` },
-          { value: calculated, origin: { kind: 'calculated' }, label: `${room.name ?? 'Pièce'} : ${squareMetres(area)} calculés` },
-        ]),
+        candidates: rooms.flatMap(({ room, area, printedArea, calculated }) => {
+          const name = `${room.name ?? 'Pièce'}${besideOf(project, room)}`
+          return [
+            { value: printedArea.value, origin: printedArea.origin, label: `${name} : ${squareMetres(printedArea.value)} sur la feuille` },
+            { value: calculated, origin: { kind: 'calculated' as const }, label: `${name} : ${squareMetres(area)} calculés` },
+          ]
+        }),
         difference: clean(Math.max(...rooms.map(({ printedArea, calculated }) => Math.abs(printedArea.value - calculated)))),
         concerns: rooms.map(({ room }) => ({ in: 'elements', id: room.id })),
       },
-      answer: (value) => answerArea(project, id, value),
+      options: () => [],
+      answer: (value): Outcome => (value === 'keep'
+        ? { writes: [], settle: rooms.map(({ key }) => PREFIX + key) }
+        : { refused: 'Une surface est toujours calculée : corrigez les murs, ou gardez la surface calculée.' }),
     } satisfies Open]
   })
 }
@@ -48,15 +55,10 @@ export function areaQuestions(project: Project, areas: Map<Id, number | null>): 
 export const isAreaQuestion = (id: Id) => id.startsWith(PREFIX)
 
 /** The core does not calculate the areas, so the question carries them in its id: storey#room=printed/calculated#… */
-export function answerArea(project: Project, id: Id, value: number | 'keep'): Outcome {
-  const [storey, ...keys] = id.slice(PREFIX.length).split('#')
-  const isAsked = keys.length > 0 && keys.every((key) => {
-    const [room = '', printed, calculated] = key.split(/[=/]/)
-    const element = find(project.elements, room)
-    return element?.type === 'room' && element.storey === storey && element.printedArea?.value === Number(printed)
-      && isFar(project, Number(printed), Number(calculated))
-  })
-  if (!isAsked) return { refused: "Cette question n'existe plus." }
-  if (value !== 'keep') return { refused: 'Une surface est toujours calculée : corrigez les murs, ou gardez la surface calculée.' }
-  return { writes: [], settle: keys.map((key) => PREFIX + key) }
+export function areaQuestion(project: Project, id: Id): Open | undefined {
+  const areas = new Map(id.slice(PREFIX.length).split('#').slice(1).map((key) => {
+    const [room = '', , calculated] = key.split(/[=/]/)
+    return [room, Number(calculated)]
+  }))
+  return areaQuestions(project, areas).find(({ question }) => question.id === id)
 }

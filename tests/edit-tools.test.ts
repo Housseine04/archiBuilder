@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { modelOf } from '../src/library'
-import { analyse, type Command, type Item, type Opening, type Point, type Railing, type Slab, type Stair } from '../src/project'
+import { analyse, type Command, type Footing, type Item, type Opening, type Point, type Railing, type Roof, type Slab, type Stair } from '../src/project'
 import type { Choices } from '../src/edit/types'
 import { BOX, FACADE, given, openingAt, roomAt, site, slabAt, unknown, wallAt, type Site } from './edit-hand'
 
@@ -285,6 +285,37 @@ describe('floors and roofs', () => {
     hand.tap([3, 3])
     hand.board.remove()
     expect(hand.all('slab')).toEqual([])
+  })
+
+  test('what is said of the sides of a roof stays on them when a hole before them is filled', () => {
+    const hole = (x: number) => ({ points: [[x, 1], [x + 1, 1], [x + 1, 2], [x, 2]] })
+    const roof = {
+      id: 'roof', type: 'roof', storey: 'ground', outline: { points: [[0, 0], [9, 0], [9, 4], [0, 4]] }, holes: [hole(1), hole(4), hole(7)], assembly: 'floor', top: { level: 'L1' },
+      // The sides of the outline are 0 to 3, those of the holes 4 to 7, 8 to 11 and 12 to 15.
+      slopes: { 0: given(30), 8: given(20), 13: given(10) }, sides: { 9: { overhang: given(0.1) }, 12: { overhang: given(0.2) } },
+      openings: [{ id: 'sky', kind: 'window', side: 13, position: given(0.1), up: given(0.1), width: given(0.3), length: given(0.3) }],
+    }
+    const hand = site([{ do: 'add', to: 'elements', entry: roof }])
+    hand.board.select(['roof'])
+    hand.tap([4.5, 1.5])
+    expect(hand.board.state().hole).toBe(1)
+    expect(hand.board.remove()).toBeNull()
+    expect(hand.element<Roof>('roof')).toMatchObject({ holes: [hole(1), hole(7)], openings: [{ id: 'sky', side: 9 }] })
+    // What the filled hole had is gone with it, and the last hole is now counted from 8.
+    expect(hand.element<Roof>('roof').slopes).toEqual({ 0: given(30), 9: given(10) })
+    expect(hand.element<Roof>('roof').sides).toEqual({ 8: { overhang: given(0.2) } })
+  })
+
+  test('the hole of a footing is filled too', () => {
+    const points = [[1, 1], [2, 1], [2, 2], [1, 2]]
+    const hand = site([{ do: 'add', to: 'elements', entry: { id: 'base', type: 'footing', storey: 'ground', outline: { points: [[0, 0], [6, 0], [6, 4], [0, 4]] }, holes: [{ points }], top: { level: 'L0' }, depth: given(0.5) } }])
+    hand.board.select(['base'])
+    expect(hand.hint().text).toBe('Tirez pour déplacer, tirez un point, ou touchez un trou pour le choisir.')
+    hand.tap([1.5, 1.5])
+    expect(hand.hint().text).toBe('Le trou est choisi : « Supprimer » ne retire que lui.')
+    hand.board.remove()
+    expect(hand.element<Footing>('base').holes).toEqual([])
+    expect(hand.steps()).toEqual(['Supprimer le trou'])
   })
 
   test('a roof has no slope that nobody gave', () => {

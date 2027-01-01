@@ -5,18 +5,18 @@ import { cleaned, cross, dot, meet, minus, plus, towards, turned, wholeTurn } fr
 /** What is made of points, without the walls, whose corners depend on each other, and the openings, which only have a place on a wall. */
 export type Shaped = Exclude<Element, { type: 'wall' | 'opening' | 'room' | 'item' }>
 
-export const isShaped = (element: Element): element is Shaped => 'outline' in element || element.type === 'stair' || element.type === 'railing'
+export const isShaped = (element: Element): element is Shaped => 'outline' in element || element.type === 'stair' || element.type === 'railing' || element.type === 'limit'
 
 /** The lines of an element, its outline first and then its holes. */
 export function ringsOf(element: Shaped): Path[] {
   if ('path' in element) return [element.path]
-  return 'holes' in element ? [element.outline, ...element.holes] : [element.outline]
+  return 'holes' in element ? [element.outline, ...(element.holes ?? [])] : [element.outline]
 }
 
 export function withRing<T extends Shaped>(element: T, ring: number, path: Path): T {
   if ('path' in element) return { ...element, path }
   if (ring === 0) return { ...element, outline: path }
-  return 'holes' in element ? { ...element, holes: element.holes.map((hole, i) => (i === ring - 1 ? path : hole)) } : element
+  return 'holes' in element ? { ...element, holes: element.holes?.map((hole, i) => (i === ring - 1 ? path : hole)) } : element
 }
 
 export const isClosed = (element: Shaped): boolean => 'outline' in element
@@ -28,7 +28,7 @@ function remade<T extends Element>(element: T, map: (at: Point) => Point): T {
   if (element.type === 'opening') return element
   if ('at' in element) return { ...element, at: cleaned(map((element as Room | Item).at)) }
   if ('path' in element) return { ...element, path: mapped(element.path, map) }
-  return { ...element, outline: mapped(element.outline, map), ...('holes' in element && { holes: element.holes.map((hole) => mapped(hole, map)) }) }
+  return { ...element, outline: mapped(element.outline, map), ...('holes' in element && { holes: element.holes?.map((hole) => mapped(hole, map)) }) }
 }
 
 export const shifted = <T extends Element>(element: T, by: Point): T => remade(element, (at) => plus(at, by))

@@ -1,4 +1,5 @@
 import type { Id, Point, Surroundings } from '../core/types'
+import type { Land } from '../ground'
 import type { Polygon } from '../plan/polygon'
 import type { Globe } from './frame'
 
@@ -112,6 +113,8 @@ export interface AroundModel {
   relief: Mesh
   /** Heights of the ground from level 0.00, at the crossings of the relief: see `groundUnder` in model/under.ts. */
   levels: { across: number; heights: Float32Array }
+  /** The land that counts in their place, inside its outline. */
+  land: LandShape | null
   ground: GroundPicture
   /** Middle in plan and radius of what is shown: it melts into the horizon near the edge. */
   centre: Point
@@ -123,7 +126,10 @@ export interface AroundModel {
   counts: Record<HeightFrom, number>
 }
 
-/** What a model is made from. */
+/** The land that the architect drew, as `heightOfLand` of src/ground reads it. */
+export type LandShape = Pick<Land, 'outline' | 'surface' | 'level' | 'foot'>
+
+/** What a model is made from: see `orderOf`. */
 export interface ModelOrder {
   around: Surroundings
   north: number
@@ -131,6 +137,8 @@ export interface ModelOrder {
   footprint: Polygon[]
   /** With storeys below the ground, nothing closes the cut. */
   hasBasement: boolean
+  /** Inside its outline the relief of the maps is cut out, and everything stands on this land. */
+  land?: LandShape
 }
 
 /** Why there is no model yet. */

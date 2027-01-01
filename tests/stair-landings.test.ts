@@ -157,12 +157,12 @@ describe('on the drawings', () => {
   })
 
   test('the plan cuts the stair 1,20 m above its floor', () => {
-    // 1.20 / 0.1875 = 6.4 risers, so 6.4 × 0.28 = 1.792 m from the start. The rest is dashed.
+    // 1.20 / 0.1875 = 6.4 risers, so 6.4 × 0.28 = 1.792 m from the start, where the break line stands. The rest is dashed.
     const plan = drawn(planDrawing(house, 'ground'))
     const cut = segmentsOf(plan, 'edge').filter(([a, b]) => Math.abs(a[1] - 1.792) < 1e-5 && Math.abs(b[1] - 1.792) < 1e-5)
     expect(cut.length).toBeGreaterThan(0)
     const dashed = segmentsOf(plan, 'above').filter(isFlat)
-    expect(placesOf(dashed, 'left')).toEqual([1.792, 1.96].map((y) => expect.closeTo(y, 5)))
+    expect(placesOf(dashed, 'left')).toEqual([expect.closeTo(1.96, 5)])
     expect(placesOf(dashed, 'right')).toHaveLength(8)
   })
 

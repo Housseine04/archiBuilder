@@ -3,17 +3,13 @@ import { partsOf } from '../draw/region'
 import type { Polygon } from '../plan/polygon'
 import { STEP } from './constants'
 import { heightOn } from './plane'
+import { levelAt, levelled, SAME, stopsOf, type Slope } from './strips'
 import { landAlong, type Stretch } from './surface'
 import type { Cut, GroundLine, Plane, Terrain } from './types'
 
-/** Distances along a line closer than this are one, in metres. */
-const SAME = 1e-6
-
 /** Where a line in plan goes through an upright prism, with the height of its bottom at both ends. */
-export interface Crossed<T> {
+export interface Crossed<T> extends Slope {
   of: T
-  from: readonly [distance: number, height: number]
-  to: readonly [distance: number, height: number]
 }
 
 export function crossedBy<T extends { polygon: Polygon; bottom: Plane }>(all: readonly T[], from: Point, to: Point): Crossed<T>[] {
@@ -22,13 +18,6 @@ export function crossedBy<T extends { polygon: Polygon; bottom: Plane }>(all: re
     return { of: one, from: end(part[0]!), to: end(part.at(-1)!) }
   }))
 }
-
-interface Slope {
-  from: readonly [number, number]
-  to: readonly [number, number]
-}
-
-export const levelAt = ({ from: [a, za], to: [b, zb] }: Slope, distance: number) => za + ((zb - za) * (distance - a)) / (b - a)
 
 /** A part of what one sees from above along a line. `built` is the building, or the ground under it. */
 export interface Top {
@@ -58,21 +47,12 @@ export function lowestAt<T extends { cut: Cut; low: number }>(land: number, here
 export function topAlong(terrain: Terrain, from: Point, to: Point): { top: Top[]; land: Stretch[]; cuts: Crossed<Cut>[] } {
   const land = landAlong(terrain.surface, from, to)
   const cuts = crossedBy(terrain.cuts, from, to)
-  const highs = cuts.filter(({ of }) => of.high !== Infinity).map(({ of: { high }, from, to }): Slope => ({ from: [from[0], high], to: [to[0], high] }))
-  const slopes: Slope[] = [...land, ...cuts, ...highs]
-  const stops = slopes.flatMap(({ from, to }) => [from[0], to[0]])
-  slopes.forEach((one, i) => slopes.slice(i + 1).forEach((other) => {
-    const [start, end] = [Math.max(one.from[0], other.from[0]), Math.min(one.to[0], other.to[0])]
-    if (end - start < SAME) return
-    const [a, b] = [levelAt(one, start) - levelAt(other, start), levelAt(one, end) - levelAt(other, end)]
-    if (a * b < 0) stops.push(start + ((end - start) * a) / (a - b))
-  }))
-  const length = Math.hypot(to[0] - from[0], to[1] - from[1])
-  const sorted = [...new Set(stops)].filter((at) => at >= 0 && at <= length).sort((a, b) => a - b).filter((at, i, all) => i === 0 || at - all[i - 1]! > SAME)
+  const highs = cuts.filter(({ of }) => of.high !== Infinity).map((cut) => levelled(cut, cut.of.high))
+  const stops = stopsOf([...land, ...cuts, ...highs])
 
   const top: Top[] = []
-  for (let i = 1; i < sorted.length; i++) {
-    const [start, end] = [sorted[i - 1]!, sorted[i]!]
+  for (let i = 1; i < stops.length; i++) {
+    const [start, end] = [stops[i - 1]!, stops[i]!]
     const middle = (start + end) / 2
     const around = <T extends Slope>(all: readonly T[]) => all.filter((one) => one.from[0] < middle && one.to[0] > middle)
     const [own] = around(land)

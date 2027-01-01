@@ -2,7 +2,7 @@ import { resolve } from '../../core/values'
 import type { Element, Item, Opening, Point, Wall } from '../../core/types'
 import { given } from '../change'
 import { measure } from '../ghost'
-import { MOST_SIDES } from '../limits'
+import { FINEST, MOST_SIDES } from '../limits'
 import { freeAround, openingProblem } from '../openings'
 import { dot, from as going, gap, minus, plus, times, towards, wholeTurn } from '../plane'
 import { pointOn, sidesOfWall, type Scene } from '../scene'
@@ -10,7 +10,7 @@ import { sidesSeen } from '../seen'
 import type { Entry, Overlay, Typed } from '../types'
 import { clearancesOf, spacesBeside } from './items'
 import { isClosed, rectangleOf, ringsOf, withRing, withSide, type Shaped } from './rings'
-import { pullSides, stretch, wallProblem, withOpenings } from './walls'
+import { pullSides, stopsAt, stretch, wallProblem, withOpenings } from './walls'
 
 /** What is written beside an element, and what can be typed for it. */
 export interface Figures {
@@ -20,12 +20,13 @@ export interface Figures {
 
 const NONE: Figures = { marks: [], entries: [] }
 const NEGATIVE = 'Il faut une distance positive.'
+const STOPPED = "Ce mur s'arrête contre un autre mur. Déplacez cet autre mur pour l'allonger."
 const ZERO = 'Il faut une longueur supérieure à zéro.'
 
-/** The figures of an element as it is, or as it will be. */
-export function figuresOf(scene: Scene, element: Element): Figures {
+/** The figures of an element as it is, or as it will be with others that change with it. */
+export function figuresOf(scene: Scene, element: Element, changed: readonly Element[] = [element]): Figures {
   switch (element.type) {
-    case 'wall': return wallFigures(scene, element)
+    case 'wall': return wallFigures(scene, element, changed.filter((one) => one.type === 'wall'))
     case 'opening': return openingFigures(scene, element)
     case 'item': return itemFigures(scene, element)
     case 'room': return NONE
@@ -40,7 +41,7 @@ export function typedOn(scene: Scene, element: Element, { field, value, stays }:
     case 'wall': {
       if (value <= 0) return ZERO
       const walls = field.startsWith('aside') ? wallAside(scene, element, index, value) : wallOfLength(scene, element, index, value, stays)
-      return wallProblem(scene, walls, true) ?? withOpenings(scene, walls)
+      return typeof walls === 'string' ? walls : wallProblem(scene, walls, true) ?? withOpenings(scene, walls)
     }
     case 'opening': return typedOpening(scene, element, field, value)
     case 'item': {
@@ -63,8 +64,8 @@ function lengths(sides: ReadonlyArray<{ from: Point; to: Point }>, label: string
   }
 }
 
-function wallFigures(scene: Scene, wall: Wall): Figures {
-  const sides = sidesSeen(scene, wall)
+function wallFigures(scene: Scene, wall: Wall, changed: readonly Wall[]): Figures {
+  const sides = sidesSeen(scene, wall, changed)
   const { marks, entries } = lengths(sides, 'Longueur du mur')
   const beside = asideFigures(scene, wall)
   return {
@@ -90,9 +91,13 @@ export function endThatStays(scene: Scene, element: Element, { field, stays }: T
   return side ? (stays === 'end' ? side.to : side.from) : null
 }
 
-function wallOfLength(scene: Scene, wall: Wall, index: number, value: number, stays: Typed['stays']): Wall[] {
+function wallOfLength(scene: Scene, wall: Wall, index: number, value: number, stays: Typed['stays']): Wall[] | string {
   const [side, seen] = [sidesOfWall(wall)[index]!, sidesSeen(scene, wall)[index]!]
-  return stretch(scene, side, value + gap(side.from, side.to) - gap(seen.from, seen.to), stays)
+  const [length, hidden] = [gap(seen.from, seen.to), { start: dot(minus(seen.from, side.from), side.direction), end: dot(minus(side.to, seen.to), side.direction) }]
+  const isStopped = stopsAt(scene, side, stays === 'end' ? 'start' : 'end')
+  if (isStopped && value > length + FINEST) return STOPPED
+  // The end that leaves the wall against which it stood takes nothing of it along.
+  return stretch(scene, side, value + (isStopped ? hidden[stays ?? 'start'] : hidden.start + hidden.end), stays)
 }
 
 /** The same wall, further from the one that it faces or closer to it. Under the hand, it may already be aside from its place. */

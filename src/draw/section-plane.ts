@@ -1,7 +1,6 @@
 import type { Id, Point, Project, SectionLine } from '../core/types'
-import { find, heightOf } from '../core/values'
 import type { Polygon } from '../plan'
-import { placedWalls } from '../shapes/storeys'
+import { standingWalls } from '../shapes/storeys'
 import { across, type View } from './faces'
 import { line } from './paper'
 import { partsOf } from './region'
@@ -32,17 +31,16 @@ const rectangle = ([from, to]: Span, low: number, high: number): Polygon => ({ o
 
 /** The air gaps of the walls that are cut. Nothing is seen through them: they are closed further along the wall. */
 export function cavities(project: Project, section: SectionLine, view: View): Polygon[] {
-  return Object.keys(project.storeys).flatMap((storey) => [...placedWalls(project, storey)].flatMap(([id, { shape }]) => {
-    const wall = find(project.elements, id)
-    if (wall?.type !== 'wall' || !shape.ok) return []
-    const [base, top] = [heightOf(project, wall.base), heightOf(project, wall.top)]
-    if (base === undefined || top === undefined) return []
-    const gaps = shape.layers.filter(({ layer }) => layer.role === 'cavity').flatMap(({ polygon }) => crossed(section, view, polygon))
+  return Object.keys(project.storeys).flatMap((storey) => standingWalls(project, storey)).flatMap(({ layers, openings, base, low, high }) => {
+    const gaps = layers.filter(({ layer }) => layer.role === 'cavity').flatMap(({ polygon }) => crossed(section, view, polygon))
     if (gaps.length === 0) return []
-    const holes = shape.openings.filter(({ polygon }) => crossed(section, view, polygon).length > 0).sort((a, b) => a.sill - b.sill)
-    const [starts, ends] = [[base, ...holes.map(({ head }) => base + head)], [...holes.map(({ sill }) => base + sill), top]]
-    return gaps.flatMap((gap) => starts.flatMap((low, i) => (ends[i]! > low ? [rectangle(gap, low, ends[i]!)] : [])))
-  }))
+    const holes = openings.filter(({ polygon }) => crossed(section, view, polygon).length > 0).sort((a, b) => a.sill - b.sill)
+    const [starts, ends] = [[low, ...holes.map(({ head }) => base + head)], [...holes.map(({ sill }) => base + sill), high]]
+    return gaps.flatMap((gap) => starts.flatMap((start, i) => {
+      const [from, to] = [Math.max(low, start), Math.min(high, ends[i]!)]
+      return to > from ? [rectangle(gap, from, to)] : []
+    }))
+  })
 }
 
 /** The outline of openings that cannot be cut yet, where the plane goes through them. */

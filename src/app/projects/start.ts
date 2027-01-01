@@ -3,7 +3,7 @@ import type { Command, DrawingStyle, Id, Param, Project } from '../../core/types
 import { find } from '../../core/values'
 import { startProject } from '../../edit/start'
 import type { StartAnswers } from '../../edit/types'
-import { keptFrom } from '../plans/styles'
+import { keptFrom, tidied } from '../plans/styles'
 import { given } from '../sharing'
 import { draftOf, settingsOf, type SettingsDraft } from './settings-fields'
 
@@ -70,7 +70,7 @@ export function started(id: Id, draft: StartDraft, earlier: Project | null, styl
     assemblies: earlier ? [] : USES.map(({ use, name }) => ({ use, name, thickness: valueOf(draft.thicknesses[use]) })),
     finishes: [],
   })
-  const drawn = earlier ? earlier.settings.style && keptFrom(earlier.settings.style).style : style
+  const drawn = earlier ? earlier.settings.style && tidied(keptFrom(earlier.settings.style).style) : style
   const taken: Command[] = [...(drawn ? [{ do: 'settings', field: ['style'], to: drawn } as const] : []), ...(earlier ? takenOver(project, earlier) : [])]
   const result = taken.length > 0 ? apply(project, taken, 'architect') : null
   if (result && !result.ok) return result.reason

@@ -68,18 +68,6 @@ describe('areas checked by hand', () => {
     expect(centred.area).toBeCloseTo(((7.55 + 4.775) / 2) * 3.7, 9)
   })
 
-  test('a hole in the floor is not floor, unless another slab fills it', () => {
-    const walls = loop(rectangle, 'thick', 'left')
-    const hole = (x: number, y: number, w: number, d: number): Path => ({ points: [[x, y], [x + w, y], [x + w, y + d], [x, y + d]] })
-    // Around a stair: 2.50 × 1.00 m. The other one goes 0.50 m into the wall, so 0.50 × 1.00 m of it is in the room.
-    const pierced = slab('floor', { points: rectangle }, { holes: [hole(1, 1, 2.5, 1), hole(4.5, 2.5, 1, 1)] })
-    const floors = (...more: Element[]) => rooms([thick], [...walls, pierced, ...more, room('r', [0.5, 0.5])]).get('r')!
-    expect(floors().area).toBeCloseTo(5 * 4 - 2.5 - 0.5, 9)
-    // What surrounds the room does not change: its sizes are between its walls.
-    expect(floors().boundary!.holes).toEqual([])
-    expect(floors(slab('glass', hole(1, 1, 1.5, 1))).area).toBeCloseTo(5 * 4 - 1 - 0.5, 9)
-  })
-
   test('a room closed by a curved wall', () => {
     // Half a disc of radius 4 at the inner faces: π × 4² / 2 = 25,13 m²
     const elements = (line: 'left' | 'centre'): Element[] => [

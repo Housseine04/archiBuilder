@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { DrawingStyle, Id } from '../../core/types'
 import { useDesk, useShelf, useWorkshop } from '../context'
+import { PresentationSwitch } from '../details/presentation'
 import { Choice } from '../parts/choice'
 import { Icon } from '../parts/icons'
 import { useRefusal } from '../parts/refusal'
@@ -9,7 +10,7 @@ import { SheetView } from './sheet-view'
 import { groupsOf, useSheets, type DrawingId } from './sheets'
 import { StyleChoices } from './style-choices'
 import { StylePicture } from './style-picture'
-import { hasManner, isKept, keptFrom, keptStyle, READY, tidied, withKept, withManner } from './styles'
+import { hasManner, hasStyle, isKept, keptFrom, keptStyle, READY, tidied, withKept, withManner, withoutStyle } from './styles'
 import './style.css'
 
 const KINDS: Record<string, string> = { Plans: 'Plan', Coupes: 'Coupe', Façades: 'Façade' }
@@ -29,8 +30,8 @@ export function StyleView({ from, onDraw, onClose }: { from: DrawingId; onDraw(s
   const open = (groups.find(({ name }) => name === kind) ?? groups[0])?.ids[0] ?? from
   const known = useSheets(groups, open).get(open)
 
-  function change(next: DrawingStyle | undefined): string | null {
-    const to = next && tidied(next)
+  function change(next: DrawingStyle): string | null {
+    const to = tidied(next)
     if (JSON.stringify(to) === JSON.stringify(style)) return null
     const reason = desk.run('Style des dessins', [{ do: 'settings', field: ['style'], to }])
     tell(reason)
@@ -50,6 +51,7 @@ export function StyleView({ from, onDraw, onClose }: { from: DrawingId; onDraw(s
           <h2>Style des dessins</h2>
         </header>
         <div className="style-body">
+          <PresentationSwitch project={project} run={desk.run} />
           <div className="style-ready" role="group" aria-label="Styles prêts">
             {tiles.map(({ name, style: shown, isOn, to }) => (
               <button key={name} type="button" aria-pressed={isOn} onClick={() => change(to)}><StylePicture style={shown} shown="room" /><span>{name}</span></button>
@@ -57,10 +59,10 @@ export function StyleView({ from, onDraw, onClose }: { from: DrawingId; onDraw(s
           </div>
           <StyleChoices style={style ?? {}} onChange={(part) => change({ ...style, ...part })} />
         </div>
-        {style && (
+        {style && hasStyle(style) && (
           <footer>
             {refusal}
-            <button type="button" className="button" onClick={() => change(undefined)}>Revenir au style d'origine</button>
+            <button type="button" className="button" onClick={() => change(withoutStyle(style))}>Revenir au style d'origine</button>
             <button type="button" className="button" aria-pressed={isMine} onClick={() => (isMine ? shelf.forgetMine(mine!.id) : shelf.keepMine({ ...keptFrom(style), name: mine?.name ?? 'Mon style' }))}>
               {isMine ? <><Icon name="check" />Gardé pour les prochains projets</> : 'Garder pour les prochains projets'}
             </button>

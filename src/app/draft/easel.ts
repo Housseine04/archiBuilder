@@ -2,6 +2,8 @@ import type { Point } from '../../core/types'
 import type { Mark } from '../../draw/types'
 import type { Board, Touch } from '../../edit/types'
 import type { Box } from '../../plan/polygon'
+import type { Signs } from '../land/on-plan'
+import { paintSigns, signsAt, type SignPicture } from '../land/paint'
 import { createMotion, type View } from '../parts/motion'
 import { createStore, type Store } from '../store'
 import { COLOUR, EMPTY, REACH } from './constants'
@@ -37,7 +39,8 @@ export interface EaselState {
 /** The plan on the screen: what is seen of it, and the hands on it. */
 export interface Easel {
   state: Store<EaselState>
-  show(picture: Picture, below: readonly Mark[]): void
+  /** `land` is drawn under the storey. Null where there is none. */
+  show(picture: Picture, below: readonly Mark[], land: Signs | null): void
   aid(change: Partial<Aids>): void
   zoom(factor: number): void
   fit(): void
@@ -67,7 +70,8 @@ export function createEasel({ frame, plan, over }: Sheets, board: Board, before:
   const state = createStore<EaselState>({ view: before?.view ?? { x: 0, y: 0, scale: 1 }, size: { width: 0, height: 0 }, tip: null, pressed: null, isBusy: false, figures: [] })
   const aids: Aids = { isFree: false, isStraight: false, isSliding: false, hasMagnet: true, fingerDraws: false }
   const [planPen, overPen] = [plan.getContext('2d')!, over.getContext('2d')!]
-  let drawing: { batches: ReturnType<typeof batchesOf>; below: ReturnType<typeof batchesOf>; labels: readonly Label[] } | null = null
+  let drawing: { batches: ReturnType<typeof batchesOf>; below: ReturnType<typeof batchesOf>; labels: readonly Label[]; land: Signs | null } | null = null
+  let signs: SignPicture | null = null
   let box: Box | null = null
   let names: Name[] = []
   /** From the hand to the point of the room whose name it took, in metres. */
@@ -124,6 +128,7 @@ export function createEasel({ frame, plan, over }: Sheets, board: Board, before:
       paintGrid(planPen, view, size)
       if (drawing) {
         paintBatches(planPen, drawing.below, view, ratio, { fill: COLOUR.below })
+        if (drawing.land) paintSigns(planPen, signs = signsAt(view.scale, drawing.land, signs), view)
         paintBatches(planPen, drawing.batches, view, ratio)
         names = paintLabels(planPen, drawing.labels, view)
       }
@@ -282,9 +287,10 @@ export function createEasel({ frame, plan, over }: Sheets, board: Board, before:
 
   return {
     state,
-    show(picture, below) {
+    show(picture, below, land) {
       const isFirst = drawing === null
-      drawing = { batches: batchesOf(picture.marks), below: batchesOf(below), labels: picture.labels }
+      if (land !== drawing?.land) signs = null
+      drawing = { batches: batchesOf(picture.marks), below: batchesOf(below), labels: picture.labels, land }
       const wasEmpty = box === null
       box = picture.box
       isPlanOld = isOverOld = true

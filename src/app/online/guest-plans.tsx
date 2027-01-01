@@ -29,6 +29,7 @@ export function GuestPlans({ groups }: { groups: Group[] }) {
 
 /** Known before the drawing is made. */
 function nameOf({ storeys, sections, elevations }: Project, drawing: DrawingId): string {
+  if (drawing === 'roof-plan') return 'Plan de toiture'
   const [kind, id] = drawing.split(':') as ['plan' | 'section' | 'elevation', string]
   if (kind === 'plan') return `Plan ${storeys[id]?.name ?? ''}`
   return (kind === 'section' ? sections : elevations)[id]?.name ?? ''

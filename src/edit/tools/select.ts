@@ -11,7 +11,7 @@ import { gap, minus, nearest, plus, times } from '../plane'
 import type { Scene } from '../scene'
 import type { Bench, MakeTool, View } from '../tool'
 import type { Overlay, Touch, Typed } from '../types'
-import { theElement } from '../words'
+import { holeWords, theElement } from '../words'
 
 /** What the hand does since it touched the plan. */
 type Stroke =
@@ -61,13 +61,13 @@ export const selectTool: MakeTool = (bench) => {
         const still = endThatStays(scene, element, typed!)
         return {
           isDrawing: false, hovered: null, entries: figures.entries, hint: 'Validez pour garder ce qui est montré.', refusal: isRefused ? ahead : undefined,
-          overlay: [...ghostsOf(scene, next), ...(isRefused ? figures : figuresOf(scene, next.find(({ id }) => id === element.id) ?? element)).marks, ...(still ? [{ kind: 'snap', at: still, to: 'end' } satisfies Overlay] : [])],
+          overlay: [...ghostsOf(scene, next), ...(isRefused ? figures : figuresOf(scene, next.find(({ id }) => id === element.id) ?? element, next)).marks, ...(still ? [{ kind: 'snap', at: still, to: 'end' } satisfies Overlay] : [])],
         }
       }
       const hovered = hand ? (under(scene, hand)[0]?.id ?? null) : null
       const figures = element ? figuresOf(scene, element) : { marks: [], entries: [] }
       return {
-        isDrawing: false, hovered, entries: figures.entries, hint: bench.hole() === null ? hintFor(element, selected) : 'La trémie est choisie : « Supprimer » ne retire qu\'elle.',
+        isDrawing: false, hovered, entries: figures.entries, hint: bench.hole() === null ? hintFor(element, selected) : holeWords(element?.type).isChosen,
         overlay: [
           ...(hovered !== null && !selected.includes(hovered) ? contourOf(scene, hovered, 'hovered') : []),
           ...figures.marks,
@@ -200,7 +200,7 @@ function within({ placed }: Scene, a: Point, b: Point): Id[] {
 function hintFor(element: Element | undefined, selected: readonly Id[]): string {
   if (selected.length === 0) return 'Touchez un élément pour le choisir, ou tracez un cadre autour de plusieurs.'
   if (!element) return 'Tirez pour déplacer.'
-  if ('holes' in element && element.holes.length > 0) return 'Tirez pour déplacer, tirez un point, ou touchez une trémie pour la choisir.'
+  if ('holes' in element && element.holes!.length > 0) return `Tirez pour déplacer, tirez un point, ou ${holeWords(element.type).choose}.`
   switch (element.type) {
     case 'wall': return 'Tirez le mur de côté, tirez un angle, ou tapez une longueur.'
     case 'opening': return 'Faites glisser le long du mur ou vers un autre mur, ou tapez une distance.'

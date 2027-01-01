@@ -1,10 +1,10 @@
 import type { Id, Point } from '../core/types'
 import { find as entryOf } from '../core/values'
+import { heightOfLand } from '../ground/at'
 import type { Shape } from '../shapes'
-import { GROUND } from '../view/constants'
 import type { Display, Mode, SavedCamera, Scene, StandardView, Viewer, Visitor } from '../view/types'
 import type { Desk } from './desk'
-import { boxOf, frameOf, joined, type Box } from './framing'
+import { boxOf, extentOf, frameOf, joined, type Box } from './framing'
 import type { SavedView } from './keep'
 import { sceneOf } from './scene'
 import type { Selection } from './selection'
@@ -19,7 +19,7 @@ export interface StageState {
   picture: 'waiting' | 'shown' | 'failed'
   /** Counts the canvases: one that failed never works again. */
   attempt: number
-  /** Around everything above the ground, or null while nothing has a volume. */
+  /** Around the building as far as one can see it, or null while nothing has a volume. */
   extent: Box | null
   /** Whether there is a floor to stand on. */
   canVisit: boolean
@@ -77,6 +77,7 @@ export function createStage(desk: Desk, selection: Selection): Stage {
   let isMade = false
   /** The camera has not found the building yet: nothing had a volume, or it was drawn while something covered it. */
   let isLooking = true
+  let { land } = desk.state.get()
   let scene: Scene | null = null
   let sent = ''
   let touched: ((id: Id | null) => void) | null = null
@@ -112,13 +113,24 @@ export function createStage(desk: Desk, selection: Selection): Stage {
     sendScene()
     viewer?.setShapes(made)
     look()
-    // As the 3D view measures it, because a cut is placed from its middle.
-    const extent = joined([...boxes.values()].filter(({ max }) => max[2] > GROUND))
-    const volumes = new Map([...boxes].filter(([id]) => shapes.get(id)!.pieces.length > 0))
-    stands = standsOf(desk.state.get().project, scene!, volumes)
-    state.set({ extent, canVisit: extent !== null && stands.length > 0 })
+    measure()
     announce()
   })
+
+  desk.state.subscribe(() => {
+    if (desk.state.get().land === land) return
+    land = desk.state.get().land
+    viewer?.setLand(land)
+    if (isMade) measure()
+  })
+
+  /** Where there is something to see, and where one can stand. */
+  function measure() {
+    const extent = extentOf([...boxes.values()], land?.foot.low ?? null)
+    const volumes = new Map([...boxes].filter(([id]) => shapes.get(id)!.pieces.length > 0))
+    stands = standsOf(desk.state.get().project, scene!, volumes, (at) => (land ? heightOfLand(land, at) : 0))
+    state.set({ extent, canVisit: extent !== null && stands.length > 0 })
+  }
 
   /** Shows the whole building, as long as it grows out of sight. */
   function look() {
@@ -160,6 +172,7 @@ export function createStage(desk: Desk, selection: Selection): Stage {
     })
     viewer.cover(isCovered)
     viewer.setDisplay(state.get().display)
+    viewer.setLand(land)
     if (!isMade) return
     sent = ''
     sendScene()

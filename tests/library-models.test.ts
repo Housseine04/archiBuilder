@@ -137,6 +137,23 @@ describe('what the architect chooses', () => {
     expect(pillows('bed-single')).toHaveLength(1)
   })
 
+  test('a stool goes under the top of the bar counter, and its seat is 0.34 m below it', () => {
+    const [, , counter] = sizeOf(modelOf('bar-counter')!)
+    const [, , stool] = sizeOf(modelOf('bar-stool')!)
+    expect([counter, stool]).toEqual([1.1, 0.76])
+    // A worktop of 0.04 m: 1.06 m are free under it.
+    expect(reach([modelOf('bar-counter')!.build()[0]!]).bottom).toBeCloseTo(1.06, 3)
+  })
+
+  test('a bar counter shows neither a hob nor a sink: its top, and the line of the front under it', () => {
+    expect(modelOf('bar-counter')!.symbol().map(({ closed }) => closed)).toEqual([true, false])
+  })
+
+  test('a washing machine and a dryer take the same place, one on the other or side by side', () => {
+    expect(sizeOf(modelOf('washing-machine')!)).toEqual(sizeOf(modelOf('dryer')!))
+    expect(sizeOf(modelOf('washing-machine')!, 'stacked')).toEqual([0.6, 0.6, 1.7])
+  })
+
   test('chairs and sofas are light enough to furnish a whole building', () => {
     expect(triangles('chair')).toBeLessThan(300)
     for (const { id } of modelOf('sofa')!.variants) expect(triangles('sofa', id)).toBeLessThan(600)

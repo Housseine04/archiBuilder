@@ -25,7 +25,7 @@ export const roomTool: MakeTool = (bench) => {
     const scene = bench.scene()
     const { use } = bench.choices().room
     if ([...scene.outlines().values()].some((wall) => contains(wall, at))) return { problem: IN_WALL }
-    return scene.closed[use]().faceAt(at) ?? { problem: use === 'terrace' ? OPEN_TERRACE : OPEN }
+    return scene.spaceAt(use, at) ?? { problem: use === 'terrace' ? OPEN_TERRACE : OPEN }
   }
 
   const neighbour = (space: Polygon): Room | undefined => {

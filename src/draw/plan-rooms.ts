@@ -32,6 +32,7 @@ const SQUARE = Math.tan((4 * Math.PI) / 180)
 const CROSSED = 2
 /** The sign of a floor level is made smaller where there is little room. */
 const LEVEL_SIZES = [1, 0.75]
+const AROUND_LEVEL = 1
 
 export interface PlanRoom {
   room: Room
@@ -42,11 +43,11 @@ export interface PlanRoom {
   at: Spot
 }
 
-/** What is written in a room. Nothing when the style leaves out both its name and its area. */
+/** What is written in a room. Nothing when the style leaves out both its name and its area. A void has no area. */
 export function rowsOfRoom({ room, area }: PlanRoom, { font, size, hides }: Look): Row[] {
   return [
     ...(room.name && !hides.has('room-names') ? [{ text: room.name, size: size.room, strong: true, ink: 'text', font } satisfies Row] : []),
-    ...(hides.has('areas') ? [] : [{ text: area === null ? 'surface à compléter' : squareMetres(area), size: size.area, strong: false, ink: area === null ? 'incomplete' : 'text', font } satisfies Row]),
+    ...(hides.has('areas') || room.use === 'void' ? [] : [{ text: area === null ? 'surface à compléter' : squareMetres(area), size: size.area, strong: false, ink: area === null ? 'incomplete' : 'text', font } satisfies Row]),
   ]
 }
 
@@ -153,7 +154,7 @@ export function floorLevel(elevation: number, shape: Polygon, wanted: Spot, grou
     const boxAt = ([x, y]: Spot): Box => ({ minX: x - radius, maxX: x - radius + width, minY: y - radius, maxY: y + radius })
     const found = bestPlace(placesIn(boxOf(shape.outer), STEP), wanted, (spot) => {
       const box = boxAt(spot)
-      return fits(box, shape) ? ground.under(box) : null
+      return fits(box, shape) ? ground.under(grown(box, AROUND_LEVEL)) : null
     }, 0.12)
     if (!found || found.weight >= WEIGHT.text) continue
     const [x, y] = found.place

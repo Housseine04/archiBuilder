@@ -32,6 +32,7 @@ export function tidied(style: DrawingStyle): DrawingStyle | undefined {
     ...(lines !== 1 && { lines }), ...(texts !== 1 && { texts }), ...(font !== 'sans' && { font }),
     ...((cut.look !== 'layers' || cut.colour) && { cut }),
     ...(Object.keys(dimensions).length > 0 && { dimensions }), ...(hides.length > 0 && { hides }), ...(Object.keys(block).length > 0 && { block }),
+    ...(style.presentation && { presentation: true }),
   }
   return Object.keys(next).length > 0 ? next : undefined
 }
@@ -45,15 +46,21 @@ export type MyStyle = Extract<Mine, { kind: 'style' }>
 
 export const keptStyle = (library: readonly Mine[]): MyStyle | undefined => library.find((one) => one.kind === 'style')
 
-/** A phase or a date belongs to one project: only the name of the line is kept. */
-export function keptFrom(style: DrawingStyle): MyStyle {
+/** A phase, a date or a version to be shown belongs to one project: only the name of the line is kept. */
+export function keptFrom({ presentation: _, ...style }: DrawingStyle): MyStyle {
   const { block } = style
   return { id: MINE, name: 'Mon style', kind: 'style', style: block?.lines ? { ...style, block: { ...block, lines: block.lines.map(({ label }) => ({ label, text: '' })) } } : style }
 }
 
-/** The kept style, with what this project already says in its title block. */
+/** The kept style, with what this project already says in its title block, and still in the version that it is in. */
 export const withKept = (style: DrawingStyle | undefined, kept: DrawingStyle): DrawingStyle =>
-  (style?.block?.lines ? { ...kept, block: { ...kept.block, lines: style.block.lines } } : kept)
+  ({ ...kept, ...(style?.block?.lines && { block: { ...kept.block, lines: style.block.lines } }), ...withoutStyle(style) })
+
+/** The drawings of the app, still in the version that they are in. */
+export const withoutStyle = (style: DrawingStyle | undefined): DrawingStyle => (style?.presentation ? { presentation: true } : {})
+
+/** Whether the architect chose anything about how the drawings look. */
+export const hasStyle = (style: DrawingStyle): boolean => tidied(keptFrom(style).style) !== undefined
 
 export const isKept = (style: DrawingStyle, kept: DrawingStyle | undefined): boolean =>
   kept !== undefined && written(tidied(keptFrom(style).style)) === written(tidied(kept))

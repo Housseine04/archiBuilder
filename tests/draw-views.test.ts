@@ -205,11 +205,9 @@ describe('parts of the villa that cannot be drawn', { timeout: 60_000 }, () => {
     expect(textsOf(facades.south!.marks)).toContain('+9,75')
   })
 
-  test('a pitched roof is said not to be drawn yet, although every value is known', async () => {
-    const { facades } = await viewsOf(after(villa, [set('roof', ['slopes'], { 0: known(30) })]))
-    const notes = facades.south!.notes.join(' ')
-    expect(notes).toContain('les toits en pente ne sont pas encore dessinés en 3D')
-    expect(notes).not.toContain('une valeur manque')
+  test('a pitched roof is not drawn while a slope is unknown, and the façade says which', async () => {
+    const { facades } = await viewsOf(after(villa, [set('roof', ['slopes'], { 0: { status: 'unknown' } })]))
+    expect(facades.south!.notes.join(' ')).toContain('pente')
     expect(textsOf(facades.south!.marks)).not.toContain('Point haut')
   })
 

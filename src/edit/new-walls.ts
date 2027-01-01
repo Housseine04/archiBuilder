@@ -1,19 +1,22 @@
 import type { Id, Point, Wall } from '../core/types'
 import { signedArea } from '../plan/polygon'
+import { crossings, cutAt, headingsOf, middleOfArc, pathOf, type Stretch } from './arc'
 import { areApart } from './heights'
 import { JOINED, SHORTEST_WALL } from './limits'
-import { cleaned, cross, dot, from as going, gap, minus, towards } from './plane'
-import { endAt, OTHER_WAY, reversed } from './openings'
-import { isAgainst, type Scene, type WallPlace } from './scene'
+import { cleaned, cross, dot, from as going, gap, minus, times, towards } from './plane'
+import { endAt, reversed, turnedWall } from './openings'
+import { isAgainst, placeAlong, type Scene, type WallPlace } from './scene'
 import type { Choices } from './types'
-
-type Piece = [from: Point, to: Point]
 
 /**
  * What a new wall leaves once the walls that are there are taken into account: it stops against each wall that it crosses
  * and goes on after it, and is not drawn a second time where one runs along it or has it in its thickness.
  */
-export function piecesOf({ project, walls }: Scene, choice: NonNullable<Choices['wall']>, from: Point, to: Point): Piece[] {
+export function piecesOf(scene: Scene, choice: NonNullable<Choices['wall']>, stretch: Stretch): Stretch[] {
+  return stretch.bulge === 0 ? straightPieces(scene, choice, stretch) : curvedPieces(scene, choice, stretch)
+}
+
+function straightPieces({ project, walls }: Scene, choice: NonNullable<Choices['wall']>, { from, to }: Stretch): Stretch[] {
   const length = gap(from, to)
   const direction = towards(from, to)
   const cuts = [0, length]
@@ -44,13 +47,35 @@ export function piecesOf({ project, walls }: Scene, choice: NonNullable<Choices[
   for (const [start, end] of covered) cuts.push(start, end)
   cuts.sort((a, b) => a - b)
   const placeAt = (along: number): Point => (along <= 0 ? from : along >= length ? to : cleaned(going(from, direction, along)))
-  return cuts.slice(1).flatMap((end, i): Piece[] => {
+  return cuts.slice(1).flatMap((end, i): Stretch[] => {
     const start = cuts[i]!
     const isWithin = (one: WallPlace) => [start, (start + end) / 2, end].every((along) => one.edges.some((edge) => isAgainst(one, edge, placeAt(along))))
     const isThere = covered.some(([a, b]) => start >= a - JOINED && end <= b + JOINED) || crossed.some(isWithin)
-    return end - start < SHORTEST_WALL || isThere ? [] : [[placeAt(start), placeAt(end)]]
+    return end - start < SHORTEST_WALL || isThere ? [] : [{ from: placeAt(start), to: placeAt(end), bulge: 0 }]
   })
 }
+
+function curvedPieces({ project, walls }: Scene, choice: NonNullable<Choices['wall']>, stretch: Stretch): Stretch[] {
+  const beside = [...walls.values()].filter(({ wall }) => !areApart(project, wall, choice))
+  const halves = cutAt(stretch, [0, 0.5, 1])
+  const places = [stretch.from, stretch.to, halves[0]!.to, ...halves.map(middleOfArc)]
+  if (beside.some((place) => places.every((at) => placeAlong(place, at).gap <= JOINED))) return []
+  const cuts = beside.flatMap(({ edges, points }) => edges.flatMap((edge) => crossings(stretch, edge.from, edge.to).filter((part) => {
+    const at = cutAt(stretch, [0, part])[0]!.to
+    return gap(at, points[0]!) > JOINED && gap(at, points.at(-1)!) > JOINED
+  })))
+  return cutAt(stretch, [0, ...cuts.sort((a, b) => a - b), 1]).filter(({ from, to }) => gap(from, to) >= SHORTEST_WALL)
+}
+
+/** The directions in which the walls that end at a point leave it. */
+export const leaving = ({ walls }: Scene, at: Point, without: readonly Id[]): Point[] => [...walls.values()].flatMap(({ wall }): Point[] => {
+  const end = without.includes(wall.id) ? null : endAt(wall, at)
+  if (!end) return []
+  const { points, bulges } = wall.path
+  const i = end === 'start' ? 0 : points.length - 2
+  const [start, finish] = headingsOf({ from: points[i]!, to: points[i + 1]!, bulge: bulges?.[i] ?? 0 })
+  return [end === 'start' ? start : times(finish, -1)]
+})
 
 interface Place {
   along: number
@@ -82,8 +107,11 @@ export function turnedRound({ project, walls, openings }: Scene, drawn: Readonly
   }))
 }
 
-/** A façade runs with the inside on its left. Its line keeps the side of the wall on which it was drawn. */
-export function wallFrom(choice: NonNullable<Choices['wall']>, id: Id, storey: Id, [from, to]: Piece, insideLeft: boolean): Wall {
-  const wall: Wall = { id, type: 'wall', storey, ...choice, path: { points: [from, to] } }
-  return choice.external && !insideLeft ? { ...wall, path: { points: [to, from] }, line: OTHER_WAY[wall.line] } : wall
+/**
+ * A wall along a stretch, like another one that is travelled the same way, or as it was chosen. A façade runs with the inside
+ * on its left. Its line keeps the side of the wall on which it was drawn.
+ */
+export function wallFrom(like: Omit<Wall, 'id' | 'path'>, id: Id, stretch: Stretch, insideLeft: boolean): Wall {
+  const wall: Wall = { ...like, id, path: pathOf(stretch) }
+  return like.external && !insideLeft ? turnedWall(wall) : wall
 }

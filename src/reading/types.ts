@@ -1,4 +1,4 @@
-import type { Command, Id, Opening, Point } from '../core/types'
+import type { Command, Id, Opening, Point, Room } from '../core/types'
 
 /**
  * Reading a sheet with the architect's own Claude, without any screen or network.
@@ -39,21 +39,42 @@ interface Base {
   at: Point
   /** From 0 to 1. */
   certainty: number
+  /** What else a figure may say, when Claude hesitates between two readings of it. */
+  others?: { readonly [field in Figured]?: string }
 }
 
 type Ends = readonly [Point, Point]
+
+/** Points joined by sides. `arcs[i]` is a point of the curve that the side from point i follows. An outline goes back to its first point. */
+export interface Drawn {
+  points: Point[]
+  arcs?: Readonly<Record<number, Point>>
+}
+
+/** What a void is called when the sheet does not name it. */
+export const VOID = 'Vide'
+
+/** The figures of a thing. */
+export type Figured = 'text' | 'width' | 'height' | 'sill' | 'thickness' | 'risers'
 
 /** Figures stay texts, exactly as written: the app gives them a unit and a meaning. */
 export type Thing = Base & (
   | { kind: 'figure'; ends: Ends; text: string }
   | { kind: 'level'; text: string; name?: string }
-  | { kind: 'wall'; role: 'external' | 'bearing' | 'partition'; points: Point[]; thickness?: string }
+  | Drawn & { kind: 'wall'; role: 'external' | 'bearing' | 'partition'; thickness?: string }
   /** `wall` is missing on a section or a façade, where the two ends are opposite corners. */
   | { kind: 'opening'; type: Opening['kind']; wall?: Id; ends: Ends; swing?: Point; width?: string; height?: string; sill?: string }
-  | { kind: 'room'; use: 'interior' | 'terrace'; name: string; area?: string }
-  | { kind: 'stair'; points: Point[]; width?: string; risers?: string; steps?: readonly [first: number, last: number] }
+  | { kind: 'room'; use: Room['use']; name: string; area?: string }
+  /** Where a room ends without a wall. */
+  | Drawn & { kind: 'limit' }
+  | Drawn & { kind: 'stair'; width?: string; risers?: string; steps?: readonly [first: number, last: number] }
   | { kind: 'block'; type: 'pillar' | 'lift'; ends: Ends }
-  | { kind: 'railing'; points: Point[]; height?: string }
+  | Drawn & { kind: 'railing'; height?: string }
+  /** The outline of a floor or of a roof on a plan, and a hole in a floor. */
+  | Drawn & { kind: 'slab' }
+  | Drawn & { kind: 'hole' }
+  /** One slope for each side: as it is written, empty when it is not, null for a gable. Without them the roof is flat. */
+  | Drawn & { kind: 'roof'; slopes?: ReadonlyArray<string | null> }
   /** Top and bottom of a floor that a section cuts. */
   | { kind: 'floor'; ends: Ends; thickness?: string }
   | { kind: 'section'; ends: Ends; name: string }

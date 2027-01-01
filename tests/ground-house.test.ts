@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createDigger, groundAt, groundDrawn, groundFacade, groundSection } from '../src/ground'
-import { above, areaOf, at, box, build, flat, held, house, isClosed, levels, line, open, plot, point, slab, sliceOf, terrainOf, volumeOf, walls } from './ground-building'
+import { apply, type Command } from '../src/project'
+import { createDigger, groundAt, groundDrawn, groundFacade, groundSection, readGround } from '../src/ground'
+import { above, areaOf, at, box, build, flat, held, house, isClosed, levels, line, noSea, open, plot, point, slab, sliceOf, terrainOf, unknown, volumeOf, walls } from './ground-building'
 
 const digger = await createDigger()
 const rounded = (points: readonly (readonly [number, number])[]) => points.map(([x, z]) => [Math.round(x * 100) / 100 + 0, Math.round(z * 100) / 100 + 0])
@@ -91,4 +92,32 @@ it('carries earth over a cellar that goes on under the garden', () => {
   expect(areaOf(earth)).toBeCloseTo(141, 3)
   expect(top.map(({ points }) => rounded(points))).toEqual([[[-20, 0], [20, 0]]])
   expect(volumeOf(digger(terrain).earth!)).toBeCloseTo(1600 * 4.2 - 80 * 2.7, 0)
+})
+
+describe('a cellar that misses a value', () => {
+  const land = plot([flat('terrain', box(-20, -20, 20, 20), 0)])
+  const readWith = (command: Command) => {
+    const result = apply(house, [command], 'architect')
+    if (!result.ok) throw new Error(result.reason)
+    return readGround(result.project, land, noSea)
+  }
+
+  it('misses nothing while every value is known', () => {
+    const { incomplete, terrain } = readGround(house, land, noSea)
+    expect(incomplete).toEqual([])
+    // 40 × 4,20 − 10 × 3,20 = 136 m².
+    expect(areaOf(groundSection(terrain!, line([-20, 4], [20, 4])).earth)).toBeCloseTo(136, 3)
+  })
+
+  it('names the walls and the floor that have earth in their place', () => {
+    const { incomplete, questions } = readWith({ do: 'set', in: 'levels', id: 'below', field: ['elevation'], to: unknown })
+    expect(incomplete.toSorted()).toEqual(['c0', 'c1', 'c2', 'c3', 'cf'])
+    // The core asks for the level.
+    expect(questions).toEqual([])
+  })
+
+  it('names the lowest floor when its thickness is unknown, and not those above the land', () => {
+    const { incomplete } = readWith({ do: 'set', in: 'assemblies', id: 'floors', field: ['layers'], to: [{ name: 'Béton', role: 'structure', thickness: unknown }] })
+    expect(incomplete).toEqual(['cf'])
+  })
 })

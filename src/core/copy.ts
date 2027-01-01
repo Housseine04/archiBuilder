@@ -1,9 +1,12 @@
 import type { Draft } from './draft'
 import { elementName, quoted } from './french'
-import { put, refuse, withField } from './put'
+import { fieldOf, put, refuse, withField } from './put'
 import { contentsOf } from './shape'
-import type { Author, Element, Id, Project, Storey, Value } from './types'
+import type { Author, Element, Field, Height, Id, Project, Storey, Value } from './types'
 import { byId, differ, find, known } from './values'
+
+/** Where elements keep their heights. */
+const HEIGHTS: readonly Field[] = [['base'], ['top'], ['from'], ['to'], ['sillAt'], ['headAt'], ['upper', 'from']]
 
 /** Repeats every element of a storey on another one, at the matching levels. */
 export function copyStorey(draft: Draft, from: Id, to: Id, ids: Record<Id, Id>, author: Author): void {
@@ -17,17 +20,20 @@ export function copyStorey(draft: Draft, from: Id, to: Id, ids: Record<Id, Id>, 
   if (extra !== undefined) refuse(`L'élément ${quoted(extra)} n'est pas à l'étage ${quoted(source.name)}.`)
   if (new Set(Object.values(ids)).size !== Object.keys(ids).length) refuse('Deux copies ont le même identifiant.')
 
-  const isOpening = (element: Element) => element.type === 'opening'
-  for (const original of [...originals.filter((e) => !isOpening(e)), ...originals.filter(isOpening)]) {
+  // An opening comes after its wall, and a railing after its stair.
+  const isHeld = (element: Element) => element.type === 'opening' || element.type === 'railing'
+  for (const original of [...originals.filter((e) => !isHeld(e)), ...originals.filter(isHeld)]) {
     const id = find(ids, original.id) ?? refuse(`Il manque l'identifiant de la copie de ${elementName(project, original)}.`)
     if (Object.hasOwn(project.elements, id)) refuse(`L'identifiant ${quoted(id)} est déjà utilisé.`)
     let copy: unknown = { ...original, id, storey: to }
     if (original.type === 'opening') copy = { ...original, id, storey: to, wall: ids[original.wall] }
+    // The copy of a railing follows the copy of its stair. That of another storey has no steps here.
+    if (original.type === 'railing' && original.stair !== undefined) copy = withField(copy, ['stair'], find(ids, original.stair))
     // The area was printed for the original storey only.
     if (original.type === 'room') copy = withField(copy, ['printedArea'], undefined)
-    for (const key of ['base', 'top', 'from', 'to'] as const) {
-      const height = (original as Partial<Record<typeof key, { level: Id }>>)[key]
-      if (height) copy = withField(copy, [key, 'level'], matchingLevel(project, source, target, height.level))
+    for (const field of HEIGHTS) {
+      const height = fieldOf(original, field) as Height | undefined
+      if (height) copy = withField(copy, [...field, 'level'], matchingLevel(project, source, target, height.level))
     }
     if (author !== 'architect') copy = asProposal(project, original, copy)
     put(draft, 'elements', id, copy, author, original)

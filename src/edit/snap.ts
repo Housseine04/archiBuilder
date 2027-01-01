@@ -1,7 +1,7 @@
 import type { Id, Point } from '../core/types'
 import { ANGLE, FINEST, HOLD, JOINED, STEP } from './limits'
 import { angleOf, cleaned, cross, dot, from as going, gap, meet, middleOf, minus, nearest, nearestOn, ofAngle, rounded, times, towards } from './plane'
-import { edgeOf, isNear, placeAlong, type Edge, type Scene, type WallPlace } from './scene'
+import { edgeOf, isInside, isNear, placeAlong, type Edge, type Scene } from './scene'
 import type { Overlay, Touch } from './types'
 
 type Reason = Extract<Overlay, { kind: 'snap' }>['to']
@@ -83,11 +83,6 @@ function facesFor(scene: Scene, hand: Point, { hasFaces, isWall, moving }: Aim):
   return scene.faces().filter(({ owner }) => !moving?.has(owner) && (hasFaces || scene.walls.has(owner)))
 }
 
-function isInside(place: WallPlace, at: Point): boolean {
-  const { aside, gap: distance } = placeAlong(place, at)
-  return Math.abs(Math.abs(aside) - distance) < 1e-9 && aside < place.left && aside > place.right
-}
-
 /** On a wall: where it crosses another one or the line that the hand follows, at its middle, in line with a corner, or anywhere. */
 function onEdge(scene: Scene, { at: hand, reach }: Touch, aim: Aim, guide: Guide | null): Snap | null {
   const near = edgesNear(scene, hand, reach, aim)
@@ -161,7 +156,9 @@ function guideOf(scene: Scene, { at: hand, reach }: Touch, { from, tracks = [] }
 
   const limit = Math.min(reach, gap(from, hand) * Math.sin((ANGLE.widest * Math.PI) / 180))
   const isNearby = (edge: Edge) => [from, hand].some((at) => isNear(edge.box, at, ANGLE.nearby) && nearestOn(at, edge.from, edge.to).gap <= ANGLE.nearby)
-  const directions = [...scene.axes, ...scene.edges.filter(isNearby).flatMap((edge): Point[] => {
+  // The short straight parts that stand for a curve are no direction.
+  const isCurved = ({ owner }: Edge) => scene.walls.get(owner)?.wall.path.bulges !== undefined
+  const directions = [...scene.axes, ...scene.edges.filter((edge) => isNearby(edge) && !isCurved(edge)).flatMap((edge): Point[] => {
     const { direction } = lineOf(edge)
     return [direction, [-direction[1], direction[0]]]
   })]

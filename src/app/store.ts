@@ -23,5 +23,8 @@ export function createStore<T extends object>(start: T): Store<T> {
   }
 }
 
-export const useStore = <T, R>(store: Store<T>, pick: (state: T) => R): R =>
-  useSyncExternalStore(store.subscribe, () => pick(store.get()))
+export function useStore<T, R>(store: Store<T>, pick: (state: T) => R): R {
+  const now = () => pick(store.get())
+  // The same without a browser, where a screen is only written out.
+  return useSyncExternalStore(store.subscribe, now, now)
+}

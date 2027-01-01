@@ -15,6 +15,7 @@ export const TOOLS: ReadonlyArray<{ id: ToolId; name: string; key: string }> = [
   { id: 'lift', name: 'Ascenseur', key: 'a' },
   { id: 'footing', name: 'Fondation', key: 'f' },
   { id: 'room', name: 'Pièce', key: 'i' },
+  { id: 'limit', name: 'Limite', key: 'l' },
   { id: 'item', name: 'Meuble', key: 'u' },
   { id: 'section', name: 'Coupe', key: 'c' },
 ]

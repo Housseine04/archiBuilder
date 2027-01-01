@@ -1,7 +1,7 @@
 import type { Id, Point } from '../core/types'
 import type { Spot } from '../draw/types'
 import { area, projectRooms } from '../plan'
-import { boxOf, type Box } from '../plan/polygon'
+import { boxOf, contains, type Box } from '../plan/polygon'
 import { elementsOf } from '../plan/walls'
 import { footprintsOf } from './envelope'
 import { arrow, scaleBar } from './figures'
@@ -76,7 +76,8 @@ export function plansSketch(subject: Subject): Sketch {
       const place = placeOf(subject, on)
       if (!place) return null
       const storey = on.element ? project.elements[on.element]?.storey : undefined
-      const sheet = sheets.find(({ floor }) => floor.storey.id === storey) ?? sheets.findLast(({ floor }) => floor.level <= place[2] + 0.01) ?? sheets[0]!
+      const under = sheets.filter(({ floor }) => floor.level <= place[2] + 0.01)
+      const sheet = sheets.find(({ floor }) => floor.storey.id === storey) ?? under.findLast(({ floor }) => [...floor.rooms.values()].some((room) => contains(room, [place[0], place[1]]))) ?? under.at(-1) ?? sheets[0]!
       return sheet.onPaper([place[0], place[1]])
     },
     missing: [
@@ -88,7 +89,7 @@ export function plansSketch(subject: Subject): Sketch {
 
 const isIndoors = ({ project }: Subject, id: Id) => {
   const room = project.elements[id]
-  return room?.type === 'room' && room.use !== 'terrace'
+  return room?.type === 'room' && room.use === 'interior'
 }
 
 /** What stands in front of a storey, below it on the paper: the ways in and the pillars of a porch. */

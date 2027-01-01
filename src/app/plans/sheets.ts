@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { storeysOf } from '../../core/storeys'
 import type { Drawing, NotYet } from '../../draw'
 import type { Project } from '../../project'
+import { isSloped } from '../../shapes/roofs'
 import { useDesk, useWorkshop } from '../context'
 import type { Sheet } from '../worker/messages'
 
@@ -12,11 +13,12 @@ export interface Group {
   ids: DrawingId[]
 }
 
-/** Every drawing of a project, the ground floor first. */
+/** Every drawing of a project, the ground floor first and the roofs over the last storey. */
 export function groupsOf(project: Project): Group[] {
   const storeys = storeysOf(project)
+  const hasRoofs = Object.values(project.elements).some((element) => element.type === 'roof' && isSloped(element))
   return [
-    { name: 'Plans', ids: storeys.map(({ id }): DrawingId => `plan:${id}`) },
+    { name: 'Plans', ids: [...storeys.map(({ id }): DrawingId => `plan:${id}`), ...(hasRoofs ? ['roof-plan' as const] : [])] },
     { name: 'Coupes', ids: Object.keys(project.sections).map((id): DrawingId => `section:${id}`) },
     { name: 'Façades', ids: Object.keys(project.elevations).map((id): DrawingId => `elevation:${id}`) },
   ].filter(({ ids }) => ids.length > 0)

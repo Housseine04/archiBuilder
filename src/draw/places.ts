@@ -16,13 +16,13 @@ type Seen = Pick<Sight, 'visible'>
 export function waitingLines(shapes: ReadonlyMap<Id, Shape>, missing: readonly LeftOut[], places: ReadonlyMap<Id, Place>, view: View, sight: Seen): [Point, Point][] {
   return missing.flatMap(({ id }) => {
     const [place, outline] = [places.get(id), shapes.get(id)?.outline]
-    if (place) return placeLines(place, view, sight)
+    if (place) return visibleParts(place, view, sight)
     return outline && outline.z !== null ? traceLines(outline.polygon, outline.z, view, sight) : []
   })
 }
 
 /** The outline of an opening that cannot be cut yet, dashed on the faces of the wall that are seen. */
-function placeLines({ polygon: { outer }, low, high }: Place, view: View, { visible }: Seen): [Point, Point][] {
+export function visibleParts({ polygon: { outer }, low, high }: Place, view: View, { visible }: Seen): [Point, Point][] {
   const edges = outer.flatMap((from, i) => {
     const [before, to] = [outer.at(i - 1)!, outer[(i + 1) % outer.length]!]
     return [

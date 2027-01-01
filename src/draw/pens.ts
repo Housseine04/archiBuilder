@@ -25,19 +25,21 @@ export const PENS: Record<Ink, Pen> = {
   level: { width: 0.13, colour: '#2b2b2b', fill: '#2b2b2b' },
   mark: { width: 0.35, colour: '#111111', fill: '#111111' },
   text: { width: 0.1, colour: '#1a1a1a' },
+  /** What is read or measured and not confirmed yet: much quieter than what is missing, because a real project is full of it. */
+  proposed: { width: 0.13, colour: '#96733f' },
   incomplete: { width: 0.25, colour: '#c2410c', dash: [1.6, 1] },
   frame: { width: 0.25, colour: '#111111' },
 }
 
 export const INKS = Object.keys(PENS) as Ink[]
 
-/** Thinner lines are lost in print. */
-const THINNEST = 0.05
+/** Finer grey lines break up in print: a dot of a usual printer is 0.04 mm wide. */
+const THINNEST = 0.1
 
 /** The pen of an ink on a page whose lines are wider or finer. */
 export function penOf(ink: Ink, lines = 1): Pen {
   const pen = PENS[ink]
-  return lines === 1 || pen.width === 0 ? pen : { ...pen, width: Math.max(THINNEST, Math.round(pen.width * lines * 1000) / 1000) }
+  return lines === 1 || pen.width === 0 ? pen : { ...pen, width: Math.max(Math.min(pen.width, THINNEST), Math.round(pen.width * lines * 1000) / 1000) }
 }
 
 /** Heights of the letters' body, in millimetres. */

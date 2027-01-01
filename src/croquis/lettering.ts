@@ -1,5 +1,5 @@
 import type { Spot } from '../draw/types'
-import { printable } from '../draw/text'
+import { plain } from '../draw/text'
 import { random } from '../library/random'
 import { seedOf } from './chance'
 import { letterOf } from './letters'
@@ -16,10 +16,10 @@ const UNITS = /(\d\s?)(km|cm|m|h)(?=[²³\s),.;:/]|$)/g
 
 /** What the hand writes: capitals, except the units of the figures. */
 const spelled = (text: string): string => {
-  const plain = printable(text).text
+  const letters = plain(text)
   const isUnit = new Set<number>()
-  for (const { index, 1: before, 2: unit } of plain.matchAll(UNITS)) for (let i = 0; i < unit!.length; i++) isUnit.add(index + before!.length + i)
-  return [...plain].map((character, i) => (isUnit.has(i) ? character : capitals(character))).join('')
+  for (const { index, 1: before, 2: unit } of letters.matchAll(UNITS)) for (let i = 0; i < unit!.length; i++) isUnit.add(index + before!.length + i)
+  return [...letters].map((character, i) => (isUnit.has(i) ? character : capitals(character))).join('')
 }
 
 const capitals = (character: string) => (character === 'œ' || character === 'Œ' ? 'OE' : character === 'æ' || character === 'Æ' ? 'AE' : character === '²' || character === '³' ? character : character.toUpperCase())

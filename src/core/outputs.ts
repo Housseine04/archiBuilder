@@ -1,14 +1,19 @@
+import { contentOf, elementContent, finishOf, openingContent } from './content'
+import { elementName } from './french'
 import { hash } from './hash'
 import { highestPoint } from './highest'
 import { joinsOf, type Joins } from './joins'
+import { landOf, standsInEarth } from './land'
 import { lazy, memo } from './memo'
-import { roofContent } from './roof'
+import { sizesOf } from './opening'
 import { extentOf, isInSection, type Extent } from './sections'
 import { sightOf, type Curtain, type Placed } from './sight'
-import { ceilingsOf, edgesOf, solidOf, wallSolid, type Solid, type Upright } from './solids'
-import { storeysOf } from './storeys'
-import type { Accepted, Element, ElevationView, Height, Id, Item, Lift, Opening, OutputId, Param, Point, Project, Roof, Slab, Storey, Wall } from './types'
-import { byId, find, groupBy, heightOf, layersOf, resolve } from './values'
+import { ceilingsOf, edgesOf, encloses, floorUnder, outOf, solidOf, wallSolid, type Solid, type Upright } from './solids'
+import { shaftOf } from './shaft'
+import { arrivesOn, railingsOf } from './stairs'
+import { belowSlopes, passingBy, storeysOf, type Passing } from './storeys'
+import type { Accepted, Element, ElevationView, Height, Id, Item, Lift, OutputId, Point, Project, Roof, Slab, Storey, Wall } from './types'
+import { byId, clean, find, groupBy, heightOf, known, layersOf, resolve } from './values'
 
 /**
  * Everything that can be calculated from the project, with a signature of the values it is made of.
@@ -18,17 +23,24 @@ export function outputs(project: Project): Map<OutputId, string> {
   const elements = Object.values(project.elements).sort(byId)
   const storeys = Object.values(project.storeys).sort(byId)
   const { settings } = project
-  const { drawn, outlines } = describe(project, elements)
+  const passing = passingBy(project, elements)
+  const { drawn, outlines } = describe(project, elements, passing)
   const onStorey = groupBy(elements, (element) => element.storey)
+  const land = landOf(project)
+  const stairs = elements.filter((element) => element.type === 'stair')
+  const near = new Map(storeys.map((storey): [Id, Near] => [storey.id, {
+    own: onStorey.get(storey.id) ?? [], arriving: stairs.filter((stair) => arrivesOn(project, stair, storey)), ...passing(storey),
+  }]))
 
   const rooms = new Map<Id, string>()
   const linings = new Map<Id, string>()
-  for (const near of onStorey.values()) {
-    const bounds = boundsOf(project, near, outlines)
-    for (const element of near) {
+  const rules = [settings.areaRule, known(settings.headroom), known(settings.roomStep), settings.stairsInRooms]
+  for (const storey of storeys) {
+    const bounds = boundsOf(project, storey, near.get(storey.id)!, outlines, drawn)
+    for (const element of near.get(storey.id)!.own) {
       if (element.type !== 'room') continue
-      const around = [element.at, bounds[element.use]]
-      rooms.set(element.id, sign([settings.areaRule, around]))
+      const around = [element.at, element.use, bounds[element.use === 'terrace' ? 'terrace' : 'interior']]
+      rooms.set(element.id, sign([rules, around]))
       const { floor, walls, ceiling } = element.finishes ?? {}
       const looks = [floor, walls, ceiling].map((finish) => finishOf(project, finish) ?? null)
       // The openings and the floors around it are left to those who make the linings.
@@ -41,43 +53,67 @@ export function outputs(project: Project): Map<OutputId, string> {
   for (const [id, signature] of linings) result.set(`solid:${id}`, signature)
   for (const [id, signature] of rooms) result.set(`room:${id}`, signature)
 
-  const stairs = elements.filter((element) => element.type === 'stair')
   const sheet = [settings.sheetFormat, settings.titleBlock, settings.style]
   const sections = Object.values(project.sections).sort(byId)
+  // A terrace leaves the walls around it outdoors, on every drawing that shows them.
+  const terraces = elements.flatMap((element) => (element.type === 'room' && element.use === 'terrace' ? [[element.storey, element.at]] : []))
+  const slabs = elements.filter((element) => element.type === 'slab').map((slab) => ({ slab, top: heightOf(project, slab.top) }))
+  const highSills = sillsOf(project, elements)
   for (const storey of storeys) {
-    const height = heightOf(project, { level: storey.level })
-    const arriving = stairs.filter((stair) => stair.storey !== storey.id
-      && (stair.to.level === storey.level || (height !== undefined && Math.abs((heightOf(project, stair.to) ?? Infinity) - height) < 0.01)))
-    const shown = [...(onStorey.get(storey.id) ?? []), ...arriving]
+    const { own, arriving, through, slopes } = near.get(storey.id)!
+    // A floor between the cut and the sill of a high window hides this window from the plan.
+    const cut = (heightOf(project, { level: storey.level }) ?? Infinity) + (settings.planCut ?? 0)
+    const sill = Math.max(...[...own, ...through].map(({ id }) => highSills.get(id) ?? -Infinity))
+    const between = sill > cut ? slabs.flatMap(({ slab, top }) => (top !== undefined && top > cut && top <= sill + LEVEL ? [[slab.outline, slab.holes, top]] : [])) : []
     result.set(`plan:${storey.id}`, sign([
-      sheet, settings.scales.plan, settings.planCut, resolve(project, settings.north), storey.name, height,
-      shown.map((element) => (element.type === 'room' ? [element.name, element.use, rooms.get(element.id)] : drawn.get(element.id)?.signature)),
-      aroundOf(project, storey, elements, onStorey),
-      sections.map(({ name, from, to }) => [name, from, to]),
+      sheet, settings.scales.plan, settings.planCut, resolve(project, settings.north), storey.name, heightOf(project, { level: storey.level }), land,
+      [...own, ...arriving, ...railingsOf(elements, [...own, ...arriving]), ...through, ...slopes].map((element) => (element.type === 'room' ? [element.name, rooms.get(element.id)]
+        : element.type === 'limit' ? elementContent(project, element) : drawn.get(element.id)?.signature)),
+      aroundOf(project, storey, elements, onStorey, drawn),
+      sections.map(({ name, from, to }) => [name, from, to]), terraces, between,
     ]))
   }
 
   const levels = Object.values(project.levels).sort(byId).map((level) => [level.name, resolve(project, level.elevation)])
-  const highest = highestPoint(project)
+  // The ridge of a sloped roof is not calculated here: what decides it stands beside the highest of the other parts.
+  const sloped = elements.filter((element) => element.type === 'roof' && Object.keys(element.slopes).length > 0)
+  const highest = [highestPoint(project, () => -Infinity), ...sloped.map(({ id }) => drawn.get(id)?.signature)]
+  if (sloped.length > 0) {
+    const above = elements.flatMap((element) => {
+      if (element.type === 'wall') return [[outlines.get(element.id), heightOf(project, element.top), element.cap && elementContent(project, element)]]
+      return element.type === 'roof' || element.type === 'slab' || element.type === 'pillar' ? [drawn.get(element.id)?.signature] : []
+    })
+    result.set('roof-plan', sign([sheet, settings.scales.plan, resolve(project, settings.north), sections.map(({ name, from, to }) => [name, from, to]), above]))
+  }
+  const isBuried = standsInEarth(project)
+  const buried = land === undefined ? [] : elements.filter((element) => isBuried(element, drawn.get(element.id)?.body.low ?? Infinity))
+  // Every section and façade names the parts in the earth that miss a value.
+  const earth = [land, buried.filter((element) => isWaiting(project, element, drawn.get(element.id)!.body)).map((element) => elementName(project, element))]
   // Sections print the names of the rooms that they cross.
   const named = elements.flatMap((element) => (element.type === 'room' ? [[element.name, rooms.get(element.id)]] : []))
   const visible = (isShown: (id: Id, one: Drawn) => boolean) => [...drawn].flatMap(([id, one]) => (isShown(id, one) ? [one.signature] : []))
   for (const section of sections) {
     const shown = visible((_, { extent }) => isInSection(extent, section))
-    result.set(`section:${section.id}`, sign([sheet, settings.scales.section, section.name, section.from, section.to, levels, highest, named, shown]))
+    result.set(`section:${section.id}`, sign([sheet, settings.scales.section, section.name, section.from, section.to, levels, highest, earth, named, shown]))
   }
   const curtains = curtainsOf(drawn)
   for (const elevation of Object.values(project.elevations).sort(byId)) {
     const isSeen = sightOf(elevation, curtains)
     const shown = visible((id, { body }) => isSeen(id, body))
-    result.set(`elevation:${elevation.id}`, sign([sheet, settings.scales.elevation, elevation.name, elevation.towards, levels, highest, shown]))
+    result.set(`elevation:${elevation.id}`, sign([sheet, settings.scales.elevation, elevation.name, elevation.towards, levels, highest, earth, terraces, shown]))
+  }
+
+  if (land !== undefined) {
+    // The earth goes around a wall whatever is in it or on it.
+    result.set('ground', sign([land, buried.map((element) =>
+      (element.type === 'wall' ? [outlines.get(element.id), heightOf(project, element.base), heightOf(project, element.top)] : drawn.get(element.id)?.signature))]))
   }
 
   result.set('tables', sign([
     storeys.map(({ id, name, order }) => [id, name, order]),
     elements.flatMap((element): unknown[] => {
       if (element.type === 'room') return [[element.id, element.name, element.storey, element.use, element.printedArea?.value, rooms.get(element.id)]]
-      return element.type === 'opening' ? [[element.name, element.storey, element.wall, openingOf(project, element)]] : []
+      return element.type === 'opening' ? [[element.name, element.storey, element.wall, openingContent(project, element)]] : []
     }),
   ]))
   return result
@@ -93,10 +129,31 @@ export function seenFrom(project: Project, elevation: ElevationView): (id: Id) =
   }
 }
 
+/** Heights this close are the same, in metres. */
+const LEVEL = 1e-3
+
+/** For each wall with openings, the height of the highest sill among them. */
+function sillsOf(project: Project, elements: readonly Element[]): Map<Id, number> {
+  const highest = new Map<Id, number>()
+  for (const element of elements) {
+    const wall = element.type === 'opening' ? find(project.elements, element.wall) : undefined
+    if (element.type !== 'opening' || wall?.type !== 'wall') continue
+    const sill = (heightOf(project, wall.base) ?? Number.NaN) + (sizesOf(project, element).sill ?? Number.NaN)
+    if (sill > (highest.get(wall.id) ?? -Infinity)) highest.set(wall.id, sill)
+  }
+  return highest
+}
+
+/** Whether a value is missing that says how much of the earth a part takes. */
+function isWaiting(project: Project, element: Element, { low, high }: { low: number; high: number }): boolean {
+  if (low === -Infinity || high === Infinity || (element.type === 'footing' && element.extent !== undefined)) return true
+  return 'assembly' in element && layersOf(project, find(project.assemblies, element.assembly)).some(({ thickness }) => thickness === undefined)
+}
+
 const curtainsOf = (drawn: Map<Id, Drawn>) => [...drawn.values()].flatMap(({ curtain }) => curtain ?? [])
 
 /** What a plan shows of the other storeys: the floors above, the roofs below, the lifts, and the holes left for stairs. */
-function aroundOf(project: Project, storey: Storey, elements: Element[], onStorey: Map<Id, Element[]>): unknown[] {
+function aroundOf(project: Project, storey: Storey, elements: Element[], onStorey: Map<Id, Element[]>, drawn: Map<Id, Drawn>): unknown[] {
   const sorted = storeysOf(project)
   const above = sorted.find(({ order }) => order > storey.order)
   const below = sorted.findLast(({ order }) => order < storey.order)
@@ -112,7 +169,7 @@ function aroundOf(project: Project, storey: Storey, elements: Element[], onStore
   }
   return [
     on(above).flatMap((element) => (element.type === 'slab' ? [[element.outline, element.holes]] : [])),
-    on(below).flatMap((element) => (element.type === 'roof' ? [[element.outline, element.holes, heightOf(project, element.top)]] : [])),
+    on(below).flatMap((element) => (element.type === 'roof' ? [drawn.get(element.id)?.signature] : [])),
     elements.flatMap((element) => {
       if (element.type === 'lift') return [[element.outline, passes(element) ?? null]]
       return element.type === 'stair' ? [element.path] : []
@@ -149,6 +206,13 @@ function keptOutputs(project: Project): Map<OutputId, string> {
 
 const sign = (content: unknown) => hash(JSON.stringify(content))
 
+/** What can be in the plan of a storey. */
+interface Near extends Passing {
+  own: Element[]
+  /** The stairs of other storeys that end on it. */
+  arriving: Element[]
+}
+
 /** What the drawings need to know about one element. */
 interface Drawn {
   signature: string
@@ -165,108 +229,101 @@ const keptWall = memo<Wall, Omit<Drawn, 'signature'>>()
 const keptSignature = memo<Wall, string>()
 const keptOther = memo<Element, Drawn>()
 
-function describe(project: Project, elements: Element[]): { drawn: Map<Id, Drawn>; outlines: Map<Id, string> } {
+function describe(project: Project, elements: Element[], passing = passingBy(project, elements)): { drawn: Map<Id, Drawn>; outlines: Map<Id, string> } {
   const { globals, levels, storeys, assemblies, finishes } = project
   const shared = [globals, levels, storeys, assemblies, finishes]
   const openings = groupBy(elements.filter((element) => element.type === 'opening'), (opening) => opening.wall)
   const walls = groupBy(elements.filter((element) => element.type === 'wall'), (wall) => wall.storey)
-  const joins = new Map([...walls].map(([storey, all]) => [storey, keptJoins(all[0]!, [...shared, ...all], () => joinsOf(project, all))]))
+  const joins = new Map([...walls].map(([id, own]) => {
+    const storey = find(project.storeys, id)
+    // They end against the walls that pass through their storey as well.
+    const all = [...own, ...(storey ? passing(storey).through.filter((element) => element.type === 'wall') : [])]
+    return [id, keptJoins(own[0]!, [...shared, ...all], () => joinsOf(project, all))]
+  }))
   const all = elements.filter((element) => element.type === 'slab' || element.type === 'roof')
   const floors = all[0] ? keptFloors(all[0], all, () => all) : all
   let ceilings: ReturnType<typeof ceilingsOf> | undefined
   const ceilingOver = (at: Point, low: number) => (ceilings ??= ceilingsOf(project, floors))(at, low)
 
+  const endOf = belowSlopes(project, elements)
   const drawn = new Map<Id, Drawn>()
   const outlines = new Map<Id, string>()
   for (const element of elements) {
-    if (element.type === 'opening' || element.type === 'room') continue
+    if (element.type === 'opening' || element.type === 'room' || element.type === 'limit') continue
     if (element.type !== 'wall') {
-      const inputs = element.type === 'item' ? [...shared, floors] : shared
+      const inputs = element.type === 'item' ? [...shared, floors]
+        : element.type === 'railing' && element.stair !== undefined ? [...shared, find(project.elements, element.stair)] : shared
       drawn.set(element.id, keptOther(element, inputs, () => describeOther(project, element, ceilingOver)))
       continue
     }
     const { id } = element
     const join = joins.get(element.storey)!.get(element)!
     const own = openings.get(id) ?? []
-    const voids = own.filter(({ kind }) => kind === 'void')
+    // The others fill their hole up to the faces of the wall.
+    const felt = own.filter(({ kind, ledge }) => kind === 'void' || ledge)
     const inputs = [...shared, ...join.around.flatMap(({ walls, order }) => [...walls, ...order])]
     const outline = keptOutline(element, inputs, () => outlineOf(project, element, join))
     outlines.set(id, outline)
     const signature = keptSignature(element, [outline, ...inputs, ...own], () => sign([
-      element.type, element.external, layersIn(project, element), heightOf(project, element.base), heightOf(project, element.top),
-      finishOf(project, element.finish), own.map((opening) => openingOf(project, opening)), outline,
+      elementContent(project, element), own.map((opening) => openingContent(project, opening)), outline,
     ]))
-    drawn.set(id, { signature, ...keptWall(element, [...inputs, ...voids], () => {
-      const { screens, ...body } = wallSolid(project, element, join, voids)
-      return { extent: extentOf(project, element), body, curtain: { id, screens } }
+    const end = endOf(element)
+    drawn.set(id, { signature, ...keptWall(element, [...inputs, ...felt, end], () => {
+      const { screens: whole, ...body } = wallSolid(project, element, join, felt)
+      // A slope that ends it lower lets see what is behind.
+      const screens = whole.flatMap((screen) => (screen.low < end ? [{ ...screen, high: Math.min(screen.high, end) }] : []))
+      const { points, reach } = extentOf(project, element)
+      return { extent: { points, reach: reach + outOf(project, element, felt) }, body, curtain: { id, screens } }
     }) })
   }
   return { drawn, outlines }
 }
 
 function describeOther(project: Project, element: Upright | Item, ceilingOver: (at: Point, low: number) => number): Drawn {
-  const signature = sign(contentOf(project, element))
   const extent = extentOf(project, element)
   if (element.type !== 'item') {
     const curtain = element.type === 'slab' || element.type === 'roof' ? { id: element.id, screens: edgesOf(project, element) } : undefined
-    return { signature, extent, body: solidOf(project, element), curtain }
+    const content = elementContent(project, element)
+    return { signature: sign(element.type === 'lift' ? [content, shaftOf(project, element)] : content), extent, body: solidOf(project, element), curtain }
   }
   const low = floorUnder(project, element)
-  return { signature, extent, body: { at: element.at, low: low ?? -Infinity, high: low === undefined ? Infinity : ceilingOver(element.at, low) } }
-}
-
-function floorUnder(project: Project, item: Item): number | undefined {
-  const level = find(project.storeys, item.storey)?.level
-  return level === undefined ? undefined : heightOf(project, { level })
-}
-
-const finishOf = (project: Project, id: Id | undefined) => {
-  const found = id === undefined ? undefined : find(project.finishes, id)
-  return found && [found.pattern, found.colour]
-}
-
-const layersIn = (project: Project, { assembly }: Wall | Slab | Roof) =>
-  layersOf(project, find(project.assemblies, assembly)).map(({ role, thickness, material }) => [role, thickness, finishOf(project, material)])
-
-function openingOf(project: Project, o: Opening): unknown[] {
-  const number = (param: Param) => resolve(project, param)
-  return [o.id, o.kind, number(o.position), number(o.width), number(o.sill), number(o.height), o.leaf, o.panels, finishOf(project, o.finish)]
+  const body = { at: element.at, low: low ?? -Infinity, high: low === undefined ? Infinity : ceilingOver(element.at, low) }
+  return { signature: sign([elementContent(project, element), low]), extent, body }
 }
 
 /** Everything that decides the outline of a wall in plan. */
 function outlineOf(project: Project, wall: Wall, { around }: Joins): string {
-  const footprint = (one: Wall) => [
-    one.path, one.line, layersOf(project, find(project.assemblies, one.assembly)).map(({ role, thickness }) => [role, thickness]),
-  ]
+  const made = (assembly: Id) => layersOf(project, find(project.assemblies, assembly)).map(({ role, thickness }) => [role, thickness])
+  const footprint = ({ path, line, assembly, upper }: Wall) =>
+    [contentOf(project, path), line, made(assembly), upper && [heightOf(project, upper.from), upper.flush, made(upper.assembly)]]
   return sign([footprint(wall), around.map(({ walls, order }) => [walls.map(footprint), order])])
 }
 
-function contentOf(project: Project, e: Upright | Item): unknown[] {
-  const number = (param: Param) => resolve(project, param)
-  const height = (value: Height) => heightOf(project, value)
-  switch (e.type) {
-    case 'slab': return [e.type, e.outline, e.holes, layersIn(project, e), height(e.top)]
-    case 'roof': return [
-      e.type, e.outline, e.holes, layersIn(project, e), height(e.top), Object.entries(e.slopes).map(([side, slope]) => [side, number(slope)]),
-      ...roofContent(e, number, (finish) => finishOf(project, finish)),
-    ]
-    case 'stair': return [
-      e.type, e.path, number(e.width), number(e.risers), height(e.from), height(e.to), number(e.thickness), ...(e.corners === 'landing' ? [e.corners] : []),
-    ]
-    case 'pillar': return [e.type, e.outline, height(e.base), height(e.top), finishOf(project, e.finish)]
-    case 'railing': return [e.type, e.path, height(e.base), number(e.height), e.style, finishOf(project, e.finish)]
-    case 'lift': return [e.type, e.outline, height(e.base), height(e.top)]
-    case 'footing': return [e.type, e.outline, height(e.top), number(e.depth)]
-    case 'item': return [e.type, e.model, e.at, e.rotation, e.scale, e.colour, e.variant, floorUnder(project, e)]
+/** What can bound a room of a storey, or take a part of its area. Openings are left out because they do not change an area. */
+function boundsOf(
+  project: Project, { level }: Storey, { own, arriving, through, beside, slopes }: Near, outlines: Map<Id, string>, drawn: Map<Id, Drawn>,
+): { interior: string; terrace: string } {
+  const floor = heightOf(project, { level })
+  // Only the differences count, so a higher storey changes nothing.
+  const above = (top: Height) => {
+    const height = heightOf(project, top)
+    return height === undefined ? [top.level, top.offset && resolve(project, top.offset)] : clean(height - (floor ?? 0))
   }
-}
-
-/** What can bound a room, among the elements of its storey. Openings are left out because they do not change an area. */
-function boundsOf(project: Project, near: Element[], outlines: Map<Id, string>): { interior: string; terrace: string } {
-  const inside = near.flatMap((e): unknown[] => (e.type === 'wall' ? [outlines.get(e.id)] : e.type === 'pillar' ? [[e.type, e.outline]] : []))
-  const floors = near.flatMap((e): unknown[] => (e.type === 'slab' ? [[e.type, e.outline, e.holes]] : []))
-  const isPierced = near.some((e) => e.type === 'slab' && e.holes.length > 0)
-  const outside = near.flatMap((e): unknown[] =>
-    e.type === 'railing' ? [[e.type, e.path]] : e.type === 'slab' ? [[e.type, e.outline, e.holes, heightOf(project, e.top) ?? e.top]] : [])
-  return { interior: sign([inside, isPierced ? floors : []]), terrace: sign([inside, outside]) }
+  const voids = own.flatMap((e) => (e.type === 'room' && e.use === 'void' ? [e.at] : []))
+  const inside = [...own, ...through, ...beside].flatMap((e): unknown[] => {
+    switch (e.type) {
+      case 'wall': return [outlines.get(e.id)]
+      case 'pillar': return [[e.type, contentOf(project, e.outline)]]
+      case 'limit': return [elementContent(project, e)]
+      // The hole of a void is not a part of the rooms beside it.
+      case 'slab': return [[e.type, contentOf(project, e.outline), contentOf(project, e.holes), above(e.top), ...e.holes.filter((hole) => voids.some((at) => encloses(hole, at)))]]
+      default: return []
+    }
+  })
+  const climbing = project.settings.stairsInRooms === false ? [...own.filter(({ type }) => type === 'stair'), ...arriving] : []
+  // A floor between a room and a slope hides it, whatever storey carries this floor.
+  const hiding = slopes.length === 0 ? [] : Object.values(project.elements).filter(({ type }) => type === 'slab' || type === 'roof')
+  const interior = [inside, [...climbing, ...slopes, ...hiding].map(({ id }) => drawn.get(id)?.signature)]
+  const railings = own.flatMap((e) => (e.type === 'railing' ? [contentOf(project, e.path)] : []))
+  return { interior: sign(interior), terrace: sign([interior, railings]) }
 }

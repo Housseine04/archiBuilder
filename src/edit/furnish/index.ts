@@ -14,11 +14,11 @@ const WITH_TABLE = 20
 /** Furnishes a room as its name says. What stands there already stays, and is not given twice. */
 export const furnish: Furnish = (project, id) => {
   const room = find(project.elements, id)
-  if (room?.type !== 'room') return null
+  if (room?.type !== 'room' || room.use === 'void') return null
   const calling = callingOf(room)
   const space = calling.purposes.length > 0 ? spaceOf(project, room) : null
   if (!space) return null
-  const others = Object.values(project.elements).filter((other): other is Room => other.type === 'room' && other.id !== id)
+  const others = Object.values(project.elements).filter((other): other is Room => other.type === 'room' && other.use !== 'void' && other.id !== id)
   const eatsHere = calling.purposes.includes('living') && space.area >= WITH_TABLE && others.every((other) => !callingOf(other).purposes.includes('dining'))
   const purposes: readonly Purpose[] = eatsHere ? [...new Set<Purpose>([...calling.purposes, 'dining'])] : calling.purposes
   const order: Order = {

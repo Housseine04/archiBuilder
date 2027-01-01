@@ -31,8 +31,8 @@ export function NotDrawn({ id, missing, onDraw }: Pick<NotYet, 'id' | 'missing'>
   const { settings, elements } = useDesk((state) => state.project)
   const hasVolume = useStage((state) => state.extent !== null)
   const [isOpen, setIsOpen] = useState(false)
-  const kind = id.slice(0, id.indexOf(':')) as Parameters<typeof missingFor>[0]
-  const storey = kind === 'plan' ? id.slice(id.indexOf(':') + 1) : null
+  const kind = id === 'roof-plan' ? 'plan' : id.slice(0, id.indexOf(':')) as Parameters<typeof missingFor>[0]
+  const storey = id.startsWith('plan:') ? id.slice('plan:'.length) : null
   const isBare = storey === null ? !hasVolume : Object.values(elements).every((element) => element.storey !== storey)
   const isReady = missingForSheets(settings).length + missingFor(kind, settings).length === 0
   return (

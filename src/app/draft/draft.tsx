@@ -3,6 +3,7 @@ import { find } from '../../core/values'
 import { boxOf } from '../../plan/polygon'
 import { Begin } from '../begin'
 import { useDesk, useWorkshop } from '../context'
+import { signsOn } from '../land/on-plan'
 import { Icon } from '../parts/icons'
 import { BenchContext, tableOf, useBench, useBoard, type Bench } from './bench'
 import { ChoiceBar } from './choices'
@@ -136,7 +137,8 @@ function Sheet({ easel, showsBelow }: { easel: Easel; showsBelow: boolean }) {
     // A new storey is drawn over the one that carries it.
     box: picture.box ?? boxOfMarks(below),
   }), [picture, below, project, storey, tool])
-  useEffect(() => easel.show(whole, below), [easel, whole, below])
+  const land = useMemo(() => signsOn(project, storey ?? ''), [project, storey])
+  useEffect(() => easel.show(whole, below, land), [easel, whole, below, land])
   return null
 }
 

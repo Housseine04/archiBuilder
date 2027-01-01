@@ -1,6 +1,8 @@
 import type { Point } from '../../core/types'
 import { known } from '../../core/values'
-import { boxOf } from '../../plan/polygon'
+import { heightOfLand } from '../../ground/at'
+import { union } from '../../plan/arrangement'
+import { boxOf, contains } from '../../plan/polygon'
 import { fromProject, toProject } from '../frame'
 import { isHidden, standingOf, treeStanding } from '../heights'
 import { OWNER, type AroundModel, type Extract, type HeightFrom, type ModelOrder } from '../types'
@@ -16,12 +18,13 @@ const RING = { radius: 1.2, sides: 10 }
 const ESTIMATED: ReadonlySet<HeightFrom> = new Set(['storeys', 'rule'])
 
 /** Turns an extract into what the viewer draws. Null while level 0.00 has no height: nothing could be placed without a guess. */
-export function makeModel({ relief, neighbours, trees, grounds: areas, radius }: Extract, { around, north, footprint, hasBasement }: ModelOrder): AroundModel | null {
+export function makeModel({ relief, neighbours, trees, grounds: areas, radius }: Extract, { around, north, footprint, hasBasement, land }: ModelOrder): AroundModel | null {
   const zero = known(around.zero)
   if (zero === undefined) return null
   const [place, back] = [toProject(around.at, north), fromProject(around.at, north)]
   const heights = heightsOf(relief)
-  const ground = (at: Point) => heights(back(at)) - zero
+  const onMaps = (at: Point) => heights(back(at)) - zero
+  const ground = (at: Point) => (land && contains(land.outline, at) ? heightOfLand(land, at) : onMaps(at))
   const volumes = createVolumes()
   const standing: number[] = []
   const balls: number[] = []
@@ -74,7 +77,9 @@ export function makeModel({ relief, neighbours, trees, grounds: areas, radius }:
   }
 
   const made = volumes.done()
-  const shown = reliefMesh(relief, place, back, ground, { footprint, isClosed: !hasBasement })
+  const shown = reliefMesh(relief, place, back, onMaps, land
+    ? { footprint: union([{ outer: land.outline.outer, holes: [] }, ...footprint]).map(({ outer }) => ({ outer, holes: [] })), to: (at) => heightOfLand(land, at) }
+    : { footprint, to: hasBasement ? 'open' : 'closed' })
   let [low, high] = [Infinity, -Infinity]
   for (const positions of [shown.positions, made.volumes.positions]) {
     for (let i = 2; i < positions.length; i += 3) [low, high] = [Math.min(low, positions[i]!), Math.max(high, positions[i]!)]
@@ -84,7 +89,7 @@ export function makeModel({ relief, neighbours, trees, grounds: areas, radius }:
     standing: new Float32Array(standing),
     crowns: { balls: new Float32Array(balls), owners: new Uint16Array(ballOwners) },
     relief: shown,
-    levels: { across: relief.across, heights: Float32Array.from(relief.heights, (height) => height - zero) },
+    levels: { across: relief.across, heights: Float32Array.from(relief.heights, (height) => height - zero) }, land: land ?? null,
     ground: groundPicture(areas, relief.reach, back),
     centre: place([0, 0]), radius, low, high, counts,
   }

@@ -52,6 +52,11 @@ export function flat(project: Project, element: Element, reason: string, polygon
   }
 }
 
+/** An element of which only a part is known. `shown` follows "n'est montré", such as "que par ses marches". */
+export const partly = (project: Project, element: Element, pieces: Piece[], shown: string, unknown: string[]): Shape => ({
+  ...shapeOf(element, pieces), incomplete: [`${capital(elementName(project, element))} n'est montré ${shown} : ${missingValues(unknown)}.`],
+})
+
 /** What an element with glass looks like: its finish goes to the glass when it looks like glass, else to what holds it. */
 export interface Looks {
   opaque: Id | null

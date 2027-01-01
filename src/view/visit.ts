@@ -17,6 +17,8 @@ const STUCK = 500
 const TRIES = 3
 /** A storey counts from a little below its floor, so that the name changes on the last steps. */
 const ARRIVING = 0.5
+/** Nobody stands between two floors that are nearer than this: they lie side by side. */
+const TALL = EYE_HEIGHT + VISITOR.head
 
 const KEYS: Record<string, readonly [forward: number, sideways: number, turn: number]> = {
   KeyW: [1, 0, 0], KeyS: [-1, 0, 0], KeyA: [0, -1, 0], KeyD: [0, 1, 0],
@@ -182,13 +184,11 @@ export function createVisit(floor: Floor, changed: () => void) {
 
 /** The storey and the room of a place, from the boundaries of the rooms. */
 export function whereIs(scene: Scene, at: Spot3): { storey: Id | null; room: Id | null } {
-  let storey: Scene['storeys'][number] | null = null
-  for (const each of scene.storeys) {
-    if (each.elevation === null || each.elevation > at[2] + ARRIVING) continue
-    if (!storey || each.elevation > storey.elevation!) storey = each
-  }
-  const room = scene.rooms.find(
-    (each) => each.storey === storey?.id && each.boundary !== null && contains({ outer: [...each.boundary], holes: [] }, [at[0], at[1]]),
+  const below = scene.storeys.filter(({ elevation }) => elevation !== null && elevation <= at[2] + ARRIVING).sort((a, b) => b.elevation! - a.elevation!)
+  const beside = below.filter(({ elevation }) => elevation! > at[2] - TALL)
+  const roomOn = (storey: Scene['storeys'][number]) => scene.rooms.find(
+    (each) => each.storey === storey.id && each.boundary !== null && contains({ outer: [...each.boundary], holes: [] }, [at[0], at[1]]),
   )
-  return { storey: storey?.id ?? null, room: room?.id ?? null }
+  const storey = beside.find(roomOn) ?? below[0]
+  return { storey: storey?.id ?? null, room: (storey && roomOn(storey)?.id) ?? null }
 }

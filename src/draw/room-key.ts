@@ -21,6 +21,8 @@ const PULL_IN_ROOM = 0.05
 const STEP = 2
 /** What a millimetre that the sheet has no place for costs, compared with one that it has. */
 const BEYOND = 20
+/** What an upright sheet costs, in millimetres: a list alone is a weak reason to turn the sheet. */
+const TURNED = 40
 /** A list may have this many columns. One more costs as much as this many millimetres. */
 const COLUMNS = 4
 const COLUMN = 4
@@ -41,7 +43,7 @@ export interface Around {
   drawn: Box
   /** Where the list can go. */
   near: Box
-  /** The widths and heights that the sheet, lying or upright, leaves for all this. None before a format is chosen. */
+  /** The widths and heights that the sheet leaves for all this: lying first, then upright. None before a format is chosen. */
   largest: readonly Spot[]
 }
 
@@ -88,8 +90,8 @@ function listMarks(rooms: readonly KeyedRoom[], ground: Ground, { building, draw
       const box = { minX: x, minY: y, maxX: x + wide, maxY: y + high }
       const [across, up] = [Math.max(box.maxX, drawn.maxX) - Math.min(x, drawn.minX), Math.max(box.maxY, drawn.maxY) - Math.min(y, drawn.minY)]
       const growth = across - (drawn.maxX - drawn.minX) + up - (drawn.maxY - drawn.minY)
-      const beyond = largest.length > 0 ? Math.min(...largest.map((sheet) => Math.max(0, across - sheet[0]) + Math.max(0, up - sheet[1]))) : 0
-      const weight = i * COLUMN + growth + beyond * BEYOND + Math.hypot(x - corner[0], y - corner[1]) * PULL
+      const beyond = largest.length > 0 ? Math.min(...largest.map((sheet, turn) => (Math.max(0, across - sheet[0]) + Math.max(0, up - sheet[1])) * BEYOND + turn * TURNED)) : 0
+      const weight = i * COLUMN + growth + beyond + Math.hypot(x - corner[0], y - corner[1]) * PULL
       if (weight >= least || meet(grown(box, AROUND), building) || ground.under(grown(box, AROUND)) > 0) return null
       least = weight
       return weight

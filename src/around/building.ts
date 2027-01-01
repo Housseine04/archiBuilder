@@ -1,20 +1,41 @@
-import type { Point, Project } from '../core/types'
+import { zeroOf } from '../core/ground'
+import type { Point, Project, Storey } from '../core/types'
+import { heightOf, known } from '../core/values'
 import { flatten, storeyPlan } from '../plan'
 import { union } from '../plan/arrangement'
+import { passingOn } from '../plan/passing'
 import { boxOf, contains, type Polygon } from '../plan/polygon'
 import { toProject } from './frame'
 import { isHidden } from './heights'
 import { overlap } from './overlap'
-import type { Extract, Surroundings } from './types'
+import type { Extract, LandShape, ModelOrder, Surroundings } from './types'
 
-/** What the building covers on the ground: the walls and floors of its storey 0, without its inner gaps. In project axes. */
+/** What the building covers on the ground: the walls and floors of its storey 0 and of the other parts of a split level, without its inner gaps. In project axes. */
 export function footprintOf(project: Project): Polygon[] {
   const ground = Object.values(project.storeys).find(({ order }) => order === 0)
   if (!ground) return []
-  const walls = [...storeyPlan(project, ground.id).walls.values()].flatMap((wall) => (wall.ok ? [wall.outline] : []))
+  const storeys = new Set([ground.id, ...passingOn(project, ground.id).beside.map(({ storey }) => storey)])
+  // The walls that come from another storey and pass through this one are among them.
+  const walls = [...storeys].flatMap((storey) => [...storeyPlan(project, storey).walls.values()]).flatMap((wall) => (wall.ok ? [wall.outline] : []))
   const floors = Object.values(project.elements).flatMap((element): Polygon[] =>
-    (element.type === 'slab' && element.storey === ground.id ? [{ outer: flatten(element.outline, true), holes: [] }] : []))
+    (element.type === 'slab' && storeys.has(element.storey) ? [{ outer: flatten(element.outline, true), holes: [] }] : []))
   return union([...walls, ...floors]).map(({ outer }) => ({ outer, holes: [] }))
+}
+
+/**
+ * What the model of the surroundings is made from. `land` is what `createLandscaper` of src/ground gave for the same project: where the
+ * architect drew the ground, hers counts. Null while there are no surroundings, or no north to turn them.
+ */
+export function orderOf(project: Project, land: LandShape | null): ModelOrder | null {
+  const { around, ground, north: turned } = project.settings
+  const north = known(turned)
+  if (!around || north === undefined) return null
+  const isBelow = ({ order, level }: Storey) => order < 0 || (heightOf(project, { level }) ?? 0) < 0
+  return {
+    // Level 0,00 has one height above the sea, wherever it was given.
+    around: { ...around, zero: zeroOf(project.settings) }, north, footprint: footprintOf(project), hasBasement: Object.values(project.storeys).some(isBelow),
+    ...(ground && land && { land: { outline: land.outline, surface: land.surface, level: land.level, foot: land.foot } }),
+  }
 }
 
 /** The middle of what the building covers: what is turned turns around it. */

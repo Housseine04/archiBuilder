@@ -1,4 +1,4 @@
-import type { SavedCamera } from './types'
+import type { Display, SavedCamera } from './types'
 import { FILL, GROUND } from './constants'
 
 export type Spot3 = readonly [x: number, y: number, z: number]
@@ -34,10 +34,22 @@ export function fromCamera({ position, target, field }: SavedCamera): View {
   return { target, field, distance: Math.hypot(flat, z), yaw: flat > 1e-9 ? Math.atan2(y, x) : Math.PI / 2, pitch: Math.atan2(z, flat) }
 }
 
-/** How far before the eye the ground comes into the picture, along the sight. Nothing nearer may be left out. */
+/** How far before the eye the flat ground comes into the picture, along the sight. Nothing nearer may be left out. */
 export function groundDepth(view: View): number {
   const down = Math.cos(view.pitch) * Math.tan((view.field / 2) * RAD) - Math.sin(view.pitch)
   return down > 0 ? (eyeOf(view)[2] - GROUND) / down : Infinity
+}
+
+/** A level cut lies this much lower, or it would flicker on the floor or the ceiling that it just touches. */
+const BELOW = 0.0005
+
+/** What lies on the side of a plane where x·p > w is hidden. `middle` is the centre of the building, from which an upright cut is placed. */
+export type CutPlane = readonly [x: number, y: number, z: number, w: number]
+
+export function planeOf(cut: NonNullable<Display['cut']>, middle: Spot3): CutPlane {
+  if (cut.kind === 'horizontal') return [0, 0, 1, cut.height - BELOW]
+  const [x, y] = [Math.cos(cut.angle * RAD), Math.sin(cut.angle * RAD)]
+  return [x, y, 0, middle[0] * x + middle[1] * y + cut.offset]
 }
 
 /** Straight down would lose which side is up on the screen. */
@@ -76,14 +88,15 @@ export function fit(points: readonly Spot3[], yaw: number, pitch: number, field:
   return { target: along(eye, forward, distance), yaw, pitch, distance, field }
 }
 
-/** Seen by someone standing at `height`: as near as the building allows, looking up as little as possible. */
-export function fitFromGround(points: readonly Spot3[], yaw: number, height: number, field: number, aspect: number): View {
+/** Seen by someone whose eyes are at `height` over the ground there: as near as the building allows, looking up as little as possible. */
+export function fitFromGround(points: readonly Spot3[], yaw: number, height: (x: number, y: number) => number, field: number, aspect: number): View {
   const middle = fit(points, yaw, 0, field, aspect)
   const { forward } = axesOf(middle)
   const near = Math.min(...points.map((point) => dot(point, forward)))
   const centre = dot(middle.target, forward)
   const at = (gap: number): View => {
-    const eye = along([middle.target[0], middle.target[1], height], forward, near - gap - centre)
+    const [x, y] = along(middle.target, forward, near - gap - centre)
+    const eye: Spot3 = [x, y, height(x, y)]
     const angles = points.map((point) => Math.atan2(point[2] - eye[2], dot(point, forward) - dot(eye, forward)))
     const pitch = (Math.max(...angles) + Math.min(...angles)) / 2
     const distance = (centre - dot(eye, forward)) / Math.cos(pitch)

@@ -34,11 +34,11 @@ export const stairTool: MakeTool = (bench) => {
   /** Its risers and its going, for information. */
   function figures(stair: Stair): string {
     const { project } = bench.scene()
-    const [risers, width] = [resolve(project, stair.risers), resolve(project, stair.width)]
+    const risers = resolve(project, stair.risers)
     const [from, to] = [heightOf(project, stair.from), heightOf(project, stair.to)]
     if (risers === undefined) return 'Le nombre de contremarches reste à préciser.'
     const rise = from === undefined || to === undefined ? '' : ` de ${metres(clean((to - from) / risers))}`
-    const shared = risers < 2 ? undefined : flightsOf(stair, width ?? 0, risers)
+    const shared = flightsOf(project, stair)
     const going = shared === undefined ? '' : 'reason' in shared ? `, mais ${shared.reason}` : `, giron de ${metres(shared.going)}`
     return `${risers} contremarches${rise}${going}.`
   }

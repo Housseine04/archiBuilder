@@ -162,7 +162,7 @@ describe('fingers only navigate', () => {
 
   test('touched twice, the whole plan comes back', () => {
     const { finger, view, easel, wait, draw } = start({ wall: [[0, 0], [4, 0]] })
-    easel.show({ marks: [], labels: [], box: { minX: 0, minY: -0.1, maxX: 4, maxY: 0.1 } }, [])
+    easel.show({ marks: [], labels: [], box: { minX: 0, minY: -0.1, maxX: 4, maxY: 0.1 } }, [], null)
     easel.state.set({ view: { x: -500, y: 90, scale: 700 } })
     finger().tap([300, 300])
     wait(100)
@@ -370,7 +370,7 @@ describe('the name of a room', () => {
     screen.board.setTool('select')
     const view = screen.view()
     vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} arc() {} })
-    screen.easel.show(pictureOf(project, 'ground', new Map()), [])
+    screen.easel.show(pictureOf(project, 'ground', new Map()), [], null)
     screen.easel.state.set({ view })
     screen.draw()
     const at = () => (screen.session.project.elements['room'] as { at: Point }).at

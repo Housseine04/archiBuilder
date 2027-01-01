@@ -1,0 +1,127 @@
+/* Small pictures of what a value means. Their units are the pixels of a panel. */
+
+:root { --waiting: #c2410c; --waiting-wash: #fbeadf; }
+
+.sketch { display: block; width: 100%; height: auto; margin: 6px 0 4px; overflow: visible; }
+.sketch text { font-size: 13px; fill: var(--ink); text-anchor: middle; font-variant-numeric: tabular-nums; }
+.sketch text.is-before { text-anchor: end; }
+.sketch text.is-after { text-anchor: start; }
+.sketch .sketch-side { font-size: 12px; fill: var(--quiet); }
+
+.dimension path { fill: none; stroke: var(--quiet); stroke-width: .8; }
+.dimension.is-open path { stroke: var(--waiting); stroke-dasharray: 4 3; }
+.sketch .dimension.is-open text, .sketch .sketch-figure.is-open { fill: var(--waiting); font-weight: 600; }
+
+.material rect { fill: var(--sheet); stroke: var(--ink); stroke-width: .9; }
+.material path { fill: none; stroke: var(--quiet); stroke-width: .7; }
+.material.is-structure rect { fill: #5a5a5a; }
+.material.is-finish rect { fill: #dcd9d3; }
+.material.is-unknown rect { fill: #fbe6d8; }
+.material.is-open rect { fill: var(--waiting-wash); stroke: var(--waiting); stroke-dasharray: 4 3; }
+.sketch .material text { fill: var(--waiting); font-weight: 600; }
+
+.sketch-wall { fill: #f1eee5; }
+.sketch-ground { fill: none; stroke: var(--ink); stroke-width: 1.6; }
+.sketch-frame { fill: #6b6c66; stroke: var(--ink); stroke-width: 1; }
+.sketch-frame.is-void { fill: var(--sheet); }
+.sketch-frame.is-open { fill: #c9c6bb; stroke: var(--waiting); stroke-dasharray: 5 4; }
+.sketch-glass { fill: #dbe6ea; stroke: var(--ink); stroke-width: .6; }
+.sketch-leaf { fill: #e6e1d4; stroke: var(--ink); stroke-width: .6; }
+.sketch-swing { fill: none; stroke: var(--quiet); stroke-width: .8; stroke-dasharray: 5 3; }
+.sketch-ledge { fill: #cfcabd; stroke: var(--ink); stroke-width: 1.1; }
+.sketch-ledge.is-open { fill: var(--waiting-wash); stroke: var(--waiting); stroke-dasharray: 4 3; }
+.sketch-sash { fill: #6b6c66; }
+.sketch-break, .sketch-cut { fill: none; stroke: var(--sheet); stroke-width: 5; }
+.sketch-cut { stroke: var(--ink); stroke-width: 1; fill: var(--paper); }
+.sketch-waiting path { fill: none; stroke: var(--waiting); stroke-dasharray: 6 4; opacity: .9; }
+.sketch-waiting circle { fill: var(--sheet); stroke: var(--waiting); stroke-width: 1.2; }
+.sketch .sketch-waiting text { fill: var(--waiting); font-weight: 600; }
+
+.level-mark path { fill: none; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 12 3 2 3; }
+.level-mark .level-sign { fill: var(--accent); stroke: none; }
+.sketch .level-mark text { text-anchor: end; fill: var(--accent); }
+
+.knob path { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 2 3; }
+.knob circle { fill: var(--sheet); stroke: var(--accent); stroke-width: 2; }
+.knob rect { fill: transparent; touch-action: none; }
+.knob.is-across rect { cursor: ew-resize; }
+.knob.is-up rect { cursor: ns-resize; }
+.knob:active circle { fill: var(--accent); }
+
+.sketch-masonry { fill: #e3dfd4; stroke: var(--ink); stroke-width: 1.3; }
+.sketch-masonry.is-open { stroke: var(--waiting); stroke-dasharray: 5 4; fill: var(--waiting-wash); }
+.sketch-layer { stroke: var(--quiet); stroke-width: .6; }
+.sketch-window { stroke: var(--ink); stroke-width: 3; }
+
+.sketch-edge { fill: none; stroke: var(--accent); stroke-width: 1.6; }
+.sketch-arrow { fill: none; stroke: var(--accent); stroke-width: 1.4; }
+
+.sketch-footing { fill: #e3dfd4; fill-rule: evenodd; stroke: var(--ink); stroke-width: 1.3; }
+.sketch-footing.is-open { fill: var(--waiting-wash); stroke: none; }
+.sketch-beyond { stroke: var(--waiting); stroke-width: 1.4; stroke-dasharray: 6 4; }
+.sketch-new { fill: var(--accent-wash); stroke: var(--accent); stroke-width: 1.6; }
+
+.sketch-steps { fill: #e3dfd4; }
+.sketch-tread { fill: none; stroke: var(--ink); stroke-width: 1.3; }
+.sketch-slope { fill: none; stroke: var(--waiting); stroke-width: 1.3; stroke-dasharray: 6 4; }
+.sketch-landing { stroke: var(--accent); stroke-width: 3; }
+.sketch-landing.is-open { stroke: var(--waiting); stroke-dasharray: 6 4; }
+.sketch .sketch-count { fill: var(--quiet); }
+.sketch-rail { fill: none; stroke: var(--accent); stroke-width: 2.4; }
+.sketch-post { stroke: var(--accent); stroke-width: 1; }
+
+/* What can be added */
+
+.extras, .role-tiles { display: grid; grid-template-columns: repeat(3, 1fr); margin: 4px 1px 13px 0; }
+.role-tiles { grid-template-columns: repeat(4, 1fr); }
+.role-tiles.is-uses { grid-template-columns: repeat(3, 1fr); }
+.role-tiles.is-pair { grid-template-columns: repeat(2, 1fr); }
+.extras button, .role-tiles button { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 0 -1px -1px 0; padding: 12px 6px 10px; border: 1px solid var(--rule); background: var(--sheet); font-size: 13px; line-height: 1.25; text-align: center; }
+.extras svg, .role-tiles svg { flex: none; display: block; width: 48px; height: 48px; }
+.role-tiles svg { width: 52px; height: auto; }
+.role-tiles.is-pair svg { width: 96px; height: 60px; }
+:where(.extras, .role-tiles:not(.is-roles)) path { fill: none; stroke: var(--ink); stroke-width: 1.3; }
+.extras .is-cut, .role-tiles .is-cut { fill: #d2cec2; }
+.extras .is-new { stroke: var(--accent); stroke-width: 2; }
+.extras .is-new.is-full { fill: var(--accent); stroke: none; }
+.extras .is-dashed, .role-tiles .is-dashed { stroke-dasharray: 4 3; }
+.role-tiles .is-counted { fill: #cfe0d6; stroke: none; }
+.role-tiles button[aria-pressed='true'] { color: var(--accent); background: var(--accent-wash); box-shadow: inset 0 0 0 2px var(--accent); }
+.extras button:active, .role-tiles button:active { background: var(--accent-wash); }
+.role-tiles small { padding-top: 2px; }
+
+/* A value with a way to take it away */
+
+.with-removal { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-bottom: 1px solid var(--rule); }
+.with-removal .number { border: 0; }
+.with-removal .icon-button { margin-right: -12px; color: var(--quiet); }
+.with-removal .refusal { grid-column: 1 / -1; }
+.group-name { display: flex; justify-content: space-between; align-items: center; }
+.group-name .icon-button { margin-right: -12px; color: var(--quiet); }
+
+.finish-select { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; border-bottom: 1px solid var(--rule); }
+.finish-select .field { border: 0; }
+.panel .finish-select select { width: 184px; }
+.finish-chip { width: 28px; height: 28px; border: 1px solid var(--quiet); }
+.finish-chip.is-none { border: 1px dashed var(--rule); }
+
+.asked { margin: 8px 0; }
+.button-pair.is-folded { margin-bottom: 14px; }
+
+/* The two versions of a sheet */
+
+.sheet-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 14px 0 4px; }
+.sheet-pair svg { display: block; width: 100%; height: auto; }
+.sheet-pair figcaption { padding-top: 6px; font-size: 13px; color: var(--quiet); }
+.sheet-pair .is-current figcaption { color: var(--accent); font-weight: 500; }
+.sheet-paper { fill: var(--sheet); stroke: var(--rule); }
+.is-current .sheet-paper { stroke: var(--accent); stroke-width: 2; }
+.sheet-wall { fill: none; stroke: var(--ink); stroke-width: 3; }
+.sheet-gap { stroke: var(--sheet); stroke-width: 4; }
+.sheet-block { fill: none; stroke: var(--ink); stroke-width: .8; }
+.sheet-open { stroke: var(--waiting); stroke-width: 3; }
+.sheet-proposed { stroke: #96733f; stroke-width: 3; }
+.sheet-mark { fill: var(--sheet); stroke: var(--waiting); }
+.sheet-question { font-size: 9px; text-anchor: middle; fill: var(--waiting); }
+.sheet-note { stroke: var(--waiting); stroke-width: 1.4; }
+.sheet-line { stroke: var(--quiet); stroke-width: 1.4; }

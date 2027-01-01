@@ -13,13 +13,18 @@ const SLOW = { timeout: 60_000 }
 type Format = NonNullable<Settings['sheetFormat']>
 const FORMATS: Format[] = ['A4', 'A3', 'A2', 'A1', 'A0']
 
-/** A straight wall, 5.00 m long and 0.20 m thick. */
-const house = (length = 5) => withSettings(storey([assembly('plain', 0.2)], [
-  { ...wall('wall', straight([0, 0], [length, 0]), 'plain'), top: { level: 'level', offset: known(2.5) } },
-]))
+/** A straight wall, 5.00 m long and 0.20 m thick, and another one at its end for a deep house. */
+const house = (length = 5, depth = 0) => withSettings(storey([assembly('plain', 0.2)], [
+  wall('wall', straight([0, 0], [length, 0]), 'plain'), ...(depth > 0 ? [wall('side', straight([0, 0], [0, depth]), 'plain')] : []),
+].map((one) => ({ ...one, top: { level: 'level', offset: known(2.5) } }))))
 const project = house()
 const plan = drawn(planDrawing(project, 'ground'))
 const page = drawn(pageOf(project, plan))
+/** The same drawing with other notes. */
+const asking = (notes: string[]): Drawing => {
+  const { printed: _, ...own } = plan
+  return { ...own, notes }
+}
 
 describe('real sizes', () => {
   // 5.00 m × 1000 / 50 = 100 mm, and 0.20 m × 1000 / 50 = 4 mm.
@@ -55,9 +60,8 @@ describe('the sheet', () => {
     const text = "Hôtel d'été à Ypérac : 12,50 m², Ø 80, cœur, façade « nord »"
     const titled = drawn(pageOf(withSettings(project, { titleBlock: { project: text, client: '', author: '' } }), plan))
     expect((await pageSvg(titled)).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')).toContain(text)
-    // The letter œ is number 156 in the fonts of a PDF.
     const [content] = readPdf(await pagesPdf([titled])).pages
-    expect(pdfTexts(content!).join(' ').replaceAll('\u009c', 'œ')).toContain(text)
+    expect(pdfTexts(content!).join(' ')).toContain(text)
   })
 
   test('the title block, the scale and the north are on a plan', () => {
@@ -77,15 +81,29 @@ describe('the sheet', () => {
   })
 
   test('a drawing that is too large is refused, and the advice works', () => {
-    // 20 m at 1:50 are 400 mm without the dimensions. An A3 sheet leaves 420 - 2 × 8 - 78 - 2 × 5 = 316 mm.
+    // 20 m at 1:50 are 400 mm without the dimensions. An A3 sheet leaves 420 - 2 × 8 - 78 - 2 × 5 = 316 mm, and 297 - 104 = 193 mm when it is upright.
     const long = house(20)
     const large = drawn(planDrawing(long, 'ground'))
     const [sentence, ...others] = missingOf(pageOf(long, large))
     expect(others).toEqual([])
-    expect(sentence).toMatch(/une feuille A3 laisse 316 × 271 mm\. Choisissez le format A2 ou l'échelle 1:100\.$/)
+    expect(sentence).toMatch(/une feuille A3 laisse 316 × 271 mm, ou 193 × 394 mm en portrait\. Choisissez le format A2 ou l'échelle 1:100\.$/)
     expect(missingOf(pageOf(withSettings(long, { sheetFormat: 'A2' }), large))).toEqual([])
     const smaller = withSettings(long, { scales: { plan: 100, section: null, elevation: null } })
     expect(missingOf(pageOf(smaller, drawn(planDrawing(smaller, 'ground'))))).toEqual([])
+  })
+
+  test('a deep and narrow house stands on an upright sheet', async () => {
+    // 6 m × 15 m at 1:50 are 120 × 300 mm: too high for a lying A3 (271 mm), not for an upright one (193 × 394 mm).
+    const deep = house(6, 15)
+    const plan = drawn(planDrawing(deep, 'ground'))
+    expect(plan.height).toBeGreaterThan(300)
+    const page = drawn(pageOf(deep, plan))
+    expect([page.width, page.height]).toEqual([297, 420])
+    // The whole drawing is between the frame, 8 mm from the edge, and the column of 78 mm.
+    const { left, right, bottom, top } = extent(svgPaths(await pageSvg(page), 'cut').flat())
+    expect([left > 8, right < 297 - 8 - 78, bottom > 8, top < 420 - 8]).toEqual([true, true, true, true])
+    const { sizes: [size] } = readPdf(await pagesPdf([page]))
+    expect(size!.map(Math.round)).toEqual([297, 420])
   })
 
   describe('the advice for a drawing of the villa that is too large', SLOW, () => {
@@ -107,7 +125,7 @@ describe('the sheet', () => {
         const project = at(other, format)
         return drawn(kind === 'plan' ? planDrawing(project, 'ground') : kind === 'section' ? sectionDrawing(project, 'A', shapes) : elevationDrawing(project, 'south', shapes))
       }
-      const fits = ({ width, height }: Drawing, on: Format) => { const [across, up] = space(on); return width <= across && height <= up }
+      const fits = ({ width, height }: Drawing, on: Format) => { return (['lying', 'upright'] as const).some((turn) => { const [across, up] = space(on, 'right', turn); return width <= across && height <= up }) }
       const nextFormat = FORMATS.find((on) => fits(make(scale), on))
       const nextScale = [20, 50, 100, 200, 250, 500].find((other) => other > scale && fits(make(other), format))
       const advice = [...(nextFormat ? [`le format ${nextFormat}`] : []), `l'échelle 1:${nextScale}`].join(' ou ')
@@ -148,20 +166,31 @@ describe('the sheet', () => {
     test('a line never ends after « nor starts with » ? : or ;', () => {
       const note = 'Quelle est la hauteur, en mètres, du mur « Façade sud en retrait » : celle du plan « RDC » ou celle de la coupe « AA » ?'
       for (let from = 0; from < 40; from++) {
-        const rows = textsOf(drawn(pageOf(project, { ...plan, notes: [`${'x'.repeat(from)} ${note}`] })).marks, 'incomplete')
+        const rows = textsOf(drawn(pageOf(project, asking([`${'x'.repeat(from)} ${note}`]))).marks, 'incomplete')
         for (const row of rows) expect(row).not.toMatch(/«$|^[»?:;]/)
       }
     })
   })
 
-  test('letters that the fonts of a PDF do not have are written alike in both files', async () => {
-    const name = 'Dom Łukasza Đorđe, façade ≥ 3 m'
-    const page = drawn(pageOf(withSettings(project, { titleBlock: { project: name, client: '東京 & Co', author: '' } }), plan))
+  test('names of other countries are written as they are typed, in both files, whatever the font', async () => {
+    const [client, author] = ['Владимир & Łukasz Ćwik', 'Ελένη Nguyễn, façade ≥ 3 m']
+    for (const style of [{}, { font: 'hand' as const }]) {
+      const page = drawn(pageOf(withSettings(project, { titleBlock: { project: 'Maison', client, author }, style }), plan))
+      const inPdf = pdfTexts(readPdf(await pagesPdf([page])).pages[0]!).join(' ')
+      const inSvg = (await pageSvg(page)).replaceAll('&amp;', '&')
+      for (const file of [inPdf, inSvg]) {
+        expect(file).toContain(client)
+        expect(file).toContain(author)
+        expect(file).not.toContain("ne s'imprime pas")
+      }
+    }
+  })
+
+  test('letters that no font of the app has are never lost in silence', async () => {
+    const page = drawn(pageOf(withSettings(project, { titleBlock: { project: 'Maison', client: '東京 & Co', author: '' } }), plan))
     const inPdf = pdfTexts(readPdf(await pagesPdf([page])).pages[0]!).join(' ')
     const inSvg = (await pageSvg(page)).replace(/<title>.*<\/title>/, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
     for (const file of [inPdf, inSvg]) {
-      expect(file).toContain('Dom Lukasza Dorde, façade >= 3 m')
-      // A letter without any equivalent is never lost in silence.
       expect(file).toContain('?? & Co')
       expect(file).toContain("remplace une lettre qui ne s'imprime pas")
     }
@@ -169,17 +198,18 @@ describe('the sheet', () => {
 
   test('every open question is printed', () => {
     const notes = ["Quelle est l'épaisseur du mur « Refend » ?", 'À quelle hauteur se trouve le niveau « Toiture » ?']
-    const asked: Drawing = { ...plan, notes }
-    const printed = textsOf(drawn(pageOf(project, asked)).marks, 'incomplete').filter((text) => text !== '·').join(' ')
+    const printed = textsOf(drawn(pageOf(project, asking(notes))).marks, 'incomplete').filter((text) => text !== '·').join(' ')
     for (const note of notes) expect(printed).toContain(note)
   })
 
   test('many questions stay on the sheet, and those that have no place are counted', () => {
     const notes = Array.from({ length: 200 }, (_, i) => `Question inventée numéro ${i + 1}, assez longue pour prendre plus d'une ligne dans la colonne ?`)
-    const { marks } = drawn(pageOf(project, { ...plan, notes }))
+    const { marks } = drawn(pageOf(project, asking(notes)))
     const texts = marks.flatMap((mark) => (mark.kind === 'text' && mark.ink === 'incomplete' ? [mark] : []))
-    const printed = texts.filter(({ text }) => text.startsWith('Question')).length
-    expect(texts.at(-1)!.text).toBe(`… et ${200 - printed} autres points, à lire dans l'application.`)
+    // Five in full, and 200 − 5 = 195 in one line.
+    expect(texts.filter(({ text }) => text.startsWith('Question'))).toHaveLength(5)
+    expect(texts.at(-1)!.text).toBe("… et 195 autres points, à lire dans l'application.")
+    expect(texts[0]!.text).toBe('À compléter : 200 points')
     expect(Math.min(...texts.map(({ at }) => at[1]))).toBeGreaterThan(8)
   })
 })

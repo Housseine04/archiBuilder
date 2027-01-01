@@ -1,6 +1,7 @@
-import type { Field } from '../../core/types'
+import { Fragment } from 'react'
+import type { Field, Origin } from '../../core/types'
 import type { Finding, FoundValue } from '../../reading'
-import { typeset } from '../number'
+import { typeset, UNIT, written } from '../number'
 import { NumberField } from '../parts/number-field'
 import { isUncertain } from './marks'
 
@@ -10,8 +11,8 @@ interface FindingCardProps {
   onOpen(): void
   onAccept(): void
   onReject(): void
-  /** The architect's own figure: the rest is accepted with it. */
-  onCorrect(field: Field, value: number): string | null
+  /** The architect's own figure, or the other one that was found, with its origin: the rest is accepted with it. */
+  onCorrect(field: Field, value: number, origin?: Origin): string | null
 }
 
 /** One thing that Claude read: in one line, and once touched with its figures and what to do with it. */
@@ -26,7 +27,15 @@ export function FindingCard({ finding, isOpen, onOpen, onAccept, onReject, onCor
       {isOpen && (
         <div className="claude-finding-body">
           {values.map((value) => (
-            <NumberField key={value.field.join()} label={value.label} value={value.value} unit={value.unit} note={typeset(sourceOf(value))} onChange={(next) => onCorrect(value.field, next)} />
+            <Fragment key={value.field.join()}>
+              <NumberField label={value.label} value={value.value} unit={value.unit} note={typeset(sourceOf(value))} onChange={(next) => onCorrect(value.field, next)} />
+              {value.others.map(({ value: other, from, origin }) => (
+                <button key={other} type="button" className="claude-other" onClick={() => onCorrect(value.field, other, origin)}>
+                  <span>Plutôt <span className="figure">{typeset(`${written(other, value.unit)} ${UNIT[value.unit]}`.trim())}</span></span>
+                  <small>{typeset(from)}</small>
+                </button>
+              ))}
+            </Fragment>
           ))}
           {isUncertain(finding) && <p className="note">{typeset(`Claude n'en est sûr qu'à ${Math.round(certainty * 100)} %.`)}</p>}
           <div className="button-pair">

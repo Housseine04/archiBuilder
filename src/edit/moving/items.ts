@@ -1,7 +1,7 @@
 import type { Item, Point, Wall } from '../../core/types'
 import { clean } from '../../core/values'
 import { ANGLE, BACKED, FACING, FAR, FINEST } from '../limits'
-import { angleOf, cleaned, cross, dot, from as going, gap, leftOf, middleOf, minus, nearest, nearestOn, ofAngle, plus, rounded, times, towards, wholeTurn } from '../plane'
+import { alongTo, angleOf, cleaned, dot, from as going, gap, leftOf, middleOf, minus, nearest, nearestOn, ofAngle, plus, rounded, times, towards, wholeTurn } from '../plane'
 import { footprint, isNear, placeOf, sidesOfWall, type Edge, type Scene } from '../scene'
 import { onGrid, stepOf } from '../snap'
 import type { Touch } from '../types'
@@ -23,7 +23,7 @@ function reachOf(item: Item, direction: Point): number {
   return Math.max(...footprint(item).map((corner) => dot(minus(corner, item.at), direction)))
 }
 
-const wallFaces = (scene: Scene): Edge[] => scene.faces().filter(({ owner }) => scene.walls.has(owner))
+const wallFaces = (scene: Scene): Edge[] => scene.faces().filter(({ owner }) => scene.outlines().has(owner))
 
 /** How an item is turned compared with the wall that it stands against, or null when it stands alone. */
 export function leaningOf(scene: Scene, item: Item): number | null {
@@ -111,10 +111,8 @@ export function spacesBeside(scene: Scene, wall: Wall): Clearance[] {
 
 /** How far a ray goes before it meets an edge. Infinity when it does not. */
 function distanceAlong(at: Point, direction: Point, { from, to }: Edge): number {
-  const [a, b] = [cross(direction, minus(from, at)), cross(direction, minus(to, at))]
-  if (a * b > 0 || a === b) return Infinity
-  const along = dot(minus(from, at), direction) + ((dot(minus(to, from), direction)) * a) / (a - b)
-  return along >= -FINEST ? Math.max(0, along) : Infinity
+  const along = alongTo(at, direction, from, to)
+  return along !== null && along >= -FINEST ? Math.max(0, along) : Infinity
 }
 
 /** The rotation of an item whose front is pulled towards a point. */

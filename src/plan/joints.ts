@@ -1,3 +1,4 @@
+import { lazy } from '../core/memo'
 import type { Point } from '../core/types'
 import { endsOf, free, outlineOf, piecesOf, stopAt, widthOf, type Body, type Piece, type Stop } from './body'
 import { boxesMeet, boxOf, contains, distanceTo, type Box, type Polygon } from './polygon'
@@ -63,7 +64,40 @@ export function joinWalls(bodies: Body[]): Array<[Joint, Joint]> {
       if (others.length > 0 && !pair?.includes(place)) joints[place.body]![place.side] = { kind: 'stop', on: others }
     }
   }
+  stopAtCorners(places, bodies, joints)
   return joints
+}
+
+/** The outside of a corner is only there once its two walls are mitred: an end that lies in it stops at both of them. */
+function stopAtCorners(places: Place[], bodies: Body[], joints: Array<[Joint, Joint]>): void {
+  const loose = places.filter(({ body, side }) => joints[body]![side].kind === 'free')
+  if (loose.length === 0) return
+  const mitred = lazy(() => {
+    const ends = bodies.map(endsOf)
+    return bodies.map((body, i) => outlineOf(piecesOf(body, mitreOf(ends, joints, i, 0), mitreOf(ends, joints, i, 1))))
+  })
+  const corners = places.flatMap(({ body, side, end }) => {
+    const joint = joints[body]![side]
+    return joint.kind === 'mitre' ? [{ on: [...new Set([body, joint.body])], at: end.at, reach: LONGEST * (widthOf(bodies[body]!) + widthOf(bodies[joint.body]!)) }] : []
+  })
+  const stops = loose.flatMap(({ body, side, end: { at } }) => {
+    const corner = corners.find(({ on, at: [x, y], reach }) =>
+      !on.includes(body) && Math.hypot(x - at[0], y - at[1]) <= reach && contains(mitred()[on[0]!]!, at, REACH))
+    return corner ? [{ body, side, on: corner.on }] : []
+  })
+  for (const { body, side, on } of stops) joints[body]![side] = { kind: 'stop', on }
+}
+
+/** What cuts the end of a wall that is mitred with another one. */
+function mitreOf(ends: Array<readonly [End, End]>, joints: Array<[Joint, Joint]>, body: number, side: 0 | 1): Stop {
+  const joint = joints[body]![side]
+  if (joint.kind !== 'mitre') return free
+  const mine = ends[body]![side]
+  const other = ends[joint.body]![joint.side]
+  // The same order for both walls, so that both get the same seam to the last digit.
+  const first = body < joint.body || (body === joint.body && side === 0)
+  const seam = first ? seamBetween(mine, other) : seamBetween(other, mine)
+  return seam ? stopAt(mine, seam) : free
 }
 
 /**
@@ -140,17 +174,7 @@ interface StoppedEnd {
 /** The shape of every wall, joined to the others and never entering them. */
 export function shapesOf(bodies: Body[], joints: Array<[Joint, Joint]>): Piece[][] {
   const ends = bodies.map(endsOf)
-  const stopFor = (body: number, side: 0 | 1): Stop => {
-    const joint = joints[body]![side]
-    if (joint.kind !== 'mitre') return free
-    const mine = ends[body]![side]!
-    const other = ends[joint.body]![joint.side]!
-    // The same order for both walls, so that both get the same seam to the last digit.
-    const first = body < joint.body || (body === joint.body && side === 0)
-    const seam = first ? seamBetween(mine, other) : seamBetween(other, mine)
-    return seam ? stopAt(mine, seam) : free
-  }
-  const stops = bodies.map((_, body): [Stop, Stop] => [stopFor(body, 0), stopFor(body, 1)])
+  const stops = bodies.map((_, body): [Stop, Stop] => [mitreOf(ends, joints, body, 0), mitreOf(ends, joints, body, 1)])
   const pieces = bodies.map((body, i) => piecesOf(body, ...stops[i]!))
   const outlines = pieces.map(outlineOf)
   const boxes = outlines.map((outline) => boxOf(outline.outer))

@@ -73,6 +73,9 @@ function isAskedFor(entry: Entry): boolean {
   return seen?.status === 'proposed' && seen.origin.kind === 'request'
 }
 
+/** What a reading writes beside a value or a line that stays as it was: other figures for it, and where its points were seen. */
+const BESIDE = new Set(['candidates', 'sources'])
+
 /** Whether nothing was lost: the same data, or a proposal where the value was unknown. */
 function isKept(before: unknown, after: unknown): boolean {
   if (before === after) return true
@@ -80,5 +83,5 @@ function isKept(before: unknown, after: unknown): boolean {
   if (!isObject(before) || !isObject(after)) return false
   if (before.status === 'unknown' && 'status' in after) return true
   const keys = Object.keys({ ...before, ...after })
-  return keys.every((key) => isKept(before[key], after[key]))
+  return keys.every((key) => BESIDE.has(key) || isKept(before[key], after[key]))
 }

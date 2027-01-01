@@ -1,5 +1,5 @@
 import loadManifold from 'manifold-3d'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import type { Command, Id, Project } from '../src/core'
 import { modelOf } from '../src/library'
 import { incompleteVilla, sampleVilla } from '../src/samples/villa'
@@ -205,7 +205,10 @@ describe('speed and memory', () => {
       memory = Object.values(exports).find((one) => one instanceof WebAssembly.Memory)
       return result
     }) as typeof instantiate
-    const watched = await createShaper().finally(() => { WebAssembly.instantiate = instantiate })
+    // The library is loaded once for all, and here it has to be seen loading.
+    vi.resetModules()
+    const fresh = await import('../src/shapes')
+    const watched = await fresh.createShaper().finally(() => { WebAssembly.instantiate = instantiate })
 
     watched.update(villa)
     const before = memory!.buffer.byteLength
