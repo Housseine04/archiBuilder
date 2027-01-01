@@ -11,8 +11,10 @@ export interface Page {
 export interface PanelActions {
   open(page: Page): void
   back(): void
-  /** Shows these elements instead, and brings them in front of the eyes. */
+  /** Chooses these elements instead, and brings them in front of the eyes. */
   select(ids: readonly Id[]): void
+  /** Whether the maquette can be seen beside the panel. */
+  hasPicture: boolean
 }
 
 export const PanelContext = createContext<PanelActions | null>(null)

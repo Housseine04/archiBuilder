@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { known } from '../../core/values'
 import { useDesk, useShelf } from '../context'
 import { Icon } from '../parts/icons'
-import { AssembliesPage } from './assemblies'
+import { assembliesPage } from './assemblies'
 import { FinishesPage } from './finishes'
 import { AddGlobal, GlobalPage } from './globals'
 import { AddLevel, LevelPage } from './levels'
@@ -24,15 +24,15 @@ export function ValuesPanel() {
   }
   const sorted = Object.values(levels).sort((a, b) => rankOf(b.id) - rankOf(a.id))
   const more = [
-    { name: 'Compositions', count: Object.keys(assemblies).length, view: <AssembliesPage /> },
-    { name: 'Finitions', count: Object.keys(finishes).length, view: <FinishesPage /> },
-    { name: 'Ma bibliothèque', count: mine, view: <LibraryPage /> },
+    { name: 'Compositions', count: Object.keys(assemblies).length, page: assembliesPage },
+    { name: 'Finitions', count: Object.keys(finishes).length, page: { title: () => 'Finitions', view: <FinishesPage /> } },
+    { name: 'Ma bibliothèque', count: mine, page: { title: () => 'Ma bibliothèque', view: <LibraryPage /> } },
   ]
   return (
     <>
       <ul className="rows is-more">
-        {more.map(({ name, count, view }) => (
-          <li key={name}><button type="button" onClick={() => open({ title: () => name, view })}>{name}<span className="figure">{count}<Icon name="next" /></span></button></li>
+        {more.map(({ name, count, page }) => (
+          <li key={name}><button type="button" onClick={() => open(page)}>{name}<span className="figure">{count}<Icon name="next" /></span></button></li>
         ))}
       </ul>
       <h3>Niveaux</h3>
