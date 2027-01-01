@@ -1,5 +1,6 @@
 import { capital, nounOf } from './core/french'
-import type { Element, Id, Opening, Param, Project, Room } from './core/types'
+import { sizesOf } from './core/opening'
+import type { Element, Id, Opening, Project, Room } from './core/types'
 import { clean, find, resolve } from './core/values'
 import { projectRooms } from './plan'
 
@@ -13,12 +14,13 @@ export interface Table {
   rows: Array<{ id: Id; cells: Cell[] }>
 }
 
+const USES: Record<Room['use'], string> = { interior: 'Intérieur', terrace: 'Terrasse', void: 'Vide' }
+
 /** The rooms and the openings of the building, storey by storey. */
 export function tables(project: Project): { rooms: Table; openings: Table } {
   const shapes = projectRooms(project)
   const elements = Object.values(project.elements).sort(inReadingOrder(project))
   const storeyOf = ({ storey }: Element) => find(project.storeys, storey)?.name ?? ''
-  const metresOf = (param: Param) => rounded(resolve(project, param))
 
   return {
     rooms: {
@@ -26,20 +28,20 @@ export function tables(project: Project): { rooms: Table; openings: Table } {
       rows: elements.filter((element): element is Room => element.type === 'room').map((room) => ({
         id: room.id,
         cells: [
-          storeyOf(room), room.name ?? '', room.use === 'terrace' ? 'Terrasse' : 'Intérieur',
-          rounded(shapes.get(room.id)?.area), room.printedArea?.value ?? '',
+          storeyOf(room), room.name ?? '', USES[room.use],
+          room.use === 'void' ? '' : rounded(shapes.get(room.id)?.area), room.printedArea?.value ?? '',
         ],
       })),
     },
     openings: {
       headings: ['Étage', 'Repère', 'Type', 'Largeur (m)', 'Hauteur (m)', 'Allège (m)'],
-      rows: elements.filter((element): element is Opening => element.type === 'opening').map((opening) => ({
-        id: opening.id,
-        cells: [
-          storeyOf(opening), opening.name ?? '', capital(nounOf(opening).one),
-          metresOf(opening.width), metresOf(opening.height), metresOf(opening.sill),
-        ],
-      })),
+      rows: elements.filter((element): element is Opening => element.type === 'opening').map((opening) => {
+        const { sill, height } = sizesOf(project, opening)
+        return {
+          id: opening.id,
+          cells: [storeyOf(opening), opening.name ?? '', capital(nounOf(opening).one), rounded(resolve(project, opening.width)), rounded(height), rounded(sill)],
+        }
+      }),
     },
   }
 }

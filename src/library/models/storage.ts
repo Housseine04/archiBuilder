@@ -45,6 +45,52 @@ function closet(id: string, name: string, width: number, doors: number, sliding 
   }
 }
 
+// ---------------------------------------------------------------- cupboard
+
+const CUPBOARD = { depth: 0.6, height: 2.5, frame: 0.04, door: 0.022 }
+
+/** A closet that fills a recess: a frame around doors that are flush with it, half for clothes that hang and half with shelves. */
+function recess(id: string, name: string, width: number, doors: number, sliding = false): Variant {
+  const { depth, height, frame, door } = CUPBOARD
+  const [front, back] = [-depth / 2, depth / 2]
+  const inside = width - 2 * frame
+  // Sliding doors pass in front of each other, and the others leave a thin gap.
+  const leaf = sliding ? (inside + 0.05 * (doors - 1)) / doors : inside / doors
+  const places = Array.from({ length: doors }, (_, i) => -inside / 2 + leaf / 2 + i * (sliding ? leaf - 0.05 : leaf))
+  const lineOf = (i: number) => front + door / 2 + (!sliding ? 0.018 : i % 2 ? door + 0.008 : 0.004)
+  const half = doors > 2 ? places[0]! + leaf / 2 : 0
+  return {
+    id, name, size: [width, depth, height],
+    pieces: () => [
+      piece(palette.lacquer, true,
+        ...[-1, 1].map((side) => move(box(frame, depth, height), side * (width - frame) / 2, 0)),
+        move(box(inside, depth, frame, height - frame), 0, 0),
+        move(box(inside, 0.01, height - frame), 0, back - 0.005),
+        ...places.map((x, i) => move(soft(leaf - (sliding ? 0 : 0.004), door, height - frame - 0.016, { z: 0.008, edge: 0.003 }), x, lineOf(i)))),
+      piece(palette.graphite, false,
+        move(box(inside, depth - 0.08, height - frame), 0, 0.03),
+        ...places.map((x, i) => {
+          const side = i % 2 ? -1 : 1
+          return sliding ? move(box(0.03, 0.006, 0.2, 0.95), x + side * (leaf / 2 - 0.05), lineOf(i) - door / 2)
+            : move(box(0.012, 0.02, 0.42, 0.86), x + side * (leaf / 2 - 0.045), lineOf(i) - door / 2 - 0.006)
+        })),
+    ],
+    symbol: () => [
+      block(0, 0, width, depth),
+      ...(sliding ? places.map((x, i) => block(x, front + 0.03 + (i % 2 ? 0.03 : 0), leaf, 0.03)) : [open([-width / 2, front + 0.03], [width / 2, front + 0.03]), ...places.slice(1).map((x) => open([x - leaf / 2, front], [x - leaf / 2, front + 0.03]))]),
+      open([half, front + 0.09], [half, back]),
+      // Clothes on one side, and the edge of the shelves on the other.
+      open([0.04 - width / 2, 0.03], [half - 0.04, 0.03]),
+      ...Array.from({ length: Math.floor((half + width / 2 - 0.12) / 0.1) + 1 }, (_, i) => {
+        const x = 0.06 - width / 2 + i * 0.1
+        const lean = [0.014, -0.02, 0.006, 0.026, -0.008][i % 5]!
+        return open([x - lean, -0.17], [x + lean, 0.23])
+      }),
+      open([half, -0.1], [width / 2, -0.1]),
+    ],
+  }
+}
+
 // ---------------------------------------------------------------- shelf
 
 const BOOKS = [palette.bedding, palette.clay, palette.graphite, palette.sage]
@@ -131,6 +177,12 @@ export const wardrobe = model('wardrobe', 'Armoire', 'Chambre', [
   closet('two', 'Deux portes, 1,20 m', 1.2, 2),
   closet('three', 'Trois portes, 1,80 m', 1.8, 3),
   closet('sliding', 'Portes coulissantes, 2,40 m', 2.4, 3, true),
+])
+
+export const cupboard = model('cupboard', 'Placard', 'Chambre', [
+  recess('two', 'Deux portes, 1,20 m', 1.2, 2),
+  recess('sliding', 'Portes coulissantes, 1,80 m', 1.8, 2, true),
+  recess('sliding-wide', 'Portes coulissantes, 2,70 m', 2.7, 3, true),
 ])
 
 export const shelf = model('shelf', 'Bibliothèque', 'Séjour', [

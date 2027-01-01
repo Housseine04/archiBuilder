@@ -132,7 +132,12 @@ describe('contradictions between written values', () => {
       kind: 'contradiction', importance: 1, difference: 0.07,
       text: 'La hauteur entre « RDC » et « R+1 » est écrite avec des valeurs différentes : 3,05 m et 3,12 m (écart de 0,07 m). Les niveaux donnent 3,05 m. Quelle hauteur retenir ?',
     })
-    expect(question?.candidates.map(({ value, origin }) => [value, origin.kind])).toEqual([[3.05, 'written'], [3.12, 'written'], [3.05, 'calculated']])
+    expect(question?.candidates.map(({ value, origin }) => [value, origin.kind])).toEqual([[3.05, 'written'], [3.12, 'written'], [3.12, 'written']])
+    expect(question?.candidates.map(({ label }) => label)).toEqual([
+      '3,05 m, écrit sur la feuille « Coupe A » : rien ne bouge',
+      '3,12 m, écrit sur la feuille « Coupe A » : le niveau « R+1 » monte de 7 cm',
+      '3,12 m, écrit sur la feuille « Coupe A » : le niveau « R+1 » et tous ceux du dessus montent de 7 cm',
+    ])
   })
 
   test('a difference of exactly 1 cm is accepted, 1,1 cm is not', () => {

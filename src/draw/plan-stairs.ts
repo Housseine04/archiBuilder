@@ -2,6 +2,7 @@ import { cornersOf, flightsOf, placeAfter, type Flights } from '../core/stairs'
 import type { Path, Point, Project, Stair } from '../core/types'
 import { resolve } from '../core/values'
 import { flatten, pathLength, pointAt, type Polygon } from '../plan'
+import { stationsOf } from '../shapes/ribbon'
 import { edgesOutside } from './cut-marks'
 import { line } from './paper'
 import { heightAbove } from './project'
@@ -35,13 +36,14 @@ interface Steps {
 
 /** Null while a size of the stair is unknown, or when its landings leave no room for its steps. */
 export function stepsOf(project: Project, stair: Stair): Steps | null {
-  const [width, count] = [resolve(project, stair.width), resolve(project, stair.risers)]
+  const width = resolve(project, stair.width)
   const length = pathLength(stair.path)
-  if (width === undefined || count === undefined || count < 2 || length === 0) return null
-  const shared = flightsOf(stair, width, count)
-  if ('reason' in shared) return null
+  const shared = flightsOf(project, stair)
+  if (width === undefined || length === 0 || !shared || 'reason' in shared) return null
   const { flights } = shared
-  const turns = flights.length > 1 ? landingCorners(stair.path, width / 2) : turnsOf(stair.path, width / 2)
+  const landings = flights.slice(1).map(({ from }, i): [number, number] => [flights[i]!.to, from])
+  const isOnLanding = ({ at }: Turn) => landings.some(([from, to]) => at > from && at < to)
+  const turns = [...landingCorners(stair.path, width / 2).filter(isOnLanding), ...turnsOf(stair.path, width / 2).filter((turn) => !isOnLanding(turn))]
   const across = (at: number): Across => {
     const { at: [x, y], direction: [dx, dy] } = pointAt(stair.path, at)
     const turn = turns.find((one) => Math.abs(at - one.at) < one.reach - 1e-9)
@@ -51,7 +53,10 @@ export function stepsOf(project: Project, stair: Stair): Steps | null {
     return turn.isLeft ? [turn.inner, outer] : [outer, turn.inner]
   }
   const risers = flights.flatMap(({ from, to, risers }) => Array.from({ length: risers }, (_, i) => (risers === 1 ? to : from + ((to - from) * i) / (risers - 1))))
-  const stops = [...risers, ...turns.flatMap(({ at, reach }) => (reach === ON_CORNER ? [at] : [at - reach, at, at + reach]))]
+  const stops = [
+    ...risers, ...turns.flatMap(({ at, reach }) => (reach === ON_CORNER ? [at] : [at - reach, at, at + reach])),
+    ...(stair.path.bulges ? stationsOf(stair.path, 0, length).map(({ distance }) => distance) : []),
+  ]
   return {
     stair, risers, length, flights: shared, across,
     part(from, to) {
@@ -126,11 +131,21 @@ const withoutRepeats = (points: Point[]): Point[] =>
     return Math.hypot(x - px, y - py) > 1e-9
   })
 
+/** Where a stair is cut, when it starts at a height above the floor. One that starts higher than the cut is cut above its own start. */
+export const planeFor = (from: number, cut: number): number => (from < cut ? cut : from + cut)
+
+export interface StairMarks {
+  marks: Mark[]
+  /** The stairs that arrive, and the parts of those that leave up to where they are cut. */
+  lower: Polygon[]
+  front: Polygon[]
+}
+
 /**
  * The stairs seen from one storey: those that leave it are cut, and those that arrive from below are seen behind the cut.
  * `cut` is the height of the cut above the floor.
  */
-export function stairMarks(project: Project, leaving: readonly Stair[], arriving: readonly Stair[], level: string, cut: number, onPaper: ToPaper): Mark[] {
+export function stairMarks(project: Project, leaving: readonly Stair[], arriving: readonly Stair[], level: string, cut: number, onPaper: ToPaper): StairMarks {
   const marks: Mark[] = []
   const lower = arriving.flatMap((stair) => stepsOf(project, stair) ?? [])
   const lowerParts = lower.map((steps) => steps.part(0, steps.length))
@@ -140,7 +155,7 @@ export function stairMarks(project: Project, leaving: readonly Stair[], arriving
     const { stair, risers, length, flights } = steps
     const [from, to] = [heightAbove(project, stair.from, level), heightAbove(project, stair.to, level)]
     // Without its heights, the steps are known but not the place where they are cut.
-    const reached = from === undefined || to === undefined ? undefined : placeAfter(flights, ((cut - from) / (to - from)) * risers.length)
+    const reached = from === undefined || to === undefined ? undefined : placeAfter(flights, ((planeFor(from, cut) - from) / (to - from)) * risers.length)
     if (reached === undefined || reached >= length) {
       marks.push(...flight(steps, 0, length, [], onPaper, reached === undefined ? 'incomplete' : 'edge'))
       continue
@@ -151,7 +166,7 @@ export function stairMarks(project: Project, leaving: readonly Stair[], arriving
     marks.push(...flight(steps, reached, length, lowerParts, onPaper, 'above').filter((mark) => mark.ink === 'above'))
   }
   lower.forEach((steps) => marks.push(...flight(steps, 0, steps.length, front, onPaper, 'edge')))
-  return marks
+  return { marks, lower: lowerParts, front }
 }
 
 /** The risers, sides and arrow between two distances, less what others hide. */

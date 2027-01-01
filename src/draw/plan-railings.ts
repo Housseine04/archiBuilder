@@ -1,0 +1,48 @@
+import type { Railing, Stair } from '../core/types'
+import { heightOf } from '../core/values'
+import { pathLength, type Polygon } from '../plan'
+import { RAILING } from '../shapes/display'
+import { runsOf } from '../shapes/following'
+import { ribbon } from '../shapes/ribbon'
+import { edgesOutside } from './cut-marks'
+import { line } from './paper'
+import { planeFor, type StairMarks } from './plan-stairs'
+import type { PlanStorey } from './plan-storey'
+import type { Ink, Mark } from './types'
+
+/** Heights that differ by less than this are the same, in metres. */
+const SAME = 1e-6
+
+/** A railing seen from above. One that follows a stair is cut where the stair is, and one of a lower storey is seen along its steps. */
+export function railingMarks(plan: PlanStorey, railing: Railing, stair: Stair | undefined, { lower, front }: StairMarks): Mark[] {
+  const { project, storey, cut, above, onPaper } = plan
+  const { path, style } = railing
+  const width = style === 'solid' ? RAILING.solid : RAILING.rail.width
+  const band = (from: number, to: number): Polygon[] => [ribbon(path, from, to, width / 2, -width / 2)].filter((one) => one !== null)
+  const whole = (ink: Ink) => band(0, pathLength(path)).map(({ outer }) => line(ink, onPaper(outer), true))
+  if (!stair) return whole('edge')
+
+  const [runs, floor, base, from] = [runsOf(project, railing), heightOf(project, { level: storey.level }), heightOf(project, railing.base), above(stair.from)]
+  if (!runs || floor === undefined || base === undefined || from === undefined) return whole('incomplete')
+  const plane = floor + (stair.storey === storey.id ? planeFor(from, cut) : Infinity)
+  const isSeen = (nose: number) => railing.storey === storey.id || nose > base + SAME
+
+  const spans: { from: number; to: number; ink: Ink }[] = []
+  for (const run of runs) {
+    for (const [i, b] of run.slice(1).entries()) {
+      const a = run[i]!
+      if (!isSeen(Math.max(a.nose, b.nose))) continue
+      const reached = (plane - a.foot) / (b.foot - a.foot)
+      const stops = [a.at, ...(reached > 0 && reached < 1 ? [a.at + (b.at - a.at) * reached] : []), b.at]
+      stops.slice(1).forEach((to, k) => {
+        const middle = (stops[k]! + to) / 2
+        const ink = a.foot + ((b.foot - a.foot) * (middle - a.at)) / (b.at - a.at) > plane ? 'above' : 'edge'
+        const last = spans.at(-1)
+        if (last?.ink === ink && Math.abs(last.to - stops[k]!) < SAME) last.to = to
+        else spans.push({ from: stops[k]!, to, ink })
+      })
+    }
+  }
+  const hiding = (ink: Ink) => (ink === 'above' ? lower : stair.storey === storey.id ? [] : front)
+  return spans.flatMap(({ from, to, ink }) => edgesOutside(ink, band(from, to), hiding(ink), onPaper))
+}

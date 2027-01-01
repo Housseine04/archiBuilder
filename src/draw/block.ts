@@ -1,7 +1,7 @@
 import { inOneRow, LINE, leastHeight, northArrow, notesMarks, scaleBar, SIZE, writerIn, type Letters, type Named } from './block-parts'
 import { line, type Box } from './paper'
 import { sizeWithin, wrap } from './text'
-import type { Logo, Mark, Spot } from './types'
+import type { Logo, Mark, Note, Spot } from './types'
 
 /** What a title block says, with letters that can be printed. */
 export interface Block {
@@ -14,7 +14,7 @@ export interface Block {
   title: string
   /** Under the title: the scale and the format. */
   subtitle: string
-  notes: readonly string[]
+  notes: readonly Note[]
   /** 50 for a scale bar at 1:50. Null: no bar. */
   bar: number | null
   /** In degrees from the horizontal of the sheet. Null: no arrow. */

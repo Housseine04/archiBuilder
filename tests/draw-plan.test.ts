@@ -111,9 +111,11 @@ describe('what is not known yet', () => {
     expect(segmentsOf(plan, 'opening')).toEqual([])
   })
 
-  test('a proposed value is shown as incomplete and listed', () => {
+  test('a proposed value has its own quiet sign, and is listed', () => {
     const plan = drawn(planDrawing(house({ sill: { status: 'proposed', value: 0.9, origin: { kind: 'architect' }, certainty: 0.5 } }), 'ground'))
-    expect(segmentsOf(plan, 'incomplete')).not.toEqual([])
+    // The outline of the window through the wall: 2 × (1.50 + 0.20) m.
+    expect(lengthOf(segmentsOf(plan, 'proposed'))).toBeCloseTo(3.4, 6)
+    expect(segmentsOf(plan, 'incomplete')).toEqual([])
     expect(plan.notes.join(' ')).toContain('Valeurs proposées, à confirmer : la fenêtre « F1 ».')
   })
 

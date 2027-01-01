@@ -46,9 +46,9 @@ interface Net {
 
 /**
  * Cuts the plane along lines that may cross, touch or overlap. Loose ends are ignored.
- * `keep` can drop pieces of line once they are cut, from the middle of the piece and its direction.
+ * `keep` can drop pieces of line once they are cut, from the middle of the piece, its direction and the owners of its lines.
  */
-export function arrange(lines: readonly Line[], keep?: (middle: Point, direction: Point) => boolean): Arrangement {
+export function arrange(lines: readonly Line[], keep?: (middle: Point, direction: Point, owners: readonly number[]) => boolean): Arrangement {
   const net = cut(lines)
   const { xs, ys, from, to, owners, around } = net
   const middle = (e: number): Point => [(xs[from[e]!]! + xs[to[e]!]!) / 2, (ys[from[e]!]! + ys[to[e]!]!) / 2]
@@ -58,7 +58,7 @@ export function arrange(lines: readonly Line[], keep?: (middle: Point, direction
       const dx = xs[to[e]!]! - xs[from[e]!]!
       const dy = ys[to[e]!]! - ys[from[e]!]!
       const length = Math.hypot(dx, dy)
-      if (!keep(middle(e), [dx / length, dy / length])) drop(net, e)
+      if (!keep(middle(e), [dx / length, dy / length], owners[e]!)) drop(net, e)
     }
   }
   prune(net)
@@ -160,13 +160,16 @@ function clip(ring: readonly Point[], a: Point, b: Point, inside: Point): Point[
 }
 
 /** The outline of several polygons taken together, whether they overlap, touch or are apart. */
-export function union(polygons: readonly Polygon[]): Polygon[] {
-  const inside = (x: number, y: number) => polygons.some((polygon) => contains(polygon, [x, y]))
+export const union = (polygons: readonly Polygon[]): Polygon[] =>
+  where(polygons, (point) => polygons.some((polygon) => contains(polygon, point)))
+
+/** The places where something is so, when it only changes at the edges of some polygons. */
+export function where(polygons: readonly Polygon[], isSo: (point: Point) => boolean): Polygon[] {
   const reach = 10 * SAME
   const arrangement = arrange(polygons.flatMap(edgesOf), ([x, y], [dx, dy]) => {
-    return inside(x - dy * reach, y + dx * reach) !== inside(x + dy * reach, y - dx * reach)
+    return isSo([x - dy * reach, y + dx * reach]) !== isSo([x + dy * reach, y - dx * reach])
   })
-  return arrangement.faces().flatMap((face) => (inside(...face.inside) ? [face.polygon] : []))
+  return arrangement.faces().flatMap((face) => (isSo(face.inside) ? [face.polygon] : []))
 }
 
 export function edgesOf(polygon: Polygon): Line[] {

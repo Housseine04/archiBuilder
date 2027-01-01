@@ -3,11 +3,12 @@ import type { Element, Id, Opening, Path, Point, Project, Room, SectionLine, Wal
 import { resolve } from '../core/values'
 import { modelOf, sizeOf } from '../library'
 import { area, assemblyThickness, type Polygon } from '../plan'
-import { arrange, edgesOf, union, type Arrangement, type Line } from '../plan/arrangement'
+import { union } from '../plan/arrangement'
 import { outlineOf } from '../plan/body'
 import { shapesOf } from '../plan/joints'
 import { boxOf, type Box } from '../plan/polygon'
-import { polygonOf, terraceEdges } from '../plan/rooms'
+import { polygonOf } from '../plan/rings'
+import { spacesOf } from '../plan/spaces'
 import { storeyWalls, type StoreyWalls } from '../plan/walls'
 import { ribbon } from '../shapes/ribbon'
 import { angleOf, dot, gap, ofAngle, plus, times, towards, turned } from './plane'
@@ -71,8 +72,8 @@ export interface Scene {
   outlines(): Map<Id, Polygon>
   /** The faces of the walls, and the edges of the outlines. */
   faces(): Edge[]
-  /** The plane cut by what closes the rooms, and by what closes the terraces. */
-  closed: Record<Room['use'], () => Arrangement>
+  /** The closed place around a point, as a room would take it. */
+  spaceAt(use: Room['use'], at: Point): Polygon | null
   /** The external walls of the storey, joined in one or several rings. */
   shell(): Polygon[]
 }
@@ -111,19 +112,14 @@ function makeScene(project: Project, storey: Id): Scene {
     const { walls, bodies, joints } = joined()
     return new Map(shapesOf(bodies, joints).map((pieces, i) => [walls[i]!.id, outlineOf(pieces)]))
   })
-  const around = once((): Line[] => [
-    ...[...outlines().values(), ...placed.flatMap(({ type, body }) => (type === 'pillar' && body ? [body] : []))].flatMap(edgesOf),
-    ...joined().incomplete.map(({ wall }) => ({ points: flatten(wall.path, false), closed: false })),
-  ])
+  const spaces = once(() => spacesOf(project, storey, joined(), [...outlines().values()]))
   const plates = placed.filter(({ type }) => type === 'slab' || type === 'roof' || type === 'lift' || type === 'footing' || type === 'pillar')
   return {
     project, storey, placed, walls, edges, corners, openings, joined, outlines,
-    axes: axesOf(edges),
-    closed: {
-      interior: once(() => arrange(around())),
-      terrace: once(() => arrange([...around(), ...terraceEdges(project, storey)])),
-    },
-    shell: once(() => union([...outlines()].flatMap(([id, outline]) => (walls.get(id)!.wall.external ? [outline] : [])))),
+    // The short straight parts that stand for a curve have no direction of their own.
+    axes: axesOf([...walls.values()].flatMap((place) => (place.wall.path.bulges ? [] : place.edges))),
+    spaceAt: (use, at) => spaces()(use, at)?.boundary ?? null,
+    shell: once(() => union([...outlines()].flatMap(([id, outline]) => (walls.get(id)?.wall.external ? [outline] : [])))),
     faces: once(() => [
       ...[...outlines()].flatMap(([id, outline]) => sidesOf(outline, id)),
       ...plates.flatMap(({ id, body }) => (body ? sidesOf(body, id) : [])),
@@ -162,7 +158,7 @@ export const bandOf = ({ wall, left, right, isThick }: WallPlace, from: number, 
 /** Points of an element that a line may hold on to. */
 function cornersOf(element: Element): readonly Point[] {
   switch (element.type) {
-    case 'wall': case 'railing': case 'stair': return element.path.points
+    case 'wall': case 'railing': case 'limit': case 'stair': return element.path.points
     case 'slab': case 'roof': return [element.outline, ...element.holes].flatMap(({ points }) => points)
     case 'lift': case 'pillar': case 'footing': return element.outline.points
     default: return []
@@ -188,7 +184,7 @@ function shapeOf(project: Project, element: Element, walls: Map<Id, WallPlace>):
     }
     case 'slab': case 'roof': return place([], polygonOf(element.outline, element.holes))
     case 'pillar': case 'lift': case 'footing': return place([], polygonOf(element.outline))
-    case 'railing': return place(flatten(element.path, false))
+    case 'railing': case 'limit': return place(flatten(element.path, false))
     case 'stair': return place(flatten(element.path, false), stairBand(element.path, resolve(project, element.width)))
     case 'room': return place([element.at])
     case 'item': return place([], { outer: footprint(element), holes: [] })

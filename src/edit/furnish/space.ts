@@ -1,3 +1,5 @@
+import { sizesOf } from '../../core/opening'
+import { arrivesOn } from '../../core/stairs'
 import type { Id, Item, Opening, Point, Project, Room } from '../../core/types'
 import { find, heightOf, resolve } from '../../core/values'
 import { modelOf } from '../../library'
@@ -91,7 +93,7 @@ export function spaceOf(project: Project, room: Room): Space | null {
 }
 
 /** What one uses while standing in front of it. */
-const USED_IN_FRONT: ReadonlySet<Id> = new Set(['bathtub', 'fridge', 'kitchen-run', 'shelf', 'shower', 'sink', 'wardrobe', 'wc'])
+const USED_IN_FRONT: ReadonlySet<Id> = new Set(['bathtub', 'cupboard', 'dryer', 'fridge', 'kitchen-run', 'shelf', 'shower', 'sink', 'wardrobe', 'washing-machine', 'wc'])
 
 /** What stands there already is used as well: one stands in front of it, or pulls the chair back. */
 function aroundUsed(item: Item): Shape[] {
@@ -137,7 +139,7 @@ function openingsIn(project: Project, wallId: Id, shape: WallShape): Placed[] {
     if (opening.type !== 'opening' || opening.wall !== wallId) return []
     const place = placeOf(project, wall)
     const band = known.get(opening.id) ?? bandOf(place, Math.max(0, resolve(project, opening.position) ?? 0), place.length)
-    return band ? [{ opening, band, sill: sills.get(opening.id) ?? resolve(project, opening.sill) }] : []
+    return band ? [{ opening, band, sill: sills.get(opening.id) ?? sizesOf(project, opening).sill }] : []
   })
 }
 
@@ -212,7 +214,7 @@ function voidsOf(project: Project, storey: Id): Polygon[] {
     const isHere = element.storey === storey
     switch (element.type) {
       case 'stair': {
-        if (!isHere && !isArriving(project, element.to, storey)) return []
+        if (!isHere && !arrivesOn(project, element, find(project.storeys, storey)!)) return []
         const half = (resolve(project, element.width) ?? 2 * AROUND_LINE) / 2
         return one(ribbon(element.path, 0, Infinity, half, -half))
       }
@@ -228,12 +230,6 @@ function voidsOf(project: Project, storey: Id): Polygon[] {
   })
 }
 
-function isArriving(project: Project, to: { level: Id }, storey: Id): boolean {
-  const level = find(project.storeys, storey)!.level
-  const [floor, end] = [heightOf(project, { level }), heightOf(project, to)]
-  return to.level === level || (floor !== undefined && end !== undefined && Math.abs(floor - end) < SAME_FACE)
-}
-
 /** One has to be able to take the stairs, from below and from above. */
 function addStairs(space: Space, project: Project, storey: Id): void {
   for (const element of Object.values(project.elements)) {
@@ -242,7 +238,7 @@ function addStairs(space: Space, project: Project, storey: Id): void {
     const points = flatten(element.path, false)
     const ends = [
       ...(element.storey === storey ? [[points[0]!, points[1]!] as const] : []),
-      ...(element.storey !== storey && isArriving(project, element.to, storey) ? [[points.at(-1)!, points.at(-2)!] as const] : []),
+      ...(arrivesOn(project, element, find(project.storeys, storey)!) ? [[points.at(-1)!, points.at(-2)!] as const] : []),
     ]
     for (const [at, before] of ends) {
       const into = towards(before, at)

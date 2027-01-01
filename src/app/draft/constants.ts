@@ -60,6 +60,7 @@ export const PENS: Record<Ink, Pen> = {
   level: { width: 0.8, colour: '#33342f', fill: '#33342f' },
   mark: { width: 1.2, colour: '#1f5a47', fill: '#1f5a47' },
   text: { width: 0.6, colour: '#1c1d1b' },
+  proposed: { width: 0.8, colour: '#96733f' },
   incomplete: { width: 1.5, colour: '#c2410c', dash: [7, 4] },
   /** What the tool in hand makes, over everything else. */
   frame: { width: 1.6, colour: '#1f5a47', dash: [10, 5] },

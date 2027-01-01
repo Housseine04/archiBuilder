@@ -10,8 +10,8 @@ export const VIEW_TIME = 900
 export const ENTER_TIME = 1700
 export const STOREY_TIME = 700
 
-/** The ground is drawn just below level 0.00, so that it does not flicker through the ground floor. */
-export const GROUND = -0.03
+/** How high the ground is shown while nothing says it. */
+export { SHOWN as GROUND } from '../ground/constants'
 
 export const EYE_HEIGHT = 1.62
 export const VISITOR = {
@@ -31,6 +31,8 @@ export const VISITOR = {
 
 /** The camera never comes nearer to a surface than this, nor lower above the ground. */
 export const CLEARANCE = 0.35
+/** When the storeys are drawn apart, those in the earth have come out of it once there is this much room between two of them. */
+export const CLEAR_OF_EARTH = 1
 export const LOWEST = 0.45
 
 export const TAP = { move: 8, time: 450, twice: 350, apart: 32 }
@@ -46,6 +48,10 @@ export const NEUTRAL = '#e4e0d8'
 export const MUTED = 0.72
 export const MUTED_COLOUR = '#f3f1ec'
 export const GROUND_COLOUR = '#cbc8c2'
+/** The ground outside what the architect drew of it: paler, as it is only carried on. */
+export const BEYOND_COLOUR = '#d6d4cf'
+export const SOIL_COLOUR = '#a89a86'
+export const SOIL_CUT_TONE = '#c8bdab'
 export const INK = '#23262a'
 export const GLASS_TINT = '#c7dbe0'
 

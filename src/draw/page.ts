@@ -3,11 +3,13 @@ import { known } from '../core/values'
 import { bandBlock, columnBlock, cornerBlock, PAD, type Block, type Laid } from './block'
 import type { Letters } from './block-parts'
 import { lookOf } from './look'
+import { summaryOf } from './notes'
 import { line, moved, type Box } from './paper'
+import { countProposed } from './project'
 import { atScale } from './remake'
 import { AIR, middleOf, SHEETS, space, type Format, type Place } from './sheets'
 import { printable } from './text'
-import type { Drawing, Mark, NotYet, Page, PicturePage, Spot } from './types'
+import type { Drawing, Mark, Note, NotYet, Page, PicturePage, Spot } from './types'
 
 /** Scales that an architect would choose, and that the settings of the project offer. */
 const SCALES = [20, 50, 100, 200, 250, 500]
@@ -18,7 +20,7 @@ export function pageOf(project: Project, drawing: Drawing): Page | NotYet {
   const refused = (missing: string[]): NotYet => ({ id: drawing.id, title: drawing.title, missing })
   const missing = missingForSheets(project.settings)
   if (!sheetFormat || missing.length > 0) return refused(missing)
-  const sheet = sheetOf(project, { ...drawing, hasNorth: drawing.id.startsWith('plan:') }, sheetFormat)
+  const sheet = sheetOf(project, subjectOf(drawing), sheetFormat)
   const middle = sheet.middleFor(drawing.width, drawing.height)
   if (!middle) return refused([tooLarge(project, sheetFormat, drawing)])
   const place: Spot = [middle[0] - drawing.width / 2, middle[1] - drawing.height / 2]
@@ -41,14 +43,15 @@ export function picturePage(project: Project, { title, notes, caption, jpeg, wid
   const place = style?.block?.place
   const [[x, y], [across, up]] = [middleOf(sheetFormat, place), space(sheetFormat, place)]
   const size = Math.min(across / width, up / height)
+  const subject: Subject = { title, notes: [...notes.map(asNote), ...(style?.presentation ? [proposedIn(project)] : [])], ...(caption !== undefined && { caption }), marks: [], scale: null, hasNorth: false }
   const picture = { jpeg, at: [x - (width * size) / 2, y - (height * size) / 2] as Spot, width: width * size, height: height * size }
-  return { ...sheetOf(project, { title, notes, ...(caption !== undefined && { caption }), marks: [], scale: null, hasNorth: false }, sheetFormat).page, picture }
+  return { ...sheetOf(project, subject, sheetFormat).page, picture }
 }
 
 /** What the title block says about a drawing. A picture has no scale. */
 interface Subject {
   title: string
-  notes: readonly string[]
+  notes: readonly Note[]
   /** Only to find the letters that cannot be printed. */
   marks: readonly Mark[]
   scale: number | null
@@ -56,6 +59,15 @@ interface Subject {
   caption?: string
   hasNorth: boolean
 }
+
+const subjectOf = ({ printed, notes, ...drawing }: Drawing): Subject =>
+  ({ ...drawing, notes: printed ?? notes.map(asNote), hasNorth: drawing.id === 'roof-plan' || drawing.id.startsWith('plan:') })
+
+const asNote = (text: string): Note => ({ text, about: 'open', count: 1 })
+
+/** Only counted: a picture shows the whole building. */
+const proposedIn = (project: Project): Note =>
+  ({ text: '', about: 'proposed', count: countProposed(project, Object.values(project.elements), Object.keys(project.levels)) })
 
 interface Sheet {
   /** The frame and the title block. */
@@ -110,7 +122,7 @@ function sheetOf(project: Project, subject: Subject, format: Format): Sheet {
 }
 
 function blockOf({ settings }: Project, subject: Subject, format: Format): Block {
-  const { style: { block, hides = [] } = {}, titleBlock, north } = settings
+  const { style: { block, hides = [], presentation } = {}, titleBlock, north } = settings
   const cropped = new Set<string>()
   const print = (text: string) => {
     const printed = printable(text)
@@ -122,10 +134,11 @@ function blockOf({ settings }: Project, subject: Subject, format: Format): Block
   const project = print(titleBlock?.project ?? '')
   const people = named([{ label: 'Client', text: titleBlock?.client ?? '' }, { label: 'Auteur', text: titleBlock?.author ?? '' }])
   const lines = named(block?.lines ?? [])
-  const [title, notes] = [print(subject.title), subject.notes.map(print)]
-  if (cropped.size > 0) notes.push(`Un « ? » remplace une lettre qui ne s'imprime pas : ${[...cropped].map((text) => `« ${text} »`).join(', ')}.`)
+  const title = print(subject.title)
   const towards = subject.hasNorth && !hides.includes('north') ? known(north) ?? null : null
-  if (subject.hasNorth && !hides.includes('north') && towards === null) notes.push('Quelle est la direction du nord ?')
+  const open = [...subject.notes, ...(subject.hasNorth && !hides.includes('north') && towards === null ? [asNote('Quelle est la direction du nord ?')] : [])]
+  const notes = (presentation ? summaryOf(open) : open).map((note) => ({ ...note, text: print(note.text) }))
+  if (cropped.size > 0) notes.push({ ...asNote(`Un « ? » remplace une lettre qui ne s'imprime pas : ${[...cropped].map((text) => `« ${text} »`).join(', ')}.`), ...(presentation && { about: 'summary' }) })
   return {
     project, people, lines, title, notes, north: towards,
     logo: block?.logo ? { address: block.logo, ratio: ratioOf(block.logo) } : null,
@@ -145,7 +158,7 @@ function ratioOf(address: string): number {
 /** Says which format or scale would do. */
 function tooLarge(project: Project, format: Format, drawing: Drawing): string {
   const { title, scale, width, height } = drawing
-  const hasPlace = (other: Format, one: Drawing) => sheetOf(project, { ...one, hasNorth: one.id.startsWith('plan:') }, other).middleFor(one.width, one.height) !== null
+  const hasPlace = (other: Format, one: Drawing) => sheetOf(project, subjectOf(one), other).middleFor(one.width, one.height) !== null
   const formats = Object.keys(SHEETS) as Format[]
   const smallestFor = (one: Drawing) => formats.find((other) => hasPlace(other, one))
   const nextFormat = smallestFor(drawing)

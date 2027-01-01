@@ -1,37 +1,38 @@
-import { answerArea, areaQuestions, isAreaQuestion } from './areas'
+import { areaQuestion, areaQuestions, isAreaQuestion } from './areas'
 import { contradictions } from './contradictions'
+import { readFigures } from './figures'
 import { missingValues } from './missing'
-import type { Collection, Field, Id, Project, Question } from './types'
-
-/** A question together with what its answer does. */
-export interface Open {
-  question: Question
-  answer(value: number | 'keep'): Outcome
-}
-
-export type Outcome =
-  | { refused: string }
-  | {
-      writes: Array<{ in: Collection; id: Id; field: Field; value: number }>
-      /** Questions that this answer closes, even if the values still disagree. */
-      settle: Id[]
-    }
+import { neededSettings, type Needed } from './needed'
+import { laterKey } from './open'
+import type { Open } from './open'
+import type { Id, Project, Question } from './types'
 
 /**
- * What the architect still has to decide, most important first. Pass the calculated areas to compare the printed ones.
- * The settings are not part of it: the app asks for the north, the location and the sheet standards with the start of a project.
+ * What the architect still has to decide, most important first, and last what was put off. Pass the calculated areas to compare the
+ * printed ones, and the settings that the building needs to be asked for those that are absent.
  */
-export function questions(project: Project, areas?: Map<Id, number | null>): Question[] {
-  const open = [...contradictions(project), ...missingValues(project), ...(areas ? areaQuestions(project, areas) : [])]
-  return open.map(({ question }) => question).sort(byEffect)
+export function questions(project: Project, areas?: Map<Id, number | null>, needed: Needed = {}): Question[] {
+  return [...openQuestions(project), ...neededSettings(project, needed), ...(areas ? areaQuestions(project, areas) : [])]
+    .map(({ question }): Question => (Object.hasOwn(project.settled, laterKey(question.id)) ? { ...question, isLater: true } : question))
+    .sort(byEffect)
 }
 
-export function answerTo(project: Project, id: Id, value: number | 'keep'): Outcome {
-  if (isAreaQuestion(id)) return answerArea(project, id, value)
-  const open = [...contradictions(project), ...missingValues(project)].find(({ question }) => question.id === id)
-  return open ? open.answer(value) : { refused: "Cette question n'existe plus." }
+/** A setting can be answered for even before something needs it. */
+const ALL: Needed = { groundLevel: [], headroom: [], roomStep: [], stairsInRooms: [] }
+
+/** One open question with its answers. */
+export function openQuestion(project: Project, id: Id): Open | undefined {
+  if (isAreaQuestion(id)) return areaQuestion(project, id)
+  return [...openQuestions(project), ...neededSettings(project, ALL)].find(({ question }) => question.id === id)
+}
+
+function openQuestions(project: Project): Open[] {
+  const figures = readFigures(project)
+  const values = missingValues(project, figures)
+  return [...contradictions(project, figures, values), ...values]
 }
 
 function byEffect(a: Question, b: Question): number {
-  return a.importance - b.importance || b.concerns.length - a.concerns.length || (a.id < b.id ? -1 : 1)
+  return Number(a.isLater ?? false) - Number(b.isLater ?? false)
+    || a.importance - b.importance || b.concerns.length - a.concerns.length || (a.id < b.id ? -1 : 1)
 }

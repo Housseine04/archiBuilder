@@ -1,4 +1,5 @@
 import { elementName, metres, nounOf } from '../core/french'
+import { sizesOf } from '../core/opening'
 import { segmentsOf } from '../core/path'
 import type { Element, Id, Opening, Path, Point, Project, Wall } from '../core/types'
 import { clean, resolve } from '../core/values'
@@ -44,12 +45,11 @@ export function openingProblem(scene: Scene, { wall, length }: WallPlace, openin
   if (width > length + NEAR) return `${name} (${metres(width)}) est plus large que son mur (${metres(length)}).`
   if (from < -NEAR) return `${name} commence avant le début du mur.`
   if (from + width > length + NEAR) return `${name} dépasse la fin du mur.`
-  const heights = (one: Opening) => [resolve(project, one.sill), resolve(project, one.height)] as const
-  const [sill, height] = heights(opening)
+  const { sill, height } = sizesOf(project, opening)
   const other = spansOn(scene, wall.id, opening.id).find((span) => {
     const isBeside = from >= span.to - NEAR || from + width <= span.from + NEAR
     if (isBeside && Math.abs(from - span.from) > NEAR) return false
-    const [low, high] = heights(project.elements[span.id] as Opening)
+    const { sill: low, height: high } = sizesOf(project, project.elements[span.id] as Opening)
     const isAbove = low !== undefined && sill !== undefined && ((height !== undefined && low >= sill + height - NEAR) || (high !== undefined && sill >= low + high - NEAR))
     return !isAbove
   })
@@ -77,7 +77,9 @@ export function keptOpenings(scene: Scene, wall: Wall): Opening[] {
     if (from === undefined) return []
     const middle = from + (resolve(scene.project, opening.width) ?? 0) / 2
     const i = Math.max(0, old.findLastIndex(({ start }) => start <= middle + NEAR))
-    const [was, is] = [old[i]!, now[i]!]
+    const [was, is] = [old[i], now[i]]
+    // A side that the hand has brought to nothing.
+    if (!was || !is) return []
     const [ahead, behind] = [minus(is.from, was.from), minus(is.to, was.to)]
     const isWhole = gap(ahead, behind) <= NEAR
     const by = isWhole || Math.hypot(...ahead) <= NEAR ? is.start - was.start
@@ -142,7 +144,7 @@ export function reversedPath({ points, bulges }: Path): Path {
   const last = points.length - 2
   return {
     points: points.toReversed(),
-    ...(bulges && { bulges: Object.fromEntries(Object.entries(bulges).map(([i, bulge]) => [last - Number(i), clean(-bulge)])) }),
+    ...(bulges && { bulges: Object.fromEntries(Object.entries(bulges).map(([i, bulge]) => [last - Number(i), -bulge])) }),
   }
 }
 

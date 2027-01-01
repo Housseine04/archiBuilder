@@ -23,6 +23,9 @@ const TURNED = 1e-3
 /** Depth between neighbouring triangles of a twisted surface, in metres. */
 const TWIST = 0.3
 
+/** A piece of an outline this short cannot be told from a gap, and may be missing. In metres. */
+const GAP = 1e-3
+
 /** Cuts visible lines wherever they meet, draws each of them once, and leaves out those that separate nothing. */
 export function strokesOf(lines: readonly [Point, Point][], picture: Picture): Stroke[] {
   return cutWhereTheyMeet(lines).flatMap(([from, to]): Stroke[] => {
@@ -161,7 +164,7 @@ function chained(edges: [Point, Point][]): Point[][] {
       let at = list.pop()!
       while (at !== start) {
         ring.push(at)
-        const after = next.get(at)?.pop()
+        const after = next.get(at)?.pop() ?? [...next].find(([from, to]) => to.length > 0 && Math.hypot(from[0] - at[0], from[1] - at[1]) < GAP)?.[1].pop()
         if (!after) break
         at = after
       }

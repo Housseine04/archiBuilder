@@ -11,8 +11,8 @@ export interface Net {
 
 /** Side of the squares in which points are looked up: much more than SAME, much less than a side. */
 const CELL = 1e-3
-/** More squares than a project is wide. */
-const ROW = 2 ** 26
+/** A small whole number for a square, which several squares far from each other may share. */
+const cellOf = (x: number, y: number) => Math.imul(x, 73856093) ^ y
 
 export function createNet(): Net {
   const points: Point[] = []
@@ -24,11 +24,13 @@ export function createNet(): Net {
       const [low, high] = [Math.floor((point[1] - SAME) / CELL), Math.floor((point[1] + SAME) / CELL)]
       for (let x = left; x <= right; x++) {
         for (let y = low; y <= high; y++) {
-          for (const id of cells.get(x * ROW + y) ?? []) if (distance(points[id]!, point) < SAME) return id
+          const near = cells.get(cellOf(x, y))
+          const same = near?.find((id) => distance(points[id]!, point) < SAME)
+          if (same !== undefined) return same
         }
       }
       const id = points.push(point) - 1
-      const cell = Math.floor(point[0] / CELL) * ROW + Math.floor(point[1] / CELL)
+      const cell = cellOf(Math.floor(point[0] / CELL), Math.floor(point[1] / CELL))
       const near = cells.get(cell)
       if (near) near.push(id)
       else cells.set(cell, [id])
@@ -37,7 +39,8 @@ export function createNet(): Net {
   }
 }
 
-export const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a[1])
+/** Much faster than Math.hypot, which guards against numbers that no building has. */
+export const distance = (a: Point, b: Point) => Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2)
 export const minus = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1]]
 export const moved = (a: Point, by: Point, times = 1): Point => [a[0] + by[0] * times, a[1] + by[1] * times]
 export const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1]
@@ -54,17 +57,20 @@ export interface Piece {
   to: number
 }
 
+/** One number for the way from one numbered point to another, of which there are less than 260 000 in a roof. Small numbers are much faster than texts. */
+export const wayFrom = (from: number, to: number) => from * 2 ** 18 + to
+
 /** Pairs of pieces that run over each other in opposite directions surround nothing any more. */
 export function cancel<P extends Piece>(pieces: readonly P[]): { kept: P[]; met: P[] } {
-  const waiting = new Map<string, P[]>()
+  const waiting = new Map<number, P[]>()
   const met = new Set<P>()
   for (const piece of pieces) {
-    const opposite = waiting.get(`${piece.to} ${piece.from}`)?.pop()
+    const opposite = waiting.get(wayFrom(piece.to, piece.from))?.pop()
     if (opposite) {
       met.add(piece).add(opposite)
       continue
     }
-    const key = `${piece.from} ${piece.to}`
+    const key = wayFrom(piece.from, piece.to)
     const same = waiting.get(key)
     if (same) same.push(piece)
     else waiting.set(key, [piece])
@@ -117,13 +123,16 @@ export function cutAt(points: readonly Point[], numbers: readonly number[], from
   if (from === to) return []
   const [a, b] = [points[from]!, points[to]!]
   const length = distance(a, b)
-  const along = unit(a, b)
-  const on = numbers.flatMap((number) => {
-    if (number === from || number === to) return []
-    const gap = minus(points[number]!, a)
-    const place = dot(gap, along)
-    return place > 0 && place < length && Math.abs(cross(along, gap)) < SAME ? [{ number, place }] : []
-  })
+  const [x, y] = unit(a, b)
+  const on: Array<{ number: number; place: number }> = []
+  for (const number of numbers) {
+    const point = points[number]!
+    const [across, up] = [point[0] - a[0], point[1] - a[1]]
+    if (Math.abs(x * up - y * across) >= SAME || number === from || number === to) continue
+    const place = across * x + up * y
+    if (place > 0 && place < length) on.push({ number, place })
+  }
+  if (on.length === 0) return [{ from, to }]
   const stops = [from, ...on.sort((p, q) => p.place - q.place).map(({ number }) => number), to]
   return stops.slice(1).map((number, i) => ({ from: stops[i]!, to: number }))
 }

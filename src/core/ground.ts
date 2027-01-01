@@ -1,7 +1,7 @@
 import { anything, choice, height, identifier, line, list, object, outline, param, point, text, value, variant } from './check'
 import type { Check } from './check'
 import { fieldName } from './french'
-import type { Dig, Ground } from './types'
+import type { Dig, Ground, Settings, Value } from './types'
 
 const landHeight = object({ above: choice('zero', 'sea'), value: value('distance') })
 
@@ -34,9 +34,15 @@ const dig = variant('kind', {
 
 /** The land around a building, and what is dug in it. Its questions are named after its parts, so no two have the same identifier. */
 export const ground: Check = (data, at, found) => {
-  const problem = object({ outline, marks: list(mark), digs: list(dig) })(data, at, found)
+  const problem = object({ outline, marks: list(mark), digs: list(dig) }, { zero: value('distance') })(data, at, found)
   if (problem) return problem
   const { marks, digs } = data as Ground
   const ids = [...marks, ...digs].map(({ id }) => id)
   return new Set(ids).size === ids.length ? undefined : `${fieldName(at)} : deux de ses parties ont le même identifiant`
+}
+
+/** Height of level 0.00 above the sea: that of the surroundings, or that of the ground while they do not give it. */
+export function zeroOf({ around, ground }: Settings): Value {
+  const given = [around?.zero, ground?.zero].filter((zero) => zero !== undefined)
+  return given.find(({ status }) => status !== 'unknown') ?? given[0] ?? { status: 'unknown' }
 }

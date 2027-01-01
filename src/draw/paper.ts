@@ -86,7 +86,7 @@ export function moved(marks: readonly Mark[], [dx, dy]: Spot): Mark[] {
 }
 
 /** Turns marks placed around the origin of the project into a drawing measured from its bottom left corner. */
-export function drawingOf(head: Pick<Drawing, 'id' | 'title' | 'scale' | 'notes'>, marks: Mark[]): Drawing {
+export function drawingOf(head: Pick<Drawing, 'id' | 'title' | 'scale' | 'notes' | 'printed'>, marks: Mark[]): Drawing {
   const box = marks.length > 0 ? boxOf(marks) : { minX: 0, minY: 0, maxX: 0, maxY: 0 }
   const origin: Spot = [-box.minX, -box.minY]
   return { ...head, width: box.maxX - box.minX, height: box.maxY - box.minY, marks: moved(marks, origin), origin }

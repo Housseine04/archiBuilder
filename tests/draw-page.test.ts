@@ -20,6 +20,11 @@ const house = (length = 5) => withSettings(storey([assembly('plain', 0.2)], [
 const project = house()
 const plan = drawn(planDrawing(project, 'ground'))
 const page = drawn(pageOf(project, plan))
+/** The same drawing with other notes. */
+const asking = (notes: string[]): Drawing => {
+  const { printed: _, ...own } = plan
+  return { ...own, notes }
+}
 
 describe('real sizes', () => {
   // 5.00 m × 1000 / 50 = 100 mm, and 0.20 m × 1000 / 50 = 4 mm.
@@ -148,7 +153,7 @@ describe('the sheet', () => {
     test('a line never ends after « nor starts with » ? : or ;', () => {
       const note = 'Quelle est la hauteur, en mètres, du mur « Façade sud en retrait » : celle du plan « RDC » ou celle de la coupe « AA » ?'
       for (let from = 0; from < 40; from++) {
-        const rows = textsOf(drawn(pageOf(project, { ...plan, notes: [`${'x'.repeat(from)} ${note}`] })).marks, 'incomplete')
+        const rows = textsOf(drawn(pageOf(project, asking([`${'x'.repeat(from)} ${note}`]))).marks, 'incomplete')
         for (const row of rows) expect(row).not.toMatch(/«$|^[»?:;]/)
       }
     })
@@ -169,17 +174,18 @@ describe('the sheet', () => {
 
   test('every open question is printed', () => {
     const notes = ["Quelle est l'épaisseur du mur « Refend » ?", 'À quelle hauteur se trouve le niveau « Toiture » ?']
-    const asked: Drawing = { ...plan, notes }
-    const printed = textsOf(drawn(pageOf(project, asked)).marks, 'incomplete').filter((text) => text !== '·').join(' ')
+    const printed = textsOf(drawn(pageOf(project, asking(notes))).marks, 'incomplete').filter((text) => text !== '·').join(' ')
     for (const note of notes) expect(printed).toContain(note)
   })
 
   test('many questions stay on the sheet, and those that have no place are counted', () => {
     const notes = Array.from({ length: 200 }, (_, i) => `Question inventée numéro ${i + 1}, assez longue pour prendre plus d'une ligne dans la colonne ?`)
-    const { marks } = drawn(pageOf(project, { ...plan, notes }))
+    const { marks } = drawn(pageOf(project, asking(notes)))
     const texts = marks.flatMap((mark) => (mark.kind === 'text' && mark.ink === 'incomplete' ? [mark] : []))
-    const printed = texts.filter(({ text }) => text.startsWith('Question')).length
-    expect(texts.at(-1)!.text).toBe(`… et ${200 - printed} autres points, à lire dans l'application.`)
+    // Five in full, and 200 − 5 = 195 in one line.
+    expect(texts.filter(({ text }) => text.startsWith('Question'))).toHaveLength(5)
+    expect(texts.at(-1)!.text).toBe("… et 195 autres points, à lire dans l'application.")
+    expect(texts[0]!.text).toBe('À compléter : 200 points')
     expect(Math.min(...texts.map(({ at }) => at[1]))).toBeGreaterThan(8)
   })
 })

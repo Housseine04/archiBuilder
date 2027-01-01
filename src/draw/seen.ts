@@ -1,5 +1,7 @@
 import type { Id, Point } from '../core/types'
 import { line } from './paper'
+import { PENS } from './pens'
+import type { Sign } from './presentation'
 import { inkOf, ownerOf, type Sight } from './sight'
 import type { Ink, Mark } from './types'
 
@@ -22,11 +24,14 @@ export const seenOf = ({ strokes, clear, shown }: Sight, waiting: [Point, Point]
   waiting, shown,
 })
 
-/** The lines of a view on paper. `isWaiting` tells which elements still wait for a value. */
-export function seenMarks({ lines, clear, waiting }: Seen, isWaiting: (id: Id) => boolean, mm: number): Mark[] {
+/** The lines of a view on paper. What is only proposed keeps its lines, in another colour. */
+export function seenMarks({ lines, clear, waiting }: Seen, signOf: (id: Id) => Sign, mm: number): Mark[] {
   const drawn = (ink: Ink, from: Point, to: Point) => line(ink, [[from[0] * mm, from[1] * mm], [to[0] * mm, to[1] * mm]])
   return [
-    ...lines.map(({ from, to, ink, shape }) => drawn(isWaiting(shape) ? 'incomplete' : ink, from, to)),
+    ...lines.map(({ from, to, ink, shape }) => {
+      const sign = signOf(shape)
+      return sign === 'proposed' ? { ...drawn(ink, from, to), colour: PENS.proposed.colour } : drawn(sign ?? ink, from, to)
+    }),
     ...clear.map(({ from, to }) => drawn('far-edge', from, to)),
     ...waiting.map(([from, to]) => drawn('incomplete', from, to)),
   ]

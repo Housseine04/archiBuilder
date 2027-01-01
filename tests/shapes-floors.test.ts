@@ -30,14 +30,10 @@ describe('a slab', () => {
   })
 })
 
-test('a roof with slopes is shown flat for now, and says so', async () => {
-  const roof = { name: 'Toit', outline: box(0, 0, 6, 4), holes: [], assembly: 'deck', top: at('above') }
-  const shapes = await shapesOf(element('roof', 'flat', { ...roof, slopes: {} }), element('roof', 'pitched', { ...roof, slopes: { 0: given(35) } }))
+test('a flat roof is as thick as its layers', async () => {
+  const shapes = await shapesOf(element('roof', 'flat', { name: 'Toit', outline: box(0, 0, 6, 4), holes: [], assembly: 'deck', top: at('above'), slopes: {} }))
   // 24.00 m² × 0.20 m.
   expect(volume(...shapes.get('flat')!.pieces)).toBeCloseTo(4.8, 5)
-  expect(shapes.get('pitched')).toMatchObject({
-    pieces: [], outline: { z: 3 }, incomplete: ["Le toit « Toit » n'a pas encore de volume : les toits en pente ne sont pas encore dessinés en 3D."],
-  })
 })
 
 test('a pillar, a lift shaft and a footing are blocks between their heights', async () => {

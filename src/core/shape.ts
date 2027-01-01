@@ -50,15 +50,15 @@ const opening: Check = (data, at, found) => {
   ))(data, at, found)
 }
 
-const whichLine = choice('left', 'centre', 'right')
+const whichPart = choice('left', 'centre', 'right')
 
 const ELEMENTS: Record<ElementType, Check> = {
   wall: element(
-    { path: line, assembly: ref('assemblies'), line: whichLine, base: height, top: height, external: flag },
+    { path: line, assembly: ref('assemblies'), line: whichPart, base: height, top: height, external: flag },
     {
       finish: ref('finishes'),
       cap: object({ thickness: param('size') }, { left: param('size'), right: param('size'), finish: ref('finishes') }),
-      upper: object({ from: height, assembly: ref('assemblies'), line: whichLine }),
+      upper: object({ from: height, assembly: ref('assemblies'), flush: whichPart }),
     },
   ),
   opening,
@@ -158,7 +158,7 @@ const ENTRIES: Record<Collection, Check> = {
     value: positive,
     measures: variant('kind', {
       levels: distinctEnds(object({ kind: anything, from: ref('levels'), to: ref('levels') })),
-      chain: object({ kind: anything, parts: list(ref('dimensions'), 1, 'il faut au moins une cote') }),
+      chain: object({ kind: anything, parts: list(ref('dimensions'), 1, 'il faut au moins une cote') }, { between: tie }),
       length: object({ kind: anything, label: filled }, { between: tie }),
     }),
   }, { at: exactly(2, point), seen }),
@@ -210,8 +210,8 @@ const COMMAND = variant('do', {
   settings: object({ do: anything, field }, { to: anything }),
   rename: object({ do: anything, name: filled }),
   answer: object(
-    { do: anything, question: filled, value: (data, at, found) => (data === 'keep' ? undefined : number()(data, at, found)) },
-    { moves: list(identifier) },
+    { do: anything, question: filled, value: (data, at, found) => (data === 'keep' || data === 'later' ? undefined : number()(data, at, found)) },
+    { moves: list(identifier), way: wholeNumber },
   ),
   accept: object({ do: anything, values: list(object({ in: collection, id: identifier, field })) }),
 })

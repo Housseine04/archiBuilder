@@ -33,6 +33,7 @@ export function readRoof(project: Project, roof: Roof): Answer<RoofReading> {
   const sides = new Map<number, SideForm>()
   for (const side of new Set([...Object.keys(roof.slopes), ...Object.keys(roof.sides ?? {})].map(Number))) {
     const { overhang, gable, upper } = roof.sides?.[side] ?? {}
+    if (!roof.slopes[side] && (gable || upper)) read.unknown.push(roofValueName(roof, ['slopes', side])!)
     sides.set(side, {
       slope: roof.slopes[side] ? value(roof.slopes[side], 'slopes', side) : null,
       overhang: overhang ? value(overhang, 'sides', side, 'overhang') : 0,

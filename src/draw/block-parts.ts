@@ -1,15 +1,16 @@
 import type { Font } from './look'
 import { line, words, type Box } from './paper'
 import { sizeWithin, textWidth, wrap } from './text'
-import type { Ink, Mark, Spot } from './types'
+import type { Ink, Mark, Note, Spot } from './types'
 
 /** Heights of the letters of a title block, in millimetres. */
 export const SIZE = { project: 5.6, name: 3.4, caption: 2.3, title: 6.4, scale: 4, note: 2.6, smallestNote: 1.8 }
 /** From one line of a text to the next, as a part of its size. */
 export const LINE = 1.25
-/** What the heading of the open questions takes, with the white space around it. */
-const headingOf = (by: number) => 4.6 + SIZE.name * by
-const QUESTIONS = 'À compléter ou à confirmer'
+/** What the heading of the notes takes, with the white space under it. */
+const headingOf = (by: number) => SIZE.name * by + 2.5
+/** How many open points are printed in full. The others are counted: a page full of small text is read by nobody. */
+export const FEW = 5
 
 /** Letters of a title block: a factor on all of them, and their font. */
 export interface Letters {
@@ -74,68 +75,87 @@ export function writerIn({ minX, maxX, maxY }: Pick<Box, 'minX' | 'maxX' | 'maxY
 export const inOneRow = (text: string, size: number, width: number, { by, font }: Letters): number =>
   Math.min(size, (width * 0.99) / textWidth(text, by, { font }))
 
-/** How high a list of open questions would be with the smallest letters. */
-export function leastHeight(notes: readonly string[], width: number, { by, font }: Letters): number {
-  const size = smallest(by)
-  return notes.length === 0 ? 0 : headingOf(by) + notes.reduce((total, note) => total + wrap(note, size, width - 3, { font }).length * size * LINE + size * 0.6, 0) + size * 2
-}
-
 const smallest = (by: number) => SIZE.smallestNote * Math.min(1, by)
 
-/**
- * Every open question, from one box to the next. The letters get smaller when there are many, and the last line counts
- * those that have no place.
- */
-export function notesMarks(notes: readonly string[], boxes: readonly Box[], { by, font }: Letters): Mark[] {
+/** One line of the list, which can take several rows. */
+interface Entry {
+  text: string
+  ink: Ink
+  strong?: boolean
+}
+
+/** What is open, at most so many of them with the line that counts the others, then what is left out and what is to confirm. */
+function entriesOf(notes: readonly Note[], most: number): Entry[] {
+  const open = notes.filter(({ about }) => about === 'open')
+  const others = countOf(open.slice(most))
+  return [
+    ...open.slice(0, most).map(({ text }): Entry => ({ text, ink: 'incomplete' })),
+    ...(others > 0 ? [{ text: `${most > 0 ? '… et ' : ''}${others > 1 ? `${others} autres points` : 'un autre point'}, à lire dans l'application.`, ink: 'incomplete', strong: true } satisfies Entry] : []),
+    ...notes.filter(({ about }) => about === 'left-out').map(({ text }): Entry => ({ text, ink: 'incomplete' })),
+    ...notes.filter(({ about }) => about === 'proposed').map(({ text }): Entry => ({ text, ink: 'proposed' })),
+    ...notes.filter(({ about }) => about === 'summary').map(({ text }): Entry => ({ text, ink: 'dimension' })),
+  ]
+}
+
+const countOf = (notes: readonly Note[]) => notes.reduce((total, { count }) => total + count, 0)
+
+/** Nothing is missing when there are only values to confirm: no heading says so. */
+function headingFor(notes: readonly Note[]): string | null {
+  const count = countOf(notes.filter(({ about }) => about === 'open'))
+  if (count > 0) return `À compléter : ${count > 1 ? `${count} points` : '1 point'}`
+  return notes.some(({ about }) => about === 'left-out') ? 'À compléter' : null
+}
+
+const rowsOf = ({ text, strong }: Entry, size: number, width: number, font: Font | undefined) => wrap(text, size, width - 3, { strong, font })
+const highOf = (rows: readonly string[], size: number) => rows.length * size * LINE + size * 0.6
+
+/** How high a list of notes would be with the smallest letters. */
+export function leastHeight(notes: readonly Note[], width: number, { by, font }: Letters): number {
+  const size = smallest(by)
+  return notes.length === 0 ? 0
+    : (headingFor(notes) ? headingOf(by) : 0) + entriesOf(notes, FEW).reduce((total, entry) => total + highOf(rowsOf(entry, size, width, font), size), 0)
+}
+
+/** The list of what is still open, from one box to the next. Where there is little room the letters get smaller, and then fewer points are printed. */
+export function notesMarks(notes: readonly Note[], boxes: readonly Box[], { by, font }: Letters): Mark[] {
   const [first] = boxes
   if (notes.length === 0 || !first) return []
   const width = first.maxX - first.minX
-  const roomIn = ({ minY, maxY }: Box) => maxY - minY - headingOf(by)
-  const rows = (size: number) => notes.map((note) => wrap(note, size, width - 3, { font }))
-  /** How many questions have a place, with room for the line that counts the others. */
-  const placed = (list: string[][], size: number, kept: number) => {
-    let [count, box, left] = [0, 0, roomIn(first)]
-    const boxOfNote: number[] = []
-    while (count < list.length) {
-      const high = list[count]!.length * size * LINE + size * 0.6
-      const spare = box === boxes.length - 1 ? kept : 0
-      if (high <= left - spare) {
-        left -= high
-        boxOfNote[count++] = box
-      } else if (box < boxes.length - 1) {
-        box += 1
-        left = roomIn(boxes[box]!)
-      } else break
-    }
-    return boxOfNote
+  const heading = headingFor(notes)
+  const marks: Mark[] = []
+  if (heading) {
+    const size = SIZE.name * by
+    const own = Math.min(size, (size * width) / textWidth(heading, size, { strong: true, font }))
+    marks.push(words('incomplete', [first.minX, first.maxY - size], heading, own, { align: 'left', strong: true, font }))
   }
-  let size = SIZE.note * by
-  while (size > smallest(by) && placed(rows(size), size, 0).length < notes.length) size -= 0.1
-  const list = rows(size)
-  const all = placed(list, size, 0)
-  const shown = all.length === notes.length ? all : placed(list, size, size * 2)
-
-  const heading = Math.min(SIZE.name * by, (SIZE.name * by * width) / textWidth(QUESTIONS, SIZE.name * by, { strong: true, font }))
-  const marks: Mark[] = [words('incomplete', [first.minX, first.maxY - SIZE.name * by], QUESTIONS, heading, { align: 'left', strong: true, font })]
-  const top = ({ maxY }: Box) => maxY - SIZE.name * by - 2.5
-  let y = top(first)
-  shown.forEach((box, i) => {
-    const { minX } = boxes[box]!
-    if (box !== (shown[i - 1] ?? 0)) y = top(boxes[box]!)
-    y -= size * 0.6
-    list[i]!.forEach((row, k) => {
-      y -= size * LINE
-      if (k === 0) marks.push(words('incomplete', [minX, y], '·', size, { align: 'left', strong: true, font }))
-      marks.push(words('incomplete', [minX + 3, y], row, size, { align: 'left', font }))
-    })
-  })
-  const others = notes.length - shown.length
-  if (others > 0) {
-    const last = boxes.at(-1)!
-    if ((shown.at(-1) ?? 0) !== boxes.length - 1) y = top(last)
-    marks.push(words('incomplete', [last.minX + 3, y - size * 1.85], others > 1 ? `… et ${others} autres points, à lire dans l'application.` : "… et un autre point, à lire dans l'application.", size, { align: 'left', strong: true, font }))
+  const own = heading ? boxes.map((box) => ({ ...box, maxY: box.maxY - headingOf(by) })) : boxes
+  for (let most = FEW; most >= 0; most--) {
+    const entries = entriesOf(notes, most)
+    for (let size = SIZE.note * by; size > smallest(by) - 0.05; size -= 0.1) {
+      const list = listIn(own, entries, size, font)
+      if (list.isWhole || (most === 0 && size - 0.1 <= smallest(by) - 0.05)) return [...marks, ...list.marks]
+    }
   }
   return marks
+}
+
+/** Written from the top of the first box. What has no place at the end is written under the last one rather than lost. */
+function listIn(boxes: readonly Box[], entries: readonly Entry[], size: number, font: Font | undefined): { marks: Mark[]; isWhole: boolean } {
+  const marks: Mark[] = []
+  const isList = entries.length > 1
+  let [at, y] = [0, boxes[0]!.maxY]
+  for (const entry of entries) {
+    const rows = rowsOf(entry, size, boxes[0]!.maxX - boxes[0]!.minX, font)
+    while (at < boxes.length - 1 && y - highOf(rows, size) < boxes[at]!.minY) y = boxes[++at]!.maxY
+    const { minX } = boxes[at]!
+    y -= size * 0.6
+    rows.forEach((row, i) => {
+      y -= size * LINE
+      if (i === 0 && isList && !entry.strong) marks.push(words(entry.ink, [minX, y], '·', size, { align: 'left', strong: true, font }))
+      marks.push(words(entry.ink, [isList ? minX + 3 : minX, y], row, size, { align: 'left', strong: entry.strong, font }))
+    })
+  }
+  return { marks, isWhole: y >= boxes[at]!.minY - 1e-6 }
 }
 
 /** Four equal parts, as long as a round number of metres allows. */

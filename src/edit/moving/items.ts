@@ -23,7 +23,7 @@ function reachOf(item: Item, direction: Point): number {
   return Math.max(...footprint(item).map((corner) => dot(minus(corner, item.at), direction)))
 }
 
-const wallFaces = (scene: Scene): Edge[] => scene.faces().filter(({ owner }) => scene.walls.has(owner))
+const wallFaces = (scene: Scene): Edge[] => scene.faces().filter(({ owner }) => scene.outlines().has(owner))
 
 /** How an item is turned compared with the wall that it stands against, or null when it stands alone. */
 export function leaningOf(scene: Scene, item: Item): number | null {

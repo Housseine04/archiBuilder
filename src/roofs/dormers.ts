@@ -1,12 +1,11 @@
 import type { Point } from '../core/types'
 import { area, signedArea } from '../plan/polygon'
 import type { Volume } from '../shapes/kit'
-import { footprintOf } from './footprint'
 import { minus, moved } from './net'
 import { linesOf } from './lines'
 import { limitsOf, NO_SLOPE, rectangle, slopeFrame, type SlopeFrame } from './place'
 import { kept, merged, polygonsOf, within } from './rings'
-import { sheetsAt } from './sheet'
+import { sheetsOf } from './sheet'
 import { heightOn, tanOf, type Flat, type Slope } from './slopes'
 import { between } from './solid'
 import type { Answer, Dormer, DormerForm, RoofForm, RoofLine, Spot, Surface } from './types'
@@ -41,8 +40,9 @@ export function makeDormer(form: RoofForm, own: DormerForm): Answer<Carried> {
   const top = heightOn(slope, frame.at(0, start)) + own.height
   const roof = roofOver(form, own, rectangle(frame, [left, right], [start, end]), top)
   const depths = depthsOf(form)
-  const print = footprintOf(roof)
-  const sheets = sheetsAt(roof, print, depths)!
+  const made = sheetsOf(roof, depths)
+  if (!made.ok) return made
+  const { surfaces: sheets, print } = made.made
   const ceiling = sheets.at(-1)!
 
   const inside = rectangle(frame, [left + own.walls, right - own.walls], [start + own.walls, end])
@@ -91,12 +91,12 @@ function limit(plane: Flat, other: Flat): { at: Point; inwards: Point } | boolea
   return { at: moved([0, 0], inwards, (other.level - plane.level) / steepness), inwards }
 }
 
-/** The part of a surface that is above a plane, inside some loops. Its planes are convex. */
-function aboveIn(surface: Surface, other: Flat, loops: readonly Point[][]): Surface {
+/** The part of a surface that is above a plane, inside some loops when there are any. Its planes are convex. */
+function aboveIn(surface: Surface, other: Flat, loops?: readonly Point[][]): Surface {
   return surface.flatMap((plane) => {
     const side = limit(plane, other)
     if (side === false) return []
-    const shape = inside(loops, plane)
+    const shape = loops ? inside(loops, plane) : [plane.polygon.outer]
     return polygonsOf(side === true ? shape : kept(shape, side.at, side.inwards)).map((polygon) => ({ ...plane, polygon }))
   })
 }
@@ -123,7 +123,7 @@ function wallOn(ceiling: Surface, slope: Flat, shape: Point[]): { top: Surface; 
 
 /** One layer of the roof of a dormer, down to the slope on which it ends. */
 function layerOn(top: Surface, bottom: Surface, slope: Flat): Volume {
-  const above = aboveIn(top, slope, top.map(({ polygon }) => polygon.outer))
+  const above = aboveIn(top, slope)
   const over = joinedOf(above)
   const under = aboveIn(bottom, slope, over)
   const rest = belowAll(bottom, slope, over)

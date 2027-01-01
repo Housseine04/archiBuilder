@@ -18,8 +18,10 @@ export interface Piece {
   finish: Id | null
   /** Overrides the colour of the finish. */
   colour?: string
-  /** For a wall, slab or roof layer. */
+  /** For a wall, slab or roof layer. Steps have one, `unknown`, while the thickness of their stair is not known. */
   layer?: LayerRole
+  /** For the finish of the edge of a floor: that of the layer behind it, of which it is a part. */
+  behind?: Id | null
   /** For the lining of a floor or of a ceiling: the slab or the roof that carries it, with which it is hidden and moved. */
   carrier?: { storey: Id; isRoof: boolean }
   positions: Float32Array

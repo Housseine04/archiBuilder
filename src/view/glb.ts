@@ -1,8 +1,9 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, Group, Mesh, MeshStandardMaterial, RepeatWrapping, Scene as World, SRGBColorSpace, type Texture } from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 import type { ElementType, Finish, Id } from '../core/types'
+import type { Land } from '../ground/land'
 import type { Piece, Shape } from '../shapes/types'
-import { GLASS_TINT, NEUTRAL } from './constants'
+import { GLASS_TINT, GROUND_COLOUR, NEUTRAL } from './constants'
 import { skinOf } from './crease'
 import type { Scene, TextureSource } from './types'
 
@@ -11,11 +12,14 @@ const PLAIN = new Set<Finish['pattern']>(['plain', 'metal', 'glass'])
 
 const NAMES: Record<ElementType, string> = {
   wall: 'Mur', opening: 'Ouverture', slab: 'Dalle', roof: 'Toiture', stair: 'Escalier', pillar: 'Poteau', railing: 'Garde-corps',
-  lift: 'Ascenseur', footing: 'Fondation', room: 'Pièce', item: 'Mobilier',
+  lift: 'Ascenseur', footing: 'Fondation', room: 'Pièce', limit: 'Limite', item: 'Mobilier',
 }
 
-/** The building for other software: in metres, y up, a group for each storey, a name for each element and each finish. */
-export async function makeGlb(shapes: Iterable<Shape>, scene: Scene, texture: TextureSource): Promise<Blob> {
+/**
+ * The building for other software: in metres, y up, a group for each storey, a name for each element and each finish. With it goes the
+ * land, when the architect drew where it ends.
+ */
+export async function makeGlb(shapes: Iterable<Shape>, scene: Scene, texture: TextureSource, land: Land | null): Promise<Blob> {
   const finishes = new Map(scene.finishes.map((finish) => [finish.id, finish]))
   const materials = new Map<string, MeshStandardMaterial>()
   const textures: Texture[] = []
@@ -83,6 +87,18 @@ export async function makeGlb(shapes: Iterable<Shape>, scene: Scene, texture: Te
       element.add(mesh)
     }
     ;(storeys.get(shape.storey) ?? world).add(element)
+  }
+  if (land?.beyond) {
+    const group = new Group()
+    group.name = 'Terrain'
+    for (const [name, volume, colour] of [['Terre', land.earth, GROUND_COLOUR], ...land.walls.map((wall) => ['Mur de soutènement', wall, NEUTRAL] as const)] as const) {
+      if (!volume) continue
+      const piece: Piece = { role: 'body', finish: null, colour, ...volume }
+      const mesh = new Mesh(geometryOf([piece]), await materialOf(piece))
+      mesh.name = name
+      group.add(mesh)
+    }
+    world.add(group)
   }
   if (missing.length > 0) world.userData.incomplet = [...new Set(missing)]
 

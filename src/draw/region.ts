@@ -33,10 +33,13 @@ const scaled = ({ outer, holes }: Polygon, by: number): Polygon => {
 
 export const ringsOf = ({ outer, holes }: Polygon): Point[][] => [outer, ...holes]
 
-/** The parts of a line that are inside one of the polygons, edges included, or the parts that are outside all of them. */
-export function partsOf(points: readonly Point[], polygons: readonly Polygon[], side: 'inside' | 'outside'): Point[][] {
+/**
+ * The parts of a line that are inside one of the polygons, edges included, or the parts that are outside all of them.
+ * `nearness` is how far from an edge a line still runs along it, in the unit of the points.
+ */
+export function partsOf(points: readonly Point[], polygons: readonly Polygon[], side: 'inside' | 'outside', nearness = NEAR): Point[][] {
   const around = boxOf(points)
-  const near = polygons.filter((polygon) => boxesMeet(around, boxOf(polygon.outer), NEAR))
+  const near = polygons.filter((polygon) => boxesMeet(around, boxOf(polygon.outer), nearness))
   const parts: Point[][] = []
   for (let i = 1; i < points.length; i++) {
     const from = points[i - 1]!
@@ -46,13 +49,13 @@ export function partsOf(points: readonly Point[], polygons: readonly Polygon[], 
     const length = Math.hypot(to[0] - from[0], to[1] - from[1])
     for (let k = 1; k < stops.length; k++) {
       const [start, end] = [stops[k - 1]!, stops[k]!]
-      if ((end - start) * length <= NEAR) continue
-      const isInside = near.some((polygon) => contains(polygon, at((start + end) / 2), NEAR))
+      if ((end - start) * length <= nearness) continue
+      const isInside = near.some((polygon) => contains(polygon, at((start + end) / 2), nearness))
       if (isInside !== (side === 'inside')) continue
       const last = parts.at(-1)
       const [a, b] = [at(start), at(end)]
       const before = last?.at(-1)
-      if (before && Math.hypot(before[0] - a[0], before[1] - a[1]) <= NEAR) last!.push(b)
+      if (before && Math.hypot(before[0] - a[0], before[1] - a[1]) <= nearness) last!.push(b)
       else parts.push([a, b])
     }
   }

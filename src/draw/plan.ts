@@ -1,9 +1,11 @@
 import { capital, elementName } from '../core/french'
 import { memo } from '../core/memo'
+import { sizesOf } from '../core/opening'
 import type { Id, Param, Project, Room, Storey } from '../core/types'
-import { find, resolve } from '../core/values'
+import { find, known, resolve } from '../core/values'
 import { flatten, projectRooms, type Polygon, type RoomShape } from '../plan'
-import { contains } from '../plan/polygon'
+import { area as areaOf, contains } from '../plan/polygon'
+import { uncovered } from './clip'
 import { cutMarks, outlines, toneOf } from './cut-marks'
 import { symbolOf } from './furniture'
 import type { Row } from './label'
@@ -14,12 +16,15 @@ import { groundOf, WEIGHT, type Ground } from './place'
 import { floorMarks, floorsOf } from './plan-floors'
 import { openingLabelAt, openingMarks, openingsOf } from './plan-openings'
 import { floorLevel, roomLabel, roomSizes, rowsOfRoom, type PlanRoom } from './plan-rooms'
+import { headroomMarks, roofLeftOut, roofsOf } from './plan-roofs'
 import { outsideChains, outsideOf } from './plan-sizes'
 import { planStorey, type PlanStorey } from './plan-storey'
 import { structureCut, structureOf, uncutMarks, type PlanStructure } from './plan-walls'
 import { wayMarks, waysOf } from './plan-ways'
+import { isPresented, plainMarks } from './presentation'
 import { neighbour } from './project'
 import { remakable } from './remake'
+import { region } from './region'
 import { roomKey, type Around, type KeyedRoom } from './room-key'
 import { reachOf, sectionMarks } from './section-marks'
 import { space } from './sheets'
@@ -47,18 +52,21 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   const plan = planStorey(project, storey, planCut, mm)
   const { of, onPaper, shape } = plan
   const rooms = projectRooms(project)
-  const { structure, cut, uncut, openings, floors, floorLines, ways, circulation, outside } = geometryOf(plan, rooms)
+  const { structure, cut, uncut, openings, floors, floorLines, ways, circulation, outside, roofs } = geometryOf(plan, rooms)
+  const covers = roofs.covers.map(shape)
 
   const furniture = look.hides.has('furniture') ? []
-    : of('item').flatMap((item) => symbolOf(item) ?? []).map(({ points, closed }) => line('furniture', onPaper(points), closed))
-  const walls = [...cutMarks(cut, look.cut), ...uncut]
+    : uncovered(of('item').flatMap((item) => symbolOf(item) ?? []).map(({ points, closed }) => line('furniture', onPaper(points), closed)), covers)
+  const walls = [...cutMarks(cut, look.cut), ...cutMarks(roofs.cut, look.cut), ...uncut, ...roofs.marks]
   const floorShown = look.hides.has('finishes') ? floorLines.filter(({ ink }) => ink !== 'finish') : floorLines
-  const openingLines = openings.flatMap((opening) => openingMarks(project, opening, onPaper, { hasLeaves: !look.hides.has('doors'), tone: toneOf(look.cut) }))
+  const openingLines = uncovered(openings.flatMap((opening) => openingMarks(project, opening, onPaper, { hasLeaves: !look.hides.has('doors'), tone: toneOf(look.cut) })), covers)
   const building = [...walls, ...floorShown, ...openingLines, ...circulation]
   if (building.length === 0) return { id, title, missing: ["Cet étage n'a encore rien à dessiner."] }
 
   // Texts go where the drawing leaves room for them.
   const box = boxOf(building)
+  // What ends over the overhang of a roof is outside the building.
+  const wallsBox = roofs.marks.length > 0 && structure.walls.length > 0 ? boxOf(structure.walls.map(({ shape: { outline } }) => line('cut', onPaper(outline.outer), true))) : box
   const onFloor = groundOf(box)
   onFloor.add([...furniture, ...floorShown], WEIGHT.furniture)
   const dimensions = look.dimensions.show === 'none' ? [] : outsideChains(outside, box, onFloor, mm, look)
@@ -86,8 +94,11 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   }) : []
   const planRooms = of('room').map((room): PlanRoom => {
     const { boundary = null, area = null } = rooms.get(room.id) ?? {}
-    return { room, boundary: boundary && shape(boundary), area, at: onPaper([room.at])[0]! }
+    const at = onPaper([room.at])[0]!
+    return { room, boundary: boundary && seenPart(shape(boundary), covers, at), area, at }
   })
+  const headroom = known(project.settings.headroom)
+  const limits = headroom === undefined ? [] : placed(headroomMarks(of('room').flatMap(({ id }) => rooms.get(id)?.under?.lines ?? []), headroom, onPaper, ground, look))
   const names = nameMarks(planRooms, ground, structureLines(plan, structure, box), { building: box, drawn: around, near: sheet, largest: largestOf(project, look) }, look)
   const levels = look.hides.has('levels') ? [] : floors.flatMap(({ height, polygons }) => {
     const largest = height === undefined ? undefined : levelPlace(planRooms, polygons.map(shape))
@@ -95,18 +106,18 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   })
   const symbols = groundOf(box)
   symbols.add(furniture, WEIGHT.furniture)
-  const sizes = look.dimensions.show === 'all' ? planRooms.flatMap((room) => roomSizes(room, ground, symbols, mm, look)) : []
+  const sizes = look.dimensions.show === 'all' ? planRooms.filter(({ room }) => !isPartlyHidden(rooms.get(room.id), roofs.covers)).flatMap((room) => roomSizes(room, ground, symbols, mm, look)) : []
 
-  const drawn = [...building, ...furniture, ...labels, ...names, ...levels, ...sizes, ...dimensions]
-  const sections = look.hides.has('section-marks') ? [] : sectionMarks(project, mm, box, boxOf(drawn), look)
+  const drawn = [...building, ...furniture, ...labels, ...limits, ...names, ...levels, ...sizes, ...dimensions]
+  const sections = look.hides.has('section-marks') ? [] : sectionMarks(project, mm, wallsBox, boxOf(drawn), look)
   const shown = [
     ...plan.elements.filter((element) => element.storey === storey.id),
-    ...ways.arriving, ...ways.lifts, ...of('slab', neighbour(project, storey, 1)?.id ?? ''),
+    ...ways.arriving, ...ways.lifts, ...roofs.shown, ...roofs.waiting.map(({ roof }) => roof), ...ways.railings, ...of('slab', neighbour(project, storey, 1)?.id ?? ''),
   ]
   const notes = notesFor(project, {
     elements: new Set(shown.map((element) => element.id)), storeys: new Set([storey.id]), levels: new Set([storey.level]),
-  }, leftOut(plan, structure))
-  const drawing = drawingOf({ id, title, scale, notes }, [...drawn, ...sections])
+  }, [...leftOut(plan, structure), ...roofs.waiting.map((one) => roofLeftOut(project, one))])
+  const drawing = drawingOf({ id, title, scale, ...notes }, isPresented(project) ? plainMarks([...drawn, ...sections]) : [...drawn, ...sections])
   return remakable(drawing, project, 'plan', (other) => planDrawing(other, storeyId, { openingLabels }))
 }
 
@@ -115,7 +126,7 @@ const kept = memo<Storey, ReturnType<typeof makeGeometry>>()
 /** What the plane cuts and what it shows, on paper. It does not depend on the style, so choosing one is quick. */
 function geometryOf(plan: PlanStorey, rooms: ReadonlyMap<Id, RoomShape>) {
   const { project: { elements, globals, levels, storeys, assemblies, settings }, storey, cut, mm } = plan
-  return kept(storey, [elements, globals, levels, storeys, assemblies, settings.areaRule, cut, mm], () => makeGeometry(plan, rooms))
+  return kept(storey, [elements, globals, levels, storeys, assemblies, settings.areaRule, settings.roomStep, cut, mm], () => makeGeometry(plan, rooms))
 }
 
 function makeGeometry(plan: PlanStorey, rooms: ReadonlyMap<Id, RoomShape>) {
@@ -124,15 +135,28 @@ function makeGeometry(plan: PlanStorey, rooms: ReadonlyMap<Id, RoomShape>) {
   const structure = structureOf(plan)
   const openings = openingsOf(project, structure.walls, plan.cut)
   const [floors, ways] = [floorsOf(plan), waysOf(plan)]
+  const roofs = roofsOf(plan, structure, floors.flatMap(({ polygons }) => polygons))
+  const seen = (marks: readonly Mark[]) => uncovered(marks, roofs.covers.map(plan.shape))
   return {
-    structure, openings, floors, ways,
-    cut: structureCut(plan, structure, openings.filter(({ at }) => at === 'open').map(({ polygon }) => polygon)),
-    uncut: uncutMarks(plan, structure),
-    floorLines: floorMarks(plan, floors, boundariesOf('terrace'), [...structure.solid, ...structure.low]),
-    circulation: wayMarks(plan, ways),
-    outside: outsideOf(project, structure.walls, openings, boundariesOf('interior')),
+    structure, openings, floors, ways, roofs,
+    cut: structureCut(plan, structure, [...openings.filter(({ at }) => at === 'open').map(({ polygon }) => polygon), ...roofs.covers]),
+    uncut: seen(uncutMarks(plan, structure)),
+    floorLines: seen(floorMarks(plan, floors, boundariesOf('terrace'), [...structure.solid, ...structure.low])),
+    circulation: seen(wayMarks(plan, ways)),
+    outside: outsideOf(project, structure.walls, openings, [...boundariesOf('interior'), ...boundariesOf('void')]),
   }
 }
+
+/** The part of a room that no roof hides, where the architect named it, or the largest one. The whole room when nothing of it is seen. */
+function seenPart(boundary: Polygon, covers: readonly Polygon[], at: Spot): Polygon {
+  if (covers.length === 0) return boundary
+  const parts = region([boundary], covers)
+  return parts.find((part) => contains(part, [...at])) ?? parts.sort((a, b) => areaOf(b) - areaOf(a))[0] ?? boundary
+}
+
+/** The sizes of a room are between its walls: they are not written where a roof hides one. */
+const isPartlyHidden = (room: RoomShape | undefined, covers: readonly Polygon[]): boolean =>
+  covers.length > 0 && !!room?.boundary && region([room.boundary], covers).reduce((rest, part) => rest - areaOf(part), areaOf(room.boundary)) > 1e-4
 
 /** The outlines of the walls, doors included. */
 function structureLines({ onPaper, shape }: PlanStorey, { walls, thin }: PlanStructure, box: Box): Ground {
@@ -182,6 +206,7 @@ function leftOut({ project, storey, elements }: PlanStorey, { walls, thin }: Pla
     if (element.type !== 'opening' || cut.has(id)) return []
     const isUnknown = (...params: Param[]) => params.some((param) => resolve(project, param) === undefined)
     if (isUnknown(element.position, element.width) || thin.some((wall) => wall.id === element.wall)) return [{ id }]
-    return isUnknown(element.sill, element.height) ? [] : [{ id, reason: warningAbout(project, id) ?? `${named} n'a pas de place dans son mur.` }]
+    const { sill, height } = sizesOf(project, element)
+    return sill === undefined || height === undefined ? [] : [{ id, reason: warningAbout(project, id) ?? `${named} n'a pas de place dans son mur.` }]
   })
 }

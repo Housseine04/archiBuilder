@@ -25,6 +25,8 @@ export const PENS: Record<Ink, Pen> = {
   level: { width: 0.13, colour: '#2b2b2b', fill: '#2b2b2b' },
   mark: { width: 0.35, colour: '#111111', fill: '#111111' },
   text: { width: 0.1, colour: '#1a1a1a' },
+  /** What is read or measured and not confirmed yet: much quieter than what is missing, because a real project is full of it. */
+  proposed: { width: 0.13, colour: '#96733f' },
   incomplete: { width: 0.25, colour: '#c2410c', dash: [1.6, 1] },
   frame: { width: 0.25, colour: '#111111' },
 }

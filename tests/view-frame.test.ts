@@ -28,7 +28,7 @@ describe('ready views', () => {
 
   test('from the street are taken at the height of the eyes', () => {
     for (const aspect of SCREENS) {
-      const view = fitFromGround(CORNERS, 108 * RAD, 1.62, 38, aspect)
+      const view = fitFromGround(CORNERS, 108 * RAD, () => 1.62, 38, aspect)
       expect(eyeOf(view)[2]).toBeCloseTo(1.62, 6)
       expect(shows(view, CORNERS, aspect)).toBe(true)
     }

@@ -128,8 +128,8 @@ export interface Wall extends Base {
   finish?: Id
   /** What covers it, up to its top. */
   cap?: WallCap
-  /** Its part above a height, when it is made of something else, such as the thinner top of a parapet. Its path is the same, and `line` says what follows it. */
-  upper?: { from: Height; assembly: Id; line: Wall['line'] }
+  /** Its part above a height, when it is made of something else, such as the thinner top of a parapet: flush with a face of the wall, or in its middle. */
+  upper?: { from: Height; assembly: Id; flush: Wall['line'] }
 }
 
 export interface WallCap {
@@ -371,7 +371,8 @@ export type Bound =
   | { kind: 'opening'; opening: Id; edge: 'start' | 'end' | 'sill' | 'head' }
   /** A point of its path, or of its outline followed by its holes. */
   | { kind: 'point'; element: Id; point: number }
-  | { kind: 'top' | 'bottom'; element: Id }
+  /** The `top` of a sloped roof is along its edges, and its `ridge` is its highest line. */
+  | { kind: 'top' | 'bottom' | 'ridge'; element: Id }
 
 /** What a written length runs between in the model, so that the two can be compared. */
 export interface Tie {
@@ -394,7 +395,7 @@ export interface WrittenDimension {
   /** `levels`: a height between two levels. `chain`: a total, compared with the sum of its parts. `length`: a figure on its own. */
   measures:
     | { kind: 'levels'; from: Id; to: Id }
-    | { kind: 'chain'; parts: Id[] }
+    | { kind: 'chain'; parts: Id[]; between?: Tie }
     | { kind: 'length'; label: string; between?: Tie }
 }
 
@@ -550,6 +551,8 @@ export interface Ground {
   outline: Path
   marks: LandMark[]
   digs: Dig[]
+  /** Height of level 0.00 above the sea, for a project without surroundings. Read it with `zeroOf`. */
+  zero?: Value
 }
 
 export interface Settings {
@@ -597,7 +600,7 @@ export interface Project {
   dimensions: Record<Id, WrittenDimension>
   sections: Record<Id, SectionLine>
   elevations: Record<Id, ElevationView>
-  /** Answers already given to a contradiction, so that it is never asked twice. */
+  /** Answers already given to a contradiction, so that it is never asked twice. Under `later:` and its identifier, a question that was put off. */
   settled: Record<Id, { choice: number | 'keep'; note?: string }>
 }
 
@@ -618,8 +621,11 @@ export type Command =
   | { do: 'copy-storey'; from: Id; to: Id; ids: Record<Id, Id> }
   | { do: 'settings'; field: Field; to: unknown }
   | { do: 'rename'; name: string }
-  /** Gives a value to every place a question covers. `moves` is that of the candidate that was chosen. */
-  | { do: 'answer'; question: Id; value: number | 'keep'; moves?: Id[] }
+  /**
+   * Gives a value to every place a question covers. `moves` and `way` are those of the candidate that was chosen.
+   * `keep` leaves everything as it is and closes the question. `later` leaves it open, after the others.
+   */
+  | { do: 'answer'; question: Id; value: number | 'keep' | 'later'; moves?: Id[]; way?: number }
   /** Turns proposed values into confirmed ones. Architect only. */
   | { do: 'accept'; values: Array<{ in: Collection; id: Id; field: Field }> }
 
@@ -629,6 +635,8 @@ export type Author = 'architect' | 'claude'
 
 export type OutputId =
   | `solid:${Id}` | `room:${Id}` | `plan:${Id}` | `section:${Id}` | `elevation:${Id}` | 'tables'
+  /** The building seen from above. Only when it has a sloped roof. */
+  | 'roof-plan'
   /** The land in 3D. Only when the settings say something of it. */
   | 'ground'
 
@@ -645,14 +653,16 @@ export interface Question {
   /** What the answer counts. Metres when absent. */
   unit?: GlobalValue['unit']
   /**
-   * `moves` names the elements that an answer moves, as its label does. Two candidates can have the same value and move other elements.
-   * To show it before it is accepted, apply the answer: the given project is never modified.
+   * `moves` names the elements and the levels that an answer moves, as its label does. Two candidates can have the same value and move
+   * other elements, or the other side of the same one: `way` then tells them apart. `answersTo` gives what each one does, before it is accepted.
    */
-  candidates: Array<{ value: number; origin: Origin | { kind: 'calculated' }; label: string; moves?: Id[] }>
+  candidates: Array<{ value: number; origin: Origin | { kind: 'calculated' }; label: string; moves?: Id[]; way?: number }>
   difference?: number
   concerns: Array<{ in: Collection; id: Id; field?: Field }>
   /** The setting that takes the answer, such as ['groundLevel']. `concerns` are then the parts of the building that need it. */
   setting?: Field
+  /** The architect does not know yet. It stays open, after the others. */
+  isLater?: boolean
 }
 
 export interface Warning {

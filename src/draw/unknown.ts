@@ -1,5 +1,6 @@
 import type { Element, Id, Opening, Project } from '../core/types'
-import { find, heightOf, resolve } from '../core/values'
+import { sizesOf } from '../core/opening'
+import { find, heightOf } from '../core/values'
 import { warnings } from '../core/warnings'
 import type { Polygon } from '../plan'
 import type { Shape } from '../shapes/types'
@@ -22,8 +23,7 @@ export function withoutVolume(project: Project, shapes: ReadonlyMap<Id, Shape>, 
 
 function leftOut(project: Project, element: Element, reason: string): LeftOut {
   const { id } = element
-  const isPitched = element.type === 'roof' && Object.keys(element.slopes).length > 0
-  return !isPitched && isMissing(project, element) ? { id } : { id, reason: warningAbout(project, id) ?? reason }
+  return isMissing(project, element) ? { id } : { id, reason: warningAbout(project, id) ?? reason }
 }
 
 /** The warning of the core says more than the shape, such as by how much a window passes the top of its wall. */
@@ -55,7 +55,7 @@ function placeOf(project: Project, opening: Opening, polygon: Polygon): Place | 
   if (wall?.type !== 'wall') return null
   const [base, top] = [heightOf(project, wall.base), heightOf(project, wall.top)]
   if (base === undefined || top === undefined || top <= base) return null
-  const [sill, height] = [resolve(project, opening.sill), resolve(project, opening.height)]
+  const { sill, height } = sizesOf(project, opening)
   const low = sill === undefined ? base : Math.max(base, base + sill)
   const high = sill === undefined || height === undefined ? top : Math.min(top, base + sill + height)
   return high > low ? { polygon, low, high } : { polygon, low: base, high: top }

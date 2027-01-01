@@ -1,15 +1,16 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, PlaneGeometry, Scene as World, Vector3, Vector4, type Material } from 'three'
+import { BufferAttribute, BufferGeometry, Group, Mesh, PlaneGeometry, Scene as World, Vector3, type Material } from 'three'
 import type { Finish, Id } from '../core/types'
 import { groupBy } from '../core/values'
+import type { Land } from '../ground/land'
 import type { Shape } from '../shapes/types'
 import { createBatch, linesGeometry, type Batch } from './batch'
-import { GROUND, MUTED, STOREY_TIME } from './constants'
+import { CLEAR_OF_EARTH, GROUND, MUTED, STOREY_TIME } from './constants'
 import { skinOf } from './crease'
-import type { Spot3 } from './frame'
+import { planeOf, type Spot3 } from './frame'
 import type { Looks } from './looks'
-import { capMaterial, selectionMaterials, setCut, storeyMaterials, type Shared, type StoreyMaterials } from './materials'
+import { capMaterial, layCap, selectionMaterials, setCut, storeyMaterials, type Shared, type StoreyMaterials } from './materials'
 import { KINDS, paintShape, type Kind } from './paint'
-import { createSolid, type Sight, type Solid } from './solids'
+import { createSolid, sightPast, type Sight, type Solid } from './solids'
 import type { Display, Scene } from './types'
 
 interface Part {
@@ -29,8 +30,6 @@ interface Floor {
   /** The cut faces of the storeys are filled one after the other, because they share one count. */
   order: number
 }
-
-const UP = new Vector3(0, 0, 1)
 
 interface Placed {
   shape: Shape
@@ -55,6 +54,10 @@ export function createBuilding(shared: Shared, looks: Looks) {
   let finishes = new Map<Id, Finish>()
   let storeys: Scene['storeys'] = []
   let shown: Pick<Display, 'storey' | 'apart' | 'cut' | 'furniture'> = { storey: null, apart: 0, cut: null, furniture: true }
+  /** The land at the foot of the building, or null while nothing is known of the ground. */
+  let foot: Land['foot'] | null = null
+  /** How much everything is raised so that the storeys in the earth come out of it. */
+  let raised = 0
   let moving: { from: Map<Floor, number>; since: number } | null = null
 
   // ---------------------------------------------------------------- storeys
@@ -109,8 +112,11 @@ export function createBuilding(shared: Shared, looks: Looks) {
 
   /** Applies what is displayed to every storey. The storeys then move to their place by `step`. */
   function arrange() {
-    const sorted = [...storeys].sort((a, b) => a.order - b.order)
-    const rank = new Map(sorted.map(({ id }, i) => [id, i]))
+    // The halves of a split level have the same order, and stay together.
+    const orders = [...new Set(storeys.map(({ order }) => order))].sort((a, b) => a - b)
+    const rank = new Map(storeys.map(({ id, order }) => [id, orders.indexOf(order)]))
+    const buried = depth()
+    raised = buried > 0 ? buried * Math.min(1, shown.apart / CLEAR_OF_EARTH) + shown.apart : 0
     const isolated = shown.storey === null ? undefined : rank.get(shown.storey)
     const middle = centre()
     for (const floor of floors.values()) {
@@ -120,13 +126,10 @@ export function createBuilding(shared: Shared, looks: Looks) {
       const visible = isolated === undefined || level < isolated || (level === isolated && !floor.roofs)
       materials.uMuted.value = isolated !== undefined && level < isolated ? MUTED : 0
       floor.shown.visible = floor.casting.visible = visible
-      floor.goal = shown.apart * (level + (floor.roofs && level === sorted.length - 1 ? 1 : 0))
+      floor.goal = raised + shown.apart * (level + (floor.roofs && level === orders.length - 1 ? 1 : 0))
       const cut = shown.cut
-      if (cut?.kind === 'vertical') {
-        const angle = (cut.angle * Math.PI) / 180
-        const [x, y] = [Math.cos(angle), Math.sin(angle)]
-        materials.uCut.value.set(x, y, 0, middle[0] * x + middle[1] * y + cut.offset)
-      }
+      const plane = cut && planeOf(cut, middle)
+      if (plane && cut.kind === 'vertical') materials.uCut.value.set(...plane)
       for (const kind of KINDS) {
         const part = parts[kind]
         if (!part) continue
@@ -136,7 +139,7 @@ export function createBuilding(shared: Shared, looks: Looks) {
         if (caster) caster.visible = on
         if (lines) lines.visible = on
         for (const mesh of [backs, fronts, cap]) if (mesh) mesh.visible = on && cut !== null
-        if (cap && cut) placeCap(cap, cut, materials.uCut.value, middle)
+        if (cap && plane) layCap(cap, plane, middle, reach() * 4)
       }
       const { solid, glass, lining, lines, liningLines, caster, backs, fronts } = materials
       setCut([solid, glass, lining, lines, liningLines, caster, backs, fronts], cut !== null)
@@ -148,23 +151,10 @@ export function createBuilding(shared: Shared, looks: Looks) {
     follow()
   }
 
-  function placeCap(cap: Mesh, cut: NonNullable<Display['cut']>, { x, y, w }: Vector4, middle: Spot3) {
-    const size = reach() * 4
-    cap.scale.setScalar(size)
-    if (cut.kind === 'horizontal') {
-      cap.position.set(middle[0], middle[1], cut.height)
-      cap.rotation.set(0, 0, 0)
-      return
-    }
-    const gap = w - (middle[0] * x + middle[1] * y)
-    cap.position.set(middle[0] + x * gap, middle[1] + y * gap, middle[2])
-    cap.quaternion.setFromUnitVectors(UP, new Vector3(x, y, 0))
-  }
-
   /** What depends on the height at which a storey is drawn while it moves. */
   function follow() {
     for (const floor of floors.values()) {
-      if (shown.cut?.kind === 'horizontal') floor.materials.uCut.value.set(0, 0, 1, shown.cut.height + floor.shown.position.z)
+      if (shown.cut?.kind === 'horizontal') floor.materials.uCut.value.set(0, 0, 1, planeOf(shown.cut, centre())[3] + floor.shown.position.z)
     }
     if (highlight) {
       highlight.group.position.z = highlight.floor.shown.position.z
@@ -239,32 +229,54 @@ export function createBuilding(shared: Shared, looks: Looks) {
 
   let known: { centre: Spot3; reach: number } | null = null
 
-  /** The box around everything above the ground, where it belongs in the project. */
+  /** How far the storeys whose floor lies in the earth go down under the land. */
+  function depth(): number {
+    if (!foot) return 0
+    const lowest = (storey: Id) => [...solids.values()].reduce((low, { box, shape }) => (shape.storey === storey ? Math.min(low, box.min.z) : low), Infinity)
+    const buried = storeys.filter(({ elevation }) => elevation !== null && elevation < foot!.low + GROUND)
+    return Math.max(0, foot.high - Math.min(...buried.map(({ id }) => lowest(id))))
+  }
+
+  const isOut = () => [...solids.values()].some(({ box }) => !box.isEmpty() && box.max.z > (foot?.low ?? GROUND))
+
+  /** What lies lower is not seen, as long as nothing opens the earth. */
+  function lowestSeen(): number {
+    if (!foot) return GROUND
+    const floor = storeys.find(({ id }) => id === shown.storey)?.elevation ?? null
+    if (floor !== null) return Math.min(foot.low, floor + GROUND)
+    return shown.cut || shown.apart > 0 ? -Infinity : foot.low
+  }
+
+  /** The box around everything above the ground, where it belongs in the project. All that is in the earth counts when nothing stands out of it. */
   function measured() {
     if (known) return known
+    const floor = isOut() ? foot?.low ?? GROUND : -Infinity
     const low = new Vector3(Infinity, Infinity, Infinity)
     const high = new Vector3(-Infinity, -Infinity, -Infinity)
     for (const { box } of solids.values()) {
-      if (box.isEmpty() || box.max.z <= GROUND) continue
+      if (box.isEmpty() || box.max.z <= floor) continue
       low.min(box.min)
       high.max(box.max)
     }
-    const middle: Spot3 = low.x < high.x ? [(low.x + high.x) / 2, (low.y + high.y) / 2, (Math.max(low.z, GROUND) + high.z) / 2] : [0, 0, 0]
+    const middle: Spot3 = low.x < high.x ? [(low.x + high.x) / 2, (low.y + high.y) / 2, (Math.max(low.z, floor) + high.z) / 2] : [0, 0, 0]
     return (known = { centre: middle, reach: low.x < high.x ? low.distanceTo(high) / 2 : 5 })
   }
   const centre = () => measured().centre
   const reach = () => measured().reach
 
-  /** Around everything that is visible, where it is going to be. */
+  /** Around everything that is visible, where it is going to be. Or around everything that gives or takes a shadow, where it is now. */
   function corners(now = false): Spot3[] {
     const found: Spot3[] = []
+    const lowest = now && foot ? -Infinity : lowestSeen()
+    // Of a building that is all in the earth, one looks at the place where it lies.
+    const isBuried = foot !== null && !isOut()
     for (const solid of solids.values()) {
       const { box, shape } = solid
       const { floor } = placed.get(shape.id)!
-      if (box.isEmpty() || box.max.z <= GROUND || !floor.shown.visible || hides(shape)) continue
+      if (box.isEmpty() || (box.max.z <= lowest && !isBuried) || !floor.shown.visible || hides(shape)) continue
       const lift = now ? floor.shown.position.z : floor.goal
       for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) {
-        for (const z of [Math.max(box.min.z, GROUND), box.max.z]) found.push([x, y, z + lift])
+        for (const z of [Math.max(box.min.z, lowest), Math.max(box.max.z, lowest)]) found.push([x, y, z + lift])
       }
     }
     return found
@@ -272,6 +284,13 @@ export function createBuilding(shared: Shared, looks: Looks) {
 
   return {
     world, casters, solids, centre, reach, corners, arrange,
+    get raised() { return raised },
+
+    setFoot(next: Land['foot'] | null) {
+      foot = next
+      known = null
+      arrange()
+    },
 
     setShapes(shapes: ReadonlyMap<Id, Shape | null>) {
       for (const [id, shape] of shapes) {
@@ -322,13 +341,7 @@ export function createBuilding(shared: Shared, looks: Looks) {
       return ({ shape }) => {
         const { floor } = placed.get(shape.id)!
         if (!floor.shown.visible || (shape.type === 'item' && !(furniture && shown.furniture)) || hides(shape)) return null
-        const lift = floor.shown.position.z
-        if (!shown.cut) return { lift, near: 0, far: Infinity }
-        const { x, y, z, w } = floor.materials.uCut.value
-        const room = w - (origin.x * x + origin.y * y + origin.z * z)
-        const towards = direction.x * x + direction.y * y + direction.z * z
-        if (room >= 0) return { lift, near: 0, far: towards > 0 ? room / towards : Infinity }
-        return towards < 0 ? { lift, near: room / towards, far: Infinity } : null
+        return sightPast(shown.cut && floor.materials.uCut.value, floor.shown.position.z, origin, direction)
       }
     },
 

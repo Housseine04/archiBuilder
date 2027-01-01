@@ -40,12 +40,14 @@ export interface Body {
   indices: ArrayLike<number>
   /** For the layers of walls, slabs and roofs. */
   layer?: Piece['layer']
+  /** Its look where it is cut, when it is made of something else than what it shows. */
+  inside?: string
   /** Glass that lets the façade behind it be seen, such as the panel of a railing. */
   isClear: boolean
 }
 
 export function bodyOf(shape: Shape, piece: Piece, { right, ahead, start }: View): Body {
-  const { positions, indices, finish, colour, role, layer } = piece
+  const { positions, indices, finish, behind, colour, role, layer } = piece
   const points = new Float64Array(positions.length)
   for (let i = 0; i < positions.length; i += 3) {
     const [x, y] = [positions[i]!, positions[i + 1]!]
@@ -54,8 +56,10 @@ export function bodyOf(shape: Shape, piece: Piece, { right, ahead, start }: View
     points[i + 2] = x * ahead[0] + y * ahead[1] + start
   }
   const kind = role === 'layer' || role === 'body' ? 'solid' : role
+  const keyOf = (own: Id | null) => `${kind} ${own ?? ''} ${colour ?? ''}`
   return {
-    look: { key: `${kind} ${finish ?? ''} ${colour ?? ''}`, role, type: shape.type, finish, ...(colour && { colour }) },
+    ...(behind !== undefined && { inside: keyOf(behind) }),
+    look: { key: keyOf(finish), role, type: shape.type, finish, ...(colour && { colour }) },
     shape: shape.id, points, indices, layer, isClear: shape.type === 'railing' && role === 'glass',
   }
 }

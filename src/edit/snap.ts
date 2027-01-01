@@ -140,7 +140,9 @@ function guideOf(scene: Scene, { at: hand, reach }: Touch, { from, tracks = [] }
 
   const limit = Math.min(reach, gap(from, hand) * Math.sin((ANGLE.widest * Math.PI) / 180))
   const isNearby = (edge: Edge) => [from, hand].some((at) => isNear(edge.box, at, ANGLE.nearby) && nearestOn(at, edge.from, edge.to).gap <= ANGLE.nearby)
-  const directions = [...scene.axes, ...scene.edges.filter(isNearby).flatMap((edge): Point[] => {
+  // The short straight parts that stand for a curve are no direction.
+  const isCurved = ({ owner }: Edge) => scene.walls.get(owner)?.wall.path.bulges !== undefined
+  const directions = [...scene.axes, ...scene.edges.filter((edge) => isNearby(edge) && !isCurved(edge)).flatMap((edge): Point[] => {
     const { direction } = lineOf(edge)
     return [direction, [-direction[1], direction[0]]]
   })]

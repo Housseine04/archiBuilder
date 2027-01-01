@@ -1,14 +1,15 @@
 import { segmentsOf } from '../core/path'
 import type { Point, Project } from '../core/types'
 import type { Polygon } from '../plan'
-import { contains } from '../plan/polygon'
-import { stationsOf } from '../shapes/ribbon'
-import { outdoorSides } from '../shapes/storeys'
-import { chain, isReadable, rowOf, stopsOf } from './chain'
+import { stationsOf, type Station } from '../shapes/ribbon'
+import { arcChains, type Arc, type Row } from './arc-sizes'
+import { chain, isReadable, rowOf, SMALLEST, stopsOf } from './chain'
+import { between, printed, printedWithin } from './figures'
 import type { Look } from './look'
 import { boxOf, type Box } from './paper'
 import { crossing, type Ground } from './place'
-import { cornersOf, facesOf, type PlanOpening } from './plan-openings'
+import { arcsOf, furthestOf, outerFaces, sameCurve, type OnCurve } from './plan-arcs'
+import type { PlanOpening } from './plan-openings'
 import type { PlanWall } from './plan-walls'
 import { region, ringsOf } from './region'
 import type { Mark, Spot } from './types'
@@ -26,8 +27,7 @@ const PULL = 0.5
 const OVER_FIGURE = 4
 /** Length of the thin lines of a chain towards the building. */
 const REACH = 3
-/** In metres: how far beyond a face a point is looked at, and how close two lines are the same. */
-const BEYOND = 0.05
+/** Lines this close are the same, in metres. */
 const NEAR = 0.002
 /** The short straight parts of a curve turn less than this from one to the next, in radians. */
 const SMOOTH = Math.PI / 8 + 0.01
@@ -37,6 +37,7 @@ interface Edge {
   to: Point
   /** The same for the short straight parts that stand for one curve. */
   face: number
+  isCurved: boolean
 }
 
 /** One side of the sheet. `flat` gives the distance along that side, and the distance away from it. */
@@ -62,18 +63,20 @@ interface Bay {
   jambs: Point[]
 }
 
-/** What is measured around a building: its outside faces, and the openings in them. */
+/** What is measured around a building: its outside faces, the openings in the straight ones, and the curved walls. */
 export interface Outside {
   edges: Edge[]
   bays: Bay[]
+  arcs: Arc[]
 }
 
 export function outsideOf(project: Project, walls: readonly PlanWall[], openings: readonly PlanOpening[], rooms: readonly Polygon[]): Outside {
   const external = walls.filter(({ wall }) => wall.external)
-  const isOnCurve = curvesOf(external)
+  const isOnCurve = sameCurve(external)
   return {
     edges: region(external.map(({ shape }) => shape.outline)).flatMap(ringsOf).flatMap((ring, i) => edgesOf(ring, i * 1e6, isOnCurve)),
     bays: openings.filter(({ wall }) => wall.wall.external).flatMap((opening) => baysOf(project, opening, rooms)),
+    arcs: arcsOf(project, external, openings, rooms),
   }
 }
 
@@ -82,24 +85,24 @@ export function outsideOf(project: Project, walls: readonly PlanWall[], openings
  * Walls that no side of the sheet faces have their own chain beside them, where it crosses the least.
  * `box` is what is already drawn, on paper, and `ground` what lies on the floor.
  */
-export function outsideChains({ edges, bays }: Outside, box: Box, ground: Ground, mm: number, look: Look): Mark[] {
+export function outsideChains({ edges, bays, arcs }: Outside, box: Box, ground: Ground, mm: number, look: Look): Mark[] {
   if (edges.length === 0) return []
   const [first, besideWall] = [FIRST, BESIDE_WALL].map((space) => space + look.size.dimension) as [number, number]
   const left = new Set(bays)
+  const furthest = arcs.flatMap(furthestOf)
 
   const rowsOf = SIDES.map((side) => {
-    const flat = edges.map(({ from, to, face }) => ({ from: side.flat(from), to: side.flat(to), face }))
-    const breaks = breaksOf(flat)
+    const flat = edges.map((edge) => ({ ...edge, from: side.flat(edge.from), to: side.flat(edge.to) }))
+    const ends = furthest.map((point) => side.flat(point)[0])
+    const breaks = breaksOf(flat).map((place) => ends.find((end) => Math.abs(end - place) < NEAR) ?? place)
     const faced = bays.filter((bay) => {
       const isFacing = bay.out[0] * side.out[0] + bay.out[1] * side.out[1] > 0.9999
       const [[a, depth], [b]] = [side.flat(bay.from), side.flat(bay.to)]
       return isFacing && (nearestAt(flat, (a + b) / 2)?.depth ?? Infinity) > depth - NEAR
     })
     for (const bay of faced) left.delete(bay)
-    const all = [breaks[0]!, breaks.at(-1)!]
     const jambs = faced.flatMap((bay) => bay.jambs.map((jamb) => side.flat(jamb)[0]))
-    const rows = [stopsOf([...breaks, ...jambs]), breaks].filter((row, i, list) => (i === 0 || row.length < list[0]!.length) && row.length > 2 && isReadable(row, mm, look))
-    return { side, rows: [...rows, all] }
+    return { side, rows: rowsWithin([breaks[0]!, breaks.at(-1)!], breaks, jambs, mm, look) }
   })
 
   const alone = [...left].map((bay) => ({ bay, edge: edges.find((edge) => liesOn(edge, bay)) })).filter(({ edge }) => edge !== undefined)
@@ -110,50 +113,62 @@ export function outsideChains({ edges, bays }: Outside, box: Box, ground: Ground
     const along = ([x, y]: Point) => (x - edge.from[0]) * direction[0] + (y - edge.from[1]) * direction[1]
     const { out } = own[0]!
     const isLeft = direction[0] * out[1] - direction[1] * out[0] < 0
-    const stops = stopsOf([0, ...own.flatMap(({ jambs }) => jambs.map(along)), length])
-    const chainAt = (away: number) => {
+    const { stops, figures } = rowsWithin([0, length], [0, length], own.flatMap(({ jambs }) => jambs.map(along)), mm, look)[0]!
+    return clearest((away) => {
       const at: Spot = [edge.from[0] * mm + out[0] * away, edge.from[1] * mm + out[1] * away]
-      return chain(isReadable(stops, mm, look) ? stops : [0, length], mm, { at, direction, reach: (isLeft ? 1 : -1) * (away - 2) }, look)
-    }
+      return chain(stops, mm, { at, direction, reach: (isLeft ? 1 : -1) * (away - 2) }, look, { figures })
+    })
+  })
+  /** As near to its wall as possible, where it crosses the least. */
+  function clearest(chainAt: (away: number) => Mark[], most = Infinity): Mark[] {
     let best: { marks: Mark[]; weight: number } | undefined
-    for (let further = 0; further <= ASIDE * Math.max(1, look.texts) && further * PULL < (best?.weight ?? Infinity); further++) {
+    for (let further = 0; further <= Math.min(most, ASIDE * Math.max(1, look.texts)) && further * PULL < (best?.weight ?? Infinity); further++) {
       const marks = chainAt(besideWall + further)
       const weight = further * PULL + crossing(marks, ground) + OVER_FIGURE * crossing(marks.filter(({ kind }) => kind === 'text'), ground)
       if (!best || weight < best.weight) best = { marks, weight }
     }
     return best!.marks
-  })
+  }
+  beside.push(...arcs.flatMap((arc) => {
+    const ends = [0, arc.length]
+    const along = (arc.face * mm + arc.out * besideWall) / arc.radius
+    return arcChains(arc, rowsWithin(ends, ends, arc.jambs, along, look), besideWall, mm, look, clearest)
+  }))
   // The chains beside oblique walls stand between the building and the chains of the sides.
   const around = boxOf(beside)
   const sides = rowsOf.flatMap(({ side, rows }) => {
     const [drawn, passed] = [sidePlace(side, box, 0), sidePlace(side, around, 0)].map(({ at }) => at[0] * side.out[0] + at[1] * side.out[1]) as [number, number]
-    return rows.flatMap((row, i) => chain(row, mm, sidePlace(side, box, Math.max(first, passed - drawn + REACH + 1) + i * rowOf(look)), look))
+    return rows.flatMap(({ stops, figures }, i) => chain(stops, mm, sidePlace(side, box, Math.max(first, passed - drawn + REACH + 1) + i * rowOf(look)), look, { figures }))
   })
   return [...beside, ...sides]
 }
 
-/** Whether a point of an outline lies inside a curve, and not at one of its ends. */
-function curvesOf(walls: readonly PlanWall[]): (point: Point) => boolean {
-  const arcs = walls.flatMap((one) => {
-    const { left, right } = facesOf(one)
-    return segmentsOf(one.wall.path, false).flatMap(({ arc }) => (arc ? [{ ...arc, reach: Math.max(Math.abs(left), Math.abs(right)) }] : []))
-  })
-  return ([x, y]) => arcs.some(({ centre: [cx, cy], radius, start, sweep, reach }) => {
-    const turned = ((Math.atan2(y - cy, x - cx) - start) * Math.sign(sweep)) % (2 * Math.PI)
-    const along = (turned < 0 ? turned + 2 * Math.PI : turned) * radius
-    return Math.abs(Math.hypot(x - cx, y - cy) - radius) < reach + NEAR && along > NEAR && along < Math.abs(sweep) * radius - NEAR
-  })
+/** The chains that can be read along one length, from the one with the most stops to the whole. What they print agrees. */
+function rowsWithin(whole: readonly number[], breaks: readonly number[], jambs: readonly number[], mm: number, look: Look): Row[] {
+  // Where a jamb stands at a break, the break is the stop, so that every chain has it.
+  const all = stopsOf([...breaks, ...jambs.filter((jamb) => jamb > whole[0]! && jamb < whole[1]! && breaks.every((at) => Math.abs(at - jamb) > SMALLEST))])
+  const wholeRow = { stops: whole, figures: printed(between(whole)) }
+  const broken = { stops: breaks, figures: printed(between(breaks), wholeRow.figures[0]) }
+  const full = { stops: all, figures: printedWithin(all, broken.stops, broken.figures) }
+  return [
+    ...[full, broken].filter(({ stops, figures }, i) => (i === 0 || stops.length < all.length) && stops.length > 2 && isReadable(stops, mm, look, figures)),
+    wholeRow,
+  ]
 }
 
 /** The sides of a ring. Those that follow each other along a curve are one face. */
-function edgesOf(ring: readonly Point[], first: number, isOnCurve: (point: Point) => boolean): Edge[] {
-  const isSmooth = ring.map((at, i) => isOnCurve(at) && turnAt(ring.at(i - 1)!, at, ring[(i + 1) % ring.length]!) < SMOOTH)
+function edgesOf(ring: readonly Point[], first: number, isOnCurve: OnCurve): Edge[] {
+  const isSmooth = ring.map((at, i) => {
+    const [before, after] = [ring.at(i - 1)!, ring[(i + 1) % ring.length]!]
+    return turnAt(before, at, after) < SMOOTH && isOnCurve(before, at, after)
+  })
   const start = Math.max(0, isSmooth.indexOf(false))
   let face = first
   return ring.map((_, i): Edge => {
     const at = (start + i) % ring.length
+    const next = (at + 1) % ring.length
     if (i > 0 && !isSmooth[at]) face += 1
-    return { from: ring[at]!, to: ring[(at + 1) % ring.length]!, face }
+    return { from: ring[at]!, to: ring[next]!, face, isCurved: isSmooth[at]! || isSmooth[next]! }
   })
 }
 
@@ -196,7 +211,8 @@ function breaksOf(edges: readonly Edge[]): number[] {
 const distanceTo = ({ from, to }: Edge, [x, y]: Point) =>
   Math.abs((to[0] - from[0]) * (y - from[1]) - (to[1] - from[1]) * (x - from[0])) / Math.hypot(to[0] - from[0], to[1] - from[1])
 
-const isSameLine = (a: Edge, b: Edge) => a.face === b.face || distanceTo(a, b.from) < NEAR && distanceTo(a, b.to) < NEAR
+/** A straight face stops where a curve begins, even when the curve goes on in its direction. */
+const isSameLine = (a: Edge, b: Edge) => a.face === b.face || (!a.isCurved && !b.isCurved && distanceTo(a, b.from) < NEAR && distanceTo(a, b.to) < NEAR)
 
 function liesOn(edge: Edge, bay: Bay): boolean {
   if (distanceTo(edge, bay.from) > NEAR || distanceTo(edge, bay.to) > NEAR) return false
@@ -206,29 +222,20 @@ function liesOn(edge: Edge, bay: Bay): boolean {
   return t >= 0 && t <= 1
 }
 
-/** An opening that turns around a corner gives one bay for each wall face. */
-function baysOf(project: Project, { wall, from, to }: PlanOpening, rooms: readonly Polygon[]): Bay[] {
-  const { left, right } = facesOf(wall)
-  const { path } = wall.wall
-  const stops = [from, ...cornersOf(path).filter((at) => at > from + NEAR && at < to - NEAR), to]
-  return stops.slice(1).flatMap((end, i): Bay[] => {
-    const stations = stationsOf(path, stops[i]!, end)
-    // A curved wall has no length that a straight chain can give.
-    if (stations.length !== 2) return []
-    const [a, b] = stations as [(typeof stations)[0], (typeof stations)[0]]
-    const [nx, ny] = a.left
+/** An opening that turns around a corner gives one bay for each wall face. A curved wall has no length that a straight chain can give. */
+function baysOf(project: Project, { wall, from, to, lean }: PlanOpening, rooms: readonly Polygon[]): Bay[] {
+  let start = 0
+  return segmentsOf(wall.wall.path, false).flatMap(({ length, arc }): Bay[] => {
+    const [first, last] = [Math.max(from, start), Math.min(to, start + length)]
+    const [hasStart, hasEnd] = [from > start - NEAR, to < start + length + NEAR]
+    start += length
+    if (arc || last - first <= NEAR) return []
+    const [a, b] = stationsOf(wall.wall.path, first, last) as [Station, Station]
     const middle: Point = [(a.at[0] + b.at[0]) / 2, (a.at[1] + b.at[1]) / 2]
-    const isInside = (offset: number) => rooms.some((room) => contains(room, [middle[0] + nx * offset, middle[1] + ny * offset]))
-    const [isLeftInside, isRightInside] = [isInside(left + BEYOND), isInside(right - BEYOND)]
-    // Before the rooms are closed, the walls around the storey tell which face is outside.
-    const outdoors = isLeftInside || isRightInside ? undefined : outdoorSides(project, wall.wall.storey).get(wall.wall.id)
-    const isOutside = outdoors && (outdoors.left || outdoors.right) ? outdoors : { left: !isLeftInside, right: !isRightInside }
-    const faces = [...(isOutside.left ? [[left, 1] as const] : []), ...(isOutside.right ? [[right, -1] as const] : [])]
-    return faces.map(([offset, sign]) => {
-      const face = ({ at }: { at: Point }): Point => [at[0] + nx * offset, at[1] + ny * offset]
-      const ends = [face(a), face(b)] as const
-      const jambs = [...(i === 0 ? [ends[0]] : []), ...(i === stops.length - 2 ? [ends[1]] : [])]
-      return { from: ends[0], to: ends[1], out: [nx * sign, ny * sign], jambs }
+    const jambs = stationsOf(wall.wall.path, first, last, [hasStart ? lean[0] : 0, hasEnd ? lean[1] : 0])
+    return outerFaces(project, wall, { at: middle, left: a.left }, rooms).map(({ offset, out }) => {
+      const ends = jambs.map(({ at, left: [nx, ny] }): Point => [at[0] + nx * offset, at[1] + ny * offset]) as [Point, Point]
+      return { from: ends[0], to: ends[1], out, jambs: [...(hasStart ? [ends[0]] : []), ...(hasEnd ? [ends[1]] : [])] }
     })
   })
 }

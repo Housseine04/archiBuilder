@@ -58,7 +58,7 @@ describe('rooms without an area of their own', () => {
   })
 
   test('a room that is not closed, and one whose mark is in a wall', () => {
-    const text = (name: string) => `La surface de la pièce « ${name} » ne peut pas être calculée : son contour n'est pas fermé, ou son repère est dans un mur.`
+    const text = (name: string) => `La surface de la pièce « ${name} » de l'étage « RDC » ne peut pas être calculée : son contour n'est pas fermé, ou son repère est dans un mur.`
     expect(texts(measured(remove('east0')))).toEqual([text('Séjour')])
     expect(texts(measured(set('bedroom0', ['at'], [4, 5])))).toEqual([text('Chambre')])
   })

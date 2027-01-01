@@ -74,8 +74,8 @@ export interface DormerForm extends PlaceForm {
 
 /** One plane of a surface, as seen from above. Its height is rise[0]·x + rise[1]·y + level. */
 export interface Plane {
-  /** The side from which it rises. Null for a flat top. */
-  side: number | null
+  /** The sides from which it rises: several when they are in line. None for a flat top. */
+  sides: readonly number[]
   /** 1 for the second slope of a side. */
   run: 0 | 1
   /** In degrees. */

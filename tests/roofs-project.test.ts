@@ -66,6 +66,12 @@ describe('what is unknown stays unknown', () => {
       + 'la hauteur du changement de pente du côté 3, la seconde pente du côté 3 et la hauteur de la partie plate.'])
   })
 
+  test('so does the slope under a second one or over a gable, on a side that has none', () => {
+    for (const own of [{ upper: { height: given(1), slope: given(30) } }, { gable: given(1) }]) {
+      expect(shapeOf({ sides: { 1: own } }).incomplete).toEqual(["Le toit « Maison » n'a pas encore de volume : il manque la pente du côté 2."])
+    }
+  })
+
   test('an opening without a size is left out of a roof that is drawn', () => {
     const shape = shapeOf({ openings: [{ ...window, width: unknown }, { ...dormer, slopes: { front: unknown } }] })
     expect(shape.pieces.length).toBe(2)

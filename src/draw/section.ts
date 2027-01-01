@@ -1,21 +1,24 @@
-import { highestPoint } from '../core/highest'
 import { memo } from '../core/memo'
 import { extentOf, isInSection } from '../core/sections'
 import type { Id, Point, Project, SectionLine } from '../core/types'
 import { byId, find, heightOf } from '../core/values'
 import { projectRooms, type Polygon } from '../plan'
+import { topOfBuilding } from '../shapes/roofs'
 import type { Shape } from '../shapes/types'
 import { cutMarks, cutShape, outlines, type CutPart, type CutShape } from './cut-marks'
 import { crossSection } from './cross-section'
+import { entrancesOf } from './entrances'
 import type { Body, Look as Surface, View } from './faces'
 import { groundMarks, heightMarks } from './heights'
 import { settingsOf, settle } from './label'
+import { landInSection, landOf, type Land, type LandView } from './land'
+import { landMarks } from './land-marks'
 import { lookOf, type Look } from './look'
 import { notesFor } from './notes'
 import { boxOf, drawingOf, line, type Box } from './paper'
 import { groundOf, WEIGHT } from './place'
 import { waitingLines } from './places'
-import { isProposed } from './project'
+import { isPresented, plainMarks, signsOf } from './presentation'
 import { partsOf, region, ringsOf } from './region'
 import { remakable } from './remake'
 import { cavities, crossed, cutPlaces, viewOf } from './section-plane'
@@ -46,32 +49,35 @@ export function sectionDrawing(project: Project, sectionId: Id, shapes: Readonly
   const shape = ({ outer, holes }: Polygon): Polygon => ({ outer: outer.map(onPaper) as Point[], holes: holes.map((hole) => hole.map(onPaper) as Point[]) })
   const lacking = withoutVolume(project, shapes, (holder) => isInSection(extentOf(project, holder), section))
   const places = placesOf(project, shapes, lacking)
-  const geometry = geometryOf(project, section, shapes, { lacking, places, hasFurniture: !look.hides.has('furniture') })
+  const { land, notes: aboutLand } = landOf(project)
+  const geometry = geometryOf(project, section, shapes, { lacking, places, land, hasFurniture: !look.hides.has('furniture') })
   const { view, cut, gaps, solid, ground, seen } = geometry
   const isWhole = look.cut.look !== 'layers'
-  const isWaiting = (id: Id) => {
-    const element = find(project.elements, id)
-    return shapes.get(id)!.incomplete.length > 0 || (element !== undefined && isProposed(project, element))
-  }
-  const beyond = seenMarks(seen, isWaiting, mm)
+  const [signOf, isShown] = [signsOf(project, shapes), isPresented(project)]
+  const beyond = seenMarks(isShown ? { ...seen, waiting: [] } : seen, signOf, mm)
   const concerned = { elements: new Set([...seen.shown, ...cut.map((piece) => piece.shape), ...lacking.map((one) => one.id)]), storeys: new Set<Id>(), levels: null }
-  const notes = notesFor(project, concerned, lacking)
-  if (beyond.length === 0 && cut.length === 0) return { id, title, missing: ["Aucune partie visible n'a encore de volume.", ...notes] }
+  const notes = notesFor(project, concerned, lacking, aboutLand)
+  if (beyond.length === 0 && cut.length === 0) return { id, title, missing: ["Aucune partie visible n'a encore de volume.", ...notes.notes] }
 
+  const layers = cutMarks(keptCut(geometry, [mm, isWhole], () => cutShape([...cut.filter(isMaterial), ...(isWhole ? gaps : [])], shape)), look.cut)
   const material = [
-    ...cutMarks(keptCut(geometry, [mm, isWhole], () => cutShape([...cut.filter(isMaterial), ...(isWhole ? gaps : [])], shape)), look.cut),
+    ...(isShown ? plainMarks(layers) : layers),
     ...cut.filter((piece) => !isMaterial(piece)).flatMap((piece) => thinMarks(piece, shape(piece.polygon))),
-    ...outlines('incomplete', cut.filter((piece) => isWaiting(piece.shape)).map(({ polygon }) => shape(polygon))),
-    ...cutPlaces(places, section, view, mm),
+    ...(['proposed', 'incomplete'] as const).flatMap((sign) => outlines(sign, cut.filter((piece) => signOf(piece.shape) === sign).map(({ polygon }) => shape(polygon)))),
+    ...(isShown ? [] : cutPlaces(places, section, view, mm)),
   ]
   const box = boxOf([...material, ...beyond])
+  const names = look.hides.has('room-names') ? [] : roomNames(project, section, view, solid.map(shape), beyond, box, mm, look)
+  const around = land && geometry.land
+    ? landMarks(project, land, geometry.land, [...beyond, ...material], entrancesOf(project, land.terrain, new Set(cut.map((piece) => piece.shape)), view), mm, look)
+    : { under: [], walls: [], strip: null, over: [...groundMarks(box, ground && [ground[0] * mm, ground[1] * mm], look), ...heightMarks(project, box, topOfBuilding(project), mm, look)] }
+  const behind = around.strip ? geometry.behind.flatMap((points) => partsOf(points, [around.strip], 'inside')) : []
   const marks = [
-    ...beyond, ...material,
-    ...(look.hides.has('room-names') ? [] : roomNames(project, section, view, solid.map(shape), beyond, box, mm, look)),
-    ...groundMarks(box, ground && [ground[0] * mm, ground[1] * mm], look),
-    ...heightMarks(project, box, highestPoint(project), mm, look),
+    ...around.under, ...behind.map((points) => line('edge', points.map(onPaper))), ...beyond,
+    ...(around.walls.length > 0 ? cutMarks(cutShape(around.walls.map((polygon) => ({ polygon, role: 'structure', look: '' })), shape), look.cut) : []),
+    ...material, ...names, ...around.over,
   ]
-  return remakable(drawingOf({ id, title, scale, notes }, marks), project, 'section', (other) => sectionDrawing(other, sectionId, shapes))
+  return remakable(drawingOf({ id, title, scale, ...notes }, marks), project, 'section', (other) => sectionDrawing(other, sectionId, shapes))
 }
 
 /** What the plane cuts out of one volume. Joinery, railings, furniture and lifts have no role: they are drawn with thin lines. */
@@ -92,7 +98,11 @@ interface Geometry {
   /** The air in the walls: a part of the wall when it is drawn in one tone. */
   gaps: CutPart[]
   solid: Polygon[]
+  /** Where the ground stops at level 0,00, while the project does not describe the land. */
   ground: readonly [from: number, to: number] | null
+  land: LandView | null
+  /** The edges of what is dug, behind the plane. */
+  behind: [Point, Point][]
   seen: Seen
 }
 
@@ -102,33 +112,40 @@ const keptCut = memo<Geometry, CutShape>()
 interface Wanted {
   lacking: readonly LeftOut[]
   places: ReadonlyMap<Id, Place>
+  land: Land | null
   hasFurniture: boolean
 }
 
 /** What the plane cuts and what is seen behind it, in metres. Neither the scale nor the rest of the style changes it. */
 function geometryOf(project: Project, section: SectionLine, shapes: ReadonlyMap<Id, Shape>, wanted: Wanted): Geometry {
   const { elements, globals, levels, storeys, assemblies } = project
-  return kept(section, [wanted.hasFurniture, elements, globals, levels, storeys, assemblies, ...shapes.values()], () => makeGeometry(project, section, shapes, wanted))
+  return kept(section, [wanted.hasFurniture, wanted.land, elements, globals, levels, storeys, assemblies, ...shapes.values()], () => makeGeometry(project, section, shapes, wanted))
 }
 
-function makeGeometry(project: Project, section: SectionLine, shapes: ReadonlyMap<Id, Shape>, { lacking, places, hasFurniture }: Wanted): Geometry {
+function makeGeometry(project: Project, section: SectionLine, shapes: ReadonlyMap<Id, Shape>, { lacking, places, land, hasFurniture }: Wanted): Geometry {
   const view = viewOf(section)
   const bodies = bodiesOf([...shapes.values()].filter(({ type }) => hasFurniture || type !== 'item'), view)
   const cut = bodies.flatMap((body) => crossSection(body).map((polygon): CutPiece => {
-    const { shape, look: { key, role, type } } = body
-    return { polygon, shape, role: roleOf(body), kind: role, isLift: type === 'lift', look: key }
+    const { shape, look: { key, role, type }, inside = key } = body
+    return { polygon, shape, role: roleOf(body), kind: role, isLift: type === 'lift', look: inside }
   }))
   const solid = region(cut.filter(isMaterial).map(({ polygon }) => polygon))
   const ground = groundIn(solid)
   const gaps = cavities(project, section, view)
-  const screens = [...cut.map(({ polygon }) => polygon), ...gaps, ...earthOf(project, ground, bodies)].flatMap((polygon) => screenOf(polygon, 0))
-  const sight = sightOf(bodies, { fronts: screens, edges: [] }, 0)
-  return { view, cut, gaps: gaps.map((polygon) => ({ polygon, role: 'cavity', look: '' })), solid, ground, seen: seenOf(sight, waitingLines(shapes, lacking, places, view, sight)) }
+  const around = land && landInSection(land, section, view)
+  const earth = around ? [...around.earth, ...around.walls] : earthOf(project, ground, bodies)
+  const screens = [...cut.map(({ polygon }) => polygon), ...gaps, ...earth].flatMap((polygon) => screenOf(polygon, 0))
+  const sight = sightOf(bodies, { fronts: [...screens, ...(around?.ends.screens ?? [])], edges: [] }, 0)
+  return {
+    view, cut, gaps: gaps.map((polygon) => ({ polygon, role: 'cavity', look: '' })), solid, ground, land: around,
+    behind: around?.ends.edges.flatMap(([a, b]) => sight.visible(a, b)) ?? [],
+    seen: seenOf(sight, waitingLines(shapes, lacking, places, view, sight)),
+  }
 }
 
 function roleOf({ look: { role, type }, layer }: Body): CutPart['role'] | null {
   if (type === 'lift') return null
-  return role === 'layer' ? (layer ?? 'structure') : role === 'body' || role === 'step' ? 'structure' : null
+  return role === 'layer' || role === 'step' ? (layer ?? 'structure') : role === 'body' ? 'structure' : null
 }
 
 function thinMarks({ kind, isLift }: CutPiece, polygon: Polygon): Mark[] {

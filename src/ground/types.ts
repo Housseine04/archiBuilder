@@ -74,8 +74,13 @@ export interface GroundReading {
   /** Null while nothing gives a height, or while two given heights contradict each other. */
   terrain: Terrain | null
   questions: GroundQuestion[]
-  /** In French, ready to display: contradictions, and what cannot be dug as it is given. */
+  /** In French, ready to display: contradictions, and what cannot be drawn or dug as it is given. */
   problems: string[]
+  /**
+   * The parts of the building that may stand in the ground and miss a height or a thickness, which the core asks for. Until then there is
+   * earth in their place: a drawing of the terrain must say that it is not complete.
+   */
+  incomplete: Id[]
 }
 
 /**

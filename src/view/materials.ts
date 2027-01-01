@@ -1,9 +1,10 @@
 import {
   AlwaysStencilFunc, BackSide, Color, CustomBlending, DecrementWrapStencilOp, DoubleSide, FrontSide, IncrementWrapStencilOp, NotEqualStencilFunc,
-  OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector2, Vector4, ZeroStencilOp, type IUniform, type ShaderMaterialParameters,
+  OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector3, Vector4, ZeroStencilOp, type IUniform, type Mesh, type ShaderMaterialParameters, type Vector2,
 } from 'three'
-import { ACCENT, CUT_ITEM_TONE, CUT_TONE, GROUND_COLOUR, INCOMPLETE, INK, LINE, MUTED_COLOUR, SELECTED_TINT } from './constants'
+import { ACCENT, CUT_ITEM_TONE, CUT_TONE, GROUND_COLOUR, INCOMPLETE, INK, LINE, MUTED_COLOUR, SELECTED_TINT, SOIL_COLOUR, SOIL_CUT_TONE } from './constants'
 import type { Corners } from './corners'
+import type { CutPlane, Spot3 } from './frame'
 import type { Light } from './light'
 import type { Looks } from './looks'
 import * as shaders from './shaders'
@@ -51,16 +52,39 @@ export function storeyMaterials(shared: Shared) {
 
 export type StoreyMaterials = ReturnType<typeof storeyMaterials>
 
+const cap: ShaderMaterialParameters = {
+  side: DoubleSide, stencilWrite: true, stencilRef: 0, stencilFunc: NotEqualStencilFunc, stencilFail: ZeroStencilOp, stencilZFail: ZeroStencilOp, stencilZPass: ZeroStencilOp,
+}
+
 /** Fills the inside of what the plane has cut, then forgets the count for the next storey. */
 export function capMaterial(furniture: boolean): ShaderMaterial {
   const tone = new Color(furniture ? CUT_ITEM_TONE : CUT_TONE).convertLinearToSRGB()
-  return make(shaders.shape, { uTone: { value: new Vector4(tone.r, tone.g, tone.b, 1) } }, {
-    side: DoubleSide, stencilWrite: true, stencilRef: 0, stencilFunc: NotEqualStencilFunc, stencilFail: ZeroStencilOp, stencilZFail: ZeroStencilOp, stencilZPass: ZeroStencilOp,
-  })
+  return make(shaders.shape, { uTone: { value: new Vector4(tone.r, tone.g, tone.b, 1) } }, cap)
 }
 
-export function groundMaterial(shared: Shared): ShaderMaterial {
-  return make(shaders.ground, { ...shared, uGroundColour: { value: new Color(GROUND_COLOUR) }, uGroundEnd: { value: new Vector2(1, 2) } })
+/** Lays a cap of this size in the plane that cuts, in front of `middle`. */
+export function layCap(mesh: Mesh, [x, y, z, w]: CutPlane, middle: Spot3, size: number) {
+  const normal = new Vector3(x, y, z)
+  mesh.scale.setScalar(size)
+  mesh.quaternion.setFromUnitVectors(UP, normal)
+  mesh.position.set(...middle)
+  mesh.position.addScaledVector(normal, w - normal.dot(mesh.position))
+}
+const UP = new Vector3(0, 0, 1)
+
+/** Where the ground starts to melt into the horizon, and where it is gone. */
+export type GroundEnd = IUniform<Vector2>
+
+/** Drawn after the building, which hides most of it. As a cap, it fills the inside of the earth where a level plane has cut it. */
+export function groundMaterial(shared: Shared, uGroundEnd: GroundEnd, { uCut = { value: new Vector4() }, colour = GROUND_COLOUR, isCap = false } = {}): ShaderMaterial {
+  const uniforms = { ...shared, uGroundEnd, uCut, uGroundColour: { value: new Color(colour) }, uSoilColour: { value: new Color(SOIL_COLOUR) } }
+  return make(shaders.ground, uniforms, isCap ? { ...cap, side: FrontSide } : {})
+}
+
+/** The cut face of the earth, lighter than that of the building. */
+export function soilMaterial(shared: Shared, uGroundEnd: GroundEnd): ShaderMaterial {
+  const { r, g, b } = new Color(SOIL_CUT_TONE).convertLinearToSRGB()
+  return make(shaders.soil, { uExposure: shared.uExposure, uHorizon: shared.uHorizon, uSkyBall: shared.uSkyBall, uGroundEnd, uTone: { value: new Vector3(r, g, b) } }, cap)
 }
 
 /** For what is drawn over the building, such as the labels. */

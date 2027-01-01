@@ -28,8 +28,12 @@ test.each([
 test.each([
   ['a façade has no height yet', set('south1', ['top', 'offset'], unknown)],
   ['a roof has no height yet', roof({}, unknown)],
-  // The ridge of a pitched roof is above its edges, and is not calculated yet.
-  ['a roof is pitched', roof({ 0: given(30) })],
+  // The ridge of a pitched roof is above its edges, and the core does not calculate it.
+  ['nobody gives the ridge of a pitched roof', roof({ 0: given(30) })],
 ])('it is not known while %s', (_, command) => {
   expect(highestPoint(after(house, [command]))).toBeNull()
+})
+
+test('the ridge of a pitched roof counts as soon as it is given', () => {
+  expect(highestPoint(after(house, [roof({ 0: given(30) })]), () => 12.4)).toBe(12.4)
 })

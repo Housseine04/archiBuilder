@@ -29,7 +29,10 @@ export function offered(scene: Scene, choices: Choices): Choices {
     opening: from('opening', ({ kind, width, height, sill, leaf, panels }) => ({ kind, width, height, sill, ...(leaf && { leaf }), ...(panels && { panels }) })),
     // A choice has no distance from its level: one that had some is not offered at another height.
     slab: from('slab', ({ assembly, top }) => (top.offset ? undefined : { assembly, level: top.level })),
-    roof: from('roof', ({ assembly, top }) => (top.offset ? undefined : { assembly, level: top.level })),
+    roof: from('roof', ({ assembly, top, slopes }) => {
+      const slope = Object.values(slopes).findLast((one): one is Value => 'status' in one && one.status === 'confirmed')
+      return top.offset ? undefined : { assembly, level: top.level, ...(slope && { slope }) }
+    }),
     stair: from('stair', ({ width, risers, thickness, from, to, corners = 'steps' }) => ({ width, risers, thickness, from, to, corners })),
     railing: from('railing', ({ height, style }) => ({ height, style })),
     footing: from('footing', ({ depth }) => ({ depth })),

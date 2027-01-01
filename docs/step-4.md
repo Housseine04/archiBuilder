@@ -55,6 +55,15 @@ Repair, **tried**: add the outer edges of the slabs of the storey to `interior`,
 
 The grouping needs a limit. With a separate group for each height, a shower recess of 1 m² that is 2 cm lower takes 1 m² from its room (71,00 instead of 72,00). With groups of floors less than 0,50 m apart, it stays 72,00 and the split levels stay right, but a living room sunk by 0,40 m stays one room. See question 1.
 
+As it was tried, the repair also changes areas that are right today, which must not happen. The last column is **not tried**. `settings.roomStep` holds the answer to question 1, and `settings.stairsInRooms` the answer to question 3.
+
+| In the space of 12 m × 6 m | Today, m² | With the repair, m² | What to do |
+|---|---|---|---|
+| A slab that stops 2 cm before the walls | 72,00 | 71,28 | An edge that runs beside a wall, no further than a joint, is not a limit |
+| A stairwell of 4 m × 1,20 m against the outer wall, as a hole of the slab | 72,00 | 72,00 | |
+| The same stairwell left out of the outline of the slab, or between two slabs | 72,00 | 67,20 | Only the line where two floors at different heights meet, or where a floor ends over a void, is a limit. The place of a stair is not one |
+| Three floors side by side at 0,00, +0,40 and +0,80, with a room at each end | one space | one space | Each floor is 0,40 m from the next, so they form one group although its ends are 0,80 m apart. Compare each floor with the first one of its group |
+
 ### 2. A wall that goes through two storeys counts in one
 
 `gallery-shared`: the plan of the upper storey shows no wall at all, and Mezzanine has no area.
@@ -77,7 +86,7 @@ To check after it: src/croquis/subject.ts:113, src/croquis/envelope.ts:31 and sr
 - With only the basement shown, the picture is empty: the ground covers it. With a vertical cut, the ground is a strip in front of it.
 - Sections draw the ground at 0,00 and do not fill the earth. A light well or a slope cannot be described.
 
-Causes: `GROUND` = −0,03 in src/view/constants.ts is a floor everywhere. `floorAt`, src/view/walk.ts:27, refuses any floor below it. `createScenery` lays a plane at that height, src/view/scenery.ts:23. `measured` and `corners`, src/view/building.ts:248 to 267, src/view/orbit.ts:51, src/view/index.ts:90 and src/app/stage.ts:103 leave out what is below. `groundIn` and `earthOf`, src/draw/section.ts:151 and 157, `GROUND_NAME`, src/draw/heights.ts:17, and src/draw/elevation.ts:74 take 0,00 for the ground.
+Causes: `GROUND` = −0,03 in src/view/constants.ts is a floor everywhere. `floorAt`, src/view/walk.ts:27, refuses any floor below it. `createScenery` lays a plane at that height, src/view/scenery.ts:23. `measured` and `corners`, src/view/building.ts:248 to 267, src/view/orbit.ts:51, src/view/index.ts:90 and src/app/stage.ts:103 leave out what is below. `groundIn` and `earthOf`, src/draw/section.ts:151 and 157, `GROUND_NAME`, src/draw/heights.ts:17, and src/draw/elevation.ts:74 take 0,00 for the ground. So does the section of the croquis, src/croquis/section.ts: `GROUND` (line 22) is where 0,00 lies on its sheet, `earth` (lines 271 to 280) draws the ground there, and a line below 0,00 is left out unless a storey lies lower (line 107).
 
 Repair of the visit, **tried**: inside the outline of a slab that lies below the ground, the ground is no longer a floor and the slab is. Walking down to −2,70 and up again works. With `src/ground`, `groundAt` replaces this rule: see [below](#joining-srcground).
 
@@ -106,7 +115,7 @@ Finishes: in `gallery-own` the walls above 2,60 get a finish only from a room up
 
 | What one sees | Example | Where, and repair |
 |---|---|---|
-| A dark or dashed line along the inner face in every opening | `bow` 0.3 and −1 | The slab edge and the wall face follow the same arc with other steps and are up to 0,30 mm apart. `partsOf` accepts 0,01 mm: `NEAR`, src/draw/region.ts:6. With 1 mm the line is gone in both, **tried**. Using `radius` instead of `radius + widest` in src/plan/strip.ts:49 repairs 0.3 only |
+| A dark or dashed line along the inner face in every opening | `bow` 0.3 and −1 | The slab edge and the wall face follow the same arc with other steps and are up to 0,30 mm apart. `partsOf` accepts 0,01 mm: `NEAR`, src/draw/region.ts:6. With 1 mm the line is gone in both, **tried**. Give the 1 mm to the calls that draw these lines, not to `NEAR` itself: see [below](#what-srcground-needs-from-srcdrawregionts). Using `radius` instead of `radius + widest` in src/plan/strip.ts:49 repairs 0.3 only |
 | A chain 12,153 \| 0,527 below a wall that has no corner there | `bow` 0.3 | The outer face goes on straight past the end of the arc. `curvesOf`, src/draw/plan-sizes.ts:144: let `along` go further by `reach` at both ends, **tried** |
 | 12,678 instead of 12,68 | `bow` −1 | Two stops 2 mm apart become one and the outer one is dropped: `stopsOf`, src/draw/chain.ts:111. Keep the last stop, **tried** |
 | Openings in a curved wall have no dimension | all | `baysOf`, src/draw/plan-sizes.ts:216, on purpose. See question 4 |
@@ -114,17 +123,30 @@ Finishes: in `gallery-own` the walls above 2,60 get a finish only from a room up
 
 ## Joining `src/ground`
 
-`src/ground/types.ts` is the contract. `readGround(project, ground, sea)` gives a terrain, questions and problems. The section, the façade, the volume and `groundAt` all come from that terrain and agree: on a turned L-shaped house with a cellar under the garden, a curved ramp, a well and a relief of 196 points, the earth in 16 sections equals the slice of the volume to 0,001 m².
+`src/ground/types.ts` is the contract. `readGround(project, ground, sea)` gives a terrain, questions and problems. The section, the façade, the volume and `groundAt` all come from that terrain and agree: on 1087 random grounds with a house, wells and ramps, straight and curved, the earth and the walls in 4348 sections equal the slice of the volume to 0,02 m². The volume takes 1 mm more than the building (`SNUG`), which is left out of this comparison.
 
-1. **Project.** Move `LandHeight`, `LandMark`, `Side`, `Dig` and `Ground` to src/core/types.ts, add `settings.ground?: Ground` beside `settings.around`, and check it in src/core/shape.ts. Marks and digs then change through `set`, and each gesture is one undo.
+`readGround` also gives `incomplete`: the parts of the building that may stand in the ground and miss a height or a thickness. There is earth in their place. A cellar at −3,00 whose level is unknown leaves no hole at all, so a drawing must say so. `problems` also lists the marks that are left out, for example a flat area whose outline crosses itself. The land is then drawn without them.
+
+1. **Project.** `LandHeight`, `LandMark`, `DigSide`, `Dig` and `Ground` are in src/core/types.ts, `settings.ground` beside `settings.around`, checked in src/core/ground.ts. Marks and digs change through `set`, and each gesture is one undo.
 2. **Level 0,00.** There is one answer: `settings.around.zero`. It is passed as `sea.zero`, and the question with `in: 'zero'` writes it. While it is unknown, heights given above the sea and the relief do not count, and the question stays open.
-3. **Relief.** `Relief.points` are in project axes. The relief of src/around has its own axes: convert with src/around/frame.ts.
-4. **Sections.** `groundSection(terrain, line)` then `groundDrawn(section, mm)`: draw `under` before the building and `over` after it. They replace `earthOf`, `groundIn` and the ground of `groundMarks`. Without `settings.ground`, today's drawing and its note « Sol tracé au niveau 0,00 » stay.
+3. **Relief.** `Relief.points` are in project axes. The relief of src/around has its own axes: convert with src/around/frame.ts. Sections, façades, 3D and the visit must be given the same relief, or their heights differ.
+4. **Sections.** `groundSection(terrain, line)` then `groundDrawn(section, mm)`: draw `under` before the building and `over` after it. They replace `earthOf`, `groundIn` and the ground of `groundMarks`. Without `settings.ground`, today's drawing and its note « Sol tracé au niveau 0,00 » stay. The croquis, src/croquis/section.ts, has the same change to make.
 5. **Façades.** `groundFacade(terrain, towards).earth` replaces the screen of src/draw/elevation.ts:75. A cellar window in front of a yard is then seen. Null means that nothing stands in the ground: keep today's screen.
-6. **3D.** `createDigger()` gives `{ earth, walls }`, closed volumes. It loads Manifold by itself; src/shapes/kit.ts has already loaded it and could offer the subtraction. Time here: 0,1 s for a cellar with a yard, 0,9 to 1,8 s with the curved ramp (274 cuts). It belongs in the worker.
-7. **Visit.** `groundAt(terrain, [x, y])` replaces `GROUND` in `floorAt` and `lastPlace`: null means that there is no ground, only floors. About 0,1 ms on the heaviest case.
+6. **3D.** `createDigger()` gives `{ earth, walls }`, closed volumes. It shares the library that src/shapes/kit.ts loads. Time here: 0,04 s for a cellar with a yard, 0,2 s with a curved ramp between slopes (233 cuts). It belongs in the worker, src/app/worker: the message to add is in messages.ts, the work in worker.ts.
+7. **Visit.** `groundAt(terrain, [x, y])` replaces `GROUND` in `floorAt` and `lastPlace`: null means that there is no ground, only floors. 0,03 ms on the heaviest case.
 8. **One ground only.** src/around/stand has its own `groundAt`. Inside `Ground.outline` the ground of the project counts, outside it the one of the surroundings.
 9. **Signature.** The ground must be in the signature of sections, façades and 3D in src/core/outputs.ts.
+10. **Time.** The land is kept while `ground.marks`, `ground.outline`, the height of level 0,00 and the relief are the same objects: pass those of the project, not copies. Moving a wall then costs the building and the digs only. The first time: 0,09 s for 20 contour lines of 150 points, 0,5 s for a relief of 10 000 points.
+
+### What `src/ground` needs from `src/draw/region.ts`
+
+- `NEAR`: `src/ground` keeps its flat areas 1 mm apart and no longer depends on it. Its tests pass with 0,01 mm and with 1 mm.
+- `region` loses a whole area when a part of it is 0,02 to 0,1 mm wide. Example: a rectangle of 10 m × 4 m with a spike 0,05 mm wide and 3 m high on its upper side gives nothing instead of 40 m². Cause: an edge is kept only if the area differs 0,1 mm on each side of it (`BESIDE`), and the other side of the spike is nearer than that. The ring is then open. The sections and the façades of the ground no longer use `region` for this reason (src/ground/strips.ts). The plans and the sections of the building still do.
+
+### How a dig is shaped
+
+- Two sides that turn by less than 30° go on in one line. Where they are held in different ways, each one ends square at the bend: a retaining wall is as long as its side, and a slope starts at its own side. The earth beside that slope then stands upright, 2 m high for a yard of 2 m, without a wall. Two different slopes share the line halfway between them.
+- From 30° on, two slopes meet where their planes cross, and a retaining wall goes on beside a slope up to the level of the land.
 
 Limits today:
 
@@ -141,16 +163,16 @@ Package 0 goes first, alone. The others can then run side by side: no file is in
 | Package | Does | Files |
 |---|---|---|
 | 0. Contract | `settings.ground`, `Stair.landings`, `Room.use: 'void'`, with their checks. In outputs.ts: the signatures of the ground and of the walls that go through a storey, the stairs that arrive, the floor under an item | src/core/types.ts, shape.ts, outputs.ts |
-| A. Rooms and walls | Repairs 1 and 2 | src/plan/rooms.ts, src/plan/walls.ts, src/shapes/storeys.ts |
+| A. Rooms and walls | Repairs 1 and 2, with the areas that repair 1 must not change | src/plan/rooms.ts, src/plan/walls.ts, src/shapes/storeys.ts |
 | B. Ground in the drawings | Steps 4 and 5 | src/draw/section.ts, elevation.ts, heights.ts, sight.ts |
-| C. Ground in 3D and the visit | Repairs 3 and 4, steps 3 and 6 to 8 | src/view, src/app/stage.ts, src/shapes/index.ts, src/shapes/kit.ts, src/around/stand, src/ground |
+| C. Ground in 3D and the visit | Repairs 3 and 4, steps 3 and 6 to 8 | src/view, src/app/stage.ts, src/shapes/index.ts, src/shapes/kit.ts, src/around/stand, src/ground, src/app/worker |
 | D. Stairs | Repair 5 | src/core/stairs.ts, src/shapes/stairs.ts, src/draw/plan-stairs.ts, src/draw/plan-ways.ts |
 | E. Curves | Repair 7 | src/draw/region.ts, chain.ts, plan-sizes.ts, src/edit/trace.ts, src/edit/tools/wall.ts, src/edit/tools/outline.ts |
-| F. Voids and floors under items | Repair 6, items on the floor under them | src/draw/plan-floors.ts, src/draw/plan-rooms.ts, src/tables.ts, src/app/panels, src/app/draft, src/shapes/items.ts, src/edit/furnish, src/edit/tools/room.ts, src/reading/lines.ts, src/croquis |
+| F. Voids and floors under items | Repair 6, items on the floor under them, step 4 in the section of the croquis | src/draw/plan-floors.ts, src/draw/plan-rooms.ts, src/tables.ts, src/app/panels, src/app/draft, src/shapes/items.ts, src/edit/furnish, src/edit/tools/room.ts, src/reading/lines.ts, src/croquis |
 | G. Screens | Entering levels, flats, lines, wells and ramps, and the questions of the ground | a new folder of src/edit and src/app |
 
 - G needs 0 only. F also does `isArriving` of repair 5, because it is in src/edit/furnish. F checks src/croquis and src/edit/scene.ts once repair 2 is in.
-- `NEAR` in region.ts is used by every drawing: E looks at the sections and façades again after changing it. Only the plans of the villa were compared.
+- `NEAR` in region.ts is used by every drawing: E looks at the sections and façades again after changing anything there. Only the plans of the villa were compared. After a change in region.ts, run tests/ground-*.test.ts: src/ground belongs to C and uses `partsOf` and `region`.
 - The plans of `split-two` are drawn one storey at a time. If question 2 asks for one sheet, it is a change in src/draw/plan.ts after A and F.
 
 ## Questions for the architect

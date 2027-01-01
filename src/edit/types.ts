@@ -12,9 +12,18 @@ export type ToolId =
 export interface Choices {
   wall: Pick<Wall, 'assembly' | 'line' | 'external' | 'base' | 'top'> | null
   opening: Pick<Opening, 'kind' | 'width' | 'height' | 'sill' | 'leaf' | 'panels'>
-  /** Slabs, flat roofs: their composition and the level of their top. */
+  /** Slabs and roofs: their composition and the level of their top, along the edges of a sloped roof. */
   slab: { assembly: Id; level: Id } | null
-  roof: { assembly: Id; level: Id } | null
+  roof: {
+    assembly: Id
+    level: Id
+    /** Which sides get a slope: none when absent, the longest one, those along it, or all. */
+    form?: 'flat' | 'one' | 'two' | 'all'
+    /** The slope that the architect gave last. */
+    slope?: Value
+    /** What is drawn inside the roof that is selected: a hole through it when absent, a roof window or a dormer. */
+    draws?: 'hole' | 'window' | 'dormer'
+  } | null
   stair: Pick<Stair, 'width' | 'risers' | 'thickness' | 'from' | 'to'> & { corners: 'steps' | 'landing' } | null
   railing: Pick<Railing, 'height' | 'style'>
   /** Sides of a rectangular pillar. */

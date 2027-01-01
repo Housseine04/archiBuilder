@@ -1,7 +1,9 @@
 import { capital, elementName, elementNames, metres, of } from '../core/french'
 import { lengthOf } from '../core/geometry'
+import { roomName } from '../core/room-names'
 import { flightsOf, placeAfter } from '../core/stairs'
-import type { Height, Id, Project, Room, Roof, Slab, Stair, Wall, Warning } from '../core/types'
+import { sizesOf } from '../core/opening'
+import type { Height, Id, Point, Project, Room, Roof, Slab, Stair, Wall, Warning } from '../core/types'
 import { byId, clean, find, heightOf, resolve } from '../core/values'
 import { pointAt } from '../core/path'
 import { contains, type Polygon } from './polygon'
@@ -19,19 +21,27 @@ export function planWarnings(project: Project, rooms: Map<Id, RoomShape>): Warni
   return [
     ...openRooms(project, rooms),
     ...sharedSpaces(project, rooms),
-    ...survey(project).flatMap(({ crossings }) => crossings.flatMap((pair) => crossingWalls(project, pair))),
+    ...crossingPairs(project).flatMap((pair) => crossingWalls(project, pair)),
     ...elements.flatMap((element) => (element.type === 'stair' ? stairWarnings(project, element, floors) : [])),
   ]
 }
 
 const roomOf = (project: Project, id: Id) => find(project.elements, id) as Room
 
+/** Two walls that pass through several storeys are found on each of them. */
+const crossingPairs = (project: Project): Array<[Id, Id]> =>
+  [...new Map(survey(project).flatMap(({ crossings }) => crossings.map((pair) => [pair.join(':'), pair]))).values()]
+
 function openRooms(project: Project, rooms: Map<Id, RoomShape>): Warning[] {
-  return [...rooms.values()].filter(({ boundary, missing }) => !boundary && missing.length === 0).map(({ id }) => ({
-    id: `open-room:${id}`,
-    text: `La surface ${of(elementName(project, roomOf(project, id)))} ne peut pas être calculée : son contour n'est pas fermé, ou son repère est dans un mur.`,
-    concerns: [id],
-  }))
+  return [...rooms.values()].filter(({ boundary, missing }) => !boundary && missing.length === 0).map(({ id }) => {
+    const room = roomOf(project, id)
+    const what = room.use === 'void' ? 'La place' : 'La surface'
+    return {
+      id: `open-room:${id}`,
+      text: `${what} ${of(roomName(project, room))} ne peut pas être calculée : son contour n'est pas fermé, ou son repère est dans un mur.`,
+      concerns: [id],
+    }
+  })
 }
 
 function sharedSpaces(project: Project, rooms: Map<Id, RoomShape>): Warning[] {
@@ -46,7 +56,7 @@ function sharedSpaces(project: Project, rooms: Map<Id, RoomShape>): Warning[] {
     const together = [room, ...others.map((other) => other.room)]
     found.push({
       id: `same-space:${together.map(({ id }) => id).join(':')}`,
-      text: `${capital(elementNames(project, together))} sont dans le même espace : sa surface est comptée plusieurs fois.`,
+      text: `${capital(elementNames(project, together))} sont dans le même espace : ${together.some(({ use }) => use === 'void') ? "rien n'y sépare le vide du plancher" : 'sa surface est comptée plusieurs fois'}.`,
       concerns: together.map(({ id }) => id),
     })
   }
@@ -87,9 +97,10 @@ function stairWarnings(project: Project, stair: Stair, floors: Floor[]): Warning
   const name = capital(elementName(project, stair))
   const found: Warning[] = []
 
-  const arrival = pointAt(stair.path, length).at
-  const isFloorThere = floors.some(({ polygon, top }) => (top === undefined || Math.abs(top - to) <= near) && contains(polygon, arrival, near))
-  if (!isFloorThere) {
+  const { at: arrival, direction: [dx, dy] } = pointAt(stair.path, length)
+  const isFloorAt = (point: Point) => floors.some(({ polygon, top }) => (top === undefined || Math.abs(top - to) <= near) && contains(polygon, point, near))
+  const isFloorBehind = (thickness: number) => isFloorAt([arrival[0] + dx * (thickness + near), arrival[1] + dy * (thickness + near)])
+  if (!isFloorAt(arrival) && !doorwaysAt(project, arrival, to, near).some(isFloorBehind)) {
     found.push({ id: `no-floor:${stair.id}`, text: `${name} arrive à ${metres(to)}, mais aucun plancher n'est à cet endroit.`, concerns: [stair.id] })
   }
 
@@ -109,11 +120,25 @@ function stairWarnings(project: Project, stair: Stair, floors: Floor[]): Warning
   return found
 }
 
+/** The thickness of each wall that has an opening at a point, with its sill at a height: a stair can arrive in it. */
+function doorwaysAt(project: Project, [x, y]: Point, height: number, near: number): number[] {
+  return Object.values(project.elements).flatMap((element) => {
+    const wall = element.type === 'opening' ? find(project.elements, element.wall) : undefined
+    if (element.type !== 'opening' || wall?.type !== 'wall') return []
+    const [base, position, width, thickness] = [heightOf(project, wall.base), resolve(project, element.position), resolve(project, element.width), assemblyThickness(project, wall.assembly)]
+    const { sill } = sizesOf(project, element)
+    if (base === undefined || position === undefined || width === undefined || thickness === undefined || sill === undefined) return []
+    if (Math.abs(base + sill - height) > near) return []
+    const { at: [mx, my] } = pointAt(wall.path, position + width / 2)
+    return Math.hypot(mx - x, my - y) <= Math.hypot(width / 2, thickness) + near ? [thickness] : []
+  })
+}
+
 /** Where a stair has reached a part of its height, along its path. */
 function climbOf(project: Project, stair: Stair, length: number): (part: number) => number {
-  const [width, risers] = [resolve(project, stair.width), resolve(project, stair.risers)]
-  const shared = width === undefined || risers === undefined || risers < 2 ? undefined : flightsOf(stair, width, risers)
+  const shared = flightsOf(project, stair)
   // While its landings have no place, its slope counts as even.
   if (!shared || 'reason' in shared || shared.flights.length === 1) return (part) => length * part
-  return (part) => placeAfter(shared, part * (risers! - 1))
+  const risers = shared.flights.reduce((sum, flight) => sum + flight.risers, 0)
+  return (part) => placeAfter(shared, part * (risers - 1))
 }

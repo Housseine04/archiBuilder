@@ -1,4 +1,4 @@
-import type { Collection, Element, Field, Id, Opening, Project } from './types'
+import type { Collection, Element, Field, GlobalValue, Id, Opening, Project } from './types'
 import { find, groupBy } from './values'
 
 export interface Noun {
@@ -118,6 +118,16 @@ export function decimal(value: number): string {
 
 export const metres = (value: number) => `${decimal(value)} m`
 
+/** "0,90 m", "45°" or "17", as its unit asks. */
+export const measure = (value: number, unit: GlobalValue['unit']) =>
+  (unit === 'm' ? metres(value) : `${String(Math.round(value * 100) / 100).replace('.', ',').replace('-', '−')}${unit === 'deg' ? '°' : ''}`)
+
+/** How far something goes, as one says it: "7 cm", "0,5 cm", "1,20 m". */
+export function distance(value: number): string {
+  const size = Math.abs(value)
+  return size >= 1 ? metres(size) : `${String(Math.round(size * 1000) / 10).replace('.', ',')} cm`
+}
+
 export const squareMetres = (value: number) => `${value.toFixed(2).replace('.', ',')} m²`
 
 const FIELDS: Record<string, string> = {
@@ -156,6 +166,7 @@ const FIELDS: Record<string, string> = {
   beside: 'débord',
   cap: 'couvertine',
   upper: 'partie haute',
+  flush: 'alignement de la partie haute',
   left: 'côté gauche',
   right: 'côté droit',
   from: 'départ',

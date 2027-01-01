@@ -38,11 +38,11 @@ export interface PlanRoom {
   at: Spot
 }
 
-/** What is written in a room. Nothing when the style leaves out both its name and its area. */
+/** What is written in a room. Nothing when the style leaves out both its name and its area. A void has no area. */
 export function rowsOfRoom({ room, area }: PlanRoom, { font, size, hides }: Look): Row[] {
   return [
     ...(room.name && !hides.has('room-names') ? [{ text: room.name, size: size.room, strong: true, ink: 'text', font } satisfies Row] : []),
-    ...(hides.has('areas') ? [] : [{ text: area === null ? 'surface à compléter' : squareMetres(area), size: size.area, strong: false, ink: area === null ? 'incomplete' : 'text', font } satisfies Row]),
+    ...(hides.has('areas') || room.use === 'void' ? [] : [{ text: area === null ? 'surface à compléter' : squareMetres(area), size: size.area, strong: false, ink: area === null ? 'incomplete' : 'text', font } satisfies Row]),
   ]
 }
 
