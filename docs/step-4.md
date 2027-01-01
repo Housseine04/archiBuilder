@@ -23,7 +23,7 @@ Each one is a file of `tests/`. Use them to look at a change.
 | Walls through storeys | A wall that the plan of another storey cuts is drawn there, with the openings above the floor of that storey, and it closes the rooms there. It is counted and edited in its own storey only |
 | High windows | Dashed on the plan, except when the floor of another storey lies between the cut and the sill: they are on its plan |
 | Double heights and ducts | `Room.use: 'void'`: a name, a cross in the plan, walls and ceiling with their finishes, no area, no floor and no furniture |
-| Stairs | Straight landings, arrival on a half level, railing that follows the steps, arrival in a doorway |
+| Stairs | Straight landings, arrival on a half level, railing that follows the steps, arrival in a doorway. A stair that passes a storey without stopping is on the plan of that storey: cut and dashed like one that leaves it, with its arrow, and under the floor only what a hole of the floor shows |
 | Cellars and land | The land is the same in sections, façades, 3D and the visit. One walks down to a cellar and out into its yard. Without `settings.ground`, the land is level at `groundLevel`, and at 0,00 with a note while that is unknown |
 | Roofs | One to all sides sloped, hips and half hips, mansards, flat top, overhangs, plumb or square eaves, roof windows, dormers, holes. Walls end under the slopes. A roof plan, and the heights of the ridge and the eaves |
 | Curves | Walls, slabs, railings and limits. Openings are dimensioned along the arc, with its radius |
@@ -36,7 +36,7 @@ Each one is a file of `tests/`. Use them to look at a change.
 
 - Outdoor stairs are not cut out of the earth. A buried room without a slab is filled with earth. Nothing can be filled above the land: give it a higher mark.
 - Retaining walls end level with the ground. Wells and ramps are not drawn on the plans.
-- A stair that passes a storey without stopping shows no steps on the plan of that storey.
+- The railing of a stair that passes a storey without stopping is not on the plan of that storey.
 - The underside of a landing in a curved stair can be up to 8 cm off.
 - Square eaves do not take the edge finish.
 - Written lengths are not compared with the height of a ridge.

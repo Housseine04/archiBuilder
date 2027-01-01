@@ -55,7 +55,7 @@ export function roomKey(rooms: readonly KeyedRoom[], ground: Ground, around: Aro
   const sorted = [...rooms].sort((a, b) => b.room.at[1] - a.room.at[1] || a.room.at[0] - b.room.at[0])
   const numbers = numberMarks(sorted.map(({ room }) => room), ground, look)
   ground.add(numbers, WEIGHT.text)
-  return [...numbers, ...listMarks(sorted, ground, around, look)]
+  return [...numbers, ...listBeside(sorted.length, (count) => columnsOf(sorted, count, look), ground, around)]
 }
 
 /** A number in each room, all of one size: the largest that fits everywhere. */
@@ -82,11 +82,11 @@ function numberMarks(rooms: readonly PlanRoom[], ground: Ground, { font, size, t
   })
 }
 
-/** The names, where the drawing leaves room for them outside the building and grows the least, in one column or in several. */
-function listMarks(rooms: readonly KeyedRoom[], ground: Ground, { building, drawn, near, largest }: Around, look: Look): Mark[] {
+/** A list of so many lines, where the drawing leaves room for it outside the building and grows the least, in one column or in several. */
+export function listBeside(lines: number, columns: (count: number) => Mark[], ground: Ground, { building, drawn, near, largest }: Around): Mark[] {
   const corner: Spot = [building.minX, drawn.minY]
-  const ways = Array.from({ length: Math.min(COLUMNS, rooms.length) }, (_, i) => {
-    const marks = columnsOf(rooms, i + 1, look)
+  const ways = Array.from({ length: Math.min(COLUMNS, lines) }, (_, i) => {
+    const marks = columns(i + 1)
     const own = boxOf(marks)
     const [wide, high] = [own.maxX - own.minX, own.maxY - own.minY]
     let least = Infinity
