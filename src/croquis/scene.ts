@@ -4,7 +4,7 @@ import type { Seen as Side } from '../draw/outline'
 import { sightOf } from '../draw/sight'
 import type { Shape } from '../shapes/types'
 import { bodySeen, fromAfar, type Eye, type Place, type Volume } from './eye'
-import { prism } from './prism'
+import type { Floor } from './land'
 import type { Weight } from './tools'
 
 /** One flat surface of the building or of the ground, whatever is in front of it. */
@@ -63,14 +63,20 @@ const OUTLINE = 2.5
 const STRAIGHT = Math.cos((0.6 * Math.PI) / 180)
 const ROUND = { turn: Math.cos((16 * Math.PI) / 180), most: 0.7 }
 
+/** The ground has a line where it turns more than this: along what is dug, and not where the land rolls. */
+const CREASE = Math.cos((20 * Math.PI) / 180)
+
 const dot = (a: Place, b: Place) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
-/** `ground` is the part of the ground that is drawn, seen from above and running anticlockwise. */
-export function sceneOf(volumes: readonly Volume[], ground: readonly Point[] = []): Scene {
+/** `floor` is the part of the ground that is drawn. */
+export function sceneOf(volumes: readonly Volume[], floor: Floor = { volumes: [], ring: [] }): Scene {
   const planes = new Map<string, Plane[]>()
-  const bottom = volumes.reduce((low, { positions }) => positions.reduce((least, value, i) => (i % 3 === 2 ? Math.min(least, value) : least), low), 0) - 1
-  // The ground is a thick volume, so that what stands a little lower is cut where it enters it.
-  const all = ground.length < 3 ? volumes : [...volumes, { ...prism({ outer: [...ground], holes: [] }, bottom, 0, ''), look: 'ground' }]
+  const all = [...volumes, ...floor.volumes]
+  const isLimit = ({ normal, offset }: Plane) => floor.ring.some(([x, y], i) => {
+    const [nx, ny] = floor.ring[(i + 1) % floor.ring.length]!
+    return [[x, y], [nx, ny]].every(([px, py]) => Math.abs(normal[0] * px! + normal[1] * py! - offset) < SAME.offset)
+  })
+  const isCrease = (a: Plane, b: Plane) => dot(a.normal, b.normal) < CREASE && !isLimit(a) && !isLimit(b)
 
   function planeOf({ body, u, v, du, dv, d }: Front, { back }: Eye): Plane {
     const [a, b, c] = [0, 1, 2].map((i) => back([u[i]!, v[i]!, du * u[i]! + dv * v[i]! + d])) as [Place, Place, Place]
@@ -131,8 +137,11 @@ export function sceneOf(volumes: readonly Volume[], ground: readonly Point[] = [
         const step = left && right ? gap(border, left, right) : Infinity
         const meetsGround = (a?.type === 'ground' || b?.type === 'ground') && step < STEP
         const owner = !a ? b : !b ? a : meetsGround ? (a.type === 'ground' ? b : a) : left!.depth <= right!.depth ? a : b
-        // The edge of the ground is only where the drawing stops.
-        if (!owner || a === b || owner.type === 'ground') return []
+        if (!owner || a === b) return []
+        if (owner.type === 'ground') {
+          // The edge of the ground is only where the drawing stops.
+          return a?.type === b?.type && (step > STEP || isCrease(a!, b!)) ? [{ points: [from, to], weight: step > STEP ? 'edge' : 'fold', owner }] : []
+        }
         // The parts of a window are too thin for the pen.
         if (a?.type === 'opening' && b?.type === 'opening' && step < STEP) return []
         const weight = step > OUTLINE ? 'profile' : step > STEP || meetsGround ? 'edge' : 'fold'

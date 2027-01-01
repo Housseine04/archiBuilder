@@ -91,7 +91,7 @@ export function tidy(ring: readonly Point[]): Point[] {
   for (let i = 0; i < ring.length; i++) {
     const before = kept.at(-1) ?? ring[ring.length - 1]!
     const at = ring[i]!
-    const after = ring[(i + 1) % ring.length]!
+    const after = ring[i + 1] ?? kept[0] ?? ring[0]!
     const dx = after[0] - before[0]
     const dy = after[1] - before[1]
     const twice = Math.abs((at[0] - before[0]) * dy - (at[1] - before[1]) * dx)

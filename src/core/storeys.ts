@@ -1,5 +1,5 @@
 import { depthOf } from './solids'
-import type { Element, Id, Pillar, Project, Roof, Slab, Storey, Wall } from './types'
+import type { Element, Id, Pillar, Point, Project, Roof, Slab, Storey, Wall } from './types'
 import { find, heightOf, known, resolve } from './values'
 
 /** In metres: two storeys whose levels are closer are the parts of a split level. */
@@ -35,6 +35,21 @@ export function passingBy(project: Project, elements: readonly Element[]): (stor
       slopes: roofs.filter(({ low }) => !(low >= floor + reach)).map(({ roof }) => roof),
     }
   }
+}
+
+/** The height under which no sloped roof ends a wall. A place that is not known could be the lowest. */
+export function belowSlopes(project: Project, elements: readonly Element[]): (wall: Wall) => number {
+  const roofs = elements.filter((element) => element.type === 'roof' && Object.keys(element.slopes).length > 0).map((element) => {
+    const roof = element as Roof
+    const out = Math.max(0, ...Object.values(roof.sides ?? {}).map(({ overhang }) => (overhang ? resolve(project, overhang) ?? Infinity : 0)))
+    const low = lowestOf(project, roof)
+    return { points: roof.outline.points, out, low: Number.isNaN(low) ? -Infinity : low }
+  })
+  const isBeside = (axis: 0 | 1, a: readonly Point[], b: readonly Point[], out: number) =>
+    Math.max(...a.map((at) => at[axis])) < Math.min(...b.map((at) => at[axis])) - out
+  return ({ path: { points } }) => Math.min(Infinity, ...roofs
+    .filter((roof) => ([0, 1] as const).every((axis) => !isBeside(axis, points, roof.points, roof.out) && !isBeside(axis, roof.points, points, roof.out)))
+    .map(({ low }) => low))
 }
 
 /** The lowest place under a sloped roof. Not a number while a value that decides it is unknown. */

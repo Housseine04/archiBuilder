@@ -3,8 +3,9 @@ import { groupBy } from '../core/values'
 import { cut, sortByAngle, startOf, type Net } from '../plan/arrangement'
 import { boxOf, contains, signedArea, tidy, type Box, type Polygon } from '../plan/polygon'
 
-/** How many times lines are cut, when joining the points that are the same makes two of them cross again. */
-const ROUNDS = 5
+/** Joining the points that are the same can make two lines cross again. They are cut once more, seen a little smaller, so that it ends. */
+const SMALLER = 0.75
+const ROUNDS = 10
 
 /** What lies between lines. Edge e can be followed in two ways, 2e and 2e + 1, each with a place on its left. */
 interface Place {
@@ -72,25 +73,37 @@ export function within(sets: readonly (readonly Polygon[])[], isSo: (counts: rea
     const place = onLeft[ways[0]!]!
     return isKept[place] ? [{ ring, area, region: rootOf(region, place) }] : []
   })
-  return [...groupBy(limits, (limit) => limit.region).values()].map((around) => {
+  return [...groupBy(limits, (limit) => limit.region).values()].flatMap((around): Polygon[] => {
     const outer = around.reduce((a, b) => (b.area > a.area ? b : a))
-    return { outer: tidy(outer.ring), holes: around.filter((limit) => limit !== outer).map(({ ring }) => tidy(ring)) }
+    const [edge] = clean([outer])
+    return edge ? [{ outer: edge, holes: clean(around.filter((limit) => limit !== outer)) }] : []
   })
 }
 
-/** Cuts the plane along closed lines. `groups` are the places that hang together, the one around them first, and the largest group first. */
+/** Without the points that say nothing. What is left of the thinnest slivers is a line. */
+const clean = (limits: readonly { ring: Point[] }[]): Point[][] => limits.map(({ ring }) => tidy(ring)).filter((ring) => ring.length > 2)
+
+/**
+ * Cuts the plane along closed lines. `groups` are the places that hang together: the one around them first, and the
+ * largest group first.
+ */
 function mapOf(rings: readonly Point[][]): Places & { net: Net; groups: number[][] } {
   let net = cut(rings.map((points, owner) => ({ points, closed: true, owner })))
-  for (let round = 1; ; round++) {
+  for (let round = 1, size = 1; ; round++, size *= SMALLER) {
     sortByAngle(net)
     const { places, onLeft } = placesOf(net)
     const groups = groupsOf(places, onLeft)
     const corners = net.around.filter((ways) => ways.length > 0).length
     // True as long as lines only meet at their ends.
-    if (corners - net.from.length + places.length === 2 * groups.length || round === ROUNDS) return { net, places, onLeft, groups }
-    const { xs, ys, from, to, owners } = net
-    net = cut(owners.flatMap((list, e) => list.map((owner) =>
-      ({ points: [from[e]!, to[e]!].map((v): Point => [xs[v]!, ys[v]!]), closed: false, owner }))))
+    const isFlat = corners - net.from.length + places.length === 2 * groups.length
+    if (isFlat || round === ROUNDS) return { net: { ...net, xs: net.xs.map((x) => x / size), ys: net.ys.map((y) => y / size) }, places, onLeft, groups }
+    const at = net.xs.map((x, corner): Point => [x * SMALLER, net.ys[corner]! * SMALLER])
+    const { from, to, owners } = net
+    // The corners go first, each alone. Lines that share one still share it, whatever it is joined to.
+    net = cut([
+      ...at.map((corner) => ({ points: [corner], closed: false })),
+      ...owners.flatMap((list, e) => list.map((owner) => ({ points: [at[from[e]!]!, at[to[e]!]!], closed: false, owner }))),
+    ])
   }
 }
 

@@ -1,7 +1,7 @@
 import { sizesOf } from '../core/opening'
 import type { Opening, Path, Point, Project } from '../core/types'
 import { find, heightOf } from '../core/values'
-import { pathLength, projectRooms, type Polygon } from '../plan'
+import { pathLength, type Polygon } from '../plan'
 import type { Lean } from '../plan/body'
 import { contains } from '../plan/polygon'
 import { polygonOf } from '../plan/rooms'
@@ -37,8 +37,8 @@ export interface PlanOpening {
 
 type ToPaper = (points: readonly Point[]) => Spot[]
 
-/** The openings of the walls that are cut. */
-export function openingsOf(project: Project, walls: readonly PlanWall[], cut: number): PlanOpening[] {
+/** The openings of the walls that are cut, as they are seen from the rooms of a storey. */
+export function openingsOf(project: Project, walls: readonly PlanWall[], cut: number, rooms: readonly Polygon[] = []): PlanOpening[] {
   return walls.filter(({ at }) => at !== 'below').flatMap((wall) => {
     const at = (sill: number, head: number): PlanOpening['at'] =>
       wall.base === undefined ? 'unknown' : wall.base + sill > cut ? 'higher' : wall.base + head < cut ? 'lower' : 'open'
@@ -47,13 +47,13 @@ export function openingsOf(project: Project, walls: readonly PlanWall[], cut: nu
     return [...known, ...unknown].flatMap(({ id, polygon, from, to, lean, at }): PlanOpening[] => {
       const opening = find(project.elements, id)
       const one = opening?.type === 'opening' ? { opening, wall, polygon, from, to, lean, at } : undefined
-      return one && !(at === 'higher' && isOverFloor(project, one, cut)) ? [one] : []
+      return one && !(at === 'higher' && isOverFloor(project, one, cut, rooms)) ? [one] : []
     })
   })
 }
 
-/** Whether a floor above the cut keeps an opening from being seen from the rooms of this storey: it belongs to the plan of that floor. */
-function isOverFloor(project: Project, { opening, wall, from, to }: PlanOpening, cut: number): boolean {
+/** Whether a floor above the cut keeps an opening from being seen from this storey: it belongs to the plan of that floor. */
+function isOverFloor(project: Project, { opening, wall, from, to }: PlanOpening, cut: number, rooms: readonly Polygon[]): boolean {
   const bottom = heightOf(project, wall.wall.base)
   const { sill } = sizesOf(project, opening)
   if (bottom === undefined || wall.base === undefined || sill === undefined) return false
@@ -65,12 +65,10 @@ function isOverFloor(project: Project, { opening, wall, from, to }: PlanOpening,
   if (floors.length === 0) return false
   const { at: [x, y], left: [nx, ny] } = stationsOf(wall.wall.path, (from + to) / 2, to)[0]!
   const { left, right } = facesOf(wall)
-  const inside = [...projectRooms(project).values()].flatMap(({ id, boundary }) => {
-    const room = find(project.elements, id)
-    return boundary && room?.type === 'room' && room.use !== 'terrace' ? [boundary] : []
-  })
-  const sides = [left + BESIDE, right - BESIDE].map((offset): Point => [x + nx * offset, y + ny * offset]).filter((point) => inside.some((room) => contains(room, point)))
-  return sides.length > 0 && sides.every((point) => floors.some((floor) => contains(floor, point)))
+  const sides = [left + BESIDE, right - BESIDE].map((offset): Point => [x + nx * offset, y + ny * offset])
+  const isCovered = (point: Point) => floors.some((floor) => contains(floor, point))
+  // A balcony covers the outside, and leaves a window over a double height to be seen from inside.
+  return sides.some(isCovered) && !sides.some((point) => !isCovered(point) && rooms.some((room) => contains(room, point)))
 }
 
 /** Where the middle of the frame stands in the thickness of a wall, as in 3D. */

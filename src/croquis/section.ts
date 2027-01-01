@@ -5,21 +5,23 @@ import { region } from '../draw/region'
 import { cavities, crossed, viewOf } from '../draw/section-plane'
 import type { Spot } from '../draw/types'
 import { boxOf as boxAround, contains, tidy, type Polygon } from '../plan/polygon'
-import { boxOf } from './angle'
+import { boxOf, ringAround } from './angle'
 import { bodySeen, fromAfar, startingAt, type Place } from './eye'
+import { cutEarth, drawEarth } from './earth'
 import { person, sunMark } from './figures'
 import { write, writtenWidth } from './lettering'
 import { createPad, type Pad } from './pad'
 import { placeOf, targetsOf } from './places'
 import { sceneOf } from './scene'
 import { FIELD, scaleFor, type Fact, type Sketch } from './sketch'
-import { roomName, type Bay, type Subject } from './subject'
+import { ceilingOver, roomName, type Bay, type Subject } from './subject'
 import { DAYS, type Day, type SunAt } from './sunlight'
 import type { Weight } from './tools'
 
-/** The place of the building on the paper and the height of level 0,00, in millimetres. */
+/** The place of the building on the paper, the height of level 0,00, and that of the lowest floor in the ground. In millimetres. */
 const PLACE: Spot = [224, 168]
 const GROUND = 38
+const LOWEST = 26
 /** Behind the cut everything is one step lighter. */
 const BEHIND: Record<Weight, Weight> = { cut: 'fold', profile: 'fold', edge: 'fold', fold: 'thin', thin: 'thin', ghost: 'ghost' }
 /** Between two places of a window that are tried, in metres. */
@@ -30,8 +32,8 @@ const FAR = 60
 const NAME = 2.5
 /** The sun is drawn this far from the window that it enters, in millimetres. */
 const SUN = 46
-/** How much of the earth is drawn below the ground, in millimetres. */
-const EARTH = 9
+/** How far the ground behind the cut is drawn, in metres. */
+const AROUND = 15
 
 interface Cut {
   section: SectionLine
@@ -41,7 +43,7 @@ interface Cut {
 
 /** What the plane shows that matters here: how deep the sun comes in, and how the levels stack. */
 export function sectionSketch(subject: Subject): Sketch {
-  const { hand, volumes, storeys, project, sun, top, choices } = subject
+  const { hand, volumes, storeys, project, sun, top, choices, land } = subject
   const pad = createPad(hand)
   const found = sectionFor(subject)
   if (!found) return { pad, facts: [], targets: [], spotOf: () => null, missing: ['Coupe non dessinée : aucune ouverture extérieure ne lui donne une place.'] }
@@ -53,9 +55,11 @@ export function sectionSketch(subject: Subject): Sketch {
   const box = boxOf(volumes)
   const corners = [[box.minX, box.minY], [box.maxX, box.minY], [box.maxX, box.maxY], [box.minX, box.maxY]].map(([x, y]) => x! * view.right[0] + y! * view.right[1])
   const [left, right] = [Math.min(...corners), Math.max(...corners)]
-  const scale = scaleFor([right - left, box.high], PLACE)
+  const low = storeys.some(({ level }) => level < 0) ? box.low : 0
+  const scale = scaleFor([right - left, box.high - low], PLACE)
+  const zero = low < 0 ? LOWEST - low * scale : GROUND
   const middle = Math.round((left + right) * 2) / 4
-  const onPaper = ([u, v]: Point): Spot => [FIELD.width / 2 - 12 + (u - middle) * scale, GROUND + v * scale]
+  const onPaper = ([u, v]: Point): Spot => [FIELD.width / 2 - 12 + (u - middle) * scale, zero + v * scale]
   const placed = ({ outer, holes }: Polygon) => [outer, ...holes].map((ring) => ring.map(onPaper))
   pad.from(onPaper([0, 0]))
 
@@ -65,15 +69,19 @@ export function sectionSketch(subject: Subject): Sketch {
   const leaves = bodies.filter(({ look }) => look.role === 'leaf').flatMap(crossSection)
   const rooms = storeys.flatMap((floor) => [...floor.rooms].flatMap(([id, boundary]) => {
     const room = project.elements[id]
-    if (floor.ceiling === null || room?.type !== 'room' || room.use === 'terrace') return []
+    if (room?.type !== 'room' || room.use === 'terrace') return []
     return crossed(section, view, boundary).flatMap(([from, to]) => {
+      const places = PLACES.map((t) => onLine(section, view, from + (to - from) * t))
+      const ceiling = ceilingOver(subject, floor, places)
+      if (ceiling === null) return []
       const spot: Point = [(from + to) / 2, floor.level + 0.4]
-      const space = region([{ outer: [[from, floor.level], [to, floor.level], [to, floor.ceiling!], [from, floor.ceiling!]], holes: [] }], poche).find((one) => contains(one, spot))
-      return space ? [{ id, from, to, level: floor.level, space }] : []
+      const space = region([{ outer: [[from, floor.level], [to, floor.level], [to, ceiling], [from, ceiling]], holes: [] }], poche).find((one) => contains(one, spot))
+      return space ? [{ id, from, to, level: floor.level, space, isVoid: room.use === 'void' }] : []
     })
   }))
+  const earth = cutEarth(subject, section, [...poche, ...rooms.map(({ space }) => space)])
 
-  const scene = sceneOf(volumes)
+  const scene = sceneOf(volumes, land.terrain ? land.within(ringAround(box, AROUND)) : undefined)
   const seen = scene.seen(eye, 0)
   const isNoon = (day: Day) => sun?.at(day, 12)
   const rays = (['winter', 'summer'] as const).flatMap((day) => {
@@ -82,9 +90,9 @@ export function sectionSketch(subject: Subject): Sketch {
   })
   const light = rays.filter(({ day }) => day === 'winter').flatMap(({ beams }) => beams.flatMap(({ lit }) => lit))
 
-  const names = rooms.flatMap(({ id, from, to, level, space }) => {
+  const names = rooms.flatMap(({ id, from, to, level, space, isVoid }) => {
     const name = roomName(project, id)
-    if (!name) return []
+    if (!name || isVoid) return []
     const half = writtenWidth(name, NAME) / 2 + 1.5
     const room: Polygon = { outer: space.outer.map(onPaper), holes: [] }
     const tall = Math.min(boxAround(space.outer).maxY - level, 4)
@@ -101,22 +109,21 @@ export function sectionSketch(subject: Subject): Sketch {
     pad.tone(placed(space), 'shade', { angle: 48, strength: 0.75, fade: 0.25, gaps, without: region([space], region([space], light)).flatMap(placed) })
   }
   for (const { plane, rings } of seen.planes) if (plane.role === 'glass') pad.tone(rings.map((ring) => ring.map(onPaper)), 'glass', { angle: 62, strength: 0.3, fade: 0.5, gaps })
-  const hasBasement = storeys.some(({ level }) => level < 0)
   for (const { points, weight } of seen.lines) {
-    // What stands in the ground is only drawn when there is a storey in it.
-    if (!hasBasement && points.every(([, v]) => v < 0.01)) continue
-    const on = points.map(onPaper)
-    if (on.length === 2) pad.line(on[0]!, on[1]!, BEHIND[weight])
-    else pad.path(on, BEHIND[weight])
+    for (const part of earth.seen(points)) {
+      const on = part.map(onPaper)
+      if (on.length === 2) pad.line(on[0]!, on[1]!, BEHIND[weight])
+      else pad.path(on, BEHIND[weight])
+    }
   }
 
   for (const { day, beams } of rays) drawRays(pad, beams, day, onPaper)
-  for (const polygon of poche) pad.fill(placed(polygon))
+  drawEarth(pad, earth, scale, onPaper)
+  for (const polygon of [...poche, ...earth.walls]) pad.fill(placed(polygon))
   for (const body of bodies.filter((one) => !solid.includes(one))) for (const { outer } of crossSection(body)) pad.path(outer.map(onPaper), 'thin', { isClosed: true })
-  earth(pad, poche, onPaper)
   for (const { name, at } of names) write(pad, [name], at, { size: NAME, align: 'centre' })
   if (!choices.hides?.includes('people')) {
-    for (const [i, { from, to, level }] of widest(rooms).entries()) person(pad, onPaper([from + (to - from) * (i % 2 ? 0.28 : 0.7), level]), scale, i % 2 ? 1 : -1)
+    for (const [i, { from, to, level }] of widest(rooms.filter(({ isVoid }) => !isVoid)).entries()) person(pad, onPaper([from + (to - from) * (i % 2 ? 0.28 : 0.7), level]), scale, i % 2 ? 1 : -1)
   }
   levels(pad, subject, onPaper([right, 0])[0] + 9, onPaper)
 
@@ -143,6 +150,7 @@ export function sectionSketch(subject: Subject): Sketch {
       ...(found.isChosen ? ["Aucune coupe dans le projet : ce croquis coupe la plus grande baie."] : []),
       ...(sun ? [] : ['Rayons du soleil non dessinés : donnez le nord et le lieu du projet.']),
       ...(top === null ? ['Hauteur du bâtiment inconnue : le dernier étage reste sans hauteur.'] : []),
+      ...land.notes,
     ],
   }
 }
@@ -268,19 +276,6 @@ function sunPlace(beams: readonly Beam[], { towards }: SunAt, right: Point, onPa
   return [x + (dx / length) * reach, y + (dy / length) * reach]
 }
 
-/** The ground stops at the building. */
-function earth(pad: Pad, poche: readonly Polygon[], onPaper: (point: Point) => Spot) {
-  const touching = poche.flatMap(({ outer }) => outer).filter(([, v]) => Math.abs(v) < 0.6).map(([u]) => u)
-  if (touching.length === 0) return
-  const y = onPaper([0, 0])[1]
-  const [left, right] = [onPaper([Math.min(...touching), 0])[0], onPaper([Math.max(...touching), 0])[0]]
-  for (const [from, to] of [[10, left], [right, FIELD.width - 22]] as const) {
-    if (to - from < 4) continue
-    pad.line([from, y], [to, y], 'cut', { isLoose: false })
-    pad.tone([[[from, y], [to, y], [to - 3, y - EARTH], [from + 5, y - EARTH * 0.8]]], 'ground', { angle: 45, strength: 1.2 })
-  }
-}
-
 /** Every level beside the building, with a small triangle that stands on it. */
 function levels(pad: Pad, { storeys, top }: Subject, x: number, onPaper: (point: Point) => Spot) {
   const all = [...storeys.map(({ storey, level }) => ({ name: storey.name, level })), ...(top === null ? [] : [{ name: '', level: top }])]
@@ -295,6 +290,15 @@ function levels(pad: Pad, { storeys, top }: Subject, x: number, onPaper: (point:
 }
 
 const levelText = (level: number) => (Math.abs(level) < 0.005 ? '±0,00' : `${level > 0 ? '+' : '-'}${Math.abs(level).toFixed(2).replace('.', ',')}`)
+
+/** Places across a room where one looks at what is over it. */
+const PLACES = [0.1, 0.3, 0.5, 0.7, 0.9]
+
+/** A place of the plan on the line of a section. */
+function onLine({ from: [x, y] }: SectionLine, { right }: ReturnType<typeof viewOf>, across: number): Point {
+  const by = across - (x * right[0] + y * right[1])
+  return [x + right[0] * by, y + right[1] * by]
+}
 
 /** One room on each level, for the people who give the scale. */
 function widest<T extends { from: number; to: number; level: number }>(rooms: readonly T[]): T[] {

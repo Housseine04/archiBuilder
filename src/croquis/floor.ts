@@ -1,14 +1,14 @@
+import { shaftOf } from '../core/shaft'
 import type { Id, Lift, Point } from '../core/types'
-import { heightOf } from '../core/values'
 import { bestPlace, fits, groundOf, placesIn } from '../draw/place'
 import { stepsOf } from '../draw/plan-stairs'
-import { region } from '../draw/region'
+import { partsOf, region } from '../draw/region'
 import type { Mark, Spot } from '../draw/types'
 import { flatten, type Polygon } from '../plan'
+import { passingOn } from '../plan/passing'
 import { boxOf, type Box } from '../plan/polygon'
 import { elementsOf } from '../plan/walls'
-import { placedWalls, type PlacedWall } from '../shapes/storeys'
-import { goesRound } from './envelope'
+import { wallsHere, type WallHere } from './envelope'
 import { arrow } from './figures'
 import { write, writtenHeight, writtenLines, writtenWidth } from './lettering'
 import type { Pad } from './pad'
@@ -19,17 +19,17 @@ import { stairsFrom, stairsTo, waysOn } from './ways'
 
 /** Height of the names of the rooms, in millimetres. */
 const NAME = 2.3
+/** Strokes of the cross over a void, and the paper between them, in millimetres. */
+const VOID = [2.2, 1.2]
 /** What a name may cover: rather a step than a way, and neither when there is room. */
 const WEIGHT = { step: 3, way: 6 }
-
-type OpeningShape = Extract<PlacedWall['shape'], { ok: true }>['openings'][number]
 
 /** One storey cut above its floor: walls in black, serving rooms tinted, and the ways through it. */
 export function drawFloor(pad: Pad, subject: Subject, floor: FloorOf, onPaper: (point: Point) => Spot): void {
   const { project } = subject
   const placed = ({ outer, holes }: Polygon) => [outer, ...holes].map((ring) => ring.map(onPaper))
-  const walls = [...placedWalls(project, floor.storey.id)].flatMap(([id, { shape }]) => (shape.ok ? [{ shape, isLow: goesRound(project, floor, id) }] : []))
-  const openings = walls.flatMap(({ shape }) => shape.openings)
+  const walls = wallsHere(project, floor)
+  const openings = walls.flatMap((wall) => wall.openings)
   const ways = waysOn(subject, floor, openings.filter(({ id }) => isPass(subject, id)).map(({ polygon }) => polygon)).map((way) => way.map(onPaper))
   const steps = stepsSeen(subject, floor).map(([a, b]) => [onPaper(a), onPaper(b)] as const)
   const names = namesOf(subject, floor, onPaper, steps, ways)
@@ -46,12 +46,14 @@ export function drawFloor(pad: Pad, subject: Subject, floor: FloorOf, onPaper: (
     pad.line(a, c, 'thin', { isLoose: false })
     pad.line(b, d, 'thin', { isLoose: false })
   }
-  for (const { shape, isLow } of walls) if (isLow) for (const ring of placed(shape.outline)) pad.path(ring, 'fold', { isClosed: true })
+  for (const line of voidsOn(subject, floor)) pad.line(onPaper(line[0]!), onPaper(line.at(-1)!), 'thin', { isLoose: false, dashes: VOID })
+  for (const { outline, isLow } of walls) if (isLow) for (const ring of placed(outline)) pad.path(ring, 'fold', { isClosed: true })
   for (const { path } of elementsOf(project, floor.storey.id, 'railing')) pad.path(flatten(path, false).map(onPaper), 'fold')
   for (const opening of openings) if (isWindow(subject, opening.id)) drawWindow(pad, opening, onPaper)
-  const poche = region(walls.filter(({ isLow }) => !isLow).map(({ shape }) => shape.outline), openings.map(({ polygon }) => polygon))
+  const poche = region(walls.filter(({ isLow }) => !isLow).map(({ outline }) => outline), openings.map(({ polygon }) => polygon))
   for (const polygon of poche) pad.fill(placed(polygon))
-  for (const { outline } of elementsOf(project, floor.storey.id, 'pillar')) pad.fill([flatten(outline, true).map(onPaper)])
+  const through = passingOn(project, floor.storey.id).through.filter((element) => element.type === 'pillar')
+  for (const { outline } of [...elementsOf(project, floor.storey.id, 'pillar'), ...through]) pad.fill([flatten(outline, true).map(onPaper)])
 
   for (const way of ways) arrow(pad, way, { weight: 'edge', wide: 1.5, head: 3.6 })
   for (const { lines, at } of names) write(pad, lines, at, { size: NAME, align: 'centre' })
@@ -72,7 +74,7 @@ const isPass = (subject: Subject, id: Id) => {
 }
 
 /** Both faces of the wall and the glass between them, around the corner too. */
-function drawWindow(pad: Pad, { polygon: { outer } }: OpeningShape, onPaper: (point: Point) => Spot) {
+function drawWindow(pad: Pad, { polygon: { outer } }: WallHere['openings'][number], onPaper: (point: Point) => Spot) {
   const ring = outer.map(onPaper)
   // The two short ends are the sides of the opening: what is between them are its faces.
   const sides = ring.map((a, i) => ({ i, length: Math.hypot(ring[(i + 1) % ring.length]![0] - a[0], ring[(i + 1) % ring.length]![1] - a[1]) }))
@@ -94,11 +96,20 @@ function stepsSeen(subject: Subject, floor: FloorOf): [Point, Point][] {
   })
 }
 
-/** A lift goes through every storey between its two heights. */
+/** A lift goes through every storey between its two ends, and as far as the last level that is known when an end is not. */
 const liftsOn = ({ project }: Subject, { level }: FloorOf): Lift[] => Object.values(project.elements).filter((element): element is Lift => {
   if (element.type !== 'lift') return false
-  const [base, top] = [heightOf(project, element.base), heightOf(project, element.top)]
-  return base !== undefined && top !== undefined && base <= level + 1 && top > level + 1
+  const { low, high } = shaftOf(project, element)
+  const inside = level + 1
+  return !!low && !!high && low.height <= inside && (high.height > inside || (high.level !== undefined && high.height >= level))
+})
+
+/** A cross over each void, from corner to corner. */
+const voidsOn = ({ project }: Subject, { rooms }: FloorOf): Point[][] => [...rooms].flatMap(([id, boundary]) => {
+  const room = project.elements[id]
+  if (room?.type !== 'room' || room.use !== 'void') return []
+  const { minX, minY, maxX, maxY } = boxOf(boundary.outer)
+  return [...partsOf([[minX, minY], [maxX, maxY]], [boundary], 'inside'), ...partsOf([[minX, maxY], [maxX, minY]], [boundary], 'inside')]
 })
 
 interface Name {

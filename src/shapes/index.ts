@@ -114,13 +114,13 @@ const topOutlines = ({ shape }: PlacedWall, tops: readonly WallTop[]): Polygon[]
   [...(shape.ok ? [shape.upper?.outline, shape.cap?.outline] : []).filter((one) => one !== undefined), ...tops.flatMap(({ onTop }) => onTop)]
 
 /**
- * What a shape shows that the core does not count as a change of its volume: its storey, which finish it has among
+ * What a shape shows that the core does not count as a change of its volume: its storey, the use of a room, which finish it has among
  * those that look the same, the side of a wall that other walls or a terrace leave outdoors, and what stands on a wall, over it or
  * around a room.
  */
 function traitsOf(element: Solid, openings: Opening[], sides: Sides | undefined, near: Polygon[] | Around | null | undefined, meeting: Meeting | undefined): string {
   const own = (one: Solid | Opening) => [
-    one.id, one.storey, 'finish' in one ? one.finish : undefined, 'finishes' in one ? one.finishes : undefined, 'edge' in one ? one.edge : undefined,
+    one.id, one.storey, 'use' in one ? one.use : undefined, 'finish' in one ? one.finish : undefined, 'finishes' in one ? one.finishes : undefined, 'edge' in one ? one.edge : undefined,
     'cap' in one ? one.cap?.finish : undefined, 'ledge' in one ? one.ledge?.finish : undefined,
   ]
   return JSON.stringify([own(element), openings.map(own), sides, near, meeting?.content])

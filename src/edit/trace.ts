@@ -49,7 +49,7 @@ interface How {
   hasCurves?: boolean
 }
 
-export function createTrace(bench: Bench, { least, stroke: drawn, hasFaces = true, hasCurves = false }: How): Trace {
+export function createTrace(bench: Pick<Bench, 'scene'>, { least, stroke: drawn, hasFaces = true, hasCurves = false }: How): Trace {
   let points: Point[] = []
   /** How each side is bent, by the point where it starts. The side of the last point closes the outline. */
   let bulges: Record<number, number> = {}

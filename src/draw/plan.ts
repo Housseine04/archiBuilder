@@ -133,7 +133,8 @@ function makeGeometry(plan: PlanStorey, rooms: ReadonlyMap<Id, RoomShape>) {
   const { project, of } = plan
   const boundariesOf = (use: Room['use']) => of('room').filter((room) => room.use === use).flatMap((room) => rooms.get(room.id)?.boundary ?? [])
   const structure = structureOf(plan)
-  const openings = openingsOf(project, structure.walls, plan.cut)
+  const inside = [...boundariesOf('interior'), ...boundariesOf('void')]
+  const openings = openingsOf(project, structure.walls, plan.cut, inside)
   const [floors, ways] = [floorsOf(plan), waysOf(plan)]
   const roofs = roofsOf(plan, structure, floors.flatMap(({ polygons }) => polygons))
   const seen = (marks: readonly Mark[]) => uncovered(marks, roofs.covers.map(plan.shape))
@@ -143,7 +144,7 @@ function makeGeometry(plan: PlanStorey, rooms: ReadonlyMap<Id, RoomShape>) {
     uncut: seen(uncutMarks(plan, structure)),
     floorLines: seen(floorMarks(plan, floors, boundariesOf('terrace'), [...structure.solid, ...structure.low])),
     circulation: seen(wayMarks(plan, ways)),
-    outside: outsideOf(project, structure.walls, openings, [...boundariesOf('interior'), ...boundariesOf('void')]),
+    outside: outsideOf(project, structure.walls, openings, inside),
   }
 }
 
