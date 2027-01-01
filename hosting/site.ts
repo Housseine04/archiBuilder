@@ -3,6 +3,8 @@ import { HEADERS } from './headers.ts'
 export interface SiteFile {
   body: ArrayBuffer
   type: string
+  /** The body is stored compressed with Brotli, which every browser that the app runs in can read. */
+  isPacked?: boolean
   /** Changes with the content, so that a browser asks only once for what it already has. */
   tag: string
 }
@@ -25,12 +27,15 @@ export function siteOf(files: ReadonlyMap<string, SiteFile>) {
         ...HEADERS,
         'Content-Type': file.type,
         ETag: `"${file.tag}"`,
+        ...(file.isPacked && { 'Content-Encoding': 'br' }),
         // The names of these files change with their content.
         'Cache-Control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
       }
       const known = request.headers.get('If-None-Match')?.split(',').map((tag) => tag.trim().replace(/^W\//, ''))
       if (known?.includes(`"${file.tag}"`)) return new Response(null, { status: 304, headers })
-      return new Response(request.method === 'HEAD' ? null : file.body, { headers })
+      // Without `manual`, Cloudflare would compress once more what is already compressed.
+      const init: ResponseInit & { encodeBody?: 'manual' } = { headers, ...(file.isPacked && { encodeBody: 'manual' }) }
+      return new Response(request.method === 'HEAD' ? null : file.body, init)
     },
   }
 }
