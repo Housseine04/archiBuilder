@@ -67,7 +67,7 @@ test('pictures that are damaged or that belong to no sheet are left out, and the
 })
 
 test('the first line ends where it ends, also beyond a megabyte and after accents', async () => {
-  const line = 'é'.repeat(700_000)
+  const line = `{"${'é'.repeat(699_998)}"}`
   const { line: first, rest } = await parted(new Blob([line, '\n', 'rest\nof it']))
   // « é » takes 2 bytes.
   expect(first.size).toBe(1_400_000)

@@ -27,9 +27,10 @@ export function ofAssembly(project: Project, storey: Id, { base, top }: Pick<Wal
   return { assembly, line, external, base, top }
 }
 
-/** Another kind of opening, with what was given for it last, here or on the storey. What was given for one kind says nothing about another one. */
+/** Another kind of opening, with what was given for it last: in hand, on the storey, or else anywhere. What was given for one kind says nothing about another one. */
 export function ofKind(project: Project, storey: Id, { opening, openings }: Choices, kind: Opening['kind']): Pick<Choices, 'opening' | 'openings'> {
-  const last = Object.values(project.elements).findLast((element): element is Of<'opening'> => element.type === 'opening' && element.kind === kind && element.storey === storey)
+  const same = Object.values(project.elements).filter((element): element is Of<'opening'> => element.type === 'opening' && element.kind === kind)
+  const last = same.findLast((one) => one.storey === storey) ?? same.at(-1)
   return {
     opening: openings?.[kind] ?? (last ? openingAs(last) : { kind, width: UNKNOWN, height: UNKNOWN, sill: UNKNOWN }),
     openings: { ...openings, [opening.kind]: opening },

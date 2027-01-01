@@ -34,10 +34,6 @@ import { launch, visit } from './visitor.ts'
  * with « Test automatique » and is deleted at the end.
  */
 
-<<<<<<< ours
-const STEPS: Step[] = [...answers, ...building, ...values, ...walking, ...plans, ...files, ...offline, ...projects, ...sketching, ...drawing, ...levels, ...windows]
-=======
->>>>>>> theirs
 const DEVICES: DeviceName[] = ['ipad', 'laptop', 'phone']
 
 const { values: options, positionals: [given] } = parseArgs({
@@ -50,7 +46,7 @@ if (account && isInRepository(account)) {
   process.exit(2)
 }
 const keys = account ? { file: account, invitation } : null
-const STEPS: Step[] = [...answers, ...building, ...values, ...walking, ...plans, ...files, ...offline, ...projects, ...sketching, ...drawing, ...signedIn(keys), ...wholePath(keys)]
+const STEPS: Step[] = [...answers, ...building, ...values, ...walking, ...plans, ...files, ...offline, ...projects, ...sketching, ...drawing, ...levels, ...windows, ...signedIn(keys), ...wholePath(keys)]
 if (!given || !URL.canParse(given)) {
   console.error('Say which address to check: npm run check:online -- https://…')
   process.exit(2)

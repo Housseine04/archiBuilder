@@ -1,8 +1,4 @@
-<<<<<<< ours
 import { elementName, nounOf, quoted, the, type Noun } from '../../core/french'
-=======
-import { elementName, nounOf, quoted } from '../../core/french'
->>>>>>> theirs
 import { contentsOf } from '../../core/shape'
 import type { Rule } from '../../core/check'
 import { levelAbove } from '../../core/storeys'

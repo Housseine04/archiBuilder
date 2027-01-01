@@ -10,19 +10,13 @@ import type { Scene } from './scene'
  * of a floor or of a flat roof stops at their inside face when these walls go up past it. The first floor of a storey without walls follows those
  * under it. Null when they do not close around the point.
  */
-<<<<<<< ours
 export function followed(scene: Scene, at: Point, kind: 'slab' | 'roof' | 'pitched roof', level: Id): Point[] | null {
-  const isFirst = kind === 'slab' && scene.placed.every(({ type }) => type !== 'slab')
-  const around = ringAround(scene.shell(), at) ?? (isFirst ? ringAround(scene.below()?.shell() ?? [], at) : undefined)
-=======
-export function followed(scene: Scene, at: Point, kind: 'slab' | 'roof', level: Id): Point[] | null {
   const around = ringAround(scene.shell(), at) ?? ringAround(shellBelow(scene, kind), at)
->>>>>>> theirs
   if (!around) return null
   return (kind !== 'pitched roof' && goPast(scene, kind, level) ? around.inside.toReversed() : around.outside).map(cleaned)
 }
 
-const shellBelow = (scene: Scene, kind: 'slab' | 'roof'): readonly Polygon[] =>
+const shellBelow = (scene: Scene, kind: 'slab' | 'roof' | 'pitched roof'): readonly Polygon[] =>
   (kind === 'slab' && scene.placed.every(({ type }) => type !== 'slab') ? scene.below()?.shell() ?? [] : [])
 
 /** Whether the walls close somewhere, so that one touch between them is enough. */

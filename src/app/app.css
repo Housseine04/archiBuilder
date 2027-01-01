@@ -473,7 +473,7 @@ main { position: relative; flex: 1; min-height: 0; }
   .rail button { flex: 1 0 auto; min-width: var(--touch); min-height: 58px; padding: 0 4px; font-size: 11px; }
   /* All of them do not fit beside each other on a phone, and the questions must stay in sight. */
   .rail button:last-child { position: sticky; right: 0; background: var(--paper); box-shadow: -8px 0 8px var(--paper); }
-  .rail button[aria-expanded='true']::before { inset: -1px 8px auto; width: auto; height: 2px; }
+  .rail button[aria-expanded='true']::before { inset: 0 8px auto; width: auto; height: 2px; }
   .panel { grid-area: 2 / 1; width: auto; height: 46dvh; border-left: 0; border-top: 1px solid var(--rule); }
   .panel header { min-height: 48px; padding-top: 0; }
 }
@@ -486,17 +486,12 @@ main { position: relative; flex: 1; min-height: 0; }
 
 @media (min-width: 641px) and (max-width: 900px) {
   .project-kind { display: none; }
+  .tabs button { padding: 0 12px; }
+  .tabs button[aria-current]::after { inset-inline: 12px; }
 }
 
 @media (min-width: 641px) and (max-width: 780px) {
-  .tabs button { padding: 0 16px; }
-  .tabs button[aria-current]::after { inset-inline: 16px; }
   .visit-hint { top: calc(72px + var(--top)); bottom: auto; left: calc(16px + var(--left)); max-width: calc(100vw - 296px); transform: none; text-align: left; }
-}
-
-@media (min-width: 641px) and (max-width: 900px) {
-  .tabs button { padding: 0 12px; }
-  .tabs button[aria-current]::after { inset-inline: 12px; }
 }
 
 /* Phone held upright: everything under the thumb */
@@ -506,16 +501,6 @@ main { position: relative; flex: 1; min-height: 0; }
   .tabs { grid-area: 2 / 1 / 3 / 3; }
   .tabs button { flex: 1; padding: 0; text-align: center; }
   .tabs button[aria-current]::after { inset-inline: 0; }
-
-<<<<<<< ours
-=======
-  .bench { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; }
-  .rail { grid-area: 3 / 1; flex-direction: row; width: auto; padding: 0 var(--right) var(--bottom) var(--left); border-left: 0; border-top: 1px solid var(--rule); }
-  .rail button { flex: 1 0 auto; min-width: var(--touch); min-height: 58px; padding: 0 2px; font-size: 11px; }
-  .rail button[aria-expanded='true']::before { inset: 0 8px auto; width: auto; height: 2px; }
-  .panel { grid-area: 2 / 1; width: auto; height: 46dvh; border-left: 0; border-top: 1px solid var(--rule); }
-  .panel header { min-height: 48px; padding-top: 0; }
->>>>>>> theirs
 
   .visit-leave { top: calc(8px + var(--top)); left: 8px; }
   .visit-place { bottom: calc(12px + var(--bottom)); right: 12px; max-width: calc(100vw - 176px); white-space: normal; }

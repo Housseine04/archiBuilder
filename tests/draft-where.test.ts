@@ -36,7 +36,6 @@ describe('the bar of the selection', () => {
     expect(barAt({ left: 400, top: 2000, right: 600, bottom: 2100 }, BAR, SIZE, null)).toEqual([350, 738])
   })
 
-<<<<<<< ours
   test('on a phone it stands beside the choice of the storey, and not on it', () => {
     // 390 pixels wide, with a bar of 240. Above a wall from 65 to 295 it would go from 60 to 300, and the storey starts at 390 − 130 = 260.
     const [phone, bar] = [{ width: 390, height: 510 }, { width: 240, height: 54 }]
@@ -55,10 +54,6 @@ describe('the bar of the selection', () => {
     expect(barAt({ ...right, top: 400 }, BAR, SIZE, null, [], 0, { width: 94, height: 198 })).toEqual([692, 320])
   })
 
-  test('waits at the foot of the plan while a tool is in hand', () => {
-    // (1000 − 300) / 2 = 350 and 800 − 54 − 8 = 738.
-    expect(atFoot(BAR, SIZE)).toEqual([350, 738])
-=======
   test('waits beside the plan while a tool is in hand, and never over the walls that the next touch may aim at', () => {
     // (1000 − 300) / 2 = 350 and 800 − 54 − 8 = 738, under walls that end at 728 = 800 − 72.
     expect(besideAll({ left: 300, top: 72, right: 700, bottom: 728 }, BAR, SIZE)).toEqual([350, 738])
@@ -68,7 +63,8 @@ describe('the bar of the selection', () => {
     expect(besideAll({ left: -200, top: -100, right: 1200, bottom: 900 }, BAR, SIZE)).toBeNull()
     // A building that the bar stands beside leaves it where it is.
     expect(besideAll({ left: -200, top: -100, right: 340, bottom: 900 }, BAR, SIZE)).toEqual([350, 738])
->>>>>>> theirs
+    // Figures take the last 66 px: 738 − 66 = 672, under walls that end at 660.
+    expect(besideAll({ left: 300, top: 72, right: 700, bottom: 660 }, BAR, SIZE, 66)).toEqual([350, 672])
     // On a narrow plan it begins at the edge.
     expect(besideAll({ left: 0, top: 100, right: 310, bottom: 700 }, BAR, { width: 310, height: 800 })).toEqual([8, 738])
   })

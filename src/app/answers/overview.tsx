@@ -8,6 +8,7 @@ import { FEW } from './constants'
 import { titleOf } from './facts'
 import { countOf, type Arranged, type Group } from './order'
 import { placeText, type Place } from './places'
+import { sheetsAwait, SheetsChoice } from './sheets-choice'
 
 interface OverviewProps {
   project: Project
@@ -23,7 +24,8 @@ interface OverviewProps {
 /** All the questions by place. Only what keeps the building from being drawn is counted in large. */
 export function Overview({ project, arranged, warnings, open, onOpen, onShow, children }: OverviewProps) {
   const { parts, order } = arranged
-  const [blocking, choices, later] = [countOf(parts.blocking), countOf(parts.open), countOf(parts.later)]
+  const sheets = sheetsAwait(project)
+  const [blocking, choices, later] = [countOf(parts.blocking), countOf(parts.open) + (sheets.length > 0 ? 1 : 0), countOf(parts.later)]
   const first = order.find(({ isLater }) => !isLater) ?? order[0]
   const list = (groups: readonly Group[]) => <Places project={project} groups={groups} isOpen={countOf(groups) <= FEW} open={open} onOpen={onOpen} />
   return (
@@ -32,10 +34,10 @@ export function Overview({ project, arranged, warnings, open, onOpen, onShow, ch
         <div className="answers-count">
           {blocking > 0
             ? <><strong>{blocking}</strong><p>{blocking > 1 ? 'questions bloquent' : 'question bloque'} un dessin ou la 3D.{choices > 0 && <small>{choices > 1 ? `Les ${choices} autres sont des choix` : "L'autre est un choix"}, sans urgence.</small>}</p></>
-            : <p>{order.length === 0 ? 'Aucune question.' : 'Rien ne bloque les dessins ni la 3D.'}{choices > 0 && <small>{choices > 1 ? `Il reste ${choices} choix` : 'Il reste un choix'}, sans urgence.</small>}</p>}
+            : <p>{order.length === 0 && choices === 0 ? 'Aucune question.' : 'Rien ne bloque les dessins ni la 3D.'}{choices > 0 && <small>{choices > 1 ? `Il reste ${choices} choix` : 'Il reste un choix'}, sans urgence.</small>}</p>}
         </div>
         {blocking > 0 && <section aria-label="Pour dessiner"><h3>Pour dessiner<span>{blocking}</span></h3>{list(parts.blocking)}</section>}
-        {choices > 0 && <section aria-label="À choisir"><h3>À choisir<span>{choices}</span></h3>{list(parts.open)}</section>}
+        {choices > 0 && <section aria-label="À choisir"><h3>À choisir<span>{choices}</span></h3>{list(parts.open)}{sheets.length > 0 && <SheetsChoice sentences={sheets} />}</section>}
         {later > 0 && <section aria-label="Plus tard" className="is-later"><h3>Plus tard<span>{later}</span></h3>{list(parts.later)}</section>}
         {warnings.length > 0 && (
           <section aria-label="À vérifier">

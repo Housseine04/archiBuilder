@@ -103,7 +103,7 @@ describe('a visitor', () => {
 
 describe('the camera', () => {
   const orbit = (heights: (x: number, y: number) => number) => createOrbit({
-    size: () => ({ width: 1000, height: 700 }), centre: building.centre, reach: building.reach, whole: building.reach, land: heights,
+    size: () => ({ width: 1000, height: 700 }), centre: building.centre, reach: building.reach, whole: building.reach, isWide: () => false, land: heights,
     lowest: () => -3.2, under: () => null, open: (_from, _direction, far) => far, calm: () => true,
   }, () => undefined)
 
@@ -162,7 +162,7 @@ test('a building that is all in the earth is framed by its place on the land', (
 
 describe('storeys drawn apart', () => {
   const lifts = (apart: number) => {
-    building.show({ furniture: true, storey: null, cut: null, apart }, 0, true)
+    building.show({ furniture: true, people: false, storey: null, cut: null, apart }, 0, true)
     building.step(1)
     return ['cellar', 'ground', 'east', 'mezzanine'].map((id) => Math.round(building.liftOf(id, [0, 0, 0])! * 100) / 100)
   }

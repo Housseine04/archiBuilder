@@ -5,13 +5,10 @@ import { useDesk, useStage, useWorkshop } from './context'
 import { ImageDialog } from './export/image-dialog'
 import type { FirstStep } from './first-step'
 import { loadFurnish } from './furnishing'
-<<<<<<< ours
 import { KeepingLine } from './keeping'
+import { NavigationContext, type Navigation } from './navigation'
 import { CutSign } from './panels/cut-sign'
 import { LandSign } from './panels/land-sign'
-=======
-import { NavigationContext, type Navigation } from './navigation'
->>>>>>> theirs
 import { isUseful, Rail, SidePanel, type PanelId } from './panels/side'
 import type { SheetPlace } from './part'
 import { PARTS } from './part-list'
@@ -43,27 +40,21 @@ interface Opened {
 }
 
 export function App() {
-  const { shelf, desk, selection, stage } = useWorkshop()
+  const { shelf, line, desk, selection, stage } = useWorkshop()
   const [screen, setScreen] = useState<Screen>(() => (Object.keys(desk.state.get().project.elements).length === 0 ? 'draft' : 'maquette'))
   const [opened, setOpened] = useState<Opened | null>(null)
   const [wantsBoth, setWantsBoth] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
-<<<<<<< ours
+  /** What the sheets are opened for. Each time anew, even for the same place. */
+  const [focus, setFocus] = useState<{ place: SheetPlace | null; count: number }>({ place: null, count: 0 })
   /** The plan of the land stands in front of everything else, and alone hears the keys. */
   const [drawsLand, setDrawsLand] = useState(false)
   const isWide = useIsWide()
   const isVisit = useStage((state) => state.mode === 'visit')
   const isDraft = screen === 'draft' && !isVisit && !drawsLand
-=======
-  /** What the sheets are opened for. Each time anew, even for the same place. */
-  const [focus, setFocus] = useState<{ place: SheetPlace | null; count: number }>({ place: null, count: 0 })
-  const isWide = useIsWide()
-  const isVisit = useStage((state) => state.mode === 'visit')
-  const isDraft = screen === 'draft' && !isVisit
   /** A screen that covers the plan and the maquette, with their panels. */
   const isApart = screen !== 'draft' && screen !== 'maquette' && !isVisit
   const apart = isApart && SCREENS.find(({ id }) => id === screen)
->>>>>>> theirs
   const isBoth = isDraft && wantsBoth && isWide
   const hasPicture = isVisit || (!drawsLand && (screen === 'maquette' || isBoth))
   const panel = !isVisit && !drawsLand && opened && isUseful(opened.id, hasPicture) ? opened : null
@@ -82,11 +73,7 @@ export function App() {
 
   useEffect(() => stage.cover(!hasPicture), [stage, hasPicture])
   // They are there at once, also when the connection is lost in the meantime.
-<<<<<<< ours
-  useEffect(() => void Promise.all([loadDraft(), loadLandPlan(), loadFurnish()]).catch(() => undefined), [])
-=======
-  useEffect(() => void Promise.all([loadDraft(), loadFurnish()]).catch(() => undefined).then(fetchAhead), [])
->>>>>>> theirs
+  useEffect(() => void Promise.all([loadDraft(), loadLandPlan(), loadFurnish()]).catch(() => undefined).then(fetchAhead), [])
 
   function open(next: Opened | null) {
     isTouched.current = false
@@ -100,15 +87,10 @@ export function App() {
   }
 
   function goTo(next: Tab) {
-<<<<<<< ours
     setDrawsLand(false)
-    if (next === 'visit') stage.enter(null)
-    else setScreen(next)
-=======
     if (next === 'visit') return stage.enter(null)
     setFocus(({ count }) => ({ place: null, count }))
     setScreen(next)
->>>>>>> theirs
   }
 
   function drawLand(landPart: Id | null) {
@@ -124,10 +106,12 @@ export function App() {
   const navigation = useMemo((): Navigation => ({
     goTo,
     openPanel(id) {
+      setDrawsLand(false)
       setScreen((before) => (before === 'draft' && isUseful(id, false) ? before : 'maquette'))
       open({ id })
     },
     openSheet(place) {
+      setDrawsLand(false)
       setFocus(({ count }) => ({ place, count: count + 1 }))
       setScreen('sheets')
     },
@@ -144,7 +128,6 @@ export function App() {
     if (hasPicture) stage.find(ids)
   }
 
-<<<<<<< ours
   /** Its values stay open beside the plan, where its corners are pulled. */
   const complete = (id: Id) => {
     setScreen('draft')
@@ -152,28 +135,20 @@ export function App() {
     open({ id: 'values' })
   }
 
-  return (
-=======
   const shown = (
->>>>>>> theirs
     <div className="app">
       {!isVisit && <TopBar tab={screen} onTab={goTo} />}
-      <KeepingLine shelf={shelf} />
+      {!line && <KeepingLine shelf={shelf} />}
       <main>
         {/* Behind the plan and the drawings, the picture keeps its place. */}
         <div
-<<<<<<< ours
-          className={`bench${isDraft ? ' is-draft' : ''}${isBoth ? ' is-both' : ''}${screen === 'plans' ? ' is-behind' : ''}`} inert={screen === 'plans' && !isVisit}
+          className={`bench${isDraft ? ' is-draft' : ''}${isBoth ? ' is-both' : ''}${isApart ? ' is-behind' : ''}`} inert={isApart}
           onKeyDown={(event) => {
             if (event.key !== 'Escape' || !panel || (event.target as Element).closest('.draft')) return
             // The plan keeps its selection: this key was for the panel.
             event.preventDefault()
             close()
           }}
-=======
-          className={`bench${isDraft ? ' is-draft' : ''}${isBoth ? ' is-both' : ''}`} inert={isApart}
-          onKeyDown={(event) => { if (event.key === 'Escape' && panel && !(event.target as Element).closest('.draft')) close() }}
->>>>>>> theirs
         >
           <Picture isCovered={!hasPicture} onBegin={begin} onLand={panel?.id === 'land' ? null : () => open({ id: 'land' })} />
           {isDraft && (
@@ -224,12 +199,9 @@ function Picture({ isCovered, onBegin, onLand }: { isCovered: boolean; onBegin(s
         </div>
       )}
       {picture === 'shown' && isEmpty && <Begin onBegin={onBegin} />}
-<<<<<<< ours
       {!isCovered && <CutSign />}
       {!isCovered && onLand && <LandSign onOpen={onLand} />}
-=======
       {PARTS.map(({ Over }, i) => Over && <Suspense key={i}><Over /></Suspense>)}
->>>>>>> theirs
       {mode === 'visit' && <Visit />}
     </div>
   )

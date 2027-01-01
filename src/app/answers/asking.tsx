@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { capital } from '../../core/french'
-import type { Id, Project, Question } from '../../core/types'
-import { find } from '../../core/values'
+import type { Project, Question } from '../../core/types'
 import { read, tooLarge, typeset, UNIT, written } from '../number'
+import { directionOf, wrongSide } from '../panels/offsets'
+import type { SheetPlace } from '../part'
 import { Icon } from '../parts/icons'
 import { useRefusal } from '../parts/refusal'
 import { Keypad } from '../sheets/keypad'
 import '../sheets/sheets.css'
+import { SourceList } from '../sheets/sources'
 import { AreaTable } from './area-table'
 import { cardsOf, gapText, takesFigure, type Card } from './candidates'
 import { WAYS, type Room } from './constants'
@@ -14,6 +16,7 @@ import { titleOf } from './facts'
 import { QuestionPicture } from './question-picture'
 import { pictureOf } from './picture'
 import { placeText, type Place } from './places'
+import { sourcesFor } from './sources'
 import { usePictureSize } from './use-size'
 import { useWays } from './use-ways'
 import { consequences, type Way } from './ways'
@@ -40,7 +43,7 @@ interface AskingProps {
   /** Goes back to the list. Null when it is beside the question. */
   onList: (() => void) | null
   onShow(): void
-  onSheet?: ((sheet: Id) => void) | undefined
+  onSheet?: ((place: SheetPlace) => void) | undefined
   onDraw?: (() => void) | undefined
   /** What was just answered, in front of the buttons. */
   children?: React.ReactNode
@@ -64,8 +67,9 @@ export function Asking({ project, question, place, left, last, room, reply, onBe
 
   const unit = question.unit ?? 'm'
   const figure = typed === null ? null : read(typed)
-  const large = figure === null ? null : tooLarge(figure, unit)
-  const value = large ? null : typed === null ? picked?.value ?? null : figure
+  const [first] = question.concerns
+  const unfit = figure === null ? null : tooLarge(figure, unit) ?? (first?.in === 'globals' ? wrongSide(first.id, figure) : null)
+  const value = unfit ? null : typed === null ? picked?.value ?? null : figure
   const ways = useWays(project, question, value, typed !== null)?.filter(({ said }) => picked === null || said.head === picked.head) ?? null
   const way = ways?.length === 1 ? ways[0]! : index === null ? null : ways?.[index] ?? null
   const after = way && way.problem === undefined ? way.after : null
@@ -78,6 +82,8 @@ export function Asking({ project, question, place, left, last, room, reply, onBe
   const does = way && way.said.does !== '' && !(ways!.length > 1) ? capital(way.said.does) : ''
   const also = way && way.problem === undefined ? consequences(project, question, way) : []
   const says = saysOf(question, cards)
+  const direction = useMemo(() => directionOf(project, question), [project, question])
+  const sources = useMemo(() => sourcesFor(project, question), [project, question])
   const isKept = question.kind === 'area' || question.kind === 'drawing'
   const canKeep = question.kind === 'contradiction' && !cards.some(({ isShown }) => isShown) && !isKept
 
@@ -138,14 +144,11 @@ export function Asking({ project, question, place, left, last, room, reply, onBe
               {cards.length === 2 && question.difference !== undefined && <span className="answers-gap">{typeset(`écart ${gapText(question.difference, question.unit)}`)}</span>}
             </div>
           )}
-          <div className="answers-links">
-            {canType && typed === null && <button type="button" className="link" onClick={() => look(null, '')}>Une autre valeur</button>}
-            {onSheet && sheetsOf(cards).map((sheet) => (
-              <button key={sheet} type="button" className="link" onClick={() => onSheet(sheet)}>{typeset(`Voir « ${find(project.sheets, sheet)?.name ?? sheet} »`)}</button>
-            ))}
-          </div>
+          {canType && typed === null && <button type="button" className="link" onClick={() => look(null, '')}>Une autre valeur</button>}
+          {onSheet && <SourceList project={project} sources={sources} onOpen={onSheet} />}
           {typed !== null && (
             <div ref={keys} onKeyDownCapture={enter}>
+              {direction && <p className="note is-quiet">{typeset(direction)}</p>}
               {last !== null && typed === '' && (
                 <button type="button" className="answers-again" onClick={() => look(null, written(last, unit))}><strong>{written(last, unit)}{unit === 'm' && ' '}{UNIT[unit]}</strong> votre dernière réponse</button>
               )}
@@ -155,7 +158,7 @@ export function Asking({ project, question, place, left, last, room, reply, onBe
 
           {ways && ways.length > 1 && <Ways ways={ways} index={index} size={size} project={project} question={question} value={value!} onPick={(next) => { setIndex(next); tell(null) }} />}
           <div aria-live="polite">
-            {large && <p className="refusal">{typeset(large)}</p>}
+            {unfit && <p className="refusal">{typeset(unfit)}</p>}
             {way?.problem && <p className="refusal">{typeset(way.problem)}</p>}
             {(does || also.length > 0) && !way?.problem && (
               <div className="answers-effect">{does && <p>{typeset(does)}.</p>}{also.map((text) => <p key={text} className="is-also">{typeset(text)}</p>)}</div>
@@ -180,7 +183,6 @@ export function Asking({ project, question, place, left, last, room, reply, onBe
   )
 }
 
-const sheetsOf = (cards: readonly Card[]) => [...new Set(cards.flatMap(({ sheets }) => sheets))]
 
 /** What the title and the cards do not say. */
 function saysOf(question: Question, cards: readonly Card[]): string {

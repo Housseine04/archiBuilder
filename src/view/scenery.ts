@@ -28,7 +28,6 @@ export function createScenery(shared: Shared, world: Scene, casters: Scene) {
      * architect drew, which is seen whole, or null for the flat ground.
      */
     layGround([x, y]: Spot3, reach: number, plot: number | null) {
-      ground.visible = measured.visible = plot === null
       for (const mesh of [ground, measured]) {
         mesh.position.set(x, y, GROUND)
         mesh.scale.setScalar(reach * 15)
@@ -37,7 +36,7 @@ export function createScenery(shared: Shared, world: Scene, casters: Scene) {
       const near = Math.min(Math.max(reach * 1.6, plot), LAST / 2)
       return groundEnd.value.set(near, Math.min(Math.max(reach * 13, near * 3), LAST))
     },
-    /** The ground of the surroundings takes its place. */
+    /** The flat ground, which the land or the surroundings replace. */
     show(on: boolean) {
       ground.visible = measured.visible = on
     },

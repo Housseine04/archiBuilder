@@ -1,11 +1,7 @@
 import type { Point } from '../../core/types'
 import type { Box } from '../../plan/polygon'
 import { scaledAt, type View } from '../parts/motion'
-<<<<<<< ours
-import { BESIDE, EDGE, SCALE } from './constants'
-=======
-import { EDGE, FOOT, SCALE } from './constants'
->>>>>>> theirs
+import { BESIDE, EDGE, FOOT, SCALE } from './constants'
 
 export type { View }
 export type Spot = readonly [x: number, y: number]
@@ -32,16 +28,10 @@ export function carried(view: View, from: Spot, to: Spot, factor: number): View 
 
 /** The whole of a part of the plan, in the middle of what the buttons leave free. */
 export function whole({ minX, minY, maxX, maxY }: Box, { width, height }: Size): View {
-<<<<<<< ours
-  const edge = Math.min(EDGE, width / 10, height / 10)
-  const right = width > height ? Math.max(edge, BESIDE) : edge
-  const scale = within(Math.min((width - edge - right) / Math.max(maxX - minX, 0.01), (height - 2 * edge) / Math.max(maxY - minY, 0.01)))
-  return { scale, x: (width + edge - right) / 2 - ((minX + maxX) / 2) * scale, y: height / 2 + ((minY + maxY) / 2) * scale }
-=======
-  const [aside, above] = [Math.min(EDGE, width / 10), Math.min(FOOT, height / 10)]
-  const scale = within(Math.min((width - 2 * aside) / Math.max(maxX - minX, 0.01), (height - 2 * above) / Math.max(maxY - minY, 0.01)))
-  return { scale, x: width / 2 - ((minX + maxX) / 2) * scale, y: height / 2 + ((minY + maxY) / 2) * scale }
->>>>>>> theirs
+  const [left, above] = [Math.min(EDGE, width / 10), Math.min(FOOT, height / 10)]
+  const right = width > height ? Math.max(left, BESIDE) : left
+  const scale = within(Math.min((width - left - right) / Math.max(maxX - minX, 0.01), (height - 2 * above) / Math.max(maxY - minY, 0.01)))
+  return { scale, x: (width + left - right) / 2 - ((minX + maxX) / 2) * scale, y: height / 2 + ((minY + maxY) / 2) * scale }
 }
 
 /** Brings a part of the plan into sight, no closer than now. The same view when it is in sight already. */

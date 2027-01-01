@@ -60,8 +60,8 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   const { structure, cut, uncut, openings, waiting, floors, floorLines, voids, ways, circulation, stairs, outside, roofs } = geometryOf(plan, rooms)
   const covers = roofs.covers.map(shape)
 
-  const furniture = uncovered(of('item').filter(({ model }) => !look.hides.has(isPerson(model) ? 'people' : 'furniture'))
-    .flatMap((item) => symbolOf(item) ?? []).map(({ points, closed }) => line('furniture', onPaper(points), closed)), covers)
+  const items = of('item').filter(({ model }) => !look.hides.has(isPerson(model) ? 'people' : 'furniture'))
+  const furniture = uncovered(items.flatMap((item) => symbolOf(item) ?? []).map(({ points, closed }) => line('furniture', onPaper(points), closed)), covers)
   const walls = [...cutMarks(cut, look.cut, covers, ONE_CURVE * mm), ...cutMarks(roofs.cut, look.cut), ...uncut, ...roofs.marks]
   const floorShown = look.hides.has('finishes') ? floorLines.filter(({ ink }) => ink !== 'finish') : floorLines
   const openingLines = uncovered([
@@ -118,8 +118,7 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   })
   const symbols = groundOf(box)
   symbols.add(furniture, WEIGHT.furniture)
-  const items = look.hides.has('furniture') ? [] : of('item').flatMap((item) => areaOfItem(item) ?? []).map(shape)
-  const sizes = look.dimensions.show === 'all' ? planRooms.filter(({ room }) => !isPartlyHidden(rooms.get(room.id), roofs.covers)).flatMap((room) => roomSizes(room, { all: ground, furniture: symbols, texts, items }, mm, look)) : []
+  const sizes = look.dimensions.show === 'all' ? planRooms.filter(({ room }) => !isPartlyHidden(rooms.get(room.id), roofs.covers)).flatMap((room) => roomSizes(room, { all: ground, furniture: symbols, texts, items: items.flatMap((item) => areaOfItem(item) ?? []).map(shape) }, mm, look)) : []
 
   // What hangs over makes room for the heights under the slopes, which stand right beside it.
   const behind = placesOf(limits)

@@ -209,6 +209,7 @@ export function createStand(renderer: WebGLRenderer, shared: Shared): Stand {
       return Math.max(0, ...corners.map((corner) => new Vector3(...corner).distanceTo(new Vector3(x, y, z))))
     },
     ground: (x, y) => (isShown() ? land!.ground(x, y) : GROUND),
+    isBuilt: (x, y) => isShown() && land!.isBuilt(x, y),
     obstacles: (x, y) => (isShown() ? land!.obstacles(x, y) : []),
     setSun(to) {
       sun = to

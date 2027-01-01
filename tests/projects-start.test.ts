@@ -1,16 +1,10 @@
-<<<<<<< ours
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test, vi } from 'vitest'
 import { NewProject } from '../src/app/projects/new-project'
-import { emptyDraft, floorsOf, started, storeysText, type StartDraft } from '../src/app/projects/start'
-import { changesOf, draftOf, merged, pairOf, settingsOf } from '../src/app/projects/settings-fields'
-import { recallStart, rememberStart } from '../src/app/projects/start-memory'
-=======
-import { expect, test } from 'vitest'
 import { emptyDraft, floorsOf, problemOf, started, storeysText, type StartDraft } from '../src/app/projects/start'
-import { changesOf, draftOf, pairOf, settingsOf } from '../src/app/projects/settings-fields'
->>>>>>> theirs
+import { changesOf, draftOf, merged, pairOf, settingsOf } from '../src/app/projects/settings-fields'
+import { recall, remember } from '../src/app/remembered'
 import { known } from '../src/core/values'
 import { analyse, apply, emptyProject, type Project } from '../src/project'
 import { sampleVilla } from '../src/samples/villa'
@@ -148,20 +142,20 @@ test('the answers of a project that was not created wait on this device', async 
   const stored = new Map<string, string>()
   vi.stubGlobal('localStorage', { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => stored.set(key, value), removeItem: (key: string) => stored.delete(key) })
   const shelf = await device().tab()
-  const form = () => renderToStaticMarkup(createElement(NewProject, { shelf, onClose: () => undefined, onDone: () => undefined }))
+  const form = () => renderToStaticMarkup(createElement(NewProject, { shelf, online: null, onClose: () => undefined, onDone: () => undefined }))
   expect(form()).not.toContain('Vos réponses')
   const draft = { ...empty, name: 'Maison des pins', above: 4, heights: 'each' as const, own: { 1: { height: 2.9 } } }
-  rememberStart({ draft, earlier: null })
-  expect(recallStart()).toEqual({ draft, earlier: null })
+  remember('start-1', { draft, earlier: null })
+  expect(recall('start-1')).toEqual({ draft, earlier: null })
   expect(form()).toContain('value="Maison des pins"')
   expect(form()).toContain('4 étages, hauteurs en partie')
   expect(form()).toContain('Repartir de zéro')
-  rememberStart(null)
+  remember('start-1', null)
   expect(form()).not.toContain('Maison des pins')
 
   // A private window throws at each of these, and the form still opens.
   vi.stubGlobal('localStorage', undefined)
-  rememberStart({ draft, earlier: null })
+  remember('start-1', { draft, earlier: null })
   expect(form()).toContain('Nouveau projet')
   vi.unstubAllGlobals()
 })

@@ -1,12 +1,8 @@
 import type { Id, Opening, Point, Project } from '../../core/types'
 import { projectRooms } from '../../plan'
 import { polygonOf } from '../../plan/rooms'
-<<<<<<< ours
-import { boxOf, contains, type Polygon } from '../../plan/polygon'
-import { placesInFront } from '../../shapes/in-front'
-=======
 import { boxOf, contains, gapToRing, type Polygon } from '../../plan/polygon'
->>>>>>> theirs
+import { placesInFront } from '../../shapes/in-front'
 import type { Scene } from '../../view/types'
 import type { Box } from '../framing'
 
@@ -63,18 +59,11 @@ function placeInside(polygon: Polygon): Point | null {
 /** Where a visitor stands on a storey: at the place asked for when it is in a room. Else in the room of the place `near`, or in the nearest one. */
 export function placeOn(stands: readonly Stand[], storey: Id, asked: Point | null, near = asked): Stand['at'] | null {
   const here = stands.filter((stand) => stand.storey === storey)
-<<<<<<< ours
   const roomAt = (at: Point | null) => (at ? here.find(({ boundary }) => boundary && contains({ outer: [...boundary] as Point[], holes: [] }, at)) : undefined)
   const within = roomAt(asked)
   if (asked && within) return [asked[0], asked[1], within.at[2]]
-  const gap = ({ at: [x, y] }: Stand) => (near ? Math.hypot(x - near[0], y - near[1]) : 0)
-  return (roomAt(near) ?? here.sort((a, b) => gap(a) - gap(b))[0])?.at ?? null
-=======
-  const within = asked && here.find(({ boundary }) => boundary && contains({ outer: [...boundary] as Point[], holes: [] }, asked))
-  if (within) return [asked[0], asked[1], within.at[2]]
   const gap = ({ at: [x, y], boundary }: Stand) => (!near ? 0 : boundary ? gapToRing(boundary, ...near) : Math.hypot(x - near[0], y - near[1]))
-  return here.sort((a, b) => gap(a) - gap(b))[0]?.at ?? null
->>>>>>> theirs
+  return (roomAt(near) ?? here.sort((a, b) => gap(a) - gap(b))[0])?.at ?? null
 }
 
 /** A visit starts this far from people, or nobody sees anything but a shoulder, and this far from the walls. Between the places that are tried. In metres. */

@@ -1,11 +1,7 @@
 import type { Point, Project } from '../../core/types'
 import { readLines, type Difference, type Finding, type KeptReading, type Thing } from '../../reading'
 import { elementId } from '../../reading/ids'
-<<<<<<< ours
-import type { Difference, Finding, Thing } from '../../reading'
 import { drawnLine, slabAround } from '../../reading/curves'
-=======
->>>>>>> theirs
 
 /** What Claude read, drawn over the sheet. Places are in pixels of the sheet. */
 export interface Mark {

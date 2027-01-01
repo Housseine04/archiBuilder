@@ -1,12 +1,8 @@
 import type { Point } from '../../core/types'
 import { known } from '../../core/values'
-<<<<<<< ours
 import { heightOfLand } from '../../ground/at'
 import { union } from '../../plan/arrangement'
-import { boxOf, contains } from '../../plan/polygon'
-=======
-import { boxesMeet, boxOf } from '../../plan/polygon'
->>>>>>> theirs
+import { boxesMeet, boxOf, contains } from '../../plan/polygon'
 import { fromProject, toProject } from '../frame'
 import { isHidden, standingOf, treeStanding } from '../heights'
 import { OWNER, type AroundModel, type Beside, type Extract, type HeightFrom, type ModelOrder } from '../types'
@@ -97,14 +93,8 @@ export function makeModel({ relief, neighbours, trees, grounds: areas, radius }:
     standing: new Float32Array(standing),
     crowns: { balls: new Float32Array(balls), owners: new Uint16Array(ballOwners) },
     relief: shown,
-<<<<<<< ours
     levels: { across: relief.across, heights: Float32Array.from(relief.heights, (height) => height - zero) }, land: land ?? null,
-    ground: groundPicture(areas, relief.reach, back),
-    centre: place([0, 0]), radius, low, high, counts,
-=======
-    levels: { across: relief.across, heights: Float32Array.from(relief.heights, (height) => height - zero) },
     ground: groundPicture(areas, relief.reach, back), footprint,
     centre: place([0, 0]), radius, low, high, counts, beside,
->>>>>>> theirs
   }
 }

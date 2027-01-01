@@ -1,13 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import type { Opening, Wall } from '../src/core/types'
 import { analyse, apply, emptyProject, type Command, type Project } from '../src/project'
-<<<<<<< ours
-import { measuredOn, notesOn } from '../src/sheets/notes'
-import { forgotten, measuredBy, nextLabel, recorded, recut, scaleFrom, withoutSheet, type Figure, type Meaning } from '../src/sheets/record'
-=======
 import { measuredOn, notesOn, sourcesOf } from '../src/sheets/notes'
-import { forgotten, nextLabel, recorded, recut, scaleFrom, withoutSheet, type Figure, type Meaning } from '../src/sheets/record'
->>>>>>> theirs
+import { forgotten, measuredBy, nextLabel, recorded, recut, scaleFrom, withoutSheet, type Figure, type Meaning } from '../src/sheets/record'
 import { toProject } from '../src/sheets/place'
 import type { Corners } from '../src/sheets/types'
 import { sampleVilla } from '../src/samples/villa'

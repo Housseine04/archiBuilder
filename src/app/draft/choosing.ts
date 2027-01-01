@@ -49,24 +49,6 @@ export function onStorey(project: Project, { wall, slab, stair }: Choices, befor
   }
 }
 
-/** The last element of a type for which something holds: on this storey, or else anywhere. */
-function lastLike<T extends ElementType>(project: Project, storey: Id | null, type: T, isLike: (element: Extract<Element, { type: T }>) => boolean) {
-  const like = Object.values(project.elements).filter((element): element is Extract<Element, { type: T }> => element.type === type && isLike(element as Extract<Element, { type: T }>))
-  return like.findLast((element) => element.storey === storey) ?? like.at(-1)
-}
-
-/** The next opening when its kind changes: as the architect gave the last one of this kind. What was given for another kind says nothing about it. */
-export function openingAs(project: Project, storey: Id | null, kind: Opening['kind']): Choices['opening'] {
-  const { width, height, sill, leaf, panels } = lastLike(project, storey, 'opening', (opening) => opening.kind === kind) ?? { width: UNKNOWN, height: UNKNOWN, sill: UNKNOWN }
-  return { kind, width, height, sill, ...(kind === 'door' && { leaf: leaf ?? LEAF }), ...(panels && { panels }) }
-}
-
-/** The next wall when its composition changes: outside or not, and drawn along the same line, as the last one that was made like this. */
-export function wallOf(project: Project, storey: Id | null, wall: NonNullable<Choices['wall']>, assembly: Id): NonNullable<Choices['wall']> {
-  const last = lastLike(project, storey, 'wall', (one) => one.assembly === assembly)
-  return { ...wall, assembly, ...(last && { line: last.line, external: last.external }) }
-}
-
 /** The shared values that can stand at a place: those that similar elements follow there, or those that have its name. */
 export function sharedFor(project: Project, label: string, unit: GlobalValue['unit'], paramOf: (element: Element) => Param | undefined): GlobalValue[] {
   const counts = new Map<Id, number>()

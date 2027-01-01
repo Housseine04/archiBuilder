@@ -17,13 +17,13 @@ async function announced(project: Project, hasVolume = true) {
   const drawings = createDrawings(() => shaper.all())
   const groups = groupsOf(project)
   const made = new Map(await Promise.all(groups.flatMap(({ ids }) => ids).map(async (id) => [id, await drawings.sheet(project, id)] as const)))
-  return { drawings, made, contents: contentsOf(groups, made, 3, hasVolume) }
+  return { drawings, made, contents: contentsOf(groups, made, hasVolume ? { views: 3, croquis: 7 } : { views: 0, croquis: 0 }) }
 }
 
 describe('what one file with everything will hold is said before it is made', SLOW, () => {
   test('on A2 every drawing has its sheet', async () => {
     const { contents } = await announced(on('A2'))
-    expect(contents.words).toBe('3 plans, 2 coupes, 4 façades, 3 vues 3D')
+    expect(contents.words).toBe('3 plans, 2 coupes, 4 façades, 3 vues 3D, 7 croquis')
     expect(contents.left).toEqual([])
   })
 
@@ -31,7 +31,7 @@ describe('what one file with everything will hold is said before it is made', SL
     const project = on('A4')
     const { drawings, contents } = await announced(project)
     // At 1:50 the villa is 14.90 m / 50 = 298 mm wide, more than an A4. At 1:100 two façades fit.
-    expect(contents.words).toBe('2 façades, 3 vues 3D')
+    expect(contents.words).toBe('2 façades, 3 vues 3D, 7 croquis')
     expect(contents.left.slice(0, 3)).toEqual(['Plan RDC : trop grand pour A4', 'Plan R+1 : trop grand pour A4', 'Plan R+2 : trop grand pour A4'])
     expect(contents.left).toHaveLength(7)
     const { pdf, left } = await drawings.pdf(project, { drawings: contents.drawings, pictures: [] })
@@ -42,13 +42,13 @@ describe('what one file with everything will hold is said before it is made', SL
   test('pictures of a building without any volume are empty: they are left out, and it is said', async () => {
     const { contents } = await announced(on('A2'), false)
     expect(contents.words).toBe('3 plans, 2 coupes, 4 façades')
-    expect(contents.left).toEqual(["Vues 3D : Aucune partie visible n'a encore de volume."])
+    expect(contents.left).toEqual(["Vues 3D et croquis : Aucune partie visible n'a encore de volume."])
   })
 
   test('a project that cannot give one sheet says nothing that it will not do', () => {
     const made = new Map([['plan:ground' as DrawingId, { id: 'plan:ground' as DrawingId, title: 'Plan RDC', missing: ["Cet étage n'a encore rien à dessiner.", 'Choisissez un format.'] }]])
-    expect(contentsOf([{ name: 'Plans', ids: ['plan:ground'] }], made, 3, false)).toEqual({
-      drawings: [], words: '', left: ["Plan RDC : Cet étage n'a encore rien à dessiner.", "Vues 3D : Aucune partie visible n'a encore de volume."],
+    expect(contentsOf([{ name: 'Plans', ids: ['plan:ground'] }], made, { views: 0, croquis: 0 })).toEqual({
+      drawings: [], words: '', left: ["Plan RDC : Cet étage n'a encore rien à dessiner.", "Vues 3D et croquis : Aucune partie visible n'a encore de volume."],
     })
   })
 })

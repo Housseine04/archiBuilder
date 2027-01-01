@@ -7,7 +7,7 @@ import type { Shape } from '../shapes/types'
 import { across, type Body, type Front, type View } from './faces'
 import { ringsByLook } from './outline'
 import { ringsOf } from './region'
-import { bodiesOf, screenOf, sightOf } from './sight'
+import { bodiesOf, screenOf, sightOf, type Line3 } from './sight'
 import type { Mark } from './types'
 
 /** All of them are filled as one: they only give the scale. */
@@ -29,9 +29,9 @@ export function peopleMarks(project: Project, shapes: ReadonlyMap<Id, Shape>, of
     const people = peopleIn(project, shapes, view).filter(({ depth }) => depth > from)
     if (people.length === 0) return []
     const fronts = people.flatMap(({ silhouette, depth }) => silhouette.flatMap((polygon) => screenOf(polygon, depth)).map((front) => ({ ...front, body: SOMEONE })))
-    const edges = people.flatMap(({ silhouette, depth }) => silhouette.flatMap(ringsOf).flatMap((ring) => ring.map(([u, v], i) => {
+    const edges = people.flatMap(({ silhouette, depth }) => silhouette.flatMap(ringsOf).flatMap((ring) => ring.map(([u, v], i): Line3 => {
       const [nextU, nextV] = ring[(i + 1) % ring.length]!
-      return { body: SOMEONE, a: [u, v, depth] as const, b: [nextU, nextV, depth] as const }
+      return [[u, v, depth], [nextU, nextV, depth]]
     })))
     const building = bodiesOf([...shapes.values()].filter(({ type }) => type !== 'item'), view).filter((body) => mayHide(body, people))
     const { strokes } = sightOf(building, { fronts: [...screens, ...fronts], edges }, from)

@@ -245,7 +245,6 @@ describe('floors and roofs', () => {
     expect(hand.steps()).toEqual(['Percer une trémie'])
   })
 
-<<<<<<< ours
   test('an outline inside a floor that is already there is a hole too, without selecting this floor', () => {
     const hand = site([slabAt('floor', [[0, 0], [6, 0], [6, 4], [0, 4]])])
     hand.board.setTool('slab')
@@ -333,7 +332,8 @@ describe('floors and roofs', () => {
     hand.board.remove()
     expect(hand.element<Footing>('base').holes).toEqual([])
     expect(hand.steps()).toEqual(['Supprimer le trou'])
-=======
+  })
+
   test('an outline drawn in a floor that is not selected is a hole too, and no floor ever lies in another one', () => {
     const hand = site([slabAt('floor', [[0, 0], [6, 0], [6, 4], [0, 4]])])
     hand.board.setTool('slab')
@@ -373,7 +373,6 @@ describe('floors and roofs', () => {
     bare.board.setTool('slab')
     bare.board.choose({ slab })
     expect(bare.hint()!.text).toBe('Touchez le premier angle, ou glissez pour tracer un rectangle.')
->>>>>>> theirs
   })
 
   test('a roof has no slope that nobody gave', () => {

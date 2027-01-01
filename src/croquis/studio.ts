@@ -83,10 +83,6 @@ export function createStudio(shapes: () => ReadonlyMap<Id, Shape>, dig: Digger, 
 /** Everything that the drawing shows. What is written on it is added later. */
 function seenIn({ elements, globals, levels, storeys, assemblies, sections, elevations, settings }: Project, neighbours: readonly Neighbour[]): unknown[] {
   const { notes: _notes, facts: _facts, ...look } = settings.croquis ?? {}
-<<<<<<< ours
   const { north, location, ground, groundLevel, around, planCut, headroom, roomStep } = settings
-  return [elements, globals, levels, storeys, assemblies, sections, elevations, north, location, ground, groundLevel, around?.zero, planCut, headroom, roomStep, neighbours, JSON.stringify(look)]
-=======
-  return [elements, globals, levels, storeys, assemblies, sections, elevations, settings.north, settings.location, settings.around?.credits, neighbours, JSON.stringify(look)]
->>>>>>> theirs
+  return [elements, globals, levels, storeys, assemblies, sections, elevations, north, location, ground, groundLevel, around?.zero, around?.credits, planCut, headroom, roomStep, neighbours, JSON.stringify(look)]
 }

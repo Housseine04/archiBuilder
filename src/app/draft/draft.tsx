@@ -6,14 +6,10 @@ import { OFFLINE } from '../../online/line'
 import { useDesk, useWorkshop } from '../context'
 import { signsOn } from '../land/on-plan'
 import { Icon } from '../parts/icons'
-<<<<<<< ours
-import { BenchContext, tableOf, useBench, useBoard, type Bench } from './bench'
-=======
 import { useSheetsSide } from '../sheets/own'
 import { UnderPlan, useBoxUnder } from '../sheets/under-plan'
 import { joined } from '../sheets/underlay'
-import { BenchContext, tableOf, useBoard, type Bench } from './bench'
->>>>>>> theirs
+import { BenchContext, tableOf, useBench, useBoard, type Bench } from './bench'
 import { ChoiceBar } from './choices'
 import { firstStorey } from './choosing'
 import { ZOOM_STEP } from './constants'
@@ -149,16 +145,10 @@ function Sheet({ easel, showsBelow }: { easel: Easel; showsBelow: boolean }) {
     ...picture,
     marks: [...picture.marks, ...coveredOf(project, storey ?? '', tool)],
     // A new storey is drawn over the one that carries it.
-<<<<<<< ours
-    box: picture.box ?? boxOfMarks(below),
-  }), [picture, below, project, storey, tool])
-  const land = useMemo(() => signsOn(project, storey ?? ''), [project, storey])
-  useEffect(() => easel.show(whole, below, land), [easel, whole, below, land])
-=======
     box: joined(picture.box ?? boxOfMarks(below), under),
   }), [picture, below, under, project, storey, tool])
-  useEffect(() => easel.show(whole, below), [easel, whole, below])
->>>>>>> theirs
+  const land = useMemo(() => signsOn(project, storey ?? ''), [project, storey])
+  useEffect(() => easel.show(whole, below, land), [easel, whole, below, land])
   return null
 }
 

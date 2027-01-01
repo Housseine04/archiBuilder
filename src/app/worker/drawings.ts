@@ -71,13 +71,9 @@ export function createDrawings(shapes: () => ReadonlyMap<Id, Shape>) {
         const page = picturePage(project, { title, notes, ...(await jpegOf(image)) })
         if (page) pages.push(page)
       }
-<<<<<<< ours
-      const title = drawings.length + pictures.length > 1 ? `${project.settings.titleBlock?.project} - Dossier` : undefined
-      return { pdf: pages.length > 0 ? await pagesPdf(pages, title) : null, left: all.filter((page): page is NotYet => 'missing' in page) }
-=======
       pages.push(...croquis)
-      return { pdf: pages.length > 0 ? await pagesPdf(pages) : null, left: all.filter((page): page is NotYet => 'missing' in page) }
->>>>>>> theirs
+      const title = drawings.length + pictures.length + croquis.length > 1 ? `${project.settings.titleBlock?.project} - Dossier` : undefined
+      return { pdf: pages.length > 0 ? await pagesPdf(pages, title) : null, left: all.filter((page): page is NotYet => 'missing' in page) }
     },
   }
 }

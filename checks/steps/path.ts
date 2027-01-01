@@ -2,13 +2,13 @@ import { button, dialog, fileFrom, panel, press, pressButton, see, shown } from 
 import { board, goTo, planFrom } from '../board.ts'
 import type { Account } from '../credential.ts'
 import { placeOf, tip, type Spot } from '../hands.ts'
+import { closePanel, fill, openPanel } from '../house.ts'
 import { HOUSE, onPlan, paperFiles, PLAN, planLines, WIDTH_LINE, type Seen } from '../paper.ts'
 import { readPdf, readSvg, widthUnder } from '../ruler.ts'
 import { metres, millimetres, must, until, type BrowserStep } from '../step.ts'
 import { visit, type Visitor } from '../visitor.ts'
 import { isIn } from '../walker.ts'
 import { askOnline, clean, MARK, PATIENCE, pressIn, signIn } from './account.ts'
-import { closePanel, fill, openPanel } from './drawing.ts'
 
 /** A set with its 3D views, drawn by a processor. */
 const SET_PATIENCE = 150_000

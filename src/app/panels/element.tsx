@@ -18,12 +18,9 @@ import { Fold } from '../parts/fold'
 import { useRefusal } from '../parts/refusal'
 import { SelectField } from '../parts/select-field'
 import { TextField } from '../parts/text-field'
-<<<<<<< ours
-import { RoofPanel } from '../roofs/roof-panel'
-=======
 import { PeopleFields } from '../people/item-fields'
+import { RoofPanel } from '../roofs/roof-panel'
 import { Sources } from '../sheets/sources'
->>>>>>> theirs
 import { titleOf } from '../titles'
 import { assemblyPage } from './assembly'
 import { common, setAll, type Some } from './common'
@@ -67,7 +64,8 @@ export function ElementPanel({ elements }: { elements: Some<Element> }) {
   const values = sharedValues(elements).filter(({ at }) => !ELSEWHERE.includes(String(at[0]))).sort((a, b) => rank(a.at[0]) - rank(b.at[0]))
   /** A sill is kept from the foot of its wall, which can be under the floor. */
   const isFromFoot = openings?.some((opening) => !standsOnLevel(project, opening))
-  const labelOf = (at: Field) => (at[0] === 'sill' && isFromFoot ? 'Allège au-dessus du pied du mur' : LABELS[`${element.type} ${at[0]}`] ?? capital(fieldName(at)))
+  const sill = openings?.every(({ kind }) => kind === 'door') ? 'Seuil' : 'Allège'
+  const labelOf = (at: Field) => (at[0] === 'sill' ? `${sill}${isFromFoot ? ' au-dessus du pied du mur' : ''}` : LABELS[`${element.type} ${at[0]}`] ?? capital(fieldName(at)))
   const detail = { project, run, onOpen: (value: OpenedValue) => open({ title: () => value.label, view: <SharePage {...value} /> }) }
   return (
     <>
@@ -79,21 +77,13 @@ export function ElementPanel({ elements }: { elements: Some<Element> }) {
       {isOne && !roof && stage.incomplete(element.id).map((text) => <p key={text} className="incomplete">{typeset(text)}</p>)}
       {openings && <OpeningFields openings={openings} />}
       {rooms && <RoomFields rooms={rooms} />}
-<<<<<<< ours
-      {items && <ItemFields items={items} />}
+      {items && (items.every(({ model }) => isPerson(model)) ? <PeopleFields items={items} /> : <ItemFields items={items} />)}
       {!roof && elements.every((one) => 'assembly' in one) && <MadeOf elements={elements as Parameters<typeof MadeOf>[0]['elements']} />}
       {railings && <RailingFields railings={railings} />}
       {values.length > 0 && <section>{values.map(({ at, rule }) => <ParamField key={at.join('.')} places={placesOf(elements)} field={at} rule={rule} label={labelOf(at)} />)}</section>}
       {openings && <OpeningDetails {...detail} elements={openings} />}
       {walls && <WallDetails {...detail} elements={walls} />}
       {footings && <FootingDetails {...detail} elements={footings} />}
-=======
-      {items && (items.every(({ model }) => isPerson(model)) ? <PeopleFields items={items} /> : <ItemFields items={items} />)}
-      {elements.every((one) => 'assembly' in one) && <MadeOf elements={elements as Parameters<typeof MadeOf>[0]['elements']} />}
-      {railings && <RailingFields railings={railings as Parameters<typeof RailingFields>[0]['railings']} />}
-      {values.length > 0 && <section>{values.map(({ at, rule }) => <ParamField key={at.join('.')} places={placesOf(elements)} field={at} rule={rule} label={(openings?.every(({ kind }) => kind === 'door') && at[0] === 'sill' ? 'Seuil' : LABELS[`${element.type} ${at[0]}`]) ?? capital(fieldName(at))} />)}</section>}
-      {isOne && element.type === 'roof' && <RoofFields roof={element} />}
->>>>>>> theirs
       {stairs && <StairFields stairs={stairs} />}
       {stairs && <StairDetails {...detail} elements={stairs} />}
       {railings && <RailingStair {...detail} elements={railings} />}

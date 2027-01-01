@@ -108,16 +108,16 @@ test('the date of a project is written as one says it', () => {
 })
 
 test('a file that is too heavy is not called the file of something else', async () => {
-  const shelf = await device().tab()
-  const heavy = { size: 101 * 1024 * 1024, text: () => Promise.reject(new Error('Never read')) } as unknown as File
-  expect(await openFile(shelf, heavy)).toBe('Ce fichier est trop lourd : un projet archiBuilder pèse moins de 100 Mo.')
-  const lost = { size: 10, text: () => Promise.reject(new Error('Gone')) } as unknown as File
-  expect(await openFile(shelf, lost)).toBe("Ce fichier n'a pas pu être lu. Choisissez-le à nouveau.")
+  const line = { text: () => Promise.reject(new Error('Never read')), arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) }
+  const heavy = { ...line, size: 101 * 1024 * 1024, slice: () => line } as unknown as File
+  expect(await readFile(heavy)).toBe('Ce fichier est trop lourd : un projet archiBuilder pèse moins de 100 Mo.')
+  const lost = { size: 10, slice: () => ({ arrayBuffer: () => Promise.reject(new Error('Gone')) }) } as unknown as File
+  expect(await readFile(lost)).toBe("Ce fichier n'a pas pu être lu. Choisissez-le à nouveau.")
 })
 
-test('a copy that another program put on several lines is one of ours, whole or cut short', () => {
+test('a copy that another program put on several lines is one of ours, whole or cut short', async () => {
   const lines = JSON.stringify(JSON.parse(text(villa())), null, 2)
-  expect(typeof readCopy(lines)).toBe('object')
+  expect(await readFile(new File([lines], 'copie.archibuilder'))).toEqual({ project: villa(), views: [] })
   expect(readCopy(lines.slice(0, 5000))).toBe(DAMAGED)
 })
 

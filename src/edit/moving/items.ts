@@ -1,15 +1,9 @@
 import type { Item, Point, Wall } from '../../core/types'
 import { clean } from '../../core/values'
-<<<<<<< ours
-import { ANGLE, BACKED, FACING, FAR, FINEST } from '../limits'
+import { personOf, seatsAround } from '../../library'
+import { ANGLE, BACKED, FACING, FAR, FINEST, SEATED } from '../limits'
 import { alongTo, angleOf, cleaned, dot, from as going, gap, leftOf, middleOf, minus, nearest, nearestOn, ofAngle, plus, rounded, times, towards, wholeTurn } from '../plane'
 import { footprint, isNear, placeOf, sidesOfWall, type Edge, type Scene } from '../scene'
-=======
-import { personOf, seatsAround } from '../../library'
-import { ANGLE, BACKED, FAR, FINEST, SEATED } from '../limits'
-import { angleOf, cleaned, cross, dot, from as going, gap, minus, nearest, nearestOn, ofAngle, plus, rounded, times, towards, wholeTurn } from '../plane'
-import { footprint, isNear, type Edge, type Scene } from '../scene'
->>>>>>> theirs
 import { onGrid, stepOf } from '../snap'
 import type { Touch } from '../types'
 

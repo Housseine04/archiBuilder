@@ -8,6 +8,7 @@ import { arrange, beside, countOf, following, partOf } from '../src/app/answers/
 import { placer, placeText } from '../src/app/answers/places'
 import type { Command, Project, Question } from '../src/core'
 import { analyse } from '../src/project'
+import { sampleVilla } from '../src/samples/villa'
 import { landOf, quiet } from './answers-sample'
 import { add, after, building as bare, given, set, unknown } from './core-sample'
 import { between, disputed, edge, face, height, length, shown } from './disputed-building'
@@ -147,19 +148,22 @@ const screen = (project: Project) => {
 describe('the list', () => {
   test('counts in large only what blocks a drawing', () => {
     const text = screen(after(quiet(), [set('window0', ['sill'], unknown), set('door0', ['width'], shown(0.9, 0.83)), height('h', 3.2, 'L2', 'L3')]))
-    expect(text).toContain("|1|question bloque un dessin ou la 3D.|Les 2 autres sont des choix, sans urgence.|")
+    expect(text).toContain("|1|question bloque un dessin ou la 3D.|Les 3 autres sont des choix, sans urgence.|")
     expect(text).toContain("|RDC · Façade sud|Hauteur d'allège de la fenêtre « F0 »|à donner|")
     expect(text).toContain('|RDC · Chambre|Largeur de la porte « P0 »|0,83 m ou 0,90 m|')
     expect(text).toContain('|Répondre une à une|')
   })
 
-  test('says that nothing is left', () => {
-    expect(screen(building(1))).toMatch(/^\|Aucune question\.\|$/)
+  test('says what the drawings at scale wait for, and then that nothing is left', () => {
+    expect(screen(building(1))).toMatch(/\|Il reste un choix, sans urgence\.\|À choisir\|1\|Comment présenter les dessins à l'échelle \?\|.*\|Compléter les réglages\|$/)
+    const { sheetFormat, titleBlock, scales, planCut } = sampleVilla().settings
+    const ready = after(building(1), Object.entries({ sheetFormat, titleBlock, scales, planCut }).map(([field, to]): Command => ({ do: 'settings', field: [field], to })))
+    expect(screen(ready)).toMatch(/^\|Aucune question\.\|$/)
   })
 
   test('asks how the areas are measured, as long as the rooms have none for this reason', () => {
     const project = bare(1)
-    expect(screen(project)).toContain('|Il reste un choix, sans urgence.|À choisir|1|Surfaces|Mesure des surfaces|à choisir|')
+    expect(screen(project)).toContain('|Il reste 2 choix, sans urgence.|À choisir|2|Surfaces|Mesure des surfaces|à choisir|')
     const [question, ...others] = analyse(project).questions
     expect(others).toEqual([])
     expect(question).toMatchObject({ text: 'Entre quelles faces des murs les surfaces des pièces sont-elles mesurées ?', kind: 'choice', candidates: [{ value: 1, label: 'Aux faces finies' }, { value: 2, label: 'Au gros œuvre' }] })
@@ -180,7 +184,7 @@ describe('the list', () => {
     // 2 places and 3 × 3 sizes on each of 15 storeys: 165.
     expect(questions).toHaveLength(165)
     const text = screen(project)
-    expect(text).toContain('|30|questions bloquent un dessin ou la 3D.|Les 135 autres sont des choix, sans urgence.|')
+    expect(text).toContain('|30|questions bloquent un dessin ou la 3D.|Les 136 autres sont des choix, sans urgence.|')
     expect(text).toContain('|Pour dessiner|30|RDC|2|R+1|2|')
     expect(text).not.toContain('« H0.0 »')
   }, 30_000)

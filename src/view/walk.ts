@@ -15,29 +15,22 @@ const DEVIATIONS = [0, 20, -20, 40, -40, 60, -60, 80, -80].map((angle) => (angle
 
 export type Floor = ReturnType<typeof createFloor>
 
-<<<<<<< ours
+/** What is around the building where the land has no volume: the height of the ground, null where there is none, and what one bumps into at a place. */
+export interface Outside {
+  ground(x: number, y: number): number | null
+  obstacles(x: number, y: number): Iterable<Pick<Solid, 'box' | 'body'>>
+}
+
 /**
- * The building and the land as a visitor meets them: what one stands on, and what one bumps into. Without `land`, the ground is flat and
- * goes on everywhere.
+ * The building and the land as a visitor meets them: what one stands on, and what one bumps into. Without anything around it, the ground
+ * is flat and goes on everywhere.
  */
-export function createFloor(building: () => Iterable<Solid>, land: () => readonly Solid[] = () => []) {
+export function createFloor(building: () => Iterable<Solid>, land: () => readonly Solid[] = () => [], outside: Partial<Outside> = {}) {
+  const { ground = () => (land().length === 0 ? GROUND : null), obstacles = () => [] } = outside
   const solids = function* () {
     yield* building()
     yield* land()
   }
-  const isFlat = () => land().length === 0
-=======
-/** What is around the building: the height of the ground, and what one bumps into at a place. */
-export interface Outside {
-  ground(x: number, y: number): number
-  obstacles(x: number, y: number): Iterable<Pick<Solid, 'box' | 'body'>>
-}
-
-const FLAT: Outside = { ground: () => GROUND, obstacles: () => [] }
-
-/** The building as a visitor meets it: what one stands on, and what one bumps into. */
-export function createFloor(solids: () => Iterable<Solid>, { ground, obstacles } = FLAT) {
->>>>>>> theirs
   const from = new Vector3()
   const down = new Vector3(0, 0, -1)
   const slab = new Box3()
@@ -47,21 +40,14 @@ export function createFloor(solids: () => Iterable<Solid>, { ground, obstacles }
   function floorAt(x: number, y: number, z: number, reach: number = VISITOR.step): number | null {
     from.set(x, y, z + reach)
     const hit = firstHit(solids(), from, down, { far: 2 * reach, index: 'body', side: FrontSide })
-<<<<<<< ours
-    if (hit && (hit.point.z >= GROUND || !isFlat())) return hit.normal.z > 0.6 ? hit.point.z : null
-    return isFlat() && Math.abs(GROUND - z) <= reach ? GROUND : null
+    const earth = ground(x, y)
+    if (hit && (earth === null || hit.point.z >= earth)) return hit.normal.z > 0.6 ? hit.point.z : null
+    return earth !== null && Math.abs(earth - z) <= reach ? earth : null
   }
 
   /** The ground outside, whatever stands over it. */
-  function groundAt(x: number, y: number): number | null {
-    if (isFlat()) return GROUND
-    return firstHit(land(), from.set(x, y, HIGH), down, { index: 'body', side: FrontSide })?.point.z ?? null
-=======
-    const earth = ground(x, y)
-    if (hit && hit.point.z >= earth) return hit.normal.z > 0.6 ? hit.point.z : null
-    return Math.abs(earth - z) <= reach ? earth : null
->>>>>>> theirs
-  }
+  const groundAt = (x: number, y: number): number | null =>
+    ground(x, y) ?? firstHit(land(), from.set(x, y, HIGH), down, { index: 'body', side: FrontSide })?.point.z ?? null
 
   /** Moves a standing visitor out of what is too near. Returns null when there is no room. `room` is wanted around the shoulders. */
   function pushOut(x: number, y: number, z: number, room = 0): [number, number] | null {
@@ -160,12 +146,8 @@ export function createFloor(solids: () => Iterable<Solid>, { ground, obstacles }
     lastPlace([x, y]: Spot3, end: Spot3): Spot3 {
       const [dx, dy] = [end[0] - x, end[1] - y]
       for (let part = 1; part > 0; part -= 0.02) {
-<<<<<<< ours
         const spot = [x + dx * part, y + dy * part] as const
         if (away(...spot) <= VISITOR.roam) return part === 1 ? end : [...spot, groundAt(...spot) ?? end[2]]
-=======
-        if (away(x + dx * part, y + dy * part) <= VISITOR.roam) return part === 1 ? end : [x + dx * part, y + dy * part, ground(x + dx * part, y + dy * part)]
->>>>>>> theirs
       }
       return end
     },

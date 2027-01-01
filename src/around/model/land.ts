@@ -14,15 +14,17 @@ export type Obstacle = Pick<Solid, 'box' | 'body'>
 export interface Land {
   /** The height of the ground at a place, from level 0.00. */
   ground(x: number, y: number): number
+  /** Whether the building stands at a place. */
+  isBuilt(x: number, y: number): boolean
   /** The neighbours near a place. None inside the building: a map that is a little wrong would put their walls in its rooms. */
   obstacles(x: number, y: number): readonly Obstacle[]
 }
 
-/** The relief is right to a few decimetres: over this distance from the building, it comes to its floor, so that no door is ever closed by it. */
+/** The maps are right to a few decimetres: over this distance from the building, they come to its floor, so that no door is ever closed by them. */
 const EASE = 2
 
 export function landOf(model: AroundModel): Land {
-  const { footprint } = model
+  const { footprint, land } = model
   const limits = boxOf(footprint.length > 0 ? footprint.flatMap(({ outer }) => outer) : [[0, 0]])
   const outside = (x: number, y: number) => Math.hypot(Math.max(limits.minX - x, 0, x - limits.maxX), Math.max(limits.minY - y, 0, y - limits.maxY))
   const isInside = (x: number, y: number) => outside(x, y) === 0 && footprint.some((part) => contains(part, [x, y]))
@@ -34,11 +36,12 @@ export function landOf(model: AroundModel): Land {
   return {
     ground(x, y) {
       const height = groundUnder(model, x, y)
-      if (footprint.length === 0 || outside(x, y) >= EASE) return height
+      if (footprint.length === 0 || outside(x, y) >= EASE || (land && contains(land.outline, [x, y]))) return height
       if (isInside(x, y)) return GROUND
       const share = Math.min(1, Math.min(...footprint.map(({ outer }) => gapToRing(outer, x, y))) / EASE)
       return GROUND + (height - GROUND) * share * share * (3 - 2 * share)
     },
+    isBuilt: isInside,
     obstacles: (x, y) => (isInside(x, y) ? [] : (obstacles ??= find())),
   }
 }

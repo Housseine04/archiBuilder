@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest'
 import { WorkshopContext, type Workshop } from '../src/app/context'
 import { BenchContext, type Bench } from '../src/app/draft/bench'
 import { ChoiceBar } from '../src/app/draft/choices'
+import { NavigationContext, type Navigation } from '../src/app/navigation'
 import { ElementPanel } from '../src/app/panels/element'
 import { PanelContext, type PanelActions } from '../src/app/panels/pages'
 import { groupsOf } from '../src/app/plans/sheets'
@@ -41,7 +42,7 @@ describe('the plan of the roofs', () => {
 
 describe('the panel of a roof', () => {
   const panel = (project: Project, id: Id) => written(renderToStaticMarkup(
-    createElement(WorkshopContext, { value: workshopOf(project) }, createElement(PanelContext, { value: {} as PanelActions }, createElement(ElementPanel, { elements: [project.elements[id] as Element] }))),
+    createElement(WorkshopContext, { value: workshopOf(project) }, createElement(NavigationContext, { value: {} as Navigation }, createElement(PanelContext, { value: {} as PanelActions }, createElement(ElementPanel, { elements: [project.elements[id] as Element] })))),
   ))
 
   test('has its form, its sides, its openings and its edges, and each value once', () => {

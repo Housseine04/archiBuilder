@@ -36,29 +36,13 @@ export function notesOn(project: Project, sheet: Id): Note[] {
   }
 
   function collect(found: Inspection, name: string, placeOf: (field: Field) => Note['place']) {
-    for (const { field, origin, text, isArea } of readingsOf(found)) {
+    for (const { field, of, origin, text, isArea } of readingsOf(found)) {
       // A shape that was seen has no figure.
-<<<<<<< ours
-      const { value } = data as { value?: number }
-      if (!origin || value === undefined) continue
-      const isArea = field.at(-1) === 'printedArea'
-      // What else was found for a value is kept inside it.
-      const inside = field.indexOf('candidates')
-      const of = inside < 0 ? field : field.slice(0, inside)
-      const rule = values.find(({ at }) => at.join() === of.join())?.rule
-      const place = placeOf(field)
-      notes.push({
-        id: [place.in, 'id' in place ? place.id : '', ...field].join('/'), kind: isArea ? 'area' : 'value', at: origin.at ? [origin.at] : null,
-        text: isArea ? squareMetres(value) : rule === 'direction' || rule === 'slope' ? `${decimal(value)}°` : rule === 'count' ? String(value) : metres(value),
-        about: isArea ? name : place.in === 'settings' ? 'Direction du nord' : `${name}, ${fieldName(of)}`,
-        isMeasured: origin.kind === 'measured', place,
-=======
       if (origin.sheet !== sheet || text === null) continue
       const place = placeOf(field)
       notes.push({
         id: [place.in, 'id' in place ? place.id : '', ...field].join('/'), kind: isArea ? 'area' : 'value', at: origin.at ? [origin.at] : null, text,
-        about: isArea ? name : place.in === 'settings' ? 'Direction du nord' : `${name}, ${fieldName(field)}`, isMeasured: origin.kind === 'measured', place,
->>>>>>> theirs
+        about: isArea ? name : place.in === 'settings' ? 'Direction du nord' : `${name}, ${fieldName(of)}`, isMeasured: origin.kind === 'measured', place,
       })
     }
   }
@@ -73,16 +57,19 @@ export function notesOn(project: Project, sheet: Id): Note[] {
 
 type FromSheet = Extract<Origin, { sheet: Id }>
 
-/** Each claim of an entry that came from a sheet. Without text, its shape or its name was seen there. */
-function readingsOf({ claims, values }: Inspection): Array<{ field: Field; origin: FromSheet; text: string | null; isArea: boolean }> {
+/** Each claim of an entry that came from a sheet, with the value that it is `of`. Without text, its shape or its name was seen there. */
+function readingsOf({ claims, values }: Inspection): Array<{ field: Field; of: Field; origin: FromSheet; text: string | null; isArea: boolean }> {
   return claims.flatMap(({ at: field, data }) => {
     const { origin, value } = data as { origin?: Origin; value?: number }
     if (!origin || !('sheet' in origin)) return []
     const isArea = field.at(-1) === 'printedArea'
-    const rule = values.find(({ at }) => at === field)?.rule
+    // What else was found for a value is kept inside it.
+    const inside = field.indexOf('candidates')
+    const of = inside < 0 ? field : field.slice(0, inside)
+    const rule = values.find(({ at }) => at.join() === of.join())?.rule
     const text = value === undefined ? null
       : isArea ? squareMetres(value) : rule === 'direction' || rule === 'slope' ? `${decimal(value)}°` : rule === 'count' ? String(value) : metres(value)
-    return [{ field, origin, text, isArea }]
+    return [{ field, of, origin, text, isArea }]
   })
 }
 
@@ -102,9 +89,9 @@ export function sourcesOf(project: Project, place: Place & { field?: Field }): S
   const entry = find<{ id: Id }>(project[place.in], place.id)
   if (!entry) return []
   const sources = new Map<string, Source>()
-  for (const { field, origin, text, isArea } of readingsOf(contentsOf(place.in, entry))) {
-    if (place.field && place.field.join('/') !== field.join('/')) continue
-    const what = text === null ? 'forme' : `${isArea ? 'surface écrite' : fieldName(field)} ${text}`
+  for (const { of, origin, text, isArea } of readingsOf(contentsOf(place.in, entry))) {
+    if (place.field && place.field.join('/') !== of.join('/')) continue
+    const what = text === null ? 'forme' : `${isArea ? 'surface écrite' : fieldName(of)} ${text}`
     const key = `${origin.sheet} ${origin.at}`
     const before = sources.get(key)
     sources.set(key, { sheet: origin.sheet, at: origin.at ?? null, text: before ? `${before.text}, ${what}` : capital(what) })

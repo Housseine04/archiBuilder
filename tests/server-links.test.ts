@@ -4,8 +4,10 @@ import type { Link, NewLink, Problem, Shared, Shows } from '../src/online/types'
 import { analyse, apply, type Command, type Origin, type Project, type Value } from '../src/project'
 import { incompleteVilla, sampleVilla } from '../src/samples/villa'
 import { planDrawing } from '../src/draw'
+import { landOf } from '../src/draw/land'
 import { isPerson, people } from '../src/library/people'
 import { createBrowser, DAY, put, signedIn, type Browser } from './server-kit'
+import { wholeHouse } from './whole-house'
 
 const ALL: Shows = { storeys: null, furniture: true, people: true, finishes: true, surroundings: true, rooms: true, sections: true, elevations: true, views: true }
 const link = (browser: Browser, project: string, shows: Partial<Shows> = {}, ends: number | null = null, id: string = crypto.randomUUID()) =>
@@ -186,6 +188,47 @@ test('the surroundings tell where the building is: they only go with a link that
   expect((await shown(true)).around).toMatchObject({ extract: around.extract, credits: around.credits, zero: { value: 21 } })
   // The address in words is never sent, whatever the picture of the street shows.
   expect((await shown(true)).location).toBeNull()
+})
+
+test('a house with roofs, a stair with a railing and a land has the same areas and the same ground', async () => {
+  const { iPad } = await signedIn()
+  const house = wholeHouse()
+  const project = await put(iPad, house)
+  const shown = async (shows: Partial<Shows>) => (await seen(iPad, (await link(iPad, project, { surroundings: false, ...shows })).token)).project
+  const areas = (one: Project) => [...analyse(one).rooms].map(([id, { area }]) => [one.elements[id]!.name, area])
+
+  const whole = await shown({})
+  expect(areas(whole)).toEqual(areas(house))
+  const terrainOf = (one: Project) => {
+    const { walls, ...terrain } = landOf(one).land!.terrain
+    return { ...terrain, walls: walls.map(({ dig, ...wall }) => wall) }
+  }
+  expect(terrainOf(whole)).toEqual(terrainOf(house))
+  expect(apply(whole, [{ do: 'rename', name: 'Essai' }], 'architect').ok).toBe(true)
+  // Nothing says what the architect called the parts of her land.
+  const { marks, digs } = house.settings.ground!
+  for (const { id } of [...marks, ...digs]) expect(JSON.stringify(whole), id).not.toContain(`"${id}"`)
+
+  const inside = await shown({ sections: false, elevations: false })
+  expect(inside.settings).not.toHaveProperty('ground')
+  expect(areas(inside)).toEqual(areas(house))
+})
+
+test('heights above the sea stay with the architect, unless the surroundings are shown', async () => {
+  const { iPad } = await signedIn()
+  const given = (value: number): Value => ({ status: 'confirmed', value, origin: { kind: 'architect' } })
+  const ground = (above: 'zero' | 'sea', height: number) => ({
+    outline: { points: [[-20, -20], [40, -20], [40, 40], [-20, 40]] }, digs: [], zero: given(123.5),
+    marks: [{ id: 'street', name: 'Rue SECRET', kind: 'point', at: [-10, -10], height: { above, value: given(height) } }],
+  })
+  const villa = apply(sampleVilla(), [{ do: 'settings', field: ['ground'], to: ground('sea', 123) }], 'architect')
+  if (!villa.ok) throw new Error(villa.reason)
+  const project = await put(iPad, villa.project)
+  const land = async (surroundings: boolean) => (await seen(iPad, (await link(iPad, project, { surroundings })).token)).project.settings.ground!
+  const hidden = await land(false)
+  expect(JSON.stringify(hidden)).not.toMatch(/12\d|SECRET|street/)
+  expect(hidden.marks).toMatchObject([{ height: { above: 'zero', value: { value: -0.5 } } }])
+  expect(await land(true)).toMatchObject({ zero: { value: 123.5 }, marks: [{ height: { above: 'sea', value: { value: 123 } } }] })
 })
 
 test('a link asked for twice, because the first answer was lost, is one link', async () => {

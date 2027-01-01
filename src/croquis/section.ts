@@ -3,7 +3,6 @@ import { crossSection } from '../draw/cross-section'
 import { fits } from '../draw/place'
 import { signed } from '../draw/plan-rooms'
 import { region } from '../draw/region'
-import { groundIn } from '../draw/section'
 import { cavities, crossed, viewOf } from '../draw/section-plane'
 import type { Spot } from '../draw/types'
 import { boxOf as boxAround, contains, type Polygon } from '../plan/polygon'
@@ -114,13 +113,8 @@ export function sectionSketch(subject: Subject): Sketch {
   for (const polygon of [...poche, ...earth.walls]) pad.fill(placed(polygon))
   for (const body of bodies.filter((one) => !solid.includes(one))) for (const { outer } of crossSection(body)) pad.path(outer.map(onPaper), 'thin', { isClosed: true })
   for (const { name, at } of names) write(pad, [name], at, { size: NAME, align: 'centre' })
-<<<<<<< ours
-  if (!choices.hides?.includes('people')) {
-    for (const [i, { from, to, level }] of widest(rooms.filter(({ isVoid }) => !isVoid)).entries()) person(pad, onPaper([from + (to - from) * (i % 2 ? 0.28 : 0.7), level]), scale, i % 2 ? 1 : -1)
-=======
   if (choices.people) {
-    for (const [i, { from, to, level }] of widest(rooms).entries()) person(pad, onPaper([from + (to - from) * (i % 2 ? 0.28 : 0.7), level]), scale, i % 2 ? 1 : -1)
->>>>>>> theirs
+    for (const [i, { from, to, level }] of widest(rooms.filter(({ isVoid }) => !isVoid)).entries()) person(pad, onPaper([from + (to - from) * (i % 2 ? 0.28 : 0.7), level]), scale, i % 2 ? 1 : -1)
   }
   levels(pad, subject, onPaper([right, 0])[0] + 9, onPaper)
 
@@ -130,11 +124,7 @@ export function sectionSketch(subject: Subject): Sketch {
     if (!mark) continue
     sunMark(pad, mark, 3)
     const text = `${DAYS[day].name}, midi : ${Math.round(at.altitude)}°`
-<<<<<<< ours
     facts.push({ id: `sun.${day}`, text, on: {}, spot: null, under: besideSun(mark, writtenWidth(text, 2.9), beams.some((beam) => beam.sun[0] < 0), [onPaper([left, 0])[0], onPaper([right, 0])[0]]) })
-=======
-    facts.push({ id: `sun.${day}`, text, on: {}, spot: null, under: besideSun(mark, writtenWidth(text, 2.9), beams.some((beam) => beam.sun[0] < 0)) })
->>>>>>> theirs
     const deepest = Math.max(0, ...beams.map(({ depth }) => depth))
     if (day === 'winter' && deepest > 0) facts.push({ id: 'depth', text: `À midi le ${DAYS[day].name}, le soleil entre de ${deepest.toFixed(1).replace('.', ',')} m`, on: {}, spot: null })
   }
@@ -178,128 +168,6 @@ function sectionFor({ project, choices, bays, sun, volumes }: Subject): Cut | nu
 
 const along = ([x, y]: Point, [dx, dy]: Point) => Math.abs(x * dx + y * dy)
 
-<<<<<<< ours
-=======
-/** The sun that comes in through one window. */
-interface Beam {
-  /** The highest and the lowest ray, from the window to where they stop, in metres of the section. */
-  rays: [Point, Point][]
-  /** What is lit in the room. */
-  lit: Polygon[]
-  /** How far from the window the sun reaches. */
-  depth: number
-  /** Towards the sun, in the plane of the section. */
-  sun: Point
-}
-
-function beamsOf({ bays }: Subject, section: SectionLine, { towards }: SunAt, poche: readonly Polygon[]): Beam[] {
-  const view = viewOf(section)
-  const sun: Point = [towards[0] * view.right[0] + towards[1] * view.right[1], towards[2]]
-  if (Math.abs(sun[0]) < 0.1 || sun[1] <= 0) return []
-  const sides = poche.flatMap(({ outer, holes }) => [outer, ...holes]).flatMap((ring) => ring.map((a, i) => [a, ring[(i + 1) % ring.length]!] as const))
-  return bays.flatMap((bay: Bay): Beam[] => {
-    const facing = bay.out[0] * view.right[0] + bay.out[1] * view.right[1]
-    const [span] = crossed(section, view, bay.polygon)
-    if (!bay.isGlazed || !span || Math.abs(facing) < 0.5 || facing * sun[0] <= 0) return []
-    const [outside, inside] = facing > 0 ? [Math.max(...span), Math.min(...span)] : [Math.min(...span), Math.max(...span)]
-    // The sun has to pass the outer edge of the wall and the inner one.
-    const clear = (v: number) => {
-      const start: Point = [inside, v]
-      return stop(start, sun, sides) === Infinity
-    }
-    const heights: number[] = []
-    for (let v = bay.low + TRIED / 2; v < bay.high; v += TRIED) if (clear(v)) heights.push(v)
-    if (heights.length === 0) return []
-    const [low, high] = [heights[0]! - TRIED / 2, heights.at(-1)! + TRIED / 2]
-    const down: Point = [-sun[0], -sun[1]]
-    const at = (v: number, t: number): Point => [inside + down[0] * t, v + down[1] * t]
-    const reach = (v: number) => Math.min(stop([inside, v], down, sides), FAR)
-    const lit: Polygon[] = runsOf(heights).map((run) => ({ holes: [], outer: ordered(tidy([
-      [inside, run[0]!], [inside, run.at(-1)!], ...[...run].reverse().map((v) => at(v, reach(v))),
-    ])) }))
-    const rays = [high, low].map((v, i): [Point, Point] => {
-      const edge = v + (i === 0 ? -1e-3 : 1e-3)
-      return [[outside, v + ((outside - inside) * sun[1]) / sun[0]], at(v, reach(edge))]
-    })
-    return [{ rays, lit, sun, depth: Math.max(...rays.map(([, [u]]) => Math.abs(u - inside))) }]
-  })
-}
-
-/** Heights that follow each other. */
-function runsOf(heights: readonly number[]): number[][] {
-  const runs: number[][] = []
-  for (const v of heights) {
-    const last = runs.at(-1)
-    if (last && v - last.at(-1)! < TRIED * 1.5) last.push(v)
-    else runs.push([v])
-  }
-  return runs.filter((run) => run.length > 1)
-}
-
-/** How far a ray goes before something stops it. */
-function stop([x, y]: Point, [dx, dy]: Point, sides: readonly (readonly [Point, Point])[]): number {
-  let least = Infinity
-  for (const [[ax, ay], [bx, by]] of sides) {
-    const [ex, ey] = [bx - ax, by - ay]
-    const cross = dx * ey - dy * ex
-    if (Math.abs(cross) < 1e-9) continue
-    const t = ((ax - x) * ey - (ay - y) * ex) / cross
-    const s = ((ax - x) * dy - (ay - y) * dx) / cross
-    if (t > 1e-3 && s >= 0 && s <= 1) least = Math.min(least, t)
-  }
-  return least
-}
-
-const ordered = (ring: Point[]): Point[] => {
-  const turn = ring.reduce((sum, [x, y], i) => sum + x * ring[(i + 1) % ring.length]![1] - ring[(i + 1) % ring.length]![0] * y, 0)
-  return turn > 0 ? ring : ring.reverse()
-}
-
-/** Rays of winter are drawn, those of summer are dashed. Both begin in the sky. */
-function drawRays(pad: Pad, beams: readonly Beam[], day: Day, onPaper: (point: Point) => Spot) {
-  const dashes = day === 'summer' ? { dashes: [2.4, 1.4] } : {}
-  for (const { rays, sun } of beams) {
-    for (const [from, to] of rays) {
-      const far: Point = [from[0] + sun[0] * 2.2, from[1] + sun[1] * 2.2]
-      pad.line(onPaper(far), onPaper(to), day === 'winter' ? 'edge' : 'fold', { colour: 'idea', isLoose: false, ...dashes })
-    }
-  }
-}
-
-/** Where the sun is drawn: on the way of the highest beam, as far as the paper allows. */
-function sunPlace(beams: readonly Beam[], { towards }: SunAt, right: Point, onPaper: (point: Point) => Spot): Spot | null {
-  const highest = [...beams].sort((a, b) => b.rays[0]![0][1] - a.rays[0]![0][1])[0]
-  if (!highest) return null
-  const [x, y] = onPaper(highest.rays[0]![0])
-  const [dx, dy] = [towards[0] * right[0] + towards[1] * right[1], towards[2]]
-  const length = Math.hypot(dx, dy)
-  const reach = Math.min(SUN / length, dx < 0 ? (x - 20) / -dx : (FIELD.width - 20 - x) / dx, (FIELD.height - 46 - y) / dy) * length
-  return [x + (dx / length) * reach, y + (dy / length) * reach]
-}
-
-/** Kept from the edges of the field, in millimetres. */
-const EDGE = 11
-
-/** Where the name of a sun begins: on the side from which it comes, where no ray passes, or else below it. */
-function besideSun([x, y]: Spot, wide: number, isLeft: boolean): Spot {
-  const beside = isLeft ? x - 8 - wide : x + 8
-  const last = FIELD.width - EDGE - wide
-  return beside >= EDGE && beside <= last ? [beside, y + 1.5] : [Math.min(Math.max(x - wide / 2, EDGE), last), y - 11]
-}
-
-/** The ground stops at the outer walls, also beside a basement. */
-function earth(pad: Pad, poche: readonly Polygon[], onPaper: (point: Point) => Spot) {
-  const ground = groundIn(poche)
-  if (!ground) return
-  const [[left, y], [right]] = [onPaper([ground[0], 0]), onPaper([ground[1], 0])]
-  for (const [from, to] of [[10, left], [right, FIELD.width - 22]] as const) {
-    if (to - from < 4) continue
-    pad.line([from, y], [to, y], 'cut', { isLoose: false })
-    pad.tone([[[from, y], [to, y], [to - 3, y - EARTH], [from + 5, y - EARTH * 0.8]]], 'ground', { angle: 45, strength: 1.2 })
-  }
-}
-
->>>>>>> theirs
 /** Every level beside the building, with a small triangle that stands on it. */
 function levels(pad: Pad, { storeys, top }: Subject, x: number, onPaper: (point: Point) => Spot) {
   const all = [...new Set(storeys.map(({ level }) => level))].map((level) => ({ level, name: storeys.filter((one) => one.level === level).map(({ storey }) => storey.name).join(' · ') }))

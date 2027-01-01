@@ -168,9 +168,10 @@ describe('fingers only navigate', () => {
     wait(100)
     finger().tap([304, 302])
     draw()
-    // 4 m in 1000 px, with 56 px free on each side: (1000 − 112) / 4 = 222 px for one metre.
-    expect(view().scale).toBeCloseTo(222, 6)
-    near(toPlan(view(), [500, 400]), [2, 0])
+    // 4 m in 1000 px, with 56 px free on the left and 104 px on the right, for the storeys and the zoom: (1000 − 160) / 4 = 210 px for one metre.
+    expect(view().scale).toBeCloseTo(210, 6)
+    // The middle of what is free is at 56 + 840 / 2 = 476 px.
+    near(toPlan(view(), [476, 400]), [2, 0])
   })
 
   test('a finger draws only once it was asked to, and a second one takes the stroke back', () => {

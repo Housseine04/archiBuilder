@@ -1,6 +1,7 @@
 import type { CroquisId, Id, Project } from '../../core/types'
 import type { CroquisSheet, Neighbour } from '../../croquis'
 import type { Page } from '../../draw'
+import { createDigger } from '../../ground/volume'
 import type { Shape } from '../../shapes'
 
 /** What the croquis ask to the worker, and what it answers. */
@@ -18,7 +19,7 @@ export interface CroquisOrder {
 export function createCroquis(project: () => Project, shapes: () => ReadonlyMap<Id, Shape>) {
   /** The same list until it changes: every message brings another copy of it. */
   let beside: readonly Neighbour[] = []
-  const load = async () => (await import('../../croquis')).createStudio(shapes, () => beside)
+  const load = async () => (await import('../../croquis')).createStudio(shapes, await createDigger(), () => beside)
   let studio: ReturnType<typeof load> | null = null
 
   function open(neighbours: readonly Neighbour[]) {

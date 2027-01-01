@@ -41,7 +41,11 @@ export const LIMITS = {
   /** Steps, leaves of a window, storeys. */
   count: 500,
   points: 300,
+  /** Of one stroke of the Pencil. */
+  stroke: 10_000,
   layers: 30,
+  /** Other figures found for one value. */
+  candidates: 50,
   holes: 100,
   /** How far a curved side leaves its chord, where 1 is half a circle. In metres, `size` holds. */
   bulge: 10,
@@ -294,7 +298,7 @@ export const seen = claim(variant('status', {
   confirmed: object({ status: anything, origin }),
 }))
 
-const candidates = list(claim(object({ value: number(), origin, certainty })), 1)
+const candidates = list(claim(object({ value: number(), origin, certainty })), 1, 'il en manque', LIMITS.candidates)
 
 const valueShape = claim(variant('status', {
   unknown: object({ status: anything }, { candidates }),

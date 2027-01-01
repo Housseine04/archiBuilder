@@ -3,12 +3,8 @@ import type { Point, Project, Storey } from '../core/types'
 import { heightOf, known } from '../core/values'
 import { flatten, storeyPlan } from '../plan'
 import { union } from '../plan/arrangement'
-<<<<<<< ours
 import { passingOn } from '../plan/passing'
-import { boxOf, contains, type Polygon } from '../plan/polygon'
-=======
 import { boxOf, contains, type Box, type Polygon } from '../plan/polygon'
->>>>>>> theirs
 import { toProject } from './frame'
 import { isHidden } from './heights'
 import { overlap } from './overlap'

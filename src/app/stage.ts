@@ -119,15 +119,7 @@ export function createStage(desk: Desk, selection: Selection): Stage {
     sendScene()
     viewer?.setShapes(made)
     look()
-<<<<<<< ours
     measure()
-=======
-    // As the 3D view measures it, because a cut is placed from its middle.
-    const extent = joined([...boxes].flatMap(([id, box]) => (box.max[2] > GROUND && !shapes.get(id)!.isPerson ? [box] : [])))
-    const volumes = new Map([...boxes].filter(([id]) => shapes.get(id)!.pieces.length > 0))
-    stands = standsOf(desk.state.get().project, scene!, volumes)
-    state.set({ extent, canVisit: extent !== null && stands.length > 0 })
->>>>>>> theirs
     announce()
   })
 
@@ -138,11 +130,12 @@ export function createStage(desk: Desk, selection: Selection): Stage {
     if (isMade) measure()
   })
 
-  /** Where there is something to see, and where one can stand. */
+  /** Where there is something to see, and where one can stand. People are no part of the building. */
   function measure() {
-    const volumes = new Map([...boxes].filter(([id]) => shapes.get(id)!.pieces.length > 0))
+    const own = [...boxes].filter(([id]) => !shapes.get(id)!.isPerson)
+    const volumes = new Map(own.filter(([id]) => shapes.get(id)!.pieces.length > 0))
     // Flat outlines that wait for a height are no building yet.
-    const extent = volumes.size > 0 ? extentOf([...boxes.values()], land?.foot.low ?? null) : null
+    const extent = volumes.size > 0 ? extentOf(own.map(([, box]) => box), land?.foot.low ?? null) : null
     stands = standsOf(desk.state.get().project, scene!, volumes, (at) => (land ? heightOfLand(land, at) : 0))
     state.set({ extent, canVisit: extent !== null && stands.length > 0 })
   }
@@ -187,11 +180,8 @@ export function createStage(desk: Desk, selection: Selection): Stage {
     })
     viewer.cover(isCovered)
     viewer.setDisplay(state.get().display)
-<<<<<<< ours
     viewer.setLand(land)
-=======
     for (const watcher of watchers) watcher(viewer)
->>>>>>> theirs
     if (!isMade) return
     sent = ''
     sendScene()

@@ -1,10 +1,5 @@
-<<<<<<< ours
 import { arrivesOn } from '../core/stairs'
-import type { Point, Stair } from '../core/types'
-=======
 import type { Id, Point, Stair } from '../core/types'
-import { heightOf } from '../core/values'
->>>>>>> theirs
 import { flatten, pointAt } from '../plan'
 import { area, type Polygon } from '../plan/polygon'
 import { elementsOf } from '../plan/walls'
@@ -31,19 +26,14 @@ export const halfFlightsTo = (subject: Subject, floor: FloorOf): Stair[] => stai
 export const stairsTo = ({ project }: Subject, { storey }: FloorOf): Stair[] =>
   Object.values(project.elements).filter((element): element is Stair => element.type === 'stair' && arrivesOn(project, element, storey))
 
-<<<<<<< ours
-/** How one goes through a storey: from the door, or from the stair by which one comes up or down, to the next stair and to the rooms where one stays. */
-export function waysOn(subject: Subject, floor: FloorOf, doors: readonly Polygon[]): Point[][] {
-=======
 export interface Ways {
   ways: Point[][]
   /** Rooms where no door leads. */
   unreached: Id[]
 }
 
-/** How one goes through a storey: from the door, or from the stair that arrives, to the next stair and to the rooms where one stays. */
+/** How one goes through a storey: from the door, or from the stair by which one comes up or down, to the next stair and to the rooms where one stays. */
 export function waysOn(subject: Subject, floor: FloorOf, doors: readonly Polygon[]): Ways {
->>>>>>> theirs
   const { project } = subject
   const [door] = entrancesOf(subject).filter(({ opening }) => opening.storey === floor.storey.id)
   const [[arrival], [first, second]] = [stairsTo(subject, floor), stairsFrom(subject, floor)]

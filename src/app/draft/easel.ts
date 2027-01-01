@@ -41,14 +41,10 @@ export interface EaselState {
 /** The plan on the screen: what is seen of it, and the hands on it. */
 export interface Easel {
   state: Store<EaselState>
-<<<<<<< ours
   /** `land` is drawn under the storey. Null where there is none. */
   show(picture: Picture, below: readonly Mark[], land: Signs | null): void
-=======
-  show(picture: Picture, below: readonly Mark[]): void
   /** What lies under the plan changed. */
   repaint(): void
->>>>>>> theirs
   aid(change: Partial<Aids>): void
   zoom(factor: number): void
   fit(): void

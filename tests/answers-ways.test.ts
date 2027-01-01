@@ -31,8 +31,8 @@ describe('an answer in its parts', () => {
   test('two candidates stand side by side, with what the maquette shows meanwhile', () => {
     const { question } = only([set('door0', ['width'], shown(0.9, 0.83))])
     expect(cardsOf(question)).toMatchObject([
-      { head: '0,83 m', from: 'écrit sur la feuille « Coupe BB »', isShown: false, sheets: ['section'] },
-      { head: '0,90 m', from: 'écrit sur la feuille « Plan RDC »', isShown: true, sheets: ['plan'] },
+      { head: '0,83 m', from: 'écrit sur la feuille « Coupe BB »', isShown: false },
+      { head: '0,90 m', from: 'écrit sur la feuille « Plan RDC »', isShown: true },
     ])
     // 0,90 − 0,83 = 0,07 m.
     expect(gapText(question.difference!, question.unit)).toBe('7 cm')
@@ -123,7 +123,7 @@ describe('a question as it opens', () => {
     expect(html).not.toContain('checked')
     expect(html).toContain('écart 10 cm')
     expect(html).toMatch(/<button type="submit"[^>]* disabled="">Choisissez une valeur</)
-    for (const text of ['Je ne sais pas', 'Une autre valeur', 'Voir « Plan RDC »', 'Voir « Coupe BB »']) expect(html).toContain(text)
+    for (const text of ['Je ne sais pas', 'Une autre valeur', 'Plan RDC', 'Coupe BB']) expect(html).toContain(text)
   })
 
   test('what nobody knows is an empty entry, without any usual figure', () => {

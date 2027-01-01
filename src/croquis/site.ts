@@ -6,13 +6,9 @@ import { boxOf, ringAround } from './angle'
 import { footprintsOf } from './envelope'
 import { fromAbove, type Place } from './eye'
 import { arrow, bigArrow, northArrow, scaleBar, sunMark } from './figures'
-<<<<<<< ours
-import { write, writtenWidth } from './lettering'
 import type { Land } from './land'
-=======
 import { inLens, seenThrough, type Lens } from './lens'
 import { write, writtenLines, writtenWidth } from './lettering'
->>>>>>> theirs
 import { createPad, type Pad } from './pad'
 import { drawPlot, groundText } from './plot'
 import { placeOf, targetsOf } from './places'
@@ -58,15 +54,9 @@ export function siteSketch(subject: Subject): Sketch {
   const isReal = moment !== undefined && moment.altitude > 12
   const light = isReal ? moment.towards : north === null ? DRAWN : drawnFor(north)
   const reach = (HORIZON * 1.1) / scale
-<<<<<<< ours
-  const scene = sceneOf([...outer, ...neighbours.flatMap((one, i) => standing(one, i, land))], land.within(ringAround({ minX: centre[0], maxX: centre[0], minY: centre[1], maxY: centre[1] }, reach)))
-=======
   const lens: Lens = { middle: centre, radius: (HORIZON - INSIDE) / scale }
   const near = neighbours.filter((one) => reaches(one, lens))
-  const scene = sceneOf([...outer, ...near.flatMap(standing)], [
-    [centre[0] - reach, centre[1] - reach], [centre[0] + reach, centre[1] - reach], [centre[0] + reach, centre[1] + reach], [centre[0] - reach, centre[1] + reach],
-  ])
->>>>>>> theirs
+  const scene = sceneOf([...outer, ...near.flatMap((one, i) => standing(one, i, land))], land.within(ringAround({ minX: centre[0], maxX: centre[0], minY: centre[1], maxY: centre[1] }, reach)))
   const view = scene.seen(fromAbove)
   const fall = (Math.atan2(-light[1], -light[0]) * 180) / Math.PI
   drawView(pad, scene, near.length > 0 ? seenThrough(lens, quiet(view)) : view, { onPaper, sun: light, flat: fall + 90, strength: 0.8 })
@@ -81,7 +71,7 @@ export function siteSketch(subject: Subject): Sketch {
   }
 
   const plot = project.settings.ground?.outline
-  if (plot) drawPlot(pad, subject, { middle: MIDDLE, radius: HORIZON - 2 }, onPaper)
+  if (plot) drawPlot(pad, subject, { middle: MIDDLE, radius: HORIZON - INSIDE }, onPaper)
 
   const facts: Fact[] = []
   if (sun && north !== null) facts.push(...sunPath(pad, sun))
@@ -109,12 +99,8 @@ export function siteSketch(subject: Subject): Sketch {
     })
   }
   if (storeys.length > 0 && print.length > 0) facts.push({ id: 'footprint', text: `Emprise ${Math.round(print.reduce((total, one) => total + area(one), 0))} m²`, on: {}, spot: null })
-<<<<<<< ours
   if (land.terrain && print.length > 0) facts.push({ id: 'ground', text: groundText(print.flatMap(({ outer }) => outer).map(land.heightAt)), on: {}, spot: null })
-  if (moment && light !== DRAWN) facts.push({ id: 'light', text: `Ombres du ${DAYS[SHADOWS.day].name}, ${duration(SHADOWS.hour)} au soleil`, on: {}, spot: null })
-=======
   if (isReal || print.length > 0) facts.push({ id: 'light', text: isReal ? `Ombres du ${DAYS[SHADOWS.day].name}, ${duration(SHADOWS.hour)} au soleil` : 'Ombres de dessin, à 45°', on: {}, spot: null })
->>>>>>> theirs
 
   return {
     pad, facts, targets: targetsOf(subject, view, onPaper).filter(({ spot: [x, y] }) => Math.hypot(x - MIDDLE[0], y - MIDDLE[1]) < HORIZON),
@@ -210,14 +196,10 @@ const BESIDE = 'neighbour-'
 /** A neighbour as an upright volume. Its roof is not known. */
 function standing({ footprint, height }: Neighbour, i: number, land: Land) {
   if (height === null) return []
-<<<<<<< ours
   return footprint.flatMap(({ outer }: Polygon, k) => {
     const low = Math.min(...outer.map(land.heightAt), height) - 1
-    return prism({ outer, holes: [] }, low, height, `neighbour-${i}-${k}`)
+    return prism({ outer, holes: [] }, low, height, `${BESIDE}${i}-${k}`)
   })
-=======
-  return footprint.flatMap(({ outer }: Polygon, k) => prism({ outer, holes: [] }, 0, height, `${BESIDE}${i}-${k}`))
->>>>>>> theirs
 }
 
 const reaches = ({ footprint }: Neighbour, lens: Lens) => footprint.some(({ outer }) => outer.some((to, i) => inLens(lens, outer.at(i - 1)!, to) !== null))

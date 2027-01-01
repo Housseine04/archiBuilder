@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Command, Id, Project, Question, Warning } from '../../core/types'
 import { typeset } from '../number'
+import type { SheetPlace } from '../part'
 import './answers.css'
 import { Asking } from './asking'
 import { kindOfValue } from './candidates'
@@ -23,7 +24,7 @@ interface AnswersProps {
   onUndo(): void
   /** Brings elements in front of the eyes, in the plan or in 3D: those of each question that opens, and those of a warning. */
   onShow(ids: Id[]): void
-  onSheet?: (sheet: Id) => void
+  onSheet?: (place: SheetPlace) => void
   /** Opens what is needed to draw a contour that the sheets do not show whole. */
   onDraw?: (question: Question) => void
 }

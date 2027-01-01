@@ -31,17 +31,12 @@ interface Floor {
   order: number
 }
 
-<<<<<<< ours
-=======
-const UP = new Vector3(0, 0, 1)
-
 type Shown = Pick<Display, 'storey' | 'apart' | 'cut' | 'furniture' | 'people'>
 
 /** What is closed can be cut open. */
 const SOLID = ['body', 'item', 'person'] as const
 const isSolidKind = (kind: Kind): kind is (typeof SOLID)[number] => (SOLID as readonly Kind[]).includes(kind)
 
->>>>>>> theirs
 interface Placed {
   shape: Shape
   floor: Floor
@@ -64,15 +59,11 @@ export function createBuilding(shared: Shared, looks: Looks) {
   let chosen: readonly Id[] = []
   let finishes = new Map<Id, Finish>()
   let storeys: Scene['storeys'] = []
-<<<<<<< ours
-  let shown: Pick<Display, 'storey' | 'apart' | 'cut' | 'furniture'> = { storey: null, apart: 0, cut: null, furniture: true }
+  let shown: Shown = { storey: null, apart: 0, cut: null, furniture: true, people: false }
   /** The land at the foot of the building, or null while nothing is known of the ground. */
   let foot: Land['foot'] | null = null
   /** How much everything is raised so that the storeys in the earth come out of it. */
   let raised = 0
-=======
-  let shown: Shown = { storey: null, apart: 0, cut: null, furniture: true, people: false }
->>>>>>> theirs
   let moving: { from: Map<Floor, number>; since: number } | null = null
 
   // ---------------------------------------------------------------- storeys
@@ -272,14 +263,9 @@ export function createBuilding(shared: Shared, looks: Looks) {
     const floor = isOut() ? foot?.low ?? GROUND : -Infinity
     const low = new Vector3(Infinity, Infinity, Infinity)
     const high = new Vector3(-Infinity, -Infinity, -Infinity)
-<<<<<<< ours
-    for (const { box } of solids.values()) {
-      if (box.isEmpty() || box.max.z <= floor) continue
-=======
     for (const { box, shape } of solids.values()) {
       // Someone who comes or goes does not move the picture.
-      if (shape.isPerson || box.isEmpty() || box.max.z <= GROUND) continue
->>>>>>> theirs
+      if (shape.isPerson || box.isEmpty() || box.max.z <= floor) continue
       low.min(box.min)
       high.max(box.max)
     }
@@ -298,11 +284,7 @@ export function createBuilding(shared: Shared, looks: Looks) {
     for (const solid of solids.values()) {
       const { box, shape } = solid
       const { floor } = placed.get(shape.id)!
-<<<<<<< ours
-      if (box.isEmpty() || (box.max.z <= lowest && !isBuried) || !floor.shown.visible || hides(shape)) continue
-=======
-      if (box.isEmpty() || box.max.z <= GROUND || !floor.shown.visible || hides(shape) || isPutAway(shape)) continue
->>>>>>> theirs
+      if (box.isEmpty() || (box.max.z <= lowest && !isBuried) || !floor.shown.visible || hides(shape) || isPutAway(shape)) continue
       const lift = now ? floor.shown.position.z : floor.goal
       for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) {
         for (const z of [Math.max(box.min.z, lowest), Math.max(box.max.z, lowest)]) found.push([x, y, z + lift])
@@ -376,19 +358,8 @@ export function createBuilding(shared: Shared, looks: Looks) {
     sight(origin: Vector3, direction: Vector3, furniture = true): (solid: Solid) => Sight | null {
       return ({ shape }) => {
         const { floor } = placed.get(shape.id)!
-<<<<<<< ours
-        if (!floor.shown.visible || (shape.type === 'item' && !(furniture && shown.furniture)) || hides(shape)) return null
-        return sightPast(shown.cut && floor.materials.uCut.value, floor.shown.position.z, origin, direction)
-=======
         if (!floor.shown.visible || (shape.type === 'item' && !furniture) || isPutAway(shape) || hides(shape)) return null
-        const lift = floor.shown.position.z
-        if (!shown.cut) return { lift, near: 0, far: Infinity }
-        const { x, y, z, w } = floor.materials.uCut.value
-        const room = w - (origin.x * x + origin.y * y + origin.z * z)
-        const towards = direction.x * x + direction.y * y + direction.z * z
-        if (room >= 0) return { lift, near: 0, far: towards > 0 ? room / towards : Infinity }
-        return towards < 0 ? { lift, near: room / towards, far: Infinity } : null
->>>>>>> theirs
+        return sightPast(shown.cut && floor.materials.uCut.value, floor.shown.position.z, origin, direction)
       }
     },
 

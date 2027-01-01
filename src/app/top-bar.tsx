@@ -19,18 +19,10 @@ export type Tab = Screen | 'visit'
 
 const TABS: Array<{ id: Tab; name: string }> = [...PARTS.flatMap(({ screen }) => screen ?? []), { id: 'draft', name: 'Dessin' }, { id: 'maquette', name: 'Maquette' }, { id: 'visit', name: 'Visite' }, { id: 'plans', name: 'Plans' }]
 
-<<<<<<< ours
-=======
-const TROUBLE = {
-  refused: 'Changements non gardés sur cet appareil',
-  overtaken: 'Projet modifié dans un autre onglet : votre dernier changement est à refaire',
-}
-
 const ENTRIES = PARTS.flatMap(({ entries = [] }) => entries)
 
->>>>>>> theirs
 export function TopBar({ tab, onTab }: { tab: Screen; onTab(tab: Tab): void }) {
-  const { desk, line } = useWorkshop()
+  const { desk } = useWorkshop()
   const canUndo = useDesk((state) => state.canUndo)
   const canRedo = useDesk((state) => state.canRedo)
   const canVisit = useStage((state) => state.picture === 'shown' && state.canVisit)
@@ -62,10 +54,6 @@ export function TopBar({ tab, onTab }: { tab: Screen; onTab(tab: Tab): void }) {
         ))}
       </nav>
       <div className="history">
-<<<<<<< ours
-=======
-        {!line && keeping !== 'kept' && <p className="refusal" role="alert">{TROUBLE[keeping]}</p>}
->>>>>>> theirs
         <button type="button" className="icon-button" aria-label="Annuler" disabled={!canUndo} onClick={desk.undo}><Icon name="undo" /></button>
         <button type="button" className="icon-button" aria-label="Rétablir" disabled={!canRedo} onClick={desk.redo}><Icon name="redo" /></button>
       </div>
@@ -103,13 +91,8 @@ function ProjectMenu() {
         <button type="button" onClick={choose(() => setAsked('settings'))}>Réglages du projet</button>
         {!example && <button type="button" onClick={choose(() => setAsked('rename'))}>Renommer</button>}
         {kept && (
-<<<<<<< ours
-          <button type="button" onClick={choose(() => void saveCopy(shelf, kept))}>
-            <span>Enregistrer une copie{isDue && <small>{uncopiedText(kept)}</small>}</span>
-=======
           <button type="button" onClick={choose(() => (hasPictures(kept.project?.sheets ?? {}) ? setAsked('copy') : void saveCopy(shelf, kept)))}>
-            <span>Enregistrer une copie{isDue && <small>{uncopiedText(kept.uncopied)}</small>}</span>
->>>>>>> theirs
+            <span>Enregistrer une copie{isDue && <small>{uncopiedText(kept)}</small>}</span>
           </button>
         )}
         {line && <button type="button" onClick={choose(() => (hasPictures(desk.state.get().project.sheets) ? setAsked('copy') : void saveCopyOf(desk.state.get())))}>Enregistrer une copie</button>}

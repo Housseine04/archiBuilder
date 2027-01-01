@@ -96,8 +96,8 @@ describe('the section of a tall building with a basement', () => {
     // The façades go on from one storey to the next: nothing in them shows where the ground is.
     const whole = after(tower, ['south', 'north'].flatMap((side) => Array.from({ length: 5 }, (_, i) => set(`${side}${i}`, ['top'], { level: `L${i + 1}` }))))
     const section = croquisOf(withChoices(whole, { section: 'C' }), 'section')
-    // 4 × 3.05 = 12.20 m above the ground in 168 mm: 13 mm for a metre. From one outer face to the other 8.40 m, so 109.2 mm.
-    const [GROUND, scale] = [38, 13]
+    // 5 × 3.05 = 15.25 m, the cellar included, in 168 mm: 10 mm for a metre. From one outer face to the other 8.40 m, so 84 mm.
+    const [GROUND, scale] = [63, 10]
     const strips = section.drawing.flatMap((trace) => (trace.kind === 'fill' ? trace.rings : []))
       .filter((ring) => ring.every(([, y]) => y > GROUND - 10 && y < GROUND + 1)).map((ring) => ring.map(([x]) => x)).map((xs) => [Math.min(...xs), Math.max(...xs)] as const)
     // The ground begins at 10 mm from one side of the sheet and ends at 22 mm from the other one.

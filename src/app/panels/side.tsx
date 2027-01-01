@@ -3,7 +3,9 @@ import type { Element, Id, Project } from '../../core/types'
 import { find } from '../../core/values'
 import { Answers } from '../answers/answers'
 import { toShow } from '../answers/elements'
+import { sheetsAwait } from '../answers/sheets-choice'
 import { useDesk, useSelection, useWorkshop } from '../context'
+import { useNavigation } from '../navigation'
 import { PARTS } from '../part-list'
 import { Icon, type IconName } from '../parts/icons'
 import { assembliesPage } from './assemblies'
@@ -14,11 +16,6 @@ import { ElementPanel, headingOf } from './element'
 import { LandFields } from './land'
 import { PanelContext, type Page, type PanelActions } from './pages'
 import './panels.css'
-<<<<<<< ours
-=======
-import { projectChoices } from './project-choices'
-import { QuestionsPanel } from './questions'
->>>>>>> theirs
 import { SectionFields } from './section'
 import { StoreysPanel } from './storeys'
 import { SunPanel } from './sun'
@@ -26,23 +23,17 @@ import { TablesPanel } from './tables'
 import { ValuesPanel } from './values'
 import { ViewsPanel } from './views'
 
-<<<<<<< ours
-export type PanelId = 'views' | 'storeys' | 'land' | 'cut' | 'sun' | 'display' | 'values' | 'tables' | 'questions'
-
-const PANELS: Array<{ id: PanelId & IconName; name: string }> = [
-  { id: 'views', name: 'Vues' }, { id: 'storeys', name: 'Étages' }, { id: 'land', name: 'Terrain' }, { id: 'cut', name: 'Coupe' }, { id: 'sun', name: 'Soleil' },
-=======
-type OwnPanel = 'views' | 'storeys' | 'cut' | 'sun' | 'display' | 'values' | 'tables' | 'questions'
+type OwnPanel = 'views' | 'storeys' | 'land' | 'cut' | 'sun' | 'display' | 'values' | 'tables' | 'questions'
 export type PanelId = OwnPanel | 'around' | 'people' | 'claude' | 'history'
 
-const OWN: ReadonlyArray<{ id: OwnPanel & IconName; name: string }> = [
-  { id: 'views', name: 'Vues' }, { id: 'storeys', name: 'Étages' }, { id: 'cut', name: 'Coupe' }, { id: 'sun', name: 'Soleil' },
->>>>>>> theirs
-  { id: 'display', name: 'Affichage' }, { id: 'values', name: 'Valeurs' }, { id: 'tables', name: 'Tableaux' }, { id: 'questions', name: 'Questions' },
+const OWN: ReadonlyArray<{ id: Exclude<OwnPanel, 'questions'> & IconName; name: string }> = [
+  { id: 'views', name: 'Vues' }, { id: 'storeys', name: 'Étages' }, { id: 'land', name: 'Terrain' }, { id: 'cut', name: 'Coupe' }, { id: 'sun', name: 'Soleil' },
+  { id: 'display', name: 'Affichage' }, { id: 'values', name: 'Valeurs' }, { id: 'tables', name: 'Tableaux' },
 ]
 const OF_PARTS = PARTS.flatMap(({ panels = [] }) => panels)
+/** The questions come last: on a phone, the last one stays in sight. */
 const PANELS: ReadonlyArray<{ id: PanelId; name: string; icon: IconName }> = [
-  ...OWN.map((panel) => ({ ...panel, icon: panel.id })), ...OF_PARTS.filter(({ isInRail }) => isInRail),
+  ...OWN.map((panel) => ({ ...panel, icon: panel.id })), ...OF_PARTS.filter(({ isInRail }) => isInRail), { id: 'questions', name: 'Questions', icon: 'questions' },
 ]
 
 /** Panels that only change what the maquette shows. */
@@ -59,12 +50,8 @@ interface RailProps {
 
 /** The names of the panels, always in reach of the thumb. */
 export function Rail({ open, hasPicture, both, onOpen }: RailProps) {
-<<<<<<< ours
   // What the architect put off does not call any more. It stays in the list.
-  const questions = useDesk((state) => state.questions.filter(({ isLater }) => !isLater).length)
-=======
-  const questions = useDesk((state) => state.questions.length + projectChoices(state.project).length)
->>>>>>> theirs
+  const questions = useDesk((state) => state.questions.filter(({ isLater }) => !isLater).length + (sheetsAwait(state.project).length > 0 ? 1 : 0))
   const warnings = useDesk((state) => state.warnings.length)
   const count = questions + warnings
   const rail = useRef<HTMLElement>(null)
@@ -132,12 +119,8 @@ export function SidePanel({ id, isForAssembly, landPart, hasPicture, hasPlan, on
       {id === 'display' && <DisplayPanel />}
       {id === 'values' && (!hasChosen ? <ValuesPanel /> : section ? <SectionFields id={section.id} /> : <ElementPanel elements={chosen as unknown as Some<Element>} />)}
       {id === 'tables' && <TablesPanel />}
-<<<<<<< ours
       {id === 'questions' && <Asked onShow={select} onDraw={onDraw} />}
-=======
-      {id === 'questions' && <QuestionsPanel />}
       {part && <Suspense><part.View /></Suspense>}
->>>>>>> theirs
     </Panel>
   )
 }
@@ -145,10 +128,11 @@ export function SidePanel({ id, isForAssembly, landPart, hasPicture, hasPlan, on
 /** The questions and what to check. Each one that opens shows its place behind the panel. */
 function Asked({ onShow, onDraw }: Pick<SidePanelProps, 'onShow' | 'onDraw'>) {
   const { desk } = useWorkshop()
+  const { openSheet } = useNavigation()
   const [project, questions, warnings, rooms] = [useDesk((state) => state.project), useDesk((state) => state.questions), useDesk((state) => state.warnings), useDesk((state) => state.rooms)]
   return (
     <Answers
-      project={project} questions={questions} warnings={warnings} rooms={rooms} run={desk.run} onUndo={desk.undo} onShow={onShow}
+      project={project} questions={questions} warnings={warnings} rooms={rooms} run={desk.run} onUndo={desk.undo} onShow={onShow} onSheet={openSheet}
       onDraw={(question) => { const [first] = toShow(project, question); if (first !== undefined) onDraw(first) }}
     />
   )
