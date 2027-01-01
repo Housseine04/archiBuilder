@@ -47,11 +47,10 @@ a.button { display: inline-block; color: inherit; text-decoration: none; }
 
 /* One sheet of paper with the codes alone */
 @media print {
-  body:has(.codes) { position: static; overflow: visible; }
-  body:has(.codes) * { visibility: hidden; }
-  .codes, .codes * { visibility: visible; }
-  .codes { position: fixed; inset: 0; }
-  .codes .codes-actions, .codes .codes-actions * { visibility: hidden; }
+  body:has(.codes) { position: static; overflow: visible; background: none; }
+  body:has(.codes) :not(.codes, .codes *, :has(.codes)) { display: none; }
+  body:has(.codes) :has(.codes) { position: static; display: block; width: auto; height: auto; max-height: none; margin: 0; padding: 0; overflow: visible; border: 0; background: none; }
+  body:has(.codes) .codes .codes-actions { display: none; }
 }
 
 /* List */

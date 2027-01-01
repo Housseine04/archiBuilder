@@ -5,25 +5,29 @@ import type { RoomShape } from '../../plan'
 import type { Cell, Table } from '../../tables'
 import { storeysOf } from './storey-commands'
 
+/** As it is written beside the name of a room, so that the sums agree with the figures that one reads. */
+const inHundredths = (area: number) => Math.round(area * 100) / 100
+
 /** A figure as a French spreadsheet reads it: with a comma, and the sign of the keyboard. */
-const cellText = (cell: Cell): string =>
-  cell === null ? '' : typeof cell === 'number' ? decimal(cell).replace('−', '-') : cell.replace(/\s+/g, ' ')
+function cellText(cell: Cell, heading: string): string {
+  if (cell === null) return ''
+  if (typeof cell !== 'number') return cell.replace(/\s+/g, ' ')
+  return decimal(heading.includes('m²') ? inHundredths(cell) : cell).replace('−', '-')
+}
+
+const linesOf = ({ headings, rows }: Table): string[][] => rows.map(({ cells }) => cells.map((cell, i) => cellText(cell, headings[i]!)))
 
 /** What a spreadsheet takes when it is pasted: one line for each row, a tab between two cells. */
-export const asText = ({ headings, rows }: Table): string =>
-  [headings, ...rows.map(({ cells }) => cells.map(cellText))].map((line) => line.join('\t')).join('\n')
+export const asText = (table: Table): string => [table.headings, ...linesOf(table)].map((line) => line.join('\t')).join('\n')
 
 const SIGNS: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
 const safe = (text: string) => text.replace(/[&<>"]/g, (sign) => SIGNS[sign]!)
 
 /** The same for a text document, which keeps it as a table. */
-export function asHtml({ headings, rows }: Table): string {
+export function asHtml(table: Table): string {
   const line = (cells: readonly string[], tag: 'th' | 'td') => `<tr>${cells.map((cell) => `<${tag}>${safe(cell)}</${tag}>`).join('')}</tr>`
-  return `<table>${line(headings, 'th')}${rows.map(({ cells }) => line(cells.map(cellText), 'td')).join('')}</table>`
+  return `<table>${line(table.headings, 'th')}${linesOf(table).map((cells) => line(cells, 'td')).join('')}</table>`
 }
-
-/** As it is written beside the name of a room, so that the sums agree with the figures that one reads. */
-const inHundredths = (area: number) => Math.round(area * 100) / 100
 
 /** The areas of the rooms, added for each storey and for the building. Null as soon as one of them is not known. */
 export function areasOf(project: Project, shapes: ReadonlyMap<Id, RoomShape>): Table {

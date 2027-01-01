@@ -46,7 +46,7 @@ interface Step {
 
 /** How the volume comes about: what stands on the ground, what is set back, what is hollowed out, and the building. */
 export function volumeSketch(subject: Subject): Sketch {
-  const { hand, top, volumes, choices, project } = subject
+  const { hand, top, outer, choices, project } = subject
   const pad = createPad(hand)
   const towards = choices.towards ?? bestOutlook(subject)
   const eye = fromAfar(towards, DOWN)
@@ -56,7 +56,7 @@ export function volumeSketch(subject: Subject): Sketch {
 
   const places = steps.length
   const width = (FIELD.width - 20 - ROW.air * (places - 1)) / Math.max(1, places)
-  const frame = frameOf(steps.flatMap(({ solids }) => solids).concat(volumes), eye)
+  const frame = frameOf(steps.flatMap(({ solids }) => solids).concat(outer), eye)
   const small = scaleFor([frame.width, frame.height], [Math.min(width, 92), ROW.height])
   steps.forEach((step, i) => {
     const middle = 10 + width / 2 + i * (width + ROW.air)
@@ -69,9 +69,9 @@ export function volumeSketch(subject: Subject): Sketch {
 
   const large = scaleFor([frame.width, frame.height], places === 0 ? [FIELD.width - 40, FIELD.height - HEAD - 30] : RESULT.place)
   const onPaper = ([u, v]: Point): Spot => [FIELD.width / 2 + 10 + (u - frame.middle) * large, RESULT.foot + (v - frame.foot) * large]
-  const box = boxOf(volumes)
+  const box = boxOf(outer)
   const shadow = Math.min(30, box.high / Math.tan(Math.asin(light[2])) + 2)
-  const scene = sceneOf(volumes, [[box.minX - shadow, box.minY - shadow], [box.maxX + shadow, box.minY - shadow], [box.maxX + shadow, box.maxY + shadow], [box.minX - shadow, box.maxY + shadow]])
+  const scene = sceneOf(outer, [[box.minX - shadow, box.minY - shadow], [box.maxX + shadow, box.minY - shadow], [box.maxX + shadow, box.maxY + shadow], [box.minX - shadow, box.maxY + shadow]])
   const view = scene.seen(eye)
   pad.from(onPaper([0, 0]))
   drawView(pad, scene, view, { onPaper, sun: light, flat: flatAngle(eye, light) })
@@ -79,7 +79,7 @@ export function volumeSketch(subject: Subject): Sketch {
   if (places > 0) write(pad, [`${places + 1}  Le bâtiment`], [24, 30], { size: 3.6, wide: 1.15 })
 
   return {
-    title: 'Le volume', pad, facts, targets: targetsOf(view, onPaper),
+    towards, pad, facts, targets: targetsOf(subject, view, onPaper),
     spotOf: (on) => {
       const place = placeOf(subject, on)
       const seen = place && eye.see(place)

@@ -28,14 +28,20 @@ export interface Stretch {
 export function heightsAlong(surface: Surface, from: Point, to: Point): Stretch[] {
   const along = unit(from, to)
   const at = (place: number) => moved(from, along, place)
-  return surface.flatMap((plane) => partsWithin(loopsOf(plane), from, to).map(([start, end]): Stretch =>
-    ({ from: start, to: end, low: heightOn(plane, at(start)), high: heightOn(plane, at(end)) }))).sort((a, b) => a.from - b.from || a.to - b.to)
+  const stretches = (side: 1 | -1, taken: readonly Stretch[]) => surface.flatMap((plane) => without(partsWithin(loopsOf(plane), from, to, side), taken).map(([start, end]): Stretch =>
+    ({ from: start, to: end, low: heightOn(plane, at(start)), high: heightOn(plane, at(end)) })))
+  const left = stretches(1, [])
+  // Along an edge with the roof on its right.
+  return [...left, ...stretches(-1, left)].sort((a, b) => a.from - b.from || a.to - b.to)
 }
+
+const without = (parts: Array<[number, number]>, taken: readonly Stretch[]) => taken.reduce((rest, { from, to }) =>
+  rest.flatMap(([start, end]): Array<[number, number]> => [[start, Math.min(end, from)], [Math.max(start, to), end]]).filter(([start, end]) => end - start > SAME), parts)
 
 const loopsOf = ({ polygon }: Surface[number]) => [polygon.outer, ...polygon.holes]
 
-/** The parts of a line inside some loops, as distances from its first point. A part that only runs along an edge counts when the inside is on its left. */
-export function partsWithin(loops: ReadonlyArray<readonly Point[]>, from: Point, to: Point): Array<[number, number]> {
+/** The parts of a line inside some loops, as distances from its first point. A part that runs along an edge counts when the inside is on that side: 1 for the left. */
+export function partsWithin(loops: ReadonlyArray<readonly Point[]>, from: Point, to: Point, side: 1 | -1 = 1): Array<[number, number]> {
   const along = unit(from, to)
   const length = distance(from, to)
   const stops = [0, length]
@@ -53,7 +59,7 @@ export function partsWithin(loops: ReadonlyArray<readonly Point[]>, from: Point,
   const parts: Array<[number, number]> = []
   for (const [i, end] of sorted.slice(1).entries()) {
     const start = sorted[i]!
-    if (end - start < SAME || !contains({ outer, holes }, moved(moved(from, along, (start + end) / 2), left, 2 * SAME))) continue
+    if (end - start < SAME || !contains({ outer, holes }, moved(moved(from, along, (start + end) / 2), left, 2 * side * SAME))) continue
     const last = parts.at(-1)
     if (last && start - last[1] < SAME) last[1] = end
     else parts.push([start, end])
@@ -61,7 +67,7 @@ export function partsWithin(loops: ReadonlyArray<readonly Point[]>, from: Point,
   return parts
 }
 
-/** Everything above what one sees from below, up to a height: taken from a wall, it makes the wall end under the roof. */
+/** Everything above what one sees from below, up to a height that is above all of it: taken from a wall, it makes the wall end under the roof. */
 export function aboveCeiling({ ceiling }: BuiltRoof, height: number): Volume {
   const outline = polygonsOf(merged(ceiling.map(loopsOf)))
   return between(outline.map((polygon) => ({ side: null, run: 0, slope: 0, rise: [0, 0], level: height, polygon })), ceiling)

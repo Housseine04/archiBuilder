@@ -7,7 +7,7 @@ import type { Placed, Size, Spot } from './types'
 export type Transform = readonly [a: number, b: number, c: number, d: number, e: number, f: number]
 
 /** From the pixels of the picture to the axes of the project. */
-export function transformOf({ at, rotation, metresPerPixel }: Placed, { height }: Size): Transform {
+function transformOf({ at, rotation, metresPerPixel }: Placed, { height }: Size): Transform {
   const angle = (rotation * Math.PI) / 180
   const [along, up] = [Math.cos(angle) * metresPerPixel, Math.sin(angle) * metresPerPixel]
   return [along, up, up, -along, at[0] - up * height, at[1] + along * height]

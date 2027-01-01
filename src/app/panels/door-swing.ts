@@ -4,7 +4,7 @@ import { pointAt } from '../../plan'
 
 type Leaf = NonNullable<Opening['leaf']>
 
-export interface Swing {
+interface Swing {
   leaf: Leaf
   /** As it is seen on the plan: "Charnières à gauche, ouvre vers le haut". */
   name: string

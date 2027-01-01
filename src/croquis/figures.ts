@@ -26,12 +26,12 @@ export function person(pad: Pad, [x, y]: Spot, size: number, way: 1 | -1 = 1): v
 }
 
 /** An arrow along places, drawn in one curve, with its head at the last one. */
-export function arrow(pad: Pad, points: readonly Spot[], { weight = 'edge', colour = 'idea', head = 4 }: { weight?: Weight; colour?: Colour; head?: number } = {}): void {
+export function arrow(pad: Pad, points: readonly Spot[], { weight = 'edge', colour = 'idea', head = 4, wide = 1 }: { weight?: Weight; colour?: Colour; head?: number; wide?: number } = {}): void {
   const [end, before] = [points.at(-1)!, points.at(-2)!]
   const angle = Math.atan2(end[1] - before[1], end[0] - before[0])
   const back = (turn: number, by: number): Spot => [end[0] - Math.cos(angle + turn) * by, end[1] - Math.sin(angle + turn) * by]
-  pad.path(points, weight, { isCurved: points.length > 2, colour })
-  pad.path([back(0.45, head), end, back(-0.45, head * 0.92)], weight, { colour })
+  pad.path(points, weight, { isCurved: points.length > 2, colour, wide })
+  pad.path([back(0.45, head), end, back(-0.45, head * 0.92)], weight, { colour, wide })
 }
 
 /** A wide arrow, filled, for a way in or a movement of the volume. */

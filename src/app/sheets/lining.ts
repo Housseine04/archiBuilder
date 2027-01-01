@@ -1,7 +1,7 @@
 import type { Point } from '../../core/types'
 import { held, lined, onScreen, toPicture, toProject, type Pair } from '../../sheets/place'
 import type { Placed, Size, Spot } from '../../sheets/types'
-import { REACH } from '../draft/constants'
+import { REACH, STEADY } from '../draft/constants'
 import { toPlan, toScreen, type View } from '../draft/view'
 import { createStore, type Store } from '../store'
 import { gap } from './flat'
@@ -34,7 +34,7 @@ const SNAP = 14
 export function createLining(size: Size, start: Placed, isScaled: boolean, corners: () => readonly Point[]): Lining {
   const first: LiningState = { placed: start, pairs: [], gap: 0, fingerDraws: false }
   const state = createStore(first)
-  let pull: { spot: Spot; before: LiningState; others: readonly Pair[] } | null = null
+  let pull: { spot: Spot; start: Spot; isMoved: boolean; before: LiningState; others: readonly Pair[] } | null = null
   let tip: Spot | null = null
 
   const snapped = (at: Spot, view: View): Point => {
@@ -66,15 +66,17 @@ export function createLining(size: Size, start: Placed, isScaled: boolean, corne
         const taken = pairs.find(({ spot }) => gap(toScreen(view, toProject(placed, size, spot)), at) <= REACH[hand])
         // A place that is taken again goes elsewhere. Another stroke replaces the second place.
         pull = taken
-          ? { spot: taken.spot, before, others: pairs.filter((pair) => pair !== taken) }
-          : { spot: toPicture(placed, size, toPlan(view, at)), before, others: pairs.slice(0, 1) }
+          ? { spot: taken.spot, start: at, isMoved: false, before, others: pairs.filter((pair) => pair !== taken) }
+          : { spot: toPicture(placed, size, toPlan(view, at)), start: at, isMoved: false, before, others: pairs.slice(0, 1) }
       },
       move(at, view) {
         tip = at
-        if (pull) to(at, view)
+        if (!pull) return
+        pull.isMoved ||= gap(at, pull.start) > STEADY
+        if (pull.isMoved) to(at, view)
       },
       up(at, view) {
-        if (pull) to(at, view)
+        if (pull?.isMoved) to(at, view)
         pull = tip = null
       },
       abandon() {
@@ -82,7 +84,7 @@ export function createLining(size: Size, start: Placed, isScaled: boolean, corne
         pull = tip = null
       },
       tap: () => undefined,
-      glass: () => tip,
+      glass: (view) => (pull?.isMoved ? toScreen(view, toProject(state.get().placed, size, pull.spot)) : tip),
     },
     turn(rotation) {
       const { placed, pairs: [one] } = state.get()

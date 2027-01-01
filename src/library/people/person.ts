@@ -5,7 +5,7 @@ import type { Model } from '../types'
 import { bodyOf, BUILDS, type BuildId } from './builds'
 import type { Figure, Paint, Painted } from './figures'
 import { CUTS, hairColour, lookOf, skinColour } from './looks'
-import { outlineOf } from './outline'
+import { outlineOf, type Fineness } from './outline'
 import type { Garment, Look, Person, Silhouette } from './types'
 
 /** What is calculated once for each key. */
@@ -18,16 +18,20 @@ function once<T>(make: (key: string) => T): (key: string) => T {
   }
 }
 
-/** The middle of what a figure takes on the floor, and its size. */
-function extentOf(painted: Painted): { middle: Point; size: Size } {
-  const [low, high] = [[Infinity, Infinity], [-Infinity, -Infinity, -Infinity]]
+/** Where a figure stands, the middle of the room that it takes at the height of its soles, and its size. */
+function extentOf(painted: Painted): { foot: readonly [number, number, number]; size: Size } {
+  const [low, high] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]]
   for (const [, { positions }] of painted) positions.forEach((value, i) => {
-    if (i % 3 < 2) low[i % 3] = Math.min(low[i % 3]!, value)
+    low[i % 3] = Math.min(low[i % 3]!, value)
     high[i % 3] = Math.max(high[i % 3]!, value)
   })
-  const [left, front, right, back, top] = [low[0]!, low[1]!, high[0]!, high[1]!, high[2]!]
-  return { middle: [(left + right) / 2, (front + back) / 2], size: [right - left, back - front, top] }
+  const [left, front, floor, right, back, top] = [low[0]!, low[1]!, low[2]!, high[0]!, high[1]!, high[2]!]
+  return { foot: [(left + right) / 2, (front + back) / 2, floor], size: [right - left, back - front, top - floor] }
 }
+
+/** A façade may be enlarged. On a plan, a person is a few millimetres wide. */
+const SEEN: Fineness = { corner: 0.0025, hole: 0.0006 }
+const ON_PLAN: Fineness = { corner: 0.01, hole: Infinity }
 
 /** How round a calf is, as a part of a knee, and how far a back is behind the hips, as a part of their depth. */
 const AROUND = { calf: 1.2, back: 1.15 }
@@ -37,10 +41,10 @@ export function personOf(figure: Figure): Person {
   // Another cut must not move the person, so the room that it takes is that of all its cuts together.
   const extents = once((build) => extentOf(CUTS.flatMap(({ id }) => figure.make(build as BuildId, id))))
 
-  /** Standing on its place, the middle of the room that it takes. */
+  /** On its place. */
   const made = (build: string, cut: Look['cut']): Painted => {
-    const { middle: [x, y] } = extents(build)
-    return figure.make(build as BuildId, cut).map(([paint, mesh]) => [paint, bend(mesh, (p) => [p[0] - x, p[1] - y, p[2]])])
+    const [x, y, z] = extents(build).foot
+    return figure.make(build as BuildId, cut).map(([paint, mesh]) => [paint, bend(mesh, (p) => [p[0] - x, p[1] - y, p[2] - z])])
   }
 
   const clothes = (variant?: string): Garment[] => {
@@ -53,18 +57,18 @@ export function personOf(figure: Figure): Person {
     const [dx, dy] = [Number(x), Number(y)]
     return outlineOf(made(build, cut).map(([, { positions, indices }]) => ({
       indices, points: Array.from({ length: positions.length / 3 }, (_, i): Point => [positions[3 * i]! * dy - positions[3 * i + 1]! * dx, positions[3 * i + 2]!]),
-    })))
+    })), SEEN)
   })
 
   const symbols = once((key): ReturnType<Model['symbol']> => {
     const [build, cut] = key.split('/') as [string, Look['cut']]
     const fromAbove = (painted: Painted) => outlineOf(painted.map(([, { positions, indices }]) => ({
       indices, points: Array.from({ length: positions.length / 3 }, (_, i): Point => [positions[3 * i]!, positions[3 * i + 1]!]),
-    })))
+    })), ON_PLAN)
     const painted = made(build, cut)
     // What hides the trunk from above is the hair.
     return [painted, painted.filter(([paint]) => paint === 'hair')].flatMap((part) =>
-      fromAbove(part).flatMap(({ outer, holes }) => [outer, ...holes].map((points) => ({ points, closed: true }))))
+      fromAbove(part).map(({ outer }) => ({ points: outer, closed: true })))
   })
 
   return {
@@ -95,7 +99,7 @@ export function personOf(figure: Figure): Person {
       fit(variant) {
         const { build } = look(variant)
         const { hips, thigh, knees } = bodyOf(build as BuildId)
-        return { hips: -extents(build).middle[1], behind: hips[1] * AROUND.back, calves: thigh - knees * AROUND.calf }
+        return { hips: -extents(build).foot[1], behind: hips[1] * AROUND.back, calves: thigh - knees * AROUND.calf }
       },
     } : null,
     isAgainstWall: figure.isAgainstWall ?? false,

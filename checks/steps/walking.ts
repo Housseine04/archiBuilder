@@ -9,8 +9,6 @@ const START = { x: 4.2, y: 3 }
 const FIELD = 62
 const NEAR = 0.25
 
-/** The words at the top: the room, then the storey. */
-const placeNamed = ({ page }: Visitor, words: string | RegExp) => page.getByRole('status').filter({ hasText: words })
 const map = ({ page }: Visitor) => page.getByRole('img', { name: /toucher pour s'y rendre/ })
 
 /** Walks like a visitor who watches the small plan: with a thumb on the pad, or with the arrow keys. */
@@ -76,28 +74,28 @@ async function walkerOf(visitor: Visitor) {
   }
 }
 
-async function isIn(visitor: Visitor, place: string | RegExp, words: string) {
-  const all = visitor.page.getByRole('status')
-  await until(() => placeNamed(visitor, place).count(), (count) => count > 0, () => words)
-    .catch(async (error: Error) => { error.message += `: the visit says « ${(await all.allInnerTexts()).join(' ').replace(/\s+/g, ' ').trim()} »`; throw error })
+/** The words at the top of a visit: the room, then the storey. */
+async function isIn({ page }: Visitor, place: RegExp, words: string) {
+  const said = async () => (await page.getByRole('status').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ').trim())
+  await until(said, (texts) => texts.some((text) => place.test(text)), (texts) => `${words}: the visit says « ${texts.join(' ')} »`)
 }
 
 /** The door of the study is in the wall at x = 3,00 m, between 2,60 m and 3,50 m. */
 async function enterStudy(visitor: Visitor) {
   await open(visitor)
   await pressButton(visitor, 'Visite')
-  await isIn(visitor, /^Entrée\s*RDC$/, 'the visit does not start in the hall')
+  await isIn(visitor, /^Entrée ?RDC$/, 'the visit does not start in the hall')
   await see(map(visitor), 'The small plan')
   const walkTo = await walkerOf(visitor)
   await walkTo(3.6, 3.05)
   await walkTo(1.8, 3.05)
-  await isIn(visitor, /^Bureau\s*RDC$/, 'one does not pass the door of the study')
+  await isIn(visitor, /^Bureau ?RDC$/, 'one does not pass the door of the study')
   return walkTo
 }
 
 export const walking: BrowserStep[] = [
   {
-    name: 'one visits the villa, through a door and up the stairs', on: ['ipad'], sharpness: 0.3, limit: 120,
+    name: 'one visits the villa, through a door and up the stairs', on: ['ipad'], sharpness: 0.2, limit: 120,
     async run(visitor) {
       const walkTo = await enterStudy(visitor)
       // Back, then up the eighteen steps: north, across, and south.
@@ -105,7 +103,7 @@ export const walking: BrowserStep[] = [
       await walkTo(4.2, 5.6)
       await walkTo(5.7, 5.8)
       await walkTo(5.7, 8.4)
-      await isIn(visitor, /^Cage d'escalier\s*RDC$/, 'one does not reach the stairs')
+      await isIn(visitor, /^Cage d'escalier ?RDC$/, 'one does not reach the stairs')
       await walkTo(5.7, 10.3)
       await walkTo(6.95, 10.4)
       await walkTo(7, 8)
@@ -116,7 +114,7 @@ export const walking: BrowserStep[] = [
     },
   },
   {
-    name: 'with the keyboard one walks through a door, and Escape ends the visit', on: ['laptop'], sharpness: 0.3, limit: 80,
+    name: 'with the keyboard one walks through a door, and Escape ends the visit', on: ['laptop'], sharpness: 0.2, limit: 80,
     async run(visitor) {
       await enterStudy(visitor)
       await visitor.page.keyboard.press('Escape')
@@ -124,7 +122,7 @@ export const walking: BrowserStep[] = [
     },
   },
   {
-    name: 'a touch on the small plan goes to that room', on: ['phone'], sharpness: 0.3, limit: 60,
+    name: 'a touch on the small plan goes to that room', on: ['phone'], sharpness: 0.2, limit: 60,
     async run(visitor) {
       await open(visitor)
       await pressButton(visitor, 'Visite')
@@ -132,7 +130,7 @@ export const walking: BrowserStep[] = [
       const { x, y, width, height } = await placeOf(map(visitor), 'The small plan')
       // The kitchen is in the north-west corner.
       await visitor.page.touchscreen.tap(x + width * 0.27, y + height * 0.22)
-      await isIn(visitor, /^Cuisine\s*RDC$/, 'a touch on the kitchen does not lead there')
+      await isIn(visitor, /^Cuisine ?RDC$/, 'a touch on the kitchen does not lead there')
       await press(visitor, visitor.page.getByRole('group', { name: "Aller à l'étage" }).getByRole('button', { name: 'R+2' }), 'The button « R+2 »')
       await isIn(visitor, /R\+2$/, '« R+2 » does not lead to the last storey')
     },

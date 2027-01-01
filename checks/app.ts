@@ -9,7 +9,7 @@ const PATIENCE = 15_000
 /** A 3D view of this size takes seconds without a graphics card. */
 const PICTURE_PATIENCE = 40_000
 
-export const EXAMPLE = { villa: "Projet d'exemple", incomplete: 'Exemple incomplet' } as const
+const EXAMPLE = { villa: "Projet d'exemple", incomplete: 'Exemple incomplet' } as const
 
 const isSeen = (what: Locator) => what.first().isVisible()
 

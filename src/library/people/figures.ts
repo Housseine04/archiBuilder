@@ -108,7 +108,7 @@ export const figures: readonly Figure[] = [
     sits: { height: SEAT.chair, on: 'chair' },
   }),
   single({
-    id: 'person-sofa', name: 'Assis dans un canapé', looks: from(2), pose: (body) => poses.lounging(body, SEAT.sofa), styles: ['jumper', 'jumper'], colours: ['#4d6370', '#b9a98f'],
+    id: 'person-sofa', name: 'Assis dans un canapé', looks: from(2), pose: (body) => poses.lounging(body, SEAT.sofa), styles: ['jumper', 'jumper'], colours: ['#cdbfa6', '#4a5560'],
     sits: { height: SEAT.sofa, on: 'sofa' },
   }),
   single({

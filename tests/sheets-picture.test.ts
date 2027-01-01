@@ -3,6 +3,7 @@ import { adviceOn } from '../src/sheets/advice'
 import { aspectOf, straightSize } from '../src/sheets/aspect'
 import { findCorners } from '../src/sheets/corners'
 import { fromStraight, inverse, seen } from '../src/sheets/homography'
+import { lensOf } from '../src/sheets/lens'
 import { even, lightOf } from '../src/sheets/light'
 import { greyOf, reduced, type Grey } from '../src/sheets/raster'
 import { spreadOf } from '../src/sheets/sharpness'
@@ -77,6 +78,55 @@ describe('the corners of a photographed sheet', () => {
   test('a photo of a table without a sheet has none', { timeout: SLOW }, () => {
     const empty = { ...sheet, data: new Float32Array(sheet.data.length).fill(112) }
     expect(findCorners(photographed(empty, { hold: { photo: PHOTO } }))).toBeNull()
+  })
+})
+
+describe('the proportions of a sheet that leans away', () => {
+  /** The hand leans the tablet one way only: how long the sheet is then depends on the lens. */
+  const lean = { photo: PHOTO, tilt: 28, turn: 1, lens: 0.56 }
+  const moved = (corners: Corners) => corners.map(([x, y], i) => [x + [0.8, -0.6, 0.4, -0.9][i]!, y + [-0.5, 0.9, -0.8, 0.6][i]!] as const) as unknown as Corners
+
+  test('a sheet of the A series is √2 times longer than wide, with corners that are a pixel off', () => {
+    expect(aspectOf(moved(cornersFrom(lean)), PHOTO)).toBe(Math.SQRT2)
+  })
+
+  test('another sheet has its own, within a hundredth, when the photo says its lens', () => {
+    for (const paper of [{ width: 900, height: 600 }, { width: 1200, height: 420 }, { width: 500, height: 500 }]) {
+      const ratio = aspectOf(moved(cornersFrom({ ...lean, paper })), PHOTO, 0.56)
+      expect(Math.abs(ratio / (paper.width / paper.height) - 1)).toBeLessThan(0.01)
+    }
+  })
+})
+
+describe('the lens that a camera writes in its photo', () => {
+  /** What a telephone writes, in short: a list with the place of the notes of the camera, and there 24 mm for a film of 24 × 36. */
+  function photoOf(isLittle: boolean, tag = 0xa405) {
+    const bytes = new Uint8Array(200)
+    const view = new DataView(bytes.buffer, 30)
+    bytes.set([...'Exif\0\0'].map((letter) => letter.charCodeAt(0)), 24)
+    view.setUint16(0, isLittle ? 0x4949 : 0x4d4d)
+    view.setUint16(2, 42, isLittle)
+    view.setUint32(4, 8, isLittle)
+    view.setUint16(8, 1, isLittle)
+    view.setUint16(10, 0x8769, isLittle)
+    view.setUint32(18, 60, isLittle)
+    view.setUint16(60, 2, isLittle)
+    view.setUint16(62, 0x9000, isLittle)
+    view.setUint16(74, tag, isLittle)
+    view.setUint16(82, 24, isLittle)
+    return bytes
+  }
+
+  test('24 mm, for a film with a diagonal of √(24² + 36²) = 43,27 mm', () => {
+    expect(lensOf(photoOf(true))).toBeCloseTo(24 / 43.27, 4)
+    expect(lensOf(photoOf(false))).toBeCloseTo(24 / 43.27, 4)
+  })
+
+  test('nothing when the photo does not say it, or is cut short', () => {
+    expect(lensOf(new Uint8Array(200))).toBeNull()
+    expect(lensOf(photoOf(true, 0x9001))).toBeNull()
+    expect(lensOf(photoOf(true).slice(0, 80))).toBeNull()
+    expect(lensOf(photoOf(true).slice(0, 31))).toBeNull()
   })
 })
 

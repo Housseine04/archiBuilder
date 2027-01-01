@@ -17,7 +17,8 @@ export interface Plane {
   role: Volume['role']
   type: Volume['type'] | 'ground'
   finish: Id | null
-  shape: Id
+  /** The elements that share it: a wall goes on over several storeys. */
+  shapes: Set<Id>
 }
 
 /** What is seen of a surface, in metres of the picture. Filled with the even-odd rule. */
@@ -46,8 +47,11 @@ export interface View {
 export interface Scene {
   /** Nothing nearer than `from` is there: a section looks from its plane. */
   seen(eye: Eye, from?: number): View
-  /** The parts of each surface that the light reaches, as seen by an eye. Light comes from `sun`, a direction of length 1 towards it. */
-  lit(sun: Place, eye: Eye): (plane: Plane) => Point[][]
+  /**
+   * The parts of each surface that the light reaches, as seen by an eye. Light comes from `sun`, a direction of length 1 towards it.
+   * Only the elements `among` these give shade, when they are given.
+   */
+  lit(sun: Place, eye: Eye, among?: ReadonlySet<Id>): (plane: Plane) => Point[][]
 }
 
 /** Two surfaces this close are the same one: the differences come from rounding. */
@@ -79,14 +83,17 @@ export function sceneOf(volumes: readonly Volume[], ground: readonly Point[] = [
     const { look, shape } = body
     const own = planes.get(look.key) ?? []
     const found = own.find((one) => Math.abs(one.offset - offset) < SAME.offset && Math.hypot(...minus(one.normal, normal)) < SAME.turn)
-    if (found) return found
-    const made: Plane = { normal, offset, look: look.key, role: look.role, type: look.key === 'ground' ? 'ground' : look.type as Volume['type'], finish: look.finish, shape }
+    if (found) {
+      found.shapes.add(shape)
+      return found
+    }
+    const made: Plane = { normal, offset, look: look.key, role: look.role, type: look.key === 'ground' ? 'ground' : look.type as Volume['type'], finish: look.finish, shapes: new Set([shape]) }
     planes.set(look.key, [...own, made])
     return made
   }
 
-  function look(eye: Eye, from?: number) {
-    const sight = sightOf(all.flatMap((volume) => bodySeen(eye, volume) ?? []), { fronts: [], edges: [] }, from)
+  function look(eye: Eye, shown: readonly Volume[], from?: number) {
+    const sight = sightOf(shown.flatMap((volume) => bodySeen(eye, volume) ?? []), { fronts: [], edges: [] }, from)
     const known = new Map<Front, Plane>()
     const planeAt = (side: Side | null) => {
       if (!side) return null
@@ -114,7 +121,7 @@ export function sceneOf(volumes: readonly Volume[], ground: readonly Point[] = [
 
   return {
     seen(eye, start) {
-      const { sight, borders, edges } = look(eye, start)
+      const { sight, borders, edges } = look(eye, all, start)
       const gap = ({ from, to }: { from: Point; to: Point }, left: Side, right: Side) => {
         const [u, v] = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]
         return Math.hypot(...minus(eye.back([u, v, left.depth]), eye.back([u, v, right.depth])))
@@ -140,10 +147,11 @@ export function sceneOf(volumes: readonly Volume[], ground: readonly Point[] = [
         },
       }
     },
-    lit(sun, eye) {
+    lit(sun, eye, among) {
       const towards = (Math.atan2(-sun[1], -sun[0]) * 180) / Math.PI
       const light = fromAfar(towards, (Math.asin(sun[2]) * 180) / Math.PI)
-      const { edges } = look(light)
+      // The frames of the windows are too thin to give a shade that one draws, and nothing is shaded behind the glass.
+      const { edges } = look(light, all.filter(({ id, role, look: kind }) => role !== 'frame' && role !== 'glass' && (!among || among.has(id) || kind === 'ground')))
       return (plane) => {
         const against = dot(plane.normal, light.ahead)
         // A surface turned away from the sun is in its own shade.

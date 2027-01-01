@@ -42,6 +42,8 @@ export interface SideForm {
 /** Where something is in the slope of a side. */
 export interface PlaceForm {
   id: Id
+  /** In French, such as "la lucarne « Nord »". */
+  name: string
   side: number
   /** Along the side, from its first point to the nearest edge. */
   position: number
@@ -109,6 +111,8 @@ export interface BuiltRoof {
   layers: Volume[]
   windows: WindowHole[]
   dormers: Dormer[]
+  /** In French, why some openings have no place in the roof: it is drawn without them. */
+  left: string[]
 }
 
 /** The opening left for a roof window. The corners go round anticlockwise as one looks at the roof from outside, from the lowest edge. */
@@ -129,5 +133,5 @@ export interface Dormer {
   face: Spot[]
 }
 
-/** In French, ready to follow "n'a pas encore de volume : ". */
+/** The reason is in French, ready to follow "n'a pas encore de volume : ". */
 export type Answer<T> = { ok: true; made: T } | { ok: false; reason: string }

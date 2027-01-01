@@ -3,7 +3,7 @@ import { bestPlace, groundOf, placesIn, type Ground } from '../draw/place'
 import type { Mark, Spot } from '../draw/types'
 import type { Box } from '../plan/polygon'
 import { write, writtenHeight, writtenLines, writtenWidth } from './lettering'
-import type { Pad } from './pad'
+import { createPad, type Pad } from './pad'
 import { FIELD, HEAD, type Sketch } from './sketch'
 import type { Subject } from './subject'
 import type { Croquis, PlacedNote, Target, Trace } from './types'
@@ -38,7 +38,6 @@ interface Written {
 
 /** Writes what the model says and what the architect wrote, each beside what it is about, without covering anything. */
 export function writeNotes(subject: Subject, id: CroquisId, sketch: Sketch): Pick<Croquis, 'notes' | 'hidden' | 'aside'> {
-  const { pad } = sketch
   const { facts: changes = {}, notes = {}, hides = [] } = subject.choices
   const aside: Croquis['aside'] = []
   const hidden: Croquis['hidden'] = []
@@ -79,7 +78,7 @@ export function writeNotes(subject: Subject, id: CroquisId, sketch: Sketch): Pic
     })
   }
 
-  const ground = occupied(pad.traces, sketch.targets)
+  const ground = occupied(sketch.pad.traces, sketch.targets)
   // Those whose place is chosen come first: the others go around them.
   const turn = ({ away, under }: Written) => (away ? 0 : under ? 1 : 2)
   const order = [...all].sort((a, b) => turn(a) - turn(b))
@@ -89,9 +88,10 @@ export function writeNotes(subject: Subject, id: CroquisId, sketch: Sketch): Pic
     const middle = note.away ? added(note.spot ?? [0, 0], note.away) : note.under ? below(note.under, note.size) : note.spot ? free(note, note.spot, ground) : underTitle(note, caption++)
     const box = around(middle, note.size)
     ground.add([...covering(box)], WEIGHT.note)
+    const [line, pad] = [createPad(subject.hand), createPad(subject.hand)]
     if (note.spot && (note.away || !note.under)) {
       const from = edgeOf(box, note.spot)
-      leader(pad, from, note.spot)
+      leader(line, from, note.spot)
       ground.add([straight(from, note.spot)], WEIGHT.leader)
     }
     if (note.strokes) for (const stroke of note.strokes) pad.written(stroke.map(([x, y, pressure]) => [middle[0] + x, middle[1] + y, pressure] as const))
@@ -100,7 +100,8 @@ export function writeNotes(subject: Subject, id: CroquisId, sketch: Sketch): Pic
       write(pad, note.lines, [box.minX, box.maxY - size], { size, colour: note.kind === 'fact' ? 'line' : 'idea' })
     }
     placed.set(note.id, {
-      id: note.id, kind: note.kind, text: note.text, box, from: note.spot ?? [0, 0], isAnchored: note.spot !== null, ...(note.changed !== undefined && { changed: note.changed }),
+      id: note.id, kind: note.kind, text: note.text, box, from: note.spot ?? [0, 0], isAnchored: note.spot !== null, leader: line.traces, written: pad.traces,
+      ...(note.changed !== undefined && { changed: note.changed }),
     })
   }
   return { notes: all.map(({ id: key }) => placed.get(key)!), hidden, aside }
@@ -136,12 +137,13 @@ function free({ size }: Written, spot: Spot, ground: Ground): Spot {
   return best?.place ?? wanted
 }
 
-/** Where the leader leaves the note: at the middle of a side, or at the height of the first line. */
+/** Where the leader leaves the note: at the middle of a side, or above or below the words when it has to climb. */
 function edgeOf({ minX, minY, maxX, maxY }: Box, [x, y]: Spot): Spot {
-  const gap = 1.6
-  if (x > maxX) return [maxX + gap, Math.min(maxY, Math.max(minY, (minY + maxY) / 2))]
-  if (x < minX) return [minX - gap, (minY + maxY) / 2]
-  return [Math.min(maxX, Math.max(minX, x)), y > maxY ? maxY + gap : minY - gap]
+  const gap = 1.8
+  const [beside, over] = [Math.max(minX - x, x - maxX), Math.max(minY - y, y - maxY)]
+  if (beside > 0 && beside > over * 0.6) return [x > maxX ? maxX + gap : minX - gap, (minY + maxY) / 2]
+  const inset = Math.min(3, (maxX - minX) / 2)
+  return [Math.min(maxX - inset, Math.max(minX + inset, x)), y > maxY ? maxY + gap : minY - gap]
 }
 
 /** A thin line that bends a little and ends with a dot on what it shows. */

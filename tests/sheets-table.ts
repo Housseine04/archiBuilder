@@ -83,15 +83,16 @@ export interface Hold {
   off?: Spot
   /** Focal length, as a part of the diagonal of the photo. */
   lens?: number
+  paper?: Size
 }
 
 /** Where the corners of the sheet are seen. */
-export function cornersFrom({ photo, tilt = 0, lean = 0, turn = 0, fills = 0.82, off = [0, 0], lens = 0.62 }: Hold): Corners {
+export function cornersFrom({ photo, tilt = 0, lean = 0, turn = 0, fills = 0.82, off = [0, 0], lens = 0.62, paper = PAPER }: Hold): Corners {
   const [a, b, c] = [tilt, lean, turn].map((angle) => (angle * Math.PI) / 180) as [number, number, number]
   const focal = lens * Math.hypot(photo.width, photo.height)
-  const far = (focal * PAPER.width) / (photo.width * fills)
+  const far = (focal * paper.width) / (photo.width * fills)
   return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([sx, sy]): Spot => {
-    const [x, y] = [(sx * PAPER.width) / 2, (sy * PAPER.height) / 2]
+    const [x, y] = [(sx * paper.width) / 2, (sy * paper.height) / 2]
     const [x1, y1] = [x * Math.cos(c) - y * Math.sin(c), x * Math.sin(c) + y * Math.cos(c)]
     const [y2, z2] = [y1 * Math.cos(a), y1 * Math.sin(a)]
     const [x3, z3] = [x1 * Math.cos(b) + z2 * Math.sin(b), -x1 * Math.sin(b) + z2 * Math.cos(b)]

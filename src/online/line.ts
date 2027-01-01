@@ -91,10 +91,11 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
       const result = apply(project, operation.commands, 'architect')
       if (result.ok) project = result.project
     }
+    const { isLost } = connection.state.get()
     return {
       project: isSame(project, shown) ? shown : project, views, versions, steps, waiting: queue.length,
-      canUndo: canUndo || queue.some(({ change }) => change.operation.do === 'run'),
-      canRedo: canRedo && queue.length === 0,
+      canUndo: !isLost && (canUndo || queue.some(({ change }) => change.operation.do === 'run')),
+      canRedo: !isLost && canRedo && queue.length === 0,
     }
   }
 
@@ -151,7 +152,7 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
   }
 
   function finish(why: 'gone' | 'signed-out') {
-    state.set({ end: why })
+    state.set({ end: why, canUndo: false, canRedo: false })
     outside.onEnd(why)
   }
 
@@ -198,6 +199,7 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
 
   const live = createLive({ open: outside.open, since: () => confirmed.version, onNews: take, onEnd: finish }, connection, signals)
   const offBack = connection.onBack(() => void sendAll())
+  const offLost = connection.state.subscribe(() => show())
   for (const one of left) if (one.reason === null && !queue.includes(one)) forget(one.id)
   show(queue.length + state.get().refused.length < left.length ? { notice: OVERTAKEN } : {})
   keep()
@@ -238,7 +240,7 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
     understood: () => state.set({ notice: null }),
     resume() {
       if (state.get().end !== 'signed-out') return
-      state.set({ end: null })
+      show({ end: null })
       live.start()
       void sendAll()
     },
@@ -246,6 +248,7 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
     dispose() {
       isOver = true
       offBack()
+      offLost()
       live.dispose()
     },
   }

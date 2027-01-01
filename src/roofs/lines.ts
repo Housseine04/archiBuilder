@@ -1,6 +1,5 @@
 import type { Point } from '../core/types'
-import { createNet, distance, dot, leftOf, unit } from './net'
-import { cutAt } from './rise'
+import { createNet, cutAt, distance, dot, leftOf, unit } from './net'
 import { heightOn } from './slopes'
 import type { LineKind, Plane, RoofLine, Spot, Surface } from './types'
 
@@ -34,7 +33,7 @@ const risesFrom = (plane: Plane, a: Point, b: Point) => dot(plane.rise, leftOf(u
 
 function kindOf(left: Plane, right: Plane, a: Point, b: Point): LineKind {
   const [onLeft, onRight] = [risesFrom(left, a, b), -risesFrom(right, a, b)]
-  if (onLeft + onRight > 0) return onLeft < 0 || onRight < 0 ? (isLevel(left, a, b) ? 'break' : 'valley') : 'valley'
-  if (!isLevel(left, a, b)) return 'hip'
-  return onLeft < 0 && onRight < 0 ? 'ridge' : 'break'
+  if (isLevel(left, a, b) && onLeft * onRight <= 0) return 'break'
+  if (onLeft + onRight > 0) return 'valley'
+  return isLevel(left, a, b) ? 'ridge' : 'hip'
 }

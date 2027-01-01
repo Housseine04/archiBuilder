@@ -145,9 +145,62 @@ export interface Roof extends Base {
   assembly: Id
   /** Height of the top surface along the edges. */
   top: Height
-  /** Slope of the roof plane that rises from each edge. An edge that is absent is a gable. Empty: flat roof. */
+  /**
+   * Slope of the roof plane that rises from each edge. An edge that is absent is a gable. Empty: flat roof.
+   * The edges of the holes are counted after those of the outline.
+   */
   slopes: Record<number, Param>
+  /** What an edge has besides its slope. */
+  sides?: Record<number, RoofSide>
+  /** Height above `top` at which the slopes are cut flat. */
+  flatAbove?: Param
+  /** How the layers end at the low edges: upright when absent, or at right angles to the slope. */
+  eaves?: 'plumb' | 'square'
+  openings?: RoofOpening[]
 }
+
+export interface RoofSide {
+  /** How far the roof goes past the edge, measured in plan. Without it, the edge is where the roof ends. A slope goes on downwards. */
+  overhang?: Param
+  /** The edge is a gable up to this height above `top`, and the slope starts there: a half hip. */
+  gable?: Param
+  /** A second slope, from this height above the start of the first one: a mansard. */
+  upper?: { height: Param; slope: Param }
+}
+
+interface RoofPlace {
+  id: Id
+  name?: string
+  /** The edge from which the slope that carries it rises. */
+  side: number
+  /** Distance along the edge, from its first point to the nearest side of the opening. */
+  position: Param
+  /** From the edge to the lowest side of the opening, measured up the slope. */
+  up: Param
+  width: Param
+  finish?: Id
+}
+
+/** A roof window: `length` is measured up the slope. */
+export interface RoofWindow extends RoofPlace {
+  kind: 'window'
+  length: Param
+}
+
+/** A dormer. Its roof has the layers of the roof that carries it. */
+export interface RoofDormer extends RoofPlace {
+  kind: 'dormer'
+  /** From the slope to the top of its own roof, at its front face. */
+  height: Param
+  /** Thickness of its front wall and of its cheeks. */
+  walls: Param
+  /** Slopes of its roof that rise from its front and from its two sides. Empty: a flat one. */
+  slopes: { front?: Param; sides?: Param }
+  /** On its front and its two sides. */
+  overhang?: Param
+}
+
+export type RoofOpening = RoofWindow | RoofDormer
 
 export interface Stair extends Base {
   type: 'stair'
@@ -372,6 +425,8 @@ export interface Settings {
   location: { latitude: number; longitude: number; name?: string } | null
   /** Where room areas are measured. */
   areaRule: 'finished-faces' | 'structure-faces' | null
+  /** Under a slope, the area of a room counts where its ceiling is at least this high. */
+  headroom?: Value
   sheetFormat: 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | null
   /** Drawing scales as denominators: 50 means 1:50. */
   scales: { plan: number | null; section: number | null; elevation: number | null }
@@ -381,6 +436,7 @@ export interface Settings {
   /** How the drawings look. Whatever is absent keeps the look of the app. */
   style?: DrawingStyle
   croquis?: CroquisChoices
+  around?: Surroundings
   tolerance: { length: number; ratio: number; uncertain: number; area: number }
 }
 

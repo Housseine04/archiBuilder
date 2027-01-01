@@ -54,7 +54,13 @@ export interface OnlineOutside {
 
 const NOTHING: OnlineState = { cards: [], storage: null, offline: new Set(), left: new Set() }
 
-export function createOnline({ client, passkeys, copies, signals, socket }: OnlineOutside): Online {
+export function createOnline({ client: { ask: askServer }, passkeys, copies, signals, socket }: OnlineOutside): Online {
+  const client: Client = {
+    ask: (what, ...order) => askServer(what, ...order).catch((error: unknown) => {
+      if (isRefused(error, 'signed-out')) account.expired()
+      throw error
+    }),
+  }
   const { ask } = client
   const state = createStore(NOTHING)
   const account = createAccount(client, passkeys, copies)
@@ -97,8 +103,7 @@ export function createOnline({ client, passkeys, copies, signals, socket }: Onli
       await noteKept()
       void sendLeft().catch(() => undefined)
     } catch (error) {
-      if (isRefused(error, 'signed-out')) account.expired()
-      else if (!(error instanceof Refused)) connection.failed()
+      if (!(error instanceof Refused)) connection.failed()
     }
   }
 
@@ -106,13 +111,17 @@ export function createOnline({ client, passkeys, copies, signals, socket }: Onli
   async function sendLeft() {
     if (isSendingLeft) return
     isSendingLeft = true
+    let isSent = false
     try {
-      for (const id of state.get().left) await sendLeftOf(id)
+      for (const id of state.get().left) if (await sendLeftOf(id)) isSent = true
     } finally { isSendingLeft = false }
+    // The list shows what these changes made of the projects, such as another name.
+    if (isSent) await list()
   }
 
-  async function sendLeftOf(id: Id) {
-    if ((await copies.waiting(id)).every(({ reason }) => reason !== null) || [...lines].some((line) => line.id === id)) return
+  /** Gives true once nothing waits any more. */
+  async function sendLeftOf(id: Id): Promise<boolean> {
+    if ((await copies.waiting(id)).every(({ reason }) => reason !== null) || [...lines].some((line) => line.id === id)) return false
     const line = await open(id)
     await new Promise<void>((resolve) => {
       const look = () => {
@@ -125,6 +134,7 @@ export function createOnline({ client, passkeys, copies, signals, socket }: Onli
       look()
     })
     line.dispose()
+    return line.state.get().waiting === 0
   }
 
   async function open(id: Id): Promise<Line> {
@@ -158,6 +168,8 @@ export function createOnline({ client, passkeys, copies, signals, socket }: Onli
   }
 
   connection.onBack(() => void list())
+  // An iPad keeps the app open for days, while another device changes the list.
+  signals.onChange(() => { if (!signals.isHidden() && !connection.state.get().isLost) void list() })
   let wasIn = false
   account.state.subscribe(() => {
     const now = isIn()

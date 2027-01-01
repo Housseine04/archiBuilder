@@ -20,13 +20,14 @@ import { structureCut, structureOf, uncutMarks, type PlanStructure } from './pla
 import { wayMarks, waysOf } from './plan-ways'
 import { neighbour } from './project'
 import { remakable } from './remake'
-import { roomKey, type KeyedRoom } from './room-key'
-import { sectionMarks } from './section-marks'
+import { roomKey, type Around, type KeyedRoom } from './room-key'
+import { reachOf, sectionMarks } from './section-marks'
+import { space } from './sheets'
 import type { Drawing, Mark, NotYet, Spot } from './types'
 import { warningAbout, type LeftOut } from './unknown'
 
 /** How far from the drawing the list of the rooms without place for their name can go, in millimetres of paper. */
-const NAMES = 40
+const NAMES = 60
 
 /** The plan of a storey, cut at the height chosen for the project. Names of doors and windows are shown on request. */
 export function planDrawing(project: Project, storeyId: Id, { openingLabels = false } = {}): Drawing | NotYet {
@@ -87,7 +88,7 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
     const { boundary = null, area = null } = rooms.get(room.id) ?? {}
     return { room, boundary: boundary && shape(boundary), area, at: onPaper([room.at])[0]! }
   })
-  const names = nameMarks(planRooms, ground, structureLines(plan, structure, box), { building: box, drawn: around, sheet }, look)
+  const names = nameMarks(planRooms, ground, structureLines(plan, structure, box), { building: box, drawn: around, near: sheet, largest: largestOf(project, look) }, look)
   const levels = look.hides.has('levels') ? [] : floors.flatMap(({ height, polygons }) => {
     const largest = height === undefined ? undefined : levelPlace(planRooms, polygons.map(shape))
     return largest ? placed(floorLevel(height!, largest.boundary, largest.at, ground, look)) : []
@@ -141,7 +142,7 @@ function structureLines({ onPaper, shape }: PlanStorey, { walls, thin }: PlanStr
 }
 
 /** The name and area of every room: in it, or in a list beside the building with a number in the room. */
-function nameMarks(rooms: readonly PlanRoom[], ground: Ground, walls: Ground, { building, drawn, sheet }: Record<'building' | 'drawn' | 'sheet', Box>, look: Look): Mark[] {
+function nameMarks(rooms: readonly PlanRoom[], ground: Ground, walls: Ground, around: Around, look: Look): Mark[] {
   const keyed: KeyedRoom[] = []
   const marks = rooms.flatMap((room) => {
     const rows = rowsOfRoom(room, look)
@@ -151,7 +152,14 @@ function nameMarks(rooms: readonly PlanRoom[], ground: Ground, walls: Ground, { 
     ground.add(label ?? [], WEIGHT.text)
     return label ?? []
   })
-  return [...marks, ...roomKey(keyed, ground, building, drawn, sheet, look)]
+  return [...marks, ...roomKey(keyed, ground, around, look)]
+}
+
+/** The place that the sheet leaves for a plan, without the marks of the sections around it. */
+function largestOf({ settings: { sheetFormat, style } }: Project, look: Look): Spot | null {
+  if (!sheetFormat) return null
+  const [width, height] = space(sheetFormat, style?.block?.place)
+  return [width - 2 * reachOf(look), height - 2 * reachOf(look)]
 }
 
 const hasRows = (rows: readonly Row[]): rows is [Row, ...Row[]] => rows.length > 0

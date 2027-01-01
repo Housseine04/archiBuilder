@@ -1,0 +1,80 @@
+import { afterEach, expect, test, vi } from 'vitest'
+import { createGuestDesk, createOnlineDesk } from '../src/app/online/desk'
+import { deviceName } from '../src/app/online/device'
+import { onDay, until } from '../src/app/online/when'
+import { createConnection } from '../src/online/connection'
+import { createLine } from '../src/online/line'
+import { sampleVilla } from '../src/samples/villa'
+import { FakeServer, FakeSignals, memory } from './online-server'
+
+/** The calculation is not what is tried here. */
+vi.stubGlobal('Worker', class extends EventTarget {
+  postMessage() {}
+  terminate() {}
+})
+
+const lasting: Array<() => void> = []
+afterEach(() => { for (const end of lasting.splice(0)) end() })
+
+const LOOK = { position: [10, 10, 5], target: [0, 0, 0] }
+
+async function open() {
+  const server = new FakeServer(sampleVilla())
+  const signals = new FakeSignals()
+  const connection = createConnection(server.read, signals)
+  const line = createLine('villa', await server.read(), [], { send: server.send, read: server.read, open: server.open, copies: memory(), connection, signals, onEnd: () => undefined })
+  const desk = createOnlineDesk(line)
+  lasting.push(desk.dispose, connection.dispose)
+  return { server, line, desk, signals, connection }
+}
+
+test('a change in an online project is on the screen at once, then on the server, and can be undone there', async () => {
+  const { server, desk } = await open()
+  expect(desk.state.get().canUndo).toBe(false)
+  expect(desk.run('Nom du projet', [{ do: 'rename', name: 'Maison du Verger' }])).toBeNull()
+  expect(desk.state.get().project.name).toBe('Maison du Verger')
+  await vi.waitFor(() => expect(server.project.name).toBe('Maison du Verger'))
+  await vi.waitFor(() => expect(desk.state.get().canUndo).toBe(true))
+  desk.undo()
+  await vi.waitFor(() => expect(desk.state.get().project.name).toBe("Villa d'exemple"))
+  expect(desk.state.get().canRedo).toBe(true)
+})
+
+test('without a connection, nothing can be changed or undone, and the project stays on the screen', async () => {
+  const { server, desk, connection } = await open()
+  desk.run('Nom du projet', [{ do: 'rename', name: 'Maison du Verger' }])
+  await vi.waitFor(() => expect(server.version).toBe(1))
+  await vi.waitFor(() => expect(desk.state.get().canUndo).toBe(true))
+  server.cut()
+  connection.check()
+  await vi.waitFor(() => expect(desk.state.get().canUndo).toBe(false))
+  expect(desk.run('Nom du projet', [{ do: 'rename', name: 'Autre' }])).toBe('Pas de connexion : le projet peut être regardé, pas changé.')
+  expect(desk.state.get().project.name).toBe('Maison du Verger')
+})
+
+test('a client sees the title of the link, and can change nothing', () => {
+  const desk = createGuestDesk({ title: 'Votre maison', project: { ...sampleVilla(), name: 'Dossier 12' }, views: [{ id: 'x', name: 'Vue inconnue', ...LOOK }] as never })
+  lasting.push(desk.dispose)
+  const { project, views } = desk.state.get()
+  expect(project.name).toBe('Votre maison')
+  expect(project.settings.titleBlock).toEqual({ project: 'Votre maison', client: '', author: '' })
+  expect(views).toEqual([])
+  expect(desk.run('Nom', [{ do: 'rename', name: 'Autre' }])).toBe('Ce lien permet seulement de regarder.')
+  expect(desk.state.get().project.name).toBe('Votre maison')
+})
+
+test('an iPad is named so, although it says that it is a Mac', () => {
+  const userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15'
+  expect(deviceName({ userAgent, maxTouchPoints: 5 })).toBe('iPad')
+  expect(deviceName({ userAgent, maxTouchPoints: 0 })).toBe('Mac')
+  expect(deviceName({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', maxTouchPoints: 0 })).toBe('Ordinateur')
+})
+
+test('days are written as one says them', () => {
+  const now = new Date(2027, 2, 12, 15)
+  expect(onDay(new Date(2027, 2, 12, 9, 5).getTime(), now)).toBe("aujourd'hui à 09:05")
+  expect(onDay(new Date(2027, 2, 1, 9, 5).getTime(), now)).toBe('le 1er mars')
+  expect(onDay(new Date(2026, 11, 31).getTime(), now)).toBe('le 31 décembre 2026')
+  expect(until(new Date(2027, 2, 12, 15, 15).getTime(), now)).toBe("jusqu'à 15:15")
+  expect(until(new Date(2027, 2, 19).getTime(), now)).toBe("jusqu'au 19 mars")
+})

@@ -9,6 +9,9 @@ const STROKE = 9
 const ARROW = { length: 4, width: 3.4 }
 const AIR = 4
 
+/** How far those marks go out of a drawing. */
+export const reachOf = ({ size, hides }: Look): number => (hides.has('section-marks') ? 0 : AIR + STROKE + 0.9 + size.mark)
+
 /**
  * Where the sections cut a plan: a bold stroke at both ends, an arrow towards what the section shows, and its name.
  * Ends drawn outside the building are moved out of the dimensions, along the line of the cut.

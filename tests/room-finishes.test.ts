@@ -81,6 +81,21 @@ describe('the finishes of a room', () => {
     expect(await ceilings(...upstairs)).toEqual([near])
   })
 
+  test('follow a curved wall, and go around its window', async () => {
+    const arc = { ...path([0, 0], [4, 0]), bulges: { 0: 1 } }
+    const round = (...more: Command[]) => shapesOf(
+      wall('straight', path([0, 0], [4, 0])), wall('curved', arc), element('room', 'a', { at: [2, 1], use: 'interior', finishes: { walls: 'plaster' } }), ...more,
+    )
+    // Half a circle of 2.00 m, whose inside face is at 1.90 m, cut 0.10 m above its centre by the face of the straight wall:
+    // 1.90 × (180° − 2 × 3.017°) = 5.769 m and 2 × √(1.90² − 0.10²) = 3.795 m. 9.564 × 3.00 = 28.69 m².
+    const [whole] = linings((await round()).get('a')) as [Piece]
+    expect(Math.abs(surface(whole) - 28.69)).toBeLessThan(0.1)
+    // The window takes 1.00 × 1.20 m on the path, 0.95 m wide on the face: −1.14 m², and around it about 4.35 × 0.10 m: +0.43 m².
+    const [cut] = linings((await round(opening('f', 'curved', 'window', [2, 1, 0.9, 1.2]))).get('a')) as [Piece]
+    expect(Math.abs(surface(cut) - surface(whole) + 0.71)).toBeLessThan(0.03)
+    expect(isClosed(whole) && isClosed(cut)).toBe(true)
+  })
+
   test('show nothing while the room is not closed, and take nothing away from the rest', async () => {
     const shapes = await shapesOf(...rooms(), { do: 'remove', from: 'elements', id: 'west' })
     expect(shapes.get('a')).toMatchObject({ pieces: [], incomplete: [] })

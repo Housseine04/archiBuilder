@@ -18,7 +18,10 @@ const between = (from: Spot, to: Spot, share: number): Spot => [from[0] + (to[0]
 async function stroke(move: (share: number) => Promise<unknown>) {
   const sent: Array<Promise<unknown>> = []
   for (let i = 1; i <= MOVES; i++) {
-    sent.push(move(i / MOVES))
+    const one = move(i / MOVES)
+    // When the page is closed meanwhile, it is `all` that tells it.
+    one.catch(() => undefined)
+    sent.push(one)
     await wait(PACE)
   }
   await Promise.all(sent)

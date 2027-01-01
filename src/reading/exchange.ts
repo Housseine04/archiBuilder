@@ -1,14 +1,24 @@
 import type { Id } from '../core/types'
-import type { KeptReading, Part } from './types'
+import type { KeptReading, Part, Problem } from './types'
 
-/**
- * What the app and the connector of Claude say to each other, under /api/ like the rest. Times are in milliseconds since 1970.
- *
- * GET /api/claude → ClaudeAccount                      DELETE /api/claude/connections/:id → null
- * GET /api/projects/:id/readings → SheetState[]        PUT    /api/projects/:id/readings/:sheet, { parts } → SheetState
- * POST /api/projects/:id/readings → SheetState[]       PUT    /api/projects/:id/readings/:sheet/pictures/<n>, a PNG → SheetState
- * POST /api/projects/:id/claude, Ask → Work            DELETE /api/projects/:id/readings/:sheet → null
- */
+/** What the app and the connector of Claude say to each other, in the form of `Api` in src/online/types.ts. Times are in milliseconds since 1970. */
+export interface ReadingApi {
+  'GET /api/claude': { takes: null; gives: ClaudeAccount }
+  'DELETE /api/claude/connections/:connection': { takes: null; gives: null }
+  /** Claude sent the architect here, and `query` is what it asked. The first one says who asks, the second one lets it in. */
+  'POST /api/claude/entrance': { takes: { query: string }; gives: Entrance }
+  'POST /api/claude/entrance/yes': { takes: { query: string }; gives: { to: string } }
+
+  'GET /api/projects/:id/readings': { takes: null; gives: SheetState[] }
+  /** Puts in the project what the kept readings give now, after a sheet was named or placed. */
+  'POST /api/projects/:id/readings': { takes: null; gives: SheetState[] }
+  'PUT /api/projects/:id/readings/:sheet': { takes: { parts: Part[] }; gives: SheetState }
+  'PUT /api/projects/:id/readings/:sheet/pictures/:n': { takes: Blob; gives: SheetState }
+  /** Lines that the architect pasted. */
+  'POST /api/projects/:id/readings/:sheet': { takes: { lines: string }; gives: Taken }
+  'DELETE /api/projects/:id/readings/:sheet': { takes: null; gives: null }
+  'POST /api/projects/:id/claude': { takes: Ask; gives: Work }
+}
 
 /** One Claude account that the architect let in. */
 export interface Connection {
@@ -35,6 +45,12 @@ export interface SheetState {
   reading: KeptReading | null
 }
 
+/** What was understood of a reading. */
+export interface Taken {
+  things: number
+  problems: Problem[]
+}
+
 export type Ask = { kind: 'read'; sheets: Id[] } | { kind: 'change' }
 
 /** One line to give to Claude. Without its code, Claude can reach no project. */
@@ -44,7 +60,7 @@ export interface Work {
   ends: number
 }
 
-/** What the architect is asked before Claude is let in. */
+/** What the architect is told before Claude is let in. */
 export interface Entrance {
   /** Who asks, as it calls itself. */
   name: string

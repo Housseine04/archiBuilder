@@ -1,3 +1,4 @@
+import { lensOf, NOTES } from '../lens'
 import type { Original } from '../straighten'
 import type { Part, Size } from '../types'
 import { MOST_PIXELS, NO_MEMORY, type Pen } from './canvas'
@@ -8,6 +9,8 @@ export interface Opened extends Original {
   /** Its pixels for one unit of the corners of a sheet. */
   unit: number
   isVector: boolean
+  /** What a camera says of its lens. */
+  lens: number | null
   close(): void
 }
 
@@ -35,6 +38,7 @@ async function openPicture(file: Blob): Promise<Opened> {
   const size = { width: picture.width, height: picture.height }
   return {
     size, finest: 1, unit: 1, isVector: false,
+    lens: lensOf(new Uint8Array(await file.slice(0, NOTES).arrayBuffer())),
     read: (part, scale) => readWith(part, scale, (pen, { width, height }) => pen.drawImage(picture, part.left, part.top, part.width, part.height, 0, 0, width, height)),
     close: () => picture.close(),
   }
@@ -65,7 +69,7 @@ async function openPage(file: Blob, number: number): Promise<Opened> {
   }
 
   return {
-    size, finest: FINEST / unit, unit, isVector: true,
+    size, finest: FINEST / unit, unit, isVector: true, lens: null,
     async read(part, scale) {
       // Finer than the whole page can be: only this part is drawn.
       if (scale > 1) return readWith(part, scale, (pen) => page.draw(pen, [part.left * scale, part.top * scale], unit * scale))

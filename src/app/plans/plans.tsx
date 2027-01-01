@@ -15,15 +15,30 @@ import type { Sheet } from '../worker/messages'
 import { isIncomplete, SettingsForm } from './settings-form'
 import { SheetView } from './sheet-view'
 import { groupsOf, useSheets, type DrawingId, type Known } from './sheets'
+import { StyleView } from './style-view'
 
 type Asked = 'settings' | 'set' | 'image' | null
 
 export function Plans() {
+  const [chosen, setChosen] = useState<DrawingId | null>(null)
+  const [isStyling, setIsStyling] = useState(false)
+  return isStyling && chosen !== null
+    ? <StyleView from={chosen} onClose={() => setIsStyling(false)} />
+    : <Drawings chosen={chosen} setChosen={setChosen} onStyle={(open) => { setChosen(open); setIsStyling(true) }} />
+}
+
+interface DrawingsProps {
+  chosen: DrawingId | null
+  setChosen(id: DrawingId): void
+  /** Opens the style of the drawings, beside the one that is open. */
+  onStyle(open: DrawingId): void
+}
+
+function Drawings({ chosen, setChosen, onStyle }: DrawingsProps) {
   const { desk, stage } = useWorkshop()
   const project = useDesk((state) => state.project)
   const isShown = useStage((state) => state.picture === 'shown')
   const groups = useMemo(() => groupsOf(project), [project])
-  const [chosen, setChosen] = useState<DrawingId | null>(null)
   /** On a phone the list and the sheet take turns. */
   const [isReading, setIsReading] = useState(false)
   const [asked, setAsked] = useState<Asked>(null)
@@ -44,6 +59,7 @@ export function Plans() {
       <nav className="drawings" aria-label="Dessins">
         <button type="button" className="button is-main" disabled={isIncomplete(project.settings)} onClick={() => setAsked('set')}>Tout exporter</button>
         <button type="button" className="link" onClick={() => setAsked('settings')}>Format et échelles</button>
+        <button type="button" className="link" disabled={isIncomplete(project.settings) || all.length === 0} onClick={() => onStyle(open)}>Style des dessins</button>
         {groups.map(({ name, ids }) => (
           <section key={name}>
             <h3>{name}</h3>

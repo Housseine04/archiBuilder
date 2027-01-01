@@ -44,10 +44,14 @@ export function seatedOn({ sits }: Person, variant: string | undefined, seat: Pi
   return { at: [seat.at[0] + x, seat.at[1] + y], rotation: seat.rotation, seat: seat.id }
 }
 
-/** The places of the seats around a point, the nearest first. */
+/** Where the person goes on the seats around a point, the nearest first. The reach goes to the middle of each place, where a finger touches it. */
 export function seatsAround(person: Person, variant: string | undefined, seats: readonly Item[], [x, y]: Point, reach: number): Seated[] {
   return seats
-    .flatMap((seat) => seatsOf(seat.model, seat.variant).flatMap((place) => seatedOn(person, variant, seat, place) ?? []))
-    .map((seated) => ({ seated, gap: Math.hypot(seated.at[0] - x, seated.at[1] - y) }))
+    .flatMap((seat) => seatsOf(seat.model, seat.variant).flatMap((place) => {
+      const seated = seatedOn(person, variant, seat, place)
+      const [wide, deep] = seat.scale ?? [1, 1]
+      const [right, back] = turned([place.x * wide, ((place.front + place.back) / 2) * deep], seat.rotation)
+      return seated ? [{ seated, gap: Math.hypot(seat.at[0] + right - x, seat.at[1] + back - y) }] : []
+    }))
     .filter(({ gap }) => gap <= reach).sort((a, b) => a.gap - b.gap).map(({ seated }) => seated)
 }

@@ -5,6 +5,9 @@ import { polygonsOf, within } from './rings'
 import { cosOf, sinOf, slopesOf, type Line, type Slope } from './slopes'
 import type { RoofForm, Surface } from './types'
 
+/** Why nothing can be placed on a side, after the name of what was to be there. */
+export const NO_SLOPE = "est sur un côté courbe ou sans pente"
+
 /** The slope of a side, flattened in plan: where a distance along the side and a distance up the slope are. */
 export interface SlopeFrame {
   at(along: number, inwards: number): Point

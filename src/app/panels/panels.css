@@ -25,10 +25,11 @@
 
 /* A value with more behind its name */
 
-.number-open { position: relative; line-height: 1.3; hyphens: auto; }
+.number-open { position: relative; padding-right: 18px; line-height: 1.3; hyphens: manual; overflow-wrap: anywhere; }
 /* As tall as a finger, without taking the room. */
 .number-open::after { content: ''; position: absolute; inset: -12px 0; min-height: var(--touch); }
-.number-open .icon { display: inline-block; vertical-align: -3px; margin-left: 2px; }
+/* It takes no room in the line, so that it never goes down alone. */
+.number-open .icon { display: inline-block; vertical-align: -3px; margin: 0 -18px 0 2px; }
 
 .switch[aria-checked='mixed'] .switch-track span { width: 20px; height: 2px; margin: 9px 0 0; border-radius: 1px; transform: translateX(9px); }
 

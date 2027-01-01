@@ -2,6 +2,7 @@ import { hash } from './hash'
 import { highestPoint } from './highest'
 import { joinsOf, type Joins } from './joins'
 import { memo } from './memo'
+import { roofContent } from './roof'
 import { extentOf, isInSection, type Extent } from './sections'
 import { sightOf, type Curtain, type Placed } from './sight'
 import { ceilingsOf, edgesOf, solidOf, wallSolid, type Solid, type Upright } from './solids'
@@ -240,6 +241,7 @@ function contentOf(project: Project, e: Upright | Item): unknown[] {
     case 'slab': return [e.type, e.outline, e.holes, layersIn(project, e), height(e.top)]
     case 'roof': return [
       e.type, e.outline, e.holes, layersIn(project, e), height(e.top), Object.entries(e.slopes).map(([side, slope]) => [side, number(slope)]),
+      ...roofContent(e, number, (finish) => finishOf(project, finish)),
     ]
     case 'stair': return [
       e.type, e.path, number(e.width), number(e.risers), height(e.from), height(e.to), number(e.thickness), ...(e.corners === 'landing' ? [e.corners] : []),

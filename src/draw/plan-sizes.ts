@@ -19,7 +19,7 @@ import type { Mark, Spot } from './types'
  */
 const FIRST = 6.5
 const BESIDE_WALL = 4
-/** How much further from its wall such a chain may go, to leave the furniture of a terrace clear, and what a millimetre of it costs. */
+/** How much further from its wall such a chain may go with letters of the usual size, to leave the furniture of a terrace clear, and what a millimetre of it costs. */
 const ASIDE = 30
 const PULL = 0.5
 /** A line across a figure, compared with a line across a line. */
@@ -116,7 +116,7 @@ export function outsideChains({ edges, bays }: Outside, box: Box, ground: Ground
       return chain(isReadable(stops, mm, look) ? stops : [0, length], mm, { at, direction, reach: (isLeft ? 1 : -1) * (away - 2) }, look)
     }
     let best: { marks: Mark[]; weight: number } | undefined
-    for (let further = 0; further <= ASIDE && further * PULL < (best?.weight ?? Infinity); further++) {
+    for (let further = 0; further <= ASIDE * Math.max(1, look.texts) && further * PULL < (best?.weight ?? Infinity); further++) {
       const marks = chainAt(besideWall + further)
       const weight = further * PULL + crossing(marks, ground) + OVER_FIGURE * crossing(marks.filter(({ kind }) => kind === 'text'), ground)
       if (!best || weight < best.weight) best = { marks, weight }

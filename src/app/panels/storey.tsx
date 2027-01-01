@@ -21,12 +21,13 @@ export function StoreyPage({ id }: { id: Id }) {
   if (!storey) return null
   const { name, level } = storey
   const following = followingLevels(project, storey)
+  const height = heightOfStorey(project, storey)
   return (
     <>
       <TextField label="Nom" value={name} onChange={(text) => run(`Étage ${text}`, [{ do: 'set', in: 'storeys', id, field: ['name'], to: text }])} />
       <NumberField
-        label="Hauteur, de sol à sol" value={heightOfStorey(project, storey)} unit="m"
-        onChange={(height) => (height > 0 ? run(`Hauteur de ${name} : ${written(height, 'm')}`, giveHeight(project, storey, height)) : 'Il faut une valeur supérieure à zéro.')}
+        label="Hauteur, de sol à sol" value={height} unit="m" isPlain={height === null}
+        onChange={(next) => (next > 0 ? run(`Hauteur de ${name} : ${written(next, 'm')}`, giveHeight(project, storey, next)) : 'Il faut une valeur supérieure à zéro.')}
       />
       {following.length > 0 && <p className="note is-quiet">{storey.order < 0 ? 'Descendent' : 'Montent'} avec elle : {levelNames(following)}.</p>}
       <h3>Niveau du sol</h3>

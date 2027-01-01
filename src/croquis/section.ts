@@ -44,7 +44,7 @@ export function sectionSketch(subject: Subject): Sketch {
   const { hand, volumes, storeys, project, sun, top, choices } = subject
   const pad = createPad(hand)
   const found = sectionFor(subject)
-  if (!found) return { title: 'La coupe', pad, facts: [], targets: [], spotOf: () => null, missing: ['Coupe non dessinée : aucune ouverture extérieure ne lui donne une place.'] }
+  if (!found) return { pad, facts: [], targets: [], spotOf: () => null, missing: ['Coupe non dessinée : aucune ouverture extérieure ne lui donne une place.'] }
 
   const { section } = found
   const view = viewOf(section)
@@ -101,8 +101,10 @@ export function sectionSketch(subject: Subject): Sketch {
     pad.tone(placed(space), 'shade', { angle: 48, strength: 0.75, fade: 0.25, gaps, without: region([space], region([space], light)).flatMap(placed) })
   }
   for (const { plane, rings } of seen.planes) if (plane.role === 'glass') pad.tone(rings.map((ring) => ring.map(onPaper)), 'glass', { angle: 62, strength: 0.3, fade: 0.5, gaps })
-  for (const { points, weight, owner } of seen.lines) {
-    if (owner.type === 'ground') continue
+  const hasBasement = storeys.some(({ level }) => level < 0)
+  for (const { points, weight } of seen.lines) {
+    // What stands in the ground is only drawn when there is a storey in it.
+    if (!hasBasement && points.every(([, v]) => v < 0.01)) continue
     const on = points.map(onPaper)
     if (on.length === 2) pad.line(on[0]!, on[1]!, BEHIND[weight])
     else pad.path(on, BEHIND[weight])
@@ -131,7 +133,7 @@ export function sectionSketch(subject: Subject): Sketch {
     if (day === 'winter' && deepest > 0) facts.push({ id: 'depth', text: `À midi le ${DAYS[day].name}, le soleil entre de ${deepest.toFixed(1).replace('.', ',')} m`, on: {}, spot: null })
   }
   return {
-    title: 'La coupe', pad, facts, targets: targetsOf(seen, onPaper),
+    pad, facts, targets: targetsOf(subject, seen, onPaper),
     spotOf: (on) => {
       const place = placeOf(subject, on)
       const at = place && eye.see(place)

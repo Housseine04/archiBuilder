@@ -12,7 +12,7 @@ import type { Extract, GroundKind, Neighbour, Source, Tree } from '../types'
 
 /** The map of the world by the Overture Maps foundation, mostly made from OpenStreetMap. */
 const CATALOGUE = 'https://stac.overturemaps.org/catalog.json'
-const archive = (edition: string, theme: string) => `https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/${edition}/${theme}.pmtiles`
+export const archive = (edition: string, theme: string) => `https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/${edition}/${theme}.pmtiles`
 
 /** The finest tiles of each map. */
 const FINEST = { buildings: 14, transportation: 14, base: 13 } as const
@@ -120,7 +120,9 @@ const PAVED = new Set(['pedestrian', 'plaza'])
 /** Water, green and trees. Lawns are drawn before water, so that a pond stays visible in its park. */
 export async function worldNature(ask: Ask, edition: string, centre: Globe, signal?: AbortSignal): Promise<{ grounds: Extract['grounds']; trees: Tree[] }> {
   const found = await around(ask, edition, 'base', ['land', 'land_use', 'water'], centre, signal)
-  const areas = (features: Feature[], kind: GroundKind) => features.filter((feature) => feature.kind === 'area')
+  /** A canal under a square is not seen. */
+  const isOpen = ({ kind, properties }: Feature) => kind === 'area' && !(Number(properties.level) < 0)
+  const areas = (features: Feature[], kind: GroundKind) => features.filter(isOpen)
     .flatMap(({ parts }) => clipped(polygonsOf(parts), RADIUS + MARGIN)).map((area) => ({ kind, area: simplerPolygon(area, STRAIGHT) }))
   const land = [...found.get('land')!, ...found.get('land_use')!]
   const of = (classes: Set<string>) => land.filter(({ properties }) => classes.has(String(properties.class)))

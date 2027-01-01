@@ -133,11 +133,24 @@ test('a change that was on its way leaves as soon as the app is opened, without 
     isSent = true
     return { version: 2, by: id, changes: [], steps: [], canUndo: true, canRedo: false }
   }
+  answers['GET /api/projects'] = () => ({ projects: [card('a', isSent ? { name: 'Maison A' } : {})], storage: { used: 0, limit: 100 } })
   await copies.keepProject('a', opened('a'))
   await copies.keepWaiting({ id: 'x', project: 'a', order: 1, reason: null, change: { id: 'x', base: 1, operation: { do: 'run', label: 'Nom', commands: [{ do: 'rename', name: 'Maison A' }] } } })
   const online = start()
   await online.account.signIn()
   await vi.waitFor(() => expect([isSent, copies.all.size, online.state.get().left.size]).toEqual([true, 0, 0]))
+  await vi.waitFor(() => expect(names(online)).toContain('Maison A'))
+})
+
+test('a project added on another device is in the list when the app comes back in front', async () => {
+  const online = start()
+  await online.account.signIn()
+  await soon()
+  signals.set({ hidden: true })
+  answers['GET /api/projects'] = () => ({ projects: [card('a'), card('b'), card('c')], storage: { used: 0, limit: 100 } })
+  signals.set({ hidden: false })
+  await soon()
+  expect(names(online)).toEqual(['Maison a', 'Maison b', 'Maison c'])
 })
 
 test('a refused change stays marked on its project until the architect decides', async () => {

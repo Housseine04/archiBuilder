@@ -49,6 +49,8 @@ export const GROUND_COLOUR = '#cbc8c2'
 export const INK = '#23262a'
 export const GLASS_TINT = '#c7dbe0'
 
-/** Widths in CSS pixels. */
-/** Lines are drawn `nearer` to the eye than what they border, as a part of the distance. Those of the linings, which nothing else covers, can be more so. */
+/**
+ * Widths in CSS pixels. A line is drawn `nearer` to the eye than what it borders, as a part of the distance. The lines of a lining need more:
+ * nothing moves its faces back.
+ */
 export const LINE = { width: 0.75, strength: 0.5, selected: 2.4, nearer: 0.00005, nearerOnLining: 0.0006 }

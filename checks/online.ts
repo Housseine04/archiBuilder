@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as after } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
+import type { Browser } from '@playwright/test'
 import { table, type Result } from './report.ts'
 import { Skipped, Wrong, type BrowserStep, type DeviceName, type Step } from './step.ts'
 import { answers } from './steps/answers.ts'
@@ -14,7 +15,7 @@ import { projects } from './steps/projects.ts'
 import { sketching } from './steps/sketching.ts'
 import { values } from './steps/values.ts'
 import { walking } from './steps/walking.ts'
-import { launch, visit, type Visitor } from './visitor.ts'
+import { launch, visit } from './visitor.ts'
 
 /**
  * Checks the app where it is online, as an architect uses it: npm run check:online -- https://app.example
@@ -65,17 +66,16 @@ async function outcomeOf(limit: number, run: () => Promise<string | void>): Prom
 
 const heard: Record<'outside' | 'complaints', Set<string>> = { outside: new Set(), complaints: new Set() }
 
-async function checkOn(device: DeviceName, step: BrowserStep, newVisitor: () => Promise<Visitor>): Promise<Result> {
-  const visitor = await newVisitor()
-  try {
-    const outcome = await outcomeOf(step.limit, () => step.run(visitor))
-    const screenshot = join(options.shots, `${step.name.replace(/[^a-z0-9]+/gi, '-')}-${device}.png`)
-    const isKept = await visitor.page.screenshot({ path: screenshot, timeout: 20_000 }).then(() => true, () => false)
-    for (const what of ['outside', 'complaints'] as const) for (const one of visitor[what]) heard[what].add(`${one} (${step.name}, ${device})`)
-    return { name: step.name, on: device, ...outcome, ...(isKept && { screenshot }) }
-  } finally {
-    await visitor.leave()
-  }
+async function checkOn(browser: Browser, device: DeviceName, step: BrowserStep): Promise<Result> {
+  const { name, limit } = step
+  const visitor = await visit(browser, address, device, step).catch((error: Error) => error)
+  if (visitor instanceof Error) return { name, on: device, is: 'failed', took: 0, note: `the browser does not open a page: ${visitor.message}` }
+  const outcome = await outcomeOf(limit, () => step.run(visitor))
+  const screenshot = join(options.shots, `${name.replace(/[^a-z0-9]+/gi, '-')}-${device}.png`)
+  const isKept = await visitor.page.screenshot({ path: screenshot, timeout: 20_000 }).then(() => true, () => false)
+  for (const what of ['outside', 'complaints'] as const) for (const one of visitor[what]) heard[what].add(`${one} (${name}, ${device})`)
+  await visitor.leave().catch(() => undefined)
+  return { name, on: device, ...outcome, ...(isKept && { screenshot }) }
 }
 
 /** One visitor after the other, in a browser of their own. */
@@ -85,7 +85,7 @@ async function visits(device: DeviceName): Promise<Result[]> {
   const browser = await launch()
   try {
     const results: Result[] = []
-    for (const step of steps) results.push(await checkOn(device, step, () => visit(browser, address, device, step)))
+    for (const step of steps) results.push(await checkOn(browser, device, step))
     return results
   } finally {
     await browser.close()
@@ -102,8 +102,9 @@ async function questions(): Promise<Result[]> {
 const always = (on: readonly Result[]): Result[] => on.length === 0 ? [] : ([['nothing is asked from another site', 'outside'], ['the console stays silent', 'complaints']] as const)
   .map(([name, what]) => ({ name, on: 'all', is: heard[what].size > 0 ? 'failed' : 'passed', took: 0, note: [...heard[what]].join(' | ') }))
 
+const start = Date.now()
 const [answered, ...visited] = await Promise.all([questions(), ...DEVICES.map(visits)])
 const seen = visited.flat()
 const results = [...answered, ...seen, ...always(seen)]
-console.log(options.json ? JSON.stringify({ address: address.href, results }, null, 2) : table(results))
+console.log(options.json ? JSON.stringify({ address: address.href, results }, null, 2) : table(results, (Date.now() - start) / 1000))
 process.exitCode = results.some(({ is }) => is === 'failed') ? 1 : 0

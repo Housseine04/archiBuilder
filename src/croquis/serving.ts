@@ -8,7 +8,7 @@ const SERVING = /\b(wc|toilettes?|sanitaires?|bains?|bain|salle d'eau|douches?|s
 const SERVED = /\b(sejour|salon|chambres?|chambre|cuisine|salle a manger|manger|bureaux?|bureau|atelier|bibliotheque|terrasse|loggia|balcon|patio|jardin|studio|living|suite|salle de jeux?|jeux?|reunion|commerce|boutique|open space|accueil|veranda|mezzanine)\b/
 
 /** The architect's word first, then the name of the room. */
-export function roleOf({ project, choices }: Subject, room: Id): Role {
+export function roleOf({ project, choices }: Pick<Subject, 'project' | 'choices'>, room: Id): Role {
   const chosen = choices.serving && Object.hasOwn(choices.serving, room) ? choices.serving[room] : undefined
   if (chosen !== undefined) return chosen ? 'serving' : 'served'
   const element = project.elements[room]

@@ -1,5 +1,5 @@
 import type { Point } from '../core/types'
-import { cancel, createNet, cross, dot, leftOf, minus, moved, SAME, trace, type Net, type Piece } from './net'
+import { cancel, createNet, cross, cutAt, dot, leftOf, minus, moved, SAME, trace, type Net, type Piece } from './net'
 
 /**
  * The roof seen as the edge of what is still above a height, while that height rises. Each side moves inwards at the pace of its
@@ -302,20 +302,4 @@ function joined(stretches: Stretch[]): Stretch[] {
     else result.push(stretch)
   }
   return result
-}
-
-/** The pieces of a line between the points that lie on it. */
-export function cutAt(points: readonly Point[], numbers: readonly number[], from: number, to: number): Piece[] {
-  if (from === to) return []
-  const [a, b] = [points[from]!, points[to]!]
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1])
-  const along: Point = [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
-  const on = numbers.flatMap((number) => {
-    if (number === from || number === to) return []
-    const gap = minus(points[number]!, a)
-    const place = dot(gap, along)
-    return place > 0 && place < length && Math.abs(cross(along, gap)) < SAME ? [{ number, place }] : []
-  })
-  const stops = [from, ...on.sort((p, q) => p.place - q.place).map(({ number }) => number), to]
-  return stops.slice(1).map((number, i) => ({ from: stops[i]!, to: number }))
 }

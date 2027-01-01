@@ -1,8 +1,8 @@
 import type { Point } from '../core/types'
 import type { Volume } from '../shapes/kit'
+import { apart } from './apart'
 import { fill, fillSpace } from './fill'
-import { createNet, dot, minus, SAME, unit } from './net'
-import { cutAt } from './rise'
+import { createNet, cutAt, dot, minus, SAME, unit } from './net'
 import { heightOn } from './slopes'
 import type { Plane, Spot, Surface } from './types'
 
@@ -54,9 +54,10 @@ export function between(top: Surface, bottom: Surface, rims: readonly Rims[] = [
   })))
   const open = surfaces.map((facets) => {
     const edges = facets.flatMap(({ plane, rings }) => rings.flatMap((ring) => ring.map((from, i): Edge => ({ from, to: ring[(i + 1) % ring.length]!, plane }))))
-    const known = new Map(edges.map((edge) => [`${edge.from} ${edge.to}`, edge]))
+    const key = (from: number, to: number) => from * net.points.length + to
+    const known = new Map(edges.map((edge) => [key(edge.from, edge.to), edge]))
     return edges.filter(({ from, to, plane }) => {
-      const other = known.get(`${to} ${from}`)
+      const other = known.get(key(to, from))
       return !other || [from, to].some((spot) => Math.abs(on(plane, spot) - on(other.plane, spot)) > LEVEL)
     })
   })
@@ -159,7 +160,8 @@ export function between(top: Surface, bottom: Surface, rims: readonly Rims[] = [
       triangles.push(...(surface === 0 ? own : own.toReversed()))
     }
   }
-  return { positions: new Float32Array(positions), indices: new Uint32Array(triangles) }
+  const indices = new Uint32Array(apart(positions, triangles))
+  return { positions: new Float32Array(positions), indices }
 
   function pointsOn(surface: 0 | 1, from: number, to: number): number[] {
     const stops = [from, ...(added[surface].get(`${from} ${to}`) ?? []), to]
@@ -169,6 +171,15 @@ export function between(top: Surface, bottom: Surface, rims: readonly Rims[] = [
       return [...(start < end ? across : across.toReversed()), ...(i < stops.length - 2 ? [end] : [])]
     })
   }
+}
+
+/** Whether every edge belongs to two triangles, that run along it in opposite directions. */
+export function isClosed({ indices }: Volume): boolean {
+  const edges = new Set<number>()
+  const key = (from: number, to: number) => from * 2 ** 24 + to
+  const pairs = [...indices].map((from, i): [number, number] => [from, indices[i % 3 === 2 ? i - 2 : i + 1]!])
+  for (const [from, to] of pairs) edges.add(key(from, to))
+  return edges.size === indices.length && pairs.every(([from, to]) => edges.has(key(to, from)))
 }
 
 /** Whether a point is on a line between two others, ends included. */

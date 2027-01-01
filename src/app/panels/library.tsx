@@ -36,8 +36,8 @@ export function LibraryPage() {
           {own.map((mine) => (
             <li key={mine.id}>
               <div className="with-swatch">
-                {mine.kind === 'finish' ? <Swatch finish={mine.finish} /> : <i className="swatch" style={{ background: mine.item.colour }} />}
-                <span>{mine.name}<small>{mine.kind === 'finish' ? PATTERNS[mine.finish.pattern] : [modelOf(mine.item.model)?.name, sizeText(mine.item)].filter(Boolean).join(', ')}</small></span>
+                {mine.kind === 'finish' ? <Swatch finish={mine.finish} /> : mine.kind === 'item' && <i className="swatch" style={{ background: mine.item.colour }} />}
+                <span>{mine.name}<small>{mine.kind === 'finish' ? PATTERNS[mine.finish.pattern] : mine.kind === 'style' ? 'Pour les prochains projets' : [modelOf(mine.item.model)?.name, sizeText(mine.item)].filter(Boolean).join(', ')}</small></span>
               </div>
               <Menu label={`Actions sur ${mine.name}`} actions={[...take(mine), { name: 'Renommer', onChoose: () => setRenaming(mine) }, { name: 'Supprimer', onChoose: () => shelf.forgetMine(mine.id) }]} />
             </li>
@@ -53,6 +53,7 @@ export function LibraryPage() {
       {library.length === 0 && <p className="note">Elle est encore vide.</p>}
       {list('Finitions', 'finish')}
       {list('Mobilier', 'item')}
+      {list('Style des dessins', 'style')}
       {refusal}
       {renaming && <NameDialog title="Renommer" label="Nom" name={renaming.name} onName={(name) => { shelf.keepMine({ ...renaming, name }); return null }} onClose={() => setRenaming(null)} />}
     </>

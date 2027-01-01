@@ -45,6 +45,13 @@ export function openCopies(): Copies {
   const read = <T>(name: StoreName, key: string) => run<T | undefined>(name, 'readonly', (store) => store.get(key))
   const put = (name: StoreName, key: string, value: unknown) => run<void>(name, 'readwrite', (store) => { store.put(value, key) })
   const remove = (name: StoreName, key: string | IDBKeyRange) => run<void>(name, 'readwrite', (store) => { store.delete(key) })
+  let isAsked = false
+  /** Asks the system not to erase the copies when space runs out. It decides by itself. */
+  function askToLast() {
+    if (isAsked) return
+    isAsked = true
+    void navigator.storage?.persist?.().catch(() => undefined)
+  }
   const fileKey = (project: Id, id: Id) => `${project}/${id}`
 
   return {
@@ -55,6 +62,7 @@ export function openCopies(): Copies {
     ids: () => run<IDBValidKey[]>('projects', 'readonly', (store) => store.getAllKeys()).then((keys) => keys.map(String)),
     project: (id) => read<Opened>('projects', id),
     keepProject: (id, opened) => run<void>('projects', 'readwrite', (store) => {
+      askToLast()
       const reading: IDBRequest<Opened | undefined> = store.get(id)
       reading.onsuccess = () => { if ((reading.result?.version ?? -1) <= opened.version) store.put(opened, id) }
     }),

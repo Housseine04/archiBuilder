@@ -57,6 +57,20 @@ function reachOf(points: readonly Point[]): number {
   return 2 * Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + 1
 }
 
+/** The height of the land at a place. Undefined beyond the last triangles. */
+export function landAt({ points, triangles }: Surface, [x, y]: Point): number | undefined {
+  for (const [a, b, c] of triangles) {
+    const corners = [points[a]!, points[b]!, points[c]!] as const
+    const isInside = corners.every(([ax, ay], i) => {
+      const [bx, by] = corners[(i + 1) % 3]!
+      return (bx - ax) * (y - ay) - (by - ay) * (x - ax) >= -SAME
+    })
+    const plane = isInside && planeOf(...corners)
+    if (plane) return heightOn(plane, [x, y])
+  }
+  return undefined
+}
+
 /** A part of the land along a line, with an even slope. */
 export interface Stretch {
   /** Distances from the start of the line, and the heights there. */

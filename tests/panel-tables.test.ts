@@ -37,6 +37,11 @@ test('a pasted table has one line for each row, commas in its figures and nothin
   expect(text).toBe('Étage\tRepère\tLargeur (m)\nRDC\tF1\t1,50\nRDC\tF 2 \t\nRDC\tF3\t-0,20')
 })
 
+test('an area is pasted with the two decimals that are read on the screen, a length with its millimetres', () => {
+  const text = asText({ headings: ['Pièce', 'Surface (m²)', 'Largeur (m)'], rows: [{ id: 'a', cells: ['Bureau', 11.653, 0.875] }] })
+  expect(text.split('\n')[1]).toBe('Bureau\t11,65\t0,875')
+})
+
 test('a name cannot bring anything but text into a document', () => {
   const html = asHtml({ headings: ['Pièce'], rows: [{ id: 'a', cells: ['<img src=x> & "bar"'] }] })
   expect(html).toBe('<table><tr><th>Pièce</th></tr><tr><td>&lt;img src=x&gt; &amp; &quot;bar&quot;</td></tr></table>')

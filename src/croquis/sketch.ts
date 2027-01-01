@@ -22,13 +22,14 @@ export interface Fact {
 
 /** A croquis without its notes. */
 export interface Sketch {
-  title: string
   pad: Pad
   facts: Fact[]
   targets: Target[]
   /** Where something is on this croquis. Null when it is not there. */
   spotOf(on: CroquisAnchor): Spot | null
   missing: string[]
+  /** The direction of sight in plan, in degrees from +x, for a view that can be turned. */
+  towards?: number
 }
 
 /** Scales of a croquis, in millimetres for a metre. Only these are used, so that a small change does not draw everything again. */

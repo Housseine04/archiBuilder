@@ -14,6 +14,8 @@ export interface Look {
   flat: number
   /** A factor on every tone. */
   strength?: number
+  /** For a façade: what is not seen gives no shade either, since the light comes from behind the viewer. */
+  isFront?: boolean
 }
 
 /** Strokes of a wall fall, those of glass lean. In degrees. */
@@ -24,8 +26,8 @@ const UPRIGHT = 0.3
 const FADE = { shade: 0.45, glass: 0.6 }
 
 /** Shades what is seen, then draws its lines. */
-export function drawView(pad: Pad, scene: Scene, view: View, { onPaper, sun, flat, strength = 1 }: Look): void {
-  const lit = sun && scene.lit(sun, view.eye)
+export function drawView(pad: Pad, scene: Scene, view: View, { onPaper, sun, flat, strength = 1, isFront }: Look): void {
+  const lit = sun && scene.lit(sun, view.eye, isFront ? new Set(view.planes.flatMap(({ plane }) => [...plane.shapes])) : undefined)
   const placed = (rings: readonly Point[][]) => rings.map((ring) => ring.map(onPaper))
   for (const { plane, rings } of view.planes) {
     const isFlat = Math.abs(plane.normal[2]) > UPRIGHT
@@ -36,7 +38,7 @@ export function drawView(pad: Pad, scene: Scene, view: View, { onPaper, sun, fla
       pad.tone(on, 'glass', { angle: LEANING, fade: FADE.glass, strength: isFlat ? 0.4 : strength })
       continue
     }
-    if (!sun || !lit) continue
+    if (!sun || !lit || plane.role === 'frame') continue
     const isTurnedAway = facing(plane, sun) <= 1e-3
     pad.tone(on, isTurnedAway ? 'shade' : 'shadow', {
       angle: isFlat ? flat : FALLING, strength, fade: isFlat ? 0 : FADE.shade, without: isTurnedAway ? [] : placed(lit(plane)),

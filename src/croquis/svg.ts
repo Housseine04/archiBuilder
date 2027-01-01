@@ -32,3 +32,10 @@ const curves = (points: readonly Spot[], isClosed: boolean, spot: (at: Spot) => 
 }
 const around = (ring: readonly Spot[], spot: (at: Spot) => string) => `${curves(ring, true, spot)}Z`
 const along = (points: readonly Spot[], spot: (at: Spot) => string) => (points.length === 2 ? `M${points.map(spot).join('L')}` : curves(points, false, spot))
+
+/** Something more, drawn over the rest of an SVG. */
+export const added = (svg: string, more: string): string => svg.replace(/<\/svg>\s*$/, () => `<g>\n${more}\n</g>\n</svg>`)
+
+/** The sheet, its drawing and what is written on it, for a file. */
+export const wholeSvg = ({ svg, notes }: { svg: string; notes: readonly { leader: string; written: string }[] }): string =>
+  added(svg, notes.map(({ leader, written }) => `${leader}\n${written}`).join('\n'))

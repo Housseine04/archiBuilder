@@ -1,3 +1,4 @@
+import type { jsPDF } from 'jspdf'
 import type { Id } from '../core/types'
 import type { Font } from './look'
 
@@ -47,6 +48,8 @@ export interface Page {
   /** Factor on the widths of the pens. */
   lines?: number
   logo?: Logo
+  /** Draws in the PDF what is not made of marks. */
+  paint?(pdf: jsPDF): void
 }
 
 /** A picture in the title block: a PNG as a data address. `at` is its bottom left corner. */

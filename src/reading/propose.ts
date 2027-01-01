@@ -34,7 +34,7 @@ export function propose(start: Project, readings: readonly KeptReading[]): Propo
     const made = stepsOf(project, sheet, kept, reading)
     const used: Id[] = []
     for (const { thing, commands } of made.steps) {
-      if (kept.used.includes(thing)) continue
+      if (kept.used.includes(thing) || isThere(project, commands[0])) continue
       const result = apply(project, commands, 'claude')
       if (result.ok) {
         project = result.project
@@ -47,6 +47,9 @@ export function propose(start: Project, readings: readonly KeptReading[]): Propo
   }
   return proposal
 }
+
+/** When a sheet is read again, a figure that the first reading gave keeps its name. */
+const isThere = (project: Project, command: Command | undefined) => command?.do === 'add' && find(project[command.to] as Record<Id, unknown>, command.entry.id) !== undefined
 
 function inOrder(project: Project, readings: readonly KeptReading[]) {
   const rank = ({ shows }: Sheet) => (shows.kind === 'plan' ? (find(project.storeys, shows.storey)?.order ?? 0) : shows.kind === 'section' ? 1000 : shows.kind === 'elevation' ? 2000 : 3000)
@@ -70,7 +73,7 @@ function stepsOf(project: Project, sheet: Sheet, kept: KeptReading, reading: Rea
     const notes = [...strangeNotes(source), ...placing.disputed.filter(({ measure }) => !isInChain(figures, sheet.id, measure.figure.id)).map(({ measure, length }): Note => ({
       sheet: sheet.id, at: measure.figure.at, text: `La cote « ${measure.figure.text} » ne va pas avec les autres, qui donnent ${metresText(length)}.`,
     })), ...laid.notes]
-    if (isDrawnAlready(project, storey.id, sheet.id)) {
+    if (wallsOf(project, storey.id, kept).areOthers) {
       return { steps: figures, notes: [...notes, { sheet: sheet.id, at: null, text: `${storey.name} est déjà dessiné : comparez cette feuille avec le projet.` }] }
     }
     const plan = planSteps(project, storey, source, reading.things)
@@ -97,9 +100,12 @@ const isInChain = (steps: readonly Step[], sheet: Id, figure: Id) => steps.some(
   return measures?.kind === 'chain' && (thing === figure || measures.parts!.includes(elementId(sheet, figure)))
 })
 
-/** Whether the walls of a storey come from somewhere else than this sheet. */
-const isDrawnAlready = (project: Project, storey: Id, sheet: Id) =>
-  Object.values(project.elements).some((element) => element.type === 'wall' && element.storey === storey && !element.id.startsWith(elementId(sheet, '')))
+/** Whether the walls of a storey come from this reading, or from somewhere else: another sheet, the architect, or an earlier reading of the same sheet. */
+export function wallsOf(project: Project, storey: Id, { sheet, used }: KeptReading): { areOwn: boolean; areOthers: boolean } {
+  const own = new Set(used.map((thing) => elementId(sheet, thing)))
+  const walls = Object.values(project.elements).filter((element) => element.type === 'wall' && element.storey === storey)
+  return { areOwn: walls.some(({ id }) => own.has(id)), areOthers: walls.some(({ id }) => !own.has(id)) }
+}
 
 /** Lays a plan on the others. The first one starts at the bottom left corner of its façades. */
 export function laidOut(project: Project, sheet: Sheet, storey: Id, reading: Reading, place: Place): { place: Place; notes: Note[] } {

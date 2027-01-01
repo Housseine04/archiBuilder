@@ -11,22 +11,27 @@ export const heightOf = ({ top, bottom }: Box) => bottom - top
 /** The lines and the dark walls, or the green lines around the element in use. */
 type Look = 'ink' | 'selected'
 
-const PAUSE = 400
-const MOST_PICTURES = 40
+/** One picture can take seconds without a graphics card. */
+const PATIENCE = 40_000
+const PAUSE = 250
+const MOST_PICTURES = 60
 
-/** The 3D view once nothing moves any more: two pictures in a row are the same. */
-export async function still(visitor: Visitor): Promise<Buffer> {
-  let before = await picture(visitor).screenshot()
+/** Once the building does not move any more: it is at the same place in two pictures in a row. */
+export async function boxOf(visitor: Visitor, look: Look): Promise<Box | null> {
+  let before = await boxNow(visitor, look)
   for (let i = 0; i < MOST_PICTURES; i++) {
     await wait(PAUSE)
-    const now = await picture(visitor).screenshot()
-    if (now.equals(before)) break
+    const now = await boxNow(visitor, look)
+    if (isSame(now, before)) break
     before = now
   }
   return before
 }
 
-export const boxOf = async (visitor: Visitor, look: Look): Promise<Box | null> => boxIn(visitor, await still(visitor), look)
+const boxNow = async (visitor: Visitor, look: Look) => boxIn(visitor, await picture(visitor).screenshot({ timeout: PATIENCE }), look)
+
+/** To the nearest pixel of the picture. */
+export const isSame = (a: Box | null, b: Box | null) => JSON.stringify(a) === JSON.stringify(b)
 
 /** Reads a PNG with the browser. Null when nothing in it has this look. */
 export function boxIn({ page, sharpness }: Pick<Visitor, 'page' | 'sharpness'>, image: Buffer, look: Look): Promise<Box | null> {

@@ -91,6 +91,18 @@ export function placeOf(across: Axis, up: Axis, metresPerPixel: number, near: nu
   }
 }
 
+/** From the axes of the project back to the pixels of a sheet, to show where something was. */
+export const onSheet = ({ lay, measured, turn, metresPerPixel }: Place) => (wanted: Point): Point => {
+  let at: Point = [0, 0]
+  // The scale changes a little from one figure to the next: each step leaves a few hundredths of the last one.
+  for (let step = 0; step < 6; step++) {
+    const now = lay(measured(at))
+    const [dx, dy] = turned([wanted[0] - now[0], wanted[1] - now[1]], [0, 0], -turn)
+    at = [at[0] + dx / metresPerPixel, at[1] - dy / metresPerPixel]
+  }
+  return [Math.round(at[0]), Math.round(at[1])]
+}
+
 /** The same place, further along. */
 export function shifted(place: Place, [dx, dy]: Point): Place {
   if (dx === 0 && dy === 0) return place

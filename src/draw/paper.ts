@@ -1,3 +1,4 @@
+import type { Font } from './look'
 import { textWidth } from './text'
 import type { Drawing, Ink, Mark, Spot } from './types'
 
@@ -22,14 +23,17 @@ const BELOW = { sans: 0.21, serif: 0.26, narrow: 0.21, hand: 0.42 }
 /** Degrees between the points that stand for an arc. */
 const ARC_STEP = 7.5
 
+/** How far the letters go under the line that they stand on. */
+export const belowOf = (size: number, font: Font | undefined) => BELOW[font ?? 'sans'] * size
+
 /** The corners of the place that a text takes. */
 function textCorners({ at: [x, y], text, size, align, turned = 0, strong, font }: Text): Spot[] {
   const width = textWidth(text, size, { strong, font })
-  const below = BELOW[font ?? 'sans']
+  const below = belowOf(size, font)
   const left = align === 'left' ? 0 : align === 'right' ? -width : -width / 2
   const [cos, sin] = [Math.cos((turned * Math.PI) / 180), Math.sin((turned * Math.PI) / 180)]
   const corner = (u: number, v: number): Spot => [x + u * cos - v * sin, y + u * sin + v * cos]
-  return [corner(left, -below * size), corner(left + width, -below * size), corner(left + width, ABOVE * size), corner(left, ABOVE * size)]
+  return [corner(left, -below), corner(left + width, -below), corner(left + width, ABOVE * size), corner(left, ABOVE * size)]
 }
 
 /** The points that stand for a mark, ring by ring. */

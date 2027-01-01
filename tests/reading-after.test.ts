@@ -54,7 +54,7 @@ describe('the architect looks at what was read', () => {
   test('the least certain comes first', () => {
     const lines = groundLines().replace(/"Bureau" "11,65 m²"/, '"Bureau" "11,65 m²" ~30')
     const findings = findingsOf(read(emptyVilla(), kept('plan0', lines)), 'plan0')
-    expect(findings[0]).toMatchObject({ text: 'La pièce « Bureau »', certainty: 0.3, group: 'rooms' })
+    expect(findings[0]).toMatchObject({ text: 'Pièce « Bureau »', certainty: 0.3, group: 'rooms' })
     expect(findings.map(({ certainty }) => certainty)).toEqual(findings.map(({ certainty }) => certainty).sort((a, b) => a - b))
   })
 
@@ -63,6 +63,12 @@ describe('the architect looks at what was read', () => {
     expect(level).toMatchObject({ text: 'Le niveau « R+1 »', isNew: false, values: [{ label: 'Hauteur du niveau', value: 3.2, text: '+3,20' }] })
     // 16 m from the left of the section and 3.20 m up: 446 + 1,616 = 2,062 pixels across, 1,526 - 323 = 1,203 down.
     expect(Math.hypot(level.at![0] - 2062, level.at![1] - 1203)).toBeLessThan(6)
+  })
+
+  test('each thing is named with the size that tells it from the others', () => {
+    const shown = findingsOf(villa, 'plan0').map(({ text, size }) => `${text} ${size}`)
+    // 11.675 m is written along the south façade. The north window goes from 1.65 m to 3.85 m: 2.20 m, and its height is written.
+    expect(shown).toEqual(expect.arrayContaining(['Mur extérieur 11,675 m', 'Fenêtre 2,20 × 1,40 m', 'Porte 0,80 × 2,10 m', 'Épaisseur « Cloison » 0,10 m', 'Pièce « Cuisine » ']))
   })
 
   test('accepts a window: its place, its figures and the window itself', () => {
@@ -142,5 +148,36 @@ describe('a newer sheet of the same storey', () => {
     const { commands, notes } = propose(newer, [kept('plan0b', groundLines())])
     expect(commands.every((command) => command.do === 'add' && command.to === 'dimensions')).toBe(true)
     expect(notes.map(({ text }) => text)).toEqual(['RDC est déjà dessiné : comparez cette feuille avec le projet.'])
+  })
+
+  test('the same sheet read again changes nothing by itself, and its differences are shown', () => {
+    const again = kept('plan0', groundLines().replace('"Bureau"', '"Chambre"'))
+    expect(propose(villa, [again]).commands).toEqual([])
+    expect(compare(villa, again)!.differences.map(({ text }) => text)).toEqual(["La pièce « Bureau » s'appelle maintenant « Chambre »"])
+  })
+
+  test('a partition that is no longer on the sheet is found, although it ends against walls that are', () => {
+    const [gone] = compare(villa, kept('plan0', groundLines().split('\n').filter((line) => !line.startsWith('mur c2 ')).join('\n')))!.differences
+    expect(gone).toMatchObject({ kind: 'removed', element: 'lu.plan0.c2', text: "Un mur de l'étage « RDC » n'est plus sur la feuille", commands: [{ do: 'remove', from: 'elements', id: 'lu.plan0.c2' }] })
+    // It runs from the line of the façade to the other partition, 3.45 m further and 4.45 m up. On the sheet, its middle is at
+    // 493 + 1.725 × 101.01 = 667 pixels across and 1,564 - 4.45 × 101.01 = 1,115 down.
+    expect(Math.hypot(gone!.at[0] - 667, gone!.at[1] - 1115)).toBeLessThan(6)
+  })
+
+  test('a new wall of a sheet read again waits for the architect, also once its new figures are in the project', () => {
+    const lines = `${groundLines()}\nmur n1 cloison 1:640,560 1:640,668 ep "10 cm"\ncote 1:640,560 1:690,560 "1,15"`
+    const first = propose(villa, [kept('plan0', lines)])
+    const used = first.used.plan0!
+    expect(used).toHaveLength(1)
+    const next = after(villa, first.commands, 'claude')
+    const later = { ...kept('plan0', lines), used }
+    expect(propose(next, [later]).commands).toEqual([])
+    expect(compare(next, later)!.differences.map(({ kind }) => kind)).toEqual(['added'])
+  })
+
+  test('the sheet that the storey was drawn from has nothing to compare', () => {
+    const lines = groundLines()
+    const { commands, used } = propose(emptyVilla(), [kept('plan0', lines)])
+    expect(compare(after(emptyVilla(), commands, 'claude'), { ...kept('plan0', lines), used: used.plan0! })).toBeNull()
   })
 })

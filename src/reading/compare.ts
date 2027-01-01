@@ -6,9 +6,9 @@ import { pathLength, pointAt, storeyPlan } from '../plan'
 import { contains, type Polygon } from '../plan/polygon'
 import { elementId } from './ids'
 import { readLines } from './lines'
-import { placingOf } from './place'
+import { onSheet, placingOf } from './place'
 import { planSteps } from './plan'
-import { laidOut } from './propose'
+import { laidOut, wallsOf } from './propose'
 import type { KeptReading, Note, Thing } from './types'
 import type { Source } from './values'
 
@@ -18,8 +18,10 @@ export interface Difference {
   kind: 'added' | 'removed' | 'changed'
   /** In French. */
   text: string
-  /** On the sheet, in its pixels. Null for what the sheet no longer shows. */
-  at: Point | null
+  /** On the sheet, in its pixels: what it shows, or where the project has what it no longer shows. */
+  at: Point
+  /** A wall from end to end, an opening from jamb to jamb. Empty for a room. */
+  line: Point[]
   /** In the project. Null for what it does not have yet. */
   element: Id | null
   /** What takes the newer sheet over. What it gives is proposed. */
@@ -29,14 +31,18 @@ export interface Difference {
 /** In metres: an opening further than this from another one is another opening, and a smaller move is only the eye. */
 const OTHER = 0.5
 const MOVED = 0.02
+/** The sine of the angle from which two walls are not the same one: 20 degrees. */
+const SIDEWAYS = 0.34
 
-/** What changed on a plan since the project was drawn. The sheet is laid on the walls that are there. Null when its scale is not known. */
+/** What changed on a plan since the project was drawn. The sheet is laid on the walls that are there. Null when its scale is not known, and for the sheet that the storey was drawn from. */
 export function compare(project: Project, kept: KeptReading): { differences: Difference[]; notes: Note[] } | null {
   const sheet = find(project.sheets, kept.sheet)
   const storey = sheet?.shows.kind === 'plan' ? find(project.storeys, sheet.shows.storey) : undefined
   const { reading } = readLines(kept)
   const placing = sheet && placingOf(reading, kept.parts, sheet)
   if (!sheet || !storey || !placing) return null
+  const { areOwn, areOthers } = wallsOf(project, storey.id, kept)
+  if (areOwn || !areOthers) return null
   const laid = laidOut(project, sheet, storey.id, reading, placing.place)
   const source: Source = { sheet: sheet.id, unit: reading.unit, scale: placing.scale, place: laid.place }
   const near = Math.max(MOVED, laid.place.precision)
@@ -50,8 +56,11 @@ export function compare(project: Project, kept: KeptReading): { differences: Dif
   const things = new Map(reading.things.map((thing) => [thing.id, thing]))
 
   const differences: Difference[] = []
-  const say = (kind: Difference['kind'], text: string, thing: Thing | null, element: Element | null, commands: Command[]) =>
-    differences.push({ id: `${kind}:${element?.id ?? thing!.id}`, kind, text: capital(text), at: thing?.at ?? null, element: element?.id ?? null, commands })
+  const say = (kind: 'added' | 'changed', text: string, thing: Thing, element: Element | null, commands: Command[]) =>
+    differences.push({ id: `${kind}:${element?.id ?? thing.id}`, kind, text: capital(text), at: thing.at, line: thing.kind === 'wall' ? thing.points : thing.kind === 'opening' ? [...thing.ends] : [], element: element?.id ?? null, commands })
+  const toSheet = onSheet(laid.place)
+  const sayGone = (element: Wall | Opening, line: readonly Point[], at: Point, commands: Command[]) =>
+    differences.push({ id: `removed:${element.id}`, kind: 'removed', text: capital(`${elementName(project, element)} n'est plus sur la feuille`), at: toSheet(at), line: line.map(toSheet), element: element.id, commands })
 
   /** The wall of the project that runs under a wall of the sheet. */
   const under = new Map<Id, Wall>()
@@ -65,10 +74,10 @@ export function compare(project: Project, kept: KeptReading): { differences: Dif
     else say('added', `un mur de ${metres(pathLength(entry.path))} en plus`, things.get(thing)!, null, commands)
   }
   const drawn = [...entries.values()].flatMap(({ entry }) => (entry.type === 'wall' ? [entry] : []))
-  const gone = walls.filter((wall) => !isSeen.has(wall.id) && samplesOf(wall).every((at) => !drawn.some((other) => distanceTo(other, at) <= OTHER)))
+  const gone = walls.filter((wall) => !isSeen.has(wall.id) && placesOf(wall).every(({ at, direction }) => !drawn.some((other) => distanceTo(other, at, direction) <= OTHER)))
   for (const wall of gone) {
     const openings = own.filter((element) => element.type === 'opening' && element.wall === wall.id)
-    say('removed', `${elementName(project, wall)} n'est plus sur la feuille`, null, wall, [...openings, wall].map(({ id }): Command => ({ do: 'remove', from: 'elements', id })))
+    sayGone(wall, wall.path.points, pointAt(wall.path, pathLength(wall.path) / 2).at, [...openings, wall].map(({ id }): Command => ({ do: 'remove', from: 'elements', id })))
   }
 
   const openings = own.filter((element): element is Opening => element.type === 'opening' && !gone.some(({ id }) => id === element.wall))
@@ -108,7 +117,11 @@ export function compare(project: Project, kept: KeptReading): { differences: Dif
     }
   }
   for (const opening of openings) if (!taken.has(opening.id)) {
-    say('removed', `${elementName(project, opening)} n'est plus sur la feuille`, null, opening, [{ do: 'remove', from: 'elements', id: opening.id }])
+    const wall = walls.find(({ id }) => id === opening.wall)!
+    const wide = resolve(project, opening.width) ?? 0
+    const at = middleOf(project, opening, wall)
+    const { direction } = pointAt(wall.path, alongOf(wall, at))
+    sayGone(opening, [-1, 1].map((side): Point => [at[0] + (side * direction[0] * wide) / 2, at[1] + (side * direction[1] * wide) / 2]), at, [{ do: 'remove', from: 'elements', id: opening.id }])
   }
 
   const rooms = own.filter((element) => element.type === 'room')
@@ -124,17 +137,25 @@ export function compare(project: Project, kept: KeptReading): { differences: Dif
   return { differences, notes: laid.notes }
 }
 
-const samplesOf = ({ path }: Wall): Point[] => {
+const placesOf = ({ path }: Wall) => {
   const length = pathLength(path)
-  return [0.15, 0.35, 0.5, 0.65, 0.85].map((share) => pointAt(path, share * length).at)
+  return [0.15, 0.35, 0.5, 0.65, 0.85].map((share) => pointAt(path, share * length))
 }
+const samplesOf = (wall: Wall): Point[] => placesOf(wall).map(({ at }) => at)
 
 /** On the wall itself, whichever of its faces is drawn. */
 function isOn(wall: Wall, shape: { ok: true; outline: Polygon } | { ok: false } | undefined, at: Point, near: number): boolean {
   return shape?.ok ? contains(shape.outline, at, near) : distanceTo(wall, at) <= OTHER / 2
 }
 
-const distanceTo = ({ path: { points } }: Wall, at: Point) => Math.min(...points.slice(1).map((b, i) => nearestOn(at, points[i]!, b).gap))
+/** With a direction, only to what runs along it: a wall that ends there is another wall. */
+function distanceTo({ path: { points } }: Wall, at: Point, direction?: Point): number {
+  return Math.min(...points.slice(1).flatMap((b, i) => {
+    const a = points[i]!
+    const across = direction ? Math.abs((b[0] - a[0]) * direction[1] - (b[1] - a[1]) * direction[0]) / gap(a, b) : 0
+    return across > SIDEWAYS ? [] : [nearestOn(at, a, b).gap]
+  }))
+}
 
 const middleOf = (project: Project, { position, width }: Opening, { path }: Wall): Point => {
   const [from, wide] = [resolve(project, position) ?? 0, resolve(project, width) ?? 0]

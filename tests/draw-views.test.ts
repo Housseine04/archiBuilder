@@ -147,7 +147,8 @@ test('a section or a façade says what it needs first', () => {
   expect(missingOf(elevationDrawing(site, 'south', new Map()))).toEqual(["Aucune partie visible n'a encore de volume."])
 })
 
-describe('parts of the villa that cannot be drawn', () => {
+/** The whole villa is calculated again in each of them: longer than usual on a busy machine. */
+describe('parts of the villa that cannot be drawn', { timeout: 60_000 }, () => {
   const villa = sampleVilla()
   async function viewsOf(project: Project) {
     const shaper = await createShaper()

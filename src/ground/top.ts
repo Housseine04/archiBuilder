@@ -37,6 +37,23 @@ export interface Top {
   to: Point
 }
 
+/** What one meets at one place from the sky down: the last cut that takes the ground away, or the land when there is none. */
+export function lowestAt<T extends { cut: Cut; low: number }>(land: number, here: readonly T[]): { last: T | undefined; isBuilt: boolean } {
+  let last: T | undefined
+  let isBuilt = false
+  for (let height = land; ;) {
+    const next = here.find(({ cut, low }) => low < height - SAME && cut.high > height - SAME)
+    if (!next) {
+      // A floor laid on the ground covers it too.
+      return { last, isBuilt: isBuilt || here.some(({ cut, low }) => cut.by === 'building' && cut.high > height + SAME && low < height + SAME) }
+    }
+    last = next
+    height = next.low
+    // What stands in the ground or above it is not ground, whatever is dug under it.
+    isBuilt ||= next.cut.by !== 'dig'
+  }
+}
+
 /** The top of the ground along a straight line in plan: distances from its start, and heights. */
 export function topAlong(terrain: Terrain, from: Point, to: Point): { top: Top[]; land: Stretch[]; cuts: Crossed<Cut>[] } {
   const land = landAlong(terrain.surface, from, to)
@@ -60,23 +77,12 @@ export function topAlong(terrain: Terrain, from: Point, to: Point): { top: Top[]
     const around = <T extends Slope>(all: readonly T[]) => all.filter((one) => one.from[0] < middle && one.to[0] > middle)
     const [own] = around(land)
     if (!own) continue
-    let line: Slope = own
-    // A flat area stops half a step inside its outline.
-    let kind: Top['kind'] = own.isGiven || own.to[0] - own.from[0] < 2 * STEP ? 'given' : 'extended'
-    // What stands in the ground or above it is not ground, whatever is dug under it.
     const here = around(cuts)
-    for (let under = true; under;) {
-      const height = levelAt(line, middle)
-      const next = here.find((cut) => levelAt(cut, middle) < height - SAME && cut.of.high > height - SAME)
-      if (!next) under = false
-      else {
-        line = next
-        kind = kind === 'built' || next.of.by !== 'dig' ? 'built' : 'dug'
-      }
-    }
-    const height = levelAt(line, middle)
-    // A floor laid on the ground covers it too.
-    if (here.some((cut) => cut.of.by === 'building' && cut.of.high > height + SAME && levelAt(cut, middle) < height + SAME)) kind = 'built'
+    const { last, isBuilt } = lowestAt(levelAt(own, middle), here.map((crossed) => ({ crossed, cut: crossed.of, low: levelAt(crossed, middle) })))
+    // A flat area stops half a step inside its outline.
+    const isGiven = own.isGiven || own.to[0] - own.from[0] < 2 * STEP
+    const kind = isBuilt ? 'built' : last ? 'dug' : isGiven ? 'given' : 'extended'
+    const line = last?.crossed ?? own
     top.push({ kind, from: [start, levelAt(line, start)], to: [end, levelAt(line, end)] })
   }
   return { top, land, cuts }

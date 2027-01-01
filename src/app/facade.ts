@@ -82,7 +82,7 @@ export function dress(project: Project, elements: readonly Element[], field: Fin
   ]
 }
 
-export function freeId(project: Project, wanted: Id): Id {
+function freeId(project: Project, wanted: Id): Id {
   let id = wanted
   while (Object.hasOwn(project.finishes, id)) id += '-2'
   return id

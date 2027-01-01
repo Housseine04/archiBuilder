@@ -29,17 +29,17 @@ const BEYOND = { from: 45, by: 26 }
 
 /** The view that gives the idea: two sides of the building, at the height of the eyes. */
 export function angleSketch(subject: Subject): Sketch {
-  const { choices, volumes, top, hand, north, project } = subject
+  const { choices, outer, top, hand, north, project } = subject
   const pad = createPad(hand)
   const towards = choices.towards ?? bestOutlook(subject)
   const light = lightFor(subject, towards)
-  const box = boxOf(volumes)
+  const box = boxOf(outer)
   const isAbove = choices.eye === 'above'
   const { from, distance } = walkerAt(box, towards)
   const eye = isAbove ? fromAfar(towards, DOWN) : fromPlace(from, towards, distance)
   const shadow = Math.min(30, (box.high / Math.tan(Math.asin(light.towards[2]))) + 3)
   const ground: Point[] = [[box.minX - shadow, box.minY - shadow], [box.maxX + shadow, box.minY - shadow], [box.maxX + shadow, box.maxY + shadow], [box.minX - shadow, box.maxY + shadow]]
-  const scene = sceneOf(volumes, isAbove ? ground : cutBy(ground, ([x, y]) => (x - from[0]) * eye.ahead[0] + (y - from[1]) * eye.ahead[1] - IN_FRONT))
+  const scene = sceneOf(outer, isAbove ? ground : cutBy(ground, ([x, y]) => (x - from[0]) * eye.ahead[0] + (y - from[1]) * eye.ahead[1] - IN_FRONT))
   const view = scene.seen(eye)
 
   const seen = view.lines.flatMap(({ points }) => points)
@@ -69,7 +69,7 @@ export function angleSketch(subject: Subject): Sketch {
   if (!choices.hides?.includes('people')) {
     for (const [place, way] of walkers(entrances[0]?.at, entrances[0]?.out, box, eye)) {
       const [feet, head] = [spotAt(place), spotAt([place[0], place[1], 1.7])]
-      if (feet && head && view.visible([place[0], place[1], 0.2], [place[0], place[1], 1.6]).length > 0) person(pad, feet, (head[1] - feet[1]) / 1.7, way)
+      if (feet && head && Math.abs(feet[0] - FIELD.width / 2) < FIELD.width / 2 - 8 && view.visible([place[0], place[1], 0.2], [place[0], place[1], 1.6]).length > 0) person(pad, feet, (head[1] - feet[1]) / 1.7, way)
     }
   }
 
@@ -82,7 +82,7 @@ export function angleSketch(subject: Subject): Sketch {
     { id: 'light', text: momentName(light), on: {}, spot: null },
   ]
   return {
-    title: "L'angle", pad, facts, targets: targetsOf(view, onPaper),
+    towards, pad, facts, targets: targetsOf(subject, view, onPaper),
     spotOf: (on) => {
       const place = placeOf(subject, on)
       return place && spotAt(place)

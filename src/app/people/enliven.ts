@@ -2,7 +2,7 @@ import type { Command, Id, Item, Point, Project, Room, Wall } from '../../core/t
 import { find } from '../../core/values'
 import { callingOf, type Purpose } from '../../edit/furnish/names'
 import { isInside, isOn, overlap, rectangle, type Shape } from '../../edit/furnish/shapes'
-import { spaceOf, type Space, type Way } from '../../edit/furnish/space'
+import { spaceOf, type Space } from '../../edit/furnish/space'
 import { angleOf, cleaned, from, gap, minus, nearest, nearestOn, wholeTurn } from '../../edit/plane'
 import { footprint, placeOf } from '../../edit/scene'
 import { isPerson, personOf, seatsAround, type Person } from '../../library'
@@ -30,7 +30,7 @@ const ROOMS: ReadonlyArray<{ purpose: Purpose; most: number }> = [
 ]
 
 /** Colours for the first garment of a figure that is already in the scene. */
-const OTHERS = ['#a9705a', '#4d6370', '#cdbfa6', '#5f6f5c']
+const OTHERS = ['#a9705a', '#4d6370', '#5f6f5c', '#8d5344']
 
 type Placed = Pick<Item, 'model' | 'variant' | 'colour' | 'at' | 'rotation'>
 
@@ -49,7 +49,9 @@ interface Stage {
  * Puts a few people where they make sense: someone who comes in, a conversation around the sofa or the table, someone on the terrace.
  * The same building always gets the same people. A room where someone is already is left as it is. Null when nobody can be added.
  */
-export function enliven(project: Project): { label: string; commands: Command[] } | null {
+export function enliven(drawn: Project): { label: string; commands: Command[] } | null {
+  // Doors, sofas and rooms are always met in the same order, whatever was drawn first.
+  const project = { ...drawn, elements: Object.fromEntries(Object.entries(drawn.elements).sort(([a], [b]) => (a < b ? -1 : 1))) }
   const cast = casting()
   const left = new Map(ROOMS.map(({ purpose, most }) => [purpose, most]))
   const commands = roomsOf(project).flatMap((room): Command[] => {
@@ -65,11 +67,10 @@ export function enliven(project: Project): { label: string; commands: Command[] 
   return commands.length > 0 ? { label: 'Animer la scène', commands } : null
 }
 
-/** From the lowest storey up, whatever the order in which the rooms were drawn. */
+/** From the lowest storey up. */
 function roomsOf(project: Project): Room[] {
   const rank = ({ storey }: Room) => find(project.storeys, storey)!.order
-  return Object.values(project.elements).filter((element): element is Room => element.type === 'room')
-    .sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : 1))
+  return Object.values(project.elements).filter((element): element is Room => element.type === 'room').sort((a, b) => rank(a) - rank(b))
 }
 
 function casting(): Stage['cast'] {
@@ -100,7 +101,7 @@ const SCENES: Partial<Record<Purpose, (stage: Stage) => Placed[]>> = {
   entrance: (stage) => {
     const { project, room, space } = stage
     const walls = Object.values(project.elements).filter((element): element is Wall => element.type === 'wall' && element.storey === room.storey)
-    const isFront = ({ at, isDoor }: Way) => isDoor && nearest(walls, Infinity, (wall) => Math.min(...placeOf(project, wall).edges.map((edge) => nearestOn(at, edge.from, edge.to).gap)))?.external
+    const isFront = ({ at, isDoor }: Space['ways'][number]) => isDoor && nearest(walls, Infinity, (wall) => Math.min(...placeOf(project, wall).edges.map((edge) => nearestOn(at, edge.from, edge.to).gap)))?.external
     const door = space.ways.find(isFront)
     return door ? alone(stage, 'person-bag', from(door.at, door.into, LAYOUT.ahead.entrance), facing(door.into)) : []
   },
@@ -161,7 +162,7 @@ function sitting(stage: Stage, model: Id, most: number): Placed[] {
   const found: Placed[] = []
   const isOverTable = person.sits!.on === 'table'
   const width = (item: Item) => Math.max(...footprint(item).map((corner) => gap(corner, footprint(item)[0]!)))
-  const seats = [...furniture].sort((a, b) => width(b) - width(a) || (a.id < b.id ? -1 : 1))
+  const seats = [...furniture].sort((a, b) => width(b) - width(a))
   while (found.length < most && seats.length > 0) {
     // The largest sofa first, then the seat that is the most in front of the one who sits already.
     const [first] = found

@@ -1,7 +1,7 @@
 import type { Corners, Spot } from './types'
 
 /** A change of plane, row by row: where each place of a flat sheet is seen in a photo. */
-export type Matrix = readonly [number, number, number, number, number, number, number, number, number]
+type Matrix = readonly [number, number, number, number, number, number, number, number, number]
 
 export function seen([a, b, c, d, e, f, g, h, i]: Matrix, [x, y]: Spot): Spot {
   const depth = g * x + h * y + i

@@ -1,7 +1,8 @@
 import { apply } from '../../core'
-import type { Command, Id, Param, Project } from '../../core/types'
+import type { Command, DrawingStyle, Id, Param, Project } from '../../core/types'
 import { find } from '../../core/values'
 import type { StartAnswers } from '../../edit/types'
+import { keptFrom } from '../plans/styles'
 import { given } from '../sharing'
 import { draftOf, settingsOf, type SettingsDraft } from './settings-fields'
 import { startProject } from '../../edit'
@@ -56,8 +57,8 @@ export function floorsOf({ above, below, heights, height, own }: StartDraft): Ar
   })
 }
 
-/** Creates the project, with the compositions and finishes of an earlier one when there is one. Or gives the reason in French. */
-export function started(id: Id, draft: StartDraft, earlier: Project | null): Project | string {
+/** Creates the project, with the compositions, the finishes and the drawing style of an earlier one when there is one. `style` is the one that the architect keeps. Or gives the reason in French. */
+export function started(id: Id, draft: StartDraft, earlier: Project | null, style?: DrawingStyle): Project | string {
   const settings = settingsOf(draft.settings, { north: { status: 'unknown' } })
   if (typeof settings === 'string') return settings
   const name = draft.name.trim()
@@ -69,7 +70,9 @@ export function started(id: Id, draft: StartDraft, earlier: Project | null): Pro
     assemblies: earlier ? [] : USES.map(({ use, name }) => ({ use, name, thickness: valueOf(draft.thicknesses[use]) })),
     finishes: [],
   })
-  const result = earlier ? apply(project, takenOver(project, earlier), 'architect') : null
+  const drawn = earlier ? earlier.settings.style && keptFrom(earlier.settings.style).style : style
+  const taken: Command[] = [...(drawn ? [{ do: 'settings', field: ['style'], to: drawn } as const] : []), ...(earlier ? takenOver(project, earlier) : [])]
+  const result = taken.length > 0 ? apply(project, taken, 'architect') : null
   if (result && !result.ok) return result.reason
   return result ? result.project : project
 }

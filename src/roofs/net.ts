@@ -111,3 +111,19 @@ function nextAround<P extends Piece>(points: readonly Point[], arriving: P, ways
   }
   return ways.reduce((best, way) => (turned(way) < turned(best) ? way : best))
 }
+
+/** The pieces of a line between the points that lie on it. */
+export function cutAt(points: readonly Point[], numbers: readonly number[], from: number, to: number): Piece[] {
+  if (from === to) return []
+  const [a, b] = [points[from]!, points[to]!]
+  const length = distance(a, b)
+  const along = unit(a, b)
+  const on = numbers.flatMap((number) => {
+    if (number === from || number === to) return []
+    const gap = minus(points[number]!, a)
+    const place = dot(gap, along)
+    return place > 0 && place < length && Math.abs(cross(along, gap)) < SAME ? [{ number, place }] : []
+  })
+  const stops = [from, ...on.sort((p, q) => p.place - q.place).map(({ number }) => number), to]
+  return stops.slice(1).map((number, i) => ({ from: stops[i]!, to: number }))
+}

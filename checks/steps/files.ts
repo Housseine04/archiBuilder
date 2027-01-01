@@ -55,10 +55,10 @@ export async function exportModel(visitor: Visitor) {
 }
 
 /** Smaller sheets, so that the views take less time here. */
-async function chooseA3(visitor: Visitor) {
+async function chooseA4(visitor: Visitor) {
   await pressButton(visitor, 'Format et échelles')
-  await press(visitor, dialog(visitor).getByRole('button', { name: 'A3', exact: true }), 'The format A3')
-  for (const kind of ['plans', 'coupes']) await dialog(visitor).getByLabel(`Échelle des ${kind}`).selectOption('1:100')
+  await press(visitor, dialog(visitor).getByRole('button', { name: 'A4', exact: true }), 'The format A4')
+  for (const kind of ['plans', 'coupes', 'façades']) await dialog(visitor).getByLabel(`Échelle des ${kind}`).selectOption('1:200')
   await press(visitor, dialog(visitor).getByRole('button', { name: 'Enregistrer' }), 'The button « Enregistrer »')
   await seeGone(dialog(visitor), 'The window of the format')
 }
@@ -83,9 +83,9 @@ export const files: BrowserStep[] = [
     async run(visitor) {
       await open(visitor)
       await pressButton(visitor, 'Plans')
-      await chooseA3(visitor)
+      await chooseA4(visitor)
       await pressButton(visitor, 'Tout exporter')
-      await see(dialog(visitor).getByText('Un PDF en A3 : 3 plans, 2 coupes, 4 façades, 3 vues 3D.'), 'What the set contains')
+      await see(dialog(visitor).getByText('Un PDF en A4 : 3 plans, 2 coupes, 4 façades, 3 vues 3D.'), 'What the set contains')
       const { name, content } = await fileFrom(visitor, () => press(visitor, dialog(visitor).getByRole('button', { name: 'Exporter' }), 'The button « Exporter »'), SET_PATIENCE)
       must(name.endsWith('.pdf'), `the file is called « ${name} »`)
       const pages = readPdf(content)
@@ -93,10 +93,10 @@ export const files: BrowserStep[] = [
       const absent = PAGES.filter((title, i) => !pages[i]!.texts.some(({ text }) => text === title))
       must(absent.length === 0, `these pages are missing, or not in this order: ${absent.join(', ')}`)
       await seeGone(dialog(visitor), 'The window of the export')
-      // Every sheet of the file is an A3, and at 1:100 the villa is 14 900 / 100 = 149 mm wide.
-      must(pages.every(({ width, height }) => Math.round(width) === 420 && Math.round(height) === 297), 'a page of the file is not an A3')
+      // Every sheet of the file is an A4, and at 1:200 the villa is 14 900 / 200 = 74,5 mm wide.
+      must(pages.every(({ width, height }) => Math.round(width) === 297 && Math.round(height) === 210), 'a page of the file is not an A4')
       const width = widthUnder(pages[0]!, '14,90')
-      must(Math.abs(width - 149) < 0.2, `on the plan at 1:100 the villa is ${millimetres(width)} wide instead of 149 mm`)
+      must(Math.abs(width - 74.5) < 0.2, `on the plan at 1:200 the villa is ${millimetres(width)} wide instead of 74,5 mm`)
       return `${pages.length} pages, ${(content.length / 1_000_000).toFixed(1).replace('.', ',')} MB`
     },
   },

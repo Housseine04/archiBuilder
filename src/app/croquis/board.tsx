@@ -1,0 +1,57 @@
+import type { CroquisChoices, CroquisId } from '../../core/types'
+import { withHand } from '../../croquis/choices'
+import { FIELD } from '../../croquis/sketch'
+import { toSheet } from '../../croquis/spots'
+import { CROQUIS, TITLES } from '../../croquis/titles'
+import { handOf } from '../../croquis/tools'
+import { Choice } from '../parts/choice'
+import { useRefusal } from '../parts/refusal'
+import type { Change, CroquisProps } from './croquis'
+import { Exports, Lacks } from './exports'
+import { TOOLS } from './look-choices'
+import type { Loaded } from './use-croquis'
+
+interface BoardProps extends Omit<CroquisProps, 'run'> {
+  all: ReadonlyMap<CroquisId, Loaded>
+  choices: CroquisChoices
+  change: Change
+  onOpen(id: CroquisId): void
+}
+
+/** The six at once, as they would be pinned on a wall. */
+export function Board({ project, all, choices, change, pdf, sheet, onSettings, onOpen }: BoardProps) {
+  const { tell, refusal } = useRefusal()
+  const lacks = [...all.values()][0]?.sheet.lacks
+  return (
+    <section className="croquis" aria-label="Croquis de conception">
+      <header>
+        <h2>Croquis de conception</h2>
+        <Choice label="Main" options={TOOLS} value={handOf(choices).tool} onChange={(tool) => tell(change('Main des croquis', (all) => withHand(all, { tool })))} />
+        <Exports project={project} ids={CROQUIS} isReady={lacks?.length === 0} pdf={pdf} sheet={sheet} />
+      </header>
+      {refusal}
+      <Lacks lacks={lacks ?? []} onSettings={onSettings} />
+      <ul className="croquis-board">
+        {CROQUIS.map((id) => (
+          <li key={id}>
+            <button type="button" aria-label={TITLES[id]} onClick={() => onOpen(id)}><Picture loaded={all.get(id)} /></button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** A croquis with its notes, without the sheet around it. */
+function Picture({ loaded }: { loaded: Loaded | undefined }) {
+  const size = { viewBox: `0 0 ${FIELD.width} ${FIELD.height}` }
+  if (!loaded) return <svg {...size} />
+  const { sheet: { at, scale, width, height, notes }, url } = loaded
+  const [left, top] = toSheet({ at, scale, height }, [0, FIELD.height])
+  return (
+    <svg viewBox={`${left} ${top} ${FIELD.width * scale} ${FIELD.height * scale}`}>
+      <image href={url} width={width} height={height} />
+      {notes.map(({ id, leader, written }) => <g key={id} dangerouslySetInnerHTML={{ __html: leader + written }} />)}
+    </svg>
+  )
+}

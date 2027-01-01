@@ -17,8 +17,8 @@ export interface Sheet {
 const POINT = 25.4 / 72
 /** What an eye and a ruler do not see. */
 const HAIR = 0.1
-/** Shorter than a wall and longer than the end of a dimension line. */
-const WALL = 10
+/** Shorter than a wall, even at 1:200, and longer than the ends of a dimension line. */
+const WALL = 5
 
 export function readSvg(svg: string): Sheet {
   const [, width, height] = /<svg[^>]* width="([\d.]+)mm" height="([\d.]+)mm"/.exec(svg) ?? []

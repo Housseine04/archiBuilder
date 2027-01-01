@@ -11,13 +11,14 @@ interface OnlineFrameProps {
   update: Update | null
   /** The online project that is open, or null. */
   line: Line | null
+  onSignIn(): void
   children: ReactNode
 }
 
 const NO_UPDATE: Store<{ isReady: boolean }> = createStore({ isReady: false })
 
 /** The app, and above it one line for each thing that the architect must know now. It pushes the app down and covers nothing. */
-export function OnlineFrame({ online, update, line, children }: OnlineFrameProps) {
+export function OnlineFrame({ online, update, line, onSignIn, children }: OnlineFrameProps) {
   const isReady = useStore(update?.state ?? NO_UPDATE, (state) => state.isReady)
   const isLost = useStore(online.connection.state, (state) => state.isLost)
   const [isLate, setIsLate] = useState(false)
@@ -25,7 +26,7 @@ export function OnlineFrame({ online, update, line, children }: OnlineFrameProps
   return (
     <div className="online-frame">
       <div className="online-lines">
-        {line && <LineLines online={online} line={line} />}
+        {line && <LineLines online={online} line={line} onSignIn={onSignIn} />}
         {isReady && !isPutOff && !isLost && (
           <p role="status">
             <span>{isLate ? "Un changement n'a pas encore pu être gardé. Réessayez dans un instant." : 'Nouvelle version prête'}</span>
@@ -40,7 +41,7 @@ export function OnlineFrame({ online, update, line, children }: OnlineFrameProps
 }
 
 /** What happens to the open project on its way to the server. */
-function LineLines({ online, line }: { online: Online; line: Line }) {
+function LineLines({ online, line, onSignIn }: { online: Online; line: Line; onSignIn(): void }) {
   const isLost = useStore(online.connection.state, (state) => state.isLost)
   const { end, waiting, refused, notice } = useStore(line.state, (state) => state)
   const [isShown, setIsShown] = useState(false)
@@ -48,7 +49,7 @@ function LineLines({ online, line }: { online: Online; line: Line }) {
   return (
     <>
       {end === 'gone' && <p role="alert"><span>Ce projet a été supprimé sur un autre appareil. Il ne peut plus être changé.</span></p>}
-      {end === 'signed-out' && <p role="alert"><span>Vous êtes déconnecté. Connectez-vous pour changer ce projet.</span></p>}
+      {end === 'signed-out' && <p role="alert"><span>Vous êtes déconnecté. Ce projet peut être regardé, pas changé.</span><button type="button" onClick={onSignIn}>Se connecter</button></p>}
       {!end && isLost && <p role="status"><span>{`Pas de connexion. Ce projet peut être regardé, pas changé.${left}`}</span></p>}
       {notice && <p role="status"><span>{notice}</span><button type="button" onClick={line.understood}>Compris</button></p>}
       {refused.length > 0 && (

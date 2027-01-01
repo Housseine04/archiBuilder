@@ -34,15 +34,15 @@ export function missingForSheets({ sheetFormat, titleBlock }: Settings): string[
   ]
 }
 
-/** A 3D view on a sheet like those of the drawings. `width` and `height` only give its proportions. Null while `missingForSheets` is not empty. */
-export function picturePage(project: Project, { title, notes, jpeg, width, height }: { title: string; notes: string[]; jpeg: Uint8Array; width: number; height: number }): PicturePage | null {
+/** A 3D view, or what `caption` names, on a sheet like those of the drawings. `width` and `height` only give its proportions. Null while `missingForSheets` is not empty. */
+export function picturePage(project: Project, { title, notes, caption, jpeg, width, height }: { title: string; notes: string[]; caption?: string; jpeg: Uint8Array; width: number; height: number }): PicturePage | null {
   const { sheetFormat, titleBlock, style } = project.settings
   if (!sheetFormat || !titleBlock) return null
   const place = style?.block?.place
   const [[x, y], [across, up]] = [middleOf(sheetFormat, place), space(sheetFormat, place)]
   const size = Math.min(across / width, up / height)
   const picture = { jpeg, at: [x - (width * size) / 2, y - (height * size) / 2] as Spot, width: width * size, height: height * size }
-  return { ...sheetOf(project, { title, notes, marks: [], scale: null, hasNorth: false }, sheetFormat).page, picture }
+  return { ...sheetOf(project, { title, notes, ...(caption !== undefined && { caption }), marks: [], scale: null, hasNorth: false }, sheetFormat).page, picture }
 }
 
 /** What the title block says about a drawing. A picture has no scale. */
@@ -52,6 +52,8 @@ interface Subject {
   /** Only to find the letters that cannot be printed. */
   marks: readonly Mark[]
   scale: number | null
+  /** Instead of a scale. */
+  caption?: string
   hasNorth: boolean
 }
 
@@ -127,7 +129,7 @@ function blockOf({ settings }: Project, subject: Subject, format: Format): Block
   return {
     project, people, lines, title, notes, north: towards,
     logo: block?.logo ? { address: block.logo, ratio: ratioOf(block.logo) } : null,
-    subtitle: subject.scale === null ? `Vue 3D · ${format}` : `Échelle 1:${subject.scale} · ${format}`,
+    subtitle: subject.scale === null ? `${subject.caption ?? 'Vue 3D'} · ${format}` : `Échelle 1:${subject.scale} · ${format}`,
     bar: hides.includes('scale-bar') ? null : subject.scale,
   }
 }

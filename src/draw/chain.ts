@@ -1,6 +1,6 @@
 import { decimal } from '../core/french'
 import { PLAIN, type Look } from './look'
-import { line, words } from './paper'
+import { belowOf, line, words } from './paper'
 import { textWidth } from './text'
 import type { Mark, Spot } from './types'
 
@@ -15,6 +15,8 @@ const DOT = 0.55
 const FIGURE = 0.72
 /** Between two figures, and between a figure and the strokes on both sides of it. Large letters need more. */
 const AIR = 0.8
+/** The tail of a comma may come this close to the figure under it. */
+const TOUCH = 0.03
 const airOf = ({ texts }: Look) => AIR * Math.max(1, texts)
 /** A figure moved further than this along its chain is led back to what it measures. */
 const FAR = 1.5
@@ -53,7 +55,7 @@ export function chain(stops: readonly number[], mm: number, { at: [x, y], direct
   // A figure without room between its two strokes stands beside the chain, on the side away from what is measured:
   // past the ends of the strokes, and past the other figures when they are on that side.
   const side = -Math.sign(reach || 1)
-  const beside = side === up ? GAP + FIGURE * size + PAST / 2 : PAST + PAST / 2
+  const beside = side === up ? GAP + FIGURE * size + Math.max(PAST / 2, belowOf(size, font) - TOUCH) : PAST + PAST / 2
   let last = -Infinity
   places.slice(1).forEach((end, i) => {
     const [from, text] = [places[i]!, figureOf(end - places[i]!, unit)]

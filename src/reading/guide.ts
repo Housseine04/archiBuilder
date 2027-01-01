@@ -1,7 +1,6 @@
-import type { Id, Project, Sheet } from '../core/types'
+import type { Project, Sheet } from '../core/types'
 import { find } from '../core/values'
 import { models } from '../library'
-import type { Part } from './types'
 
 /**
  * Everything that is said to Claude. Each word is paid by the architect's allowance at every reading, so these texts stay short.
@@ -29,20 +28,26 @@ illisible P "ce que c'est"
 Écris toutes les cotes, puis les murs, le reste ensuite. Ne répète pas ta lecture à l'architecte : dis en une phrase que c'est fait.`
 
 /** The one line that the architect gives to Claude. */
-export const requestLine = (project: string, code: string) => `Lis mes plans du projet « ${project.replace(/[«»"\s]+/g, ' ').trim()} » avec archiBuilder, code ${code}.`
+export const requestLine = (project: string, code: string) => `Lis mes plans du projet « ${plainName(project)} » avec archiBuilder, code ${code}.`
 
-/** What one sheet is, and the pictures to look at. */
-export function sheetWork(project: Project, { id, name, shows }: Sheet, parts: readonly Part[]): string {
-  return `feuille ${id} (${name}${isSaid(project, shows)}) : images ${parts.map((_, i) => i + 1).join(' ')}`
+/** The same for a change: the architect writes what to change after it. */
+export const changeLine = (project: string, code: string) => `Dans mon projet « ${plainName(project)} » avec archiBuilder, code ${code} : `
+
+const plainName = (project: string) => project.replace(/[«»"\s]+/g, ' ').trim()
+
+/** What one sheet is, and how many pictures to look at. */
+export function sheetWork(project: Project, { name, shows }: Sheet, n: number, pictures: number): string {
+  return `feuille ${n} « ${plainName(name)} »${isSaid(project, shows)} : ${pictures === 1 ? 'image 1' : `images 1 à ${pictures}`}`
 }
 
 function isSaid(project: Project, shows: Sheet['shows']): string {
-  const names: Record<Exclude<Sheet['shows']['kind'], 'unknown'>, (id: Id) => string | undefined> = {
-    plan: (id) => find(project.storeys, id)?.name, section: (id) => find(project.sections, id)?.name, elevation: (id) => find(project.elevations, id)?.name,
+  const said = (kind: string, name = '') => `, ${kind} ${plainName(name.replace(new RegExp(`^${kind} `, 'i'), ''))}`.trimEnd()
+  switch (shows.kind) {
+    case 'plan': return said('plan', find(project.storeys, shows.storey)?.name)
+    case 'section': return said('coupe', find(project.sections, shows.section)?.name)
+    case 'elevation': return said('façade', find(project.elevations, shows.side)?.name)
+    case 'unknown': return ''
   }
-  if (shows.kind === 'unknown') return ''
-  const name = shows.kind === 'plan' ? names.plan(shows.storey) : shows.kind === 'section' ? names.section(shows.section) : names.elevation(shows.side)
-  return `, ${shows.kind === 'plan' ? 'plan' : shows.kind === 'section' ? 'coupe' : 'façade'} ${name ?? ''}`.trimEnd()
 }
 
 /** Without the connector: the architect joins the pictures of one sheet to this request, and pastes the answer in the app. */

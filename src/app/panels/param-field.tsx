@@ -20,36 +20,39 @@ interface SharedProps {
   label?: string
   action?: React.ReactNode
   onOpen?: (() => void) | undefined
+  /** Without buttons. A value that is not known never has any: there is nothing to start from. */
   isPlain?: boolean
   /** Says nothing of what follows it, where that is written in full. */
   isQuiet?: boolean
 }
 
 /** A value shared by the whole project. */
-export function GlobalField({ id, label, isQuiet, ...rest }: SharedProps) {
+export function GlobalField({ id, label, isQuiet, isPlain, ...rest }: SharedProps) {
   const project = useDesk((state) => state.project)
   const run = useRun()
   const global = find(project.globals, id)
   if (!global) return null
   const { name, unit } = global
+  const value = known(global.value) ?? null
   const count = followers(project, 'globals', id).length
   return (
     <NumberField
-      {...rest} label={label ?? name} value={known(global.value) ?? null} unit={unit} note={isQuiet ? undefined : label ? sharedBy(count) : counted(count)}
-      onChange={(value) => run(`${name} : ${written(value, unit)}`, [{ do: 'set', in: 'globals', id, field: ['value'], to: given(value) }])}
+      {...rest} label={label ?? name} value={value} isPlain={isPlain || value === null} unit={unit} note={isQuiet ? undefined : label ? sharedBy(count) : counted(count)}
+      onChange={(next) => run(`${name} : ${written(next, unit)}`, [{ do: 'set', in: 'globals', id, field: ['value'], to: given(next) }])}
     />
   )
 }
 
-export function LevelField({ id, label, isQuiet, ...rest }: SharedProps) {
+export function LevelField({ id, label, isQuiet, isPlain, ...rest }: SharedProps) {
   const project = useDesk((state) => state.project)
   const run = useRun()
   const level = find(project.levels, id)
   if (!level) return null
+  const value = known(level.elevation) ?? null
   return (
     <NumberField
-      {...rest} label={label ?? level.name} value={known(level.elevation) ?? null} unit="m" note={isQuiet ? undefined : counted(followers(project, 'levels', id).length)}
-      onChange={(value) => run(`Niveau ${level.name} : ${metres(value)}`, [{ do: 'set', in: 'levels', id, field: ['elevation'], to: given(value) }])}
+      {...rest} label={label ?? level.name} value={value} isPlain={isPlain || value === null} unit="m" note={isQuiet ? undefined : counted(followers(project, 'levels', id).length)}
+      onChange={(next) => run(`Niveau ${level.name} : ${metres(next)}`, [{ do: 'set', in: 'levels', id, field: ['elevation'], to: given(next) }])}
     />
   )
 }
@@ -94,7 +97,7 @@ export function ParamField({ places, field, label, rule, isPlain, onOpen }: Para
     <>
       <NumberField
         label={label} value={value} unit={unit} action={follow || undefined} onOpen={openPage}
-        {...(isPlain && { isPlain })} {...(!param && { isPlain: true, empty: 'divers' })}
+        isPlain={isPlain || value === null} {...(!param && { empty: 'divers' })}
         onChange={(next) => give(given(next), `${label} : ${written(next, unit)}`)}
       />
       {refusal}

@@ -1,81 +1,65 @@
 import type { Point } from '../core/types'
-import type { Volume } from '../shapes/kit'
-import { depthsOf, makeDormer, type Carried } from './dormers'
-import { footprintOf, pushed, type Footprint } from './footprint'
+import { contains } from '../plan/polygon'
+import { depthsOf } from './dormers'
+import { hasEvenCorners, rimsBetween, squarePrints } from './eaves'
+import { footprintOf } from './footprint'
 import { linesOf } from './lines'
-import { holder, overlap, pierced, rectangle, slopeFrame } from './place'
-import { sheetAt } from './sheet'
-import { heightOn, sinOf, type Flat } from './slopes'
-import { between, type Rims } from './solid'
-import type { Answer, BuiltRoof, RoofForm, Spot, Surface, WindowForm, WindowHole } from './types'
+import { SAME } from './net'
+import { openingsOf, type Opening } from './openings'
+import { pierced } from './place'
+import { sheetAt, sheetsAt } from './sheet'
+import { heightOn } from './slopes'
+import { between, isClosed } from './solid'
+import type { Answer, BuiltRoof, RoofForm, Surface } from './types'
 
 const refused = (reason: string): Answer<never> => ({ ok: false, reason })
 
-/** A hole in every surface of the roof, and the faces that close it. */
-interface Opening {
-  name: string
-  /** In plan, where it is the widest. */
-  outline: Point[][]
-  /** For each surface, the plane that is open and where. */
-  holes: Array<{ plane: number; loops: Point[][] }>
-  rims: Rims[]
-  /** For each layer, what closes its bottom where its top is not open. */
-  closed: Surface[]
-}
+/** Then a slope goes over its neighbour at the top of the roof and not at the bottom, and there is no layer between them. */
+const TOO_SHORT = 'un de ses côtés est trop court pour des pentes aussi différentes'
 
 /** The planes, the lines and the volumes of a sloped roof. */
 export function buildRoof(form: RoofForm): Answer<BuiltRoof> {
   const depths = depthsOf(form)
   const print = footprintOf(form)
-  const uncovered = refused("aucune pente ne couvre une partie de sa surface : il en faut une sur un côté de plus")
-  const square = form.eaves === 'square' ? squareCut(form, print, depths) : null
-  const prints = square?.prints ?? depths.map(() => print)
-  const surfaces: Surface[] = []
-  for (const [i, depth] of depths.entries()) {
-    const surface = sheetAt(form, prints[i]!, depth)
-    if (!surface) return uncovered
-    surfaces.push(surface)
+  const isSquare = form.eaves === 'square'
+  const prints = isSquare ? squarePrints(print, depths) : depths.map(() => print)
+  if (!prints) return refused("un de ses côtés est trop court pour des égouts coupés d'équerre")
+  const surfaces = isSquare ? eachOf(depths.map((depth, i) => sheetAt(form, prints[i]!, depth))) : sheetsAt(form, print, depths)
+  if (!surfaces) return refused("une partie de sa surface n'est couverte par aucune pente")
+  if (isSquare && !surfaces.every((surface, i) => hasEvenCorners(prints[i]!, surface))) {
+    return refused("un pignon touche un angle rentrant, où des égouts ne peuvent pas être coupés d'équerre")
   }
+  if (surfaces.some((surface, i) => i > 0 && !isUnder(surface, surfaces[i - 1]!))) return refused(TOO_SHORT)
 
-  const windows: WindowHole[] = []
-  const dormers: Carried[] = []
-  const openings: Opening[] = []
-  for (const own of form.windows) {
-    const made = windowIn(form, own, surfaces, depths)
-    if (!made.ok) return made
-    windows.push(made.made.hole)
-    openings.push(made.made.opening)
-  }
-  for (const own of form.dormers) {
-    const made = makeDormer(form, own)
-    const opening = made.ok ? dormerIn(form, own.side, made.made, surfaces, depths) : made
-    if (!made.ok || !opening.ok) return refused(`une lucarne ne peut pas être faite, ${made.ok && !opening.ok ? opening.reason : !made.ok ? made.reason : ''}`)
-    dormers.push(made.made)
-    openings.push(opening.made)
-  }
-  if (openings.some((one, i) => openings.slice(i + 1).some((other) => one.outline.some((a) => other.outline.some((b) => overlap(a, b)))))) {
-    return refused('deux de ses ouvertures se chevauchent')
-  }
-
-  const layers: Volume[] = []
-  for (const i of form.layers.keys()) {
-    const [top, bottom] = [i, i + 1].map((k) => pierced(surfaces[k]!, openings.map(({ holes }) => holes[k]!)))
-    layers.push(between(top!, [...bottom!, ...openings.flatMap(({ closed }) => closed[i] ?? [])], [...(square?.rims[i] ?? []), ...openings.flatMap(({ rims }) => rims[i] ?? [])]))
-  }
+  const { placed, left } = openingsOf(form, depths, surfaces)
+  const open = (own: readonly Opening[]) => surfaces.map((surface, i) => pierced(surface, own.map(({ planes, loops }) => ({ plane: planes[i]!, loops: loops[i]! }))))
+  const whole = open(placed)
+  const layers = form.layers.map((_, i) => between(
+    whole[i]!, [...whole[i + 1]!, ...placed.flatMap(({ closed }) => closed[i] ?? [])],
+    [...(isSquare ? rimsBetween(prints[i]!, prints[i + 1]!) : []), ...placed.flatMap(({ rims }) => rims[i] ?? [])],
+  ))
+  if (!layers.every(isClosed)) return refused(TOO_SHORT)
+  const dormers = placed.flatMap(({ dormer }) => dormer ?? [])
   return {
     ok: true, made: {
-      form, surfaces, layers, windows, lines: linesOf(surfaces[0]!), dormers: dormers.map(({ dormer }) => dormer), ceiling: surfaces.at(-1)!,
+      form, surfaces, layers, left,
+      windows: placed.flatMap(({ window }) => window?.hole ?? []),
+      dormers: dormers.map(({ dormer }) => dormer),
+      lines: linesOf(surfaces[0]!),
+      ceiling: [...open(placed.filter(({ dormer }) => dormer)).at(-1)!, ...dormers.flatMap(({ slopes, ceilingOver }) => ceilingOver(slopes.at(-1)!.plane))],
     },
   }
 }
 
-void heightOn
-void sinOf
-void rectangle
-void slopeFrame
-void holder
-void pushed
-declare function squareCut(form: RoofForm, print: Footprint, depths: number[]): { prints: Footprint[]; rims: Rims[][] } | null
-declare function windowIn(form: RoofForm, own: WindowForm, surfaces: Surface[], depths: number[]): Answer<{ hole: WindowHole; opening: Opening }>
-declare function dormerIn(form: RoofForm, side: number, own: Carried, surfaces: Surface[], depths: number[]): Answer<Opening>
-type _ = [Spot, Flat]
+const eachOf = <T>(list: ReadonlyArray<T | null>): T[] | null => (list.every((one) => one !== null) ? list as T[] : null)
+
+/** Whether a surface is under another one wherever both are. Short sides between very different slopes can change their order. */
+function isUnder(low: Surface, high: Surface): boolean {
+  if (low.length === high.length && low.every(({ polygon, level }, i) => polygon === high[i]!.polygon && level < high[i]!.level)) return true
+  const all = (surface: Surface, point: Point) => surface.filter(({ polygon }) => contains(polygon, point, SAME)).map((plane) => heightOn(plane, point))
+  const isFine = (surface: Surface, other: Surface, sign: 1 | -1) => surface.every((plane) => [plane.polygon.outer, ...plane.polygon.holes].flat().every((point) => {
+    const heights = all(other, point)
+    return heights.length === 0 || heights.some((height) => sign * (height - heightOn(plane, point)) > 0)
+  }))
+  return isFine(low, high, 1) && isFine(high, low, -1)
+}

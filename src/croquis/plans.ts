@@ -1,7 +1,7 @@
 import type { Id, Point } from '../core/types'
 import type { Spot } from '../draw/types'
-import { area, flatten, projectRooms } from '../plan'
-import { boxOf } from '../plan/polygon'
+import { area, projectRooms } from '../plan'
+import { boxOf, type Box } from '../plan/polygon'
 import { elementsOf } from '../plan/walls'
 import { footprintsOf } from './envelope'
 import { arrow, scaleBar } from './figures'
@@ -32,8 +32,8 @@ export function plansSketch(subject: Subject): Sketch {
   const { hand, project, storeys } = subject
   const pad = createPad(hand)
   const shown = storeys.filter(({ storey }) => elementsOf(project, storey.id, 'wall').length > 0)
-  const whole = boxOf([...footprintsOf(subject).whole.flatMap(({ outer }) => outer), ...outside(subject)])
-  if (shown.length === 0 || whole.minX === Infinity) return { title: 'Les plans', pad, facts: [], targets: [], spotOf: () => null, missing: ['Plans non dessinés : aucun mur complet.'] }
+  const whole = boxOf(footprintsOf(subject).whole.flatMap(({ outer }) => outer))
+  if (shown.length === 0 || whole.minX === Infinity) return { pad, facts: [], targets: [], spotOf: () => null, missing: ['Plans non dessinés : aucun mur complet.'] }
 
   const size: Spot = [whole.maxX - whole.minX, whole.maxY - whole.minY]
   const { columns, scale } = tableFor(shown.length, size)
@@ -55,9 +55,7 @@ export function plansSketch(subject: Subject): Sketch {
     const total = own.length > 0 && own.every((one) => one !== null) ? own.reduce((sum, one) => sum + one, 0) : null
     const text = total === null ? '' : `${Math.round(total)} m² de pièces`
     const wide = writtenWidth(floor.storey.name, LEVEL) + 5 + writtenWidth(text, 2.9)
-    // Where nobody comes in.
-    const ways = entrancesOf(subject).filter(({ opening }) => opening.storey === floor.storey.id).map(({ at }) => onPaper([at[0], at[1]])[0])
-    const isLeft = ways.every((x) => x > corner[0] + wide + 4)
+    const isLeft = before(subject, floor, whole).every((point) => onPaper(point)[0] > corner[0] + wide + 4)
     const x = isLeft ? corner[0] : corner[0] + size[0] * scale - wide
     write(pad, [floor.storey.name], [x, corner[1] - 7.5], { size: LEVEL, wide: 1.2 })
     if (text) facts.push({ id: `area.${floor.storey.id}`, text, on: {}, spot: null, under: [x + writtenWidth(floor.storey.name, LEVEL) + 5, corner[1] - 4.5] })
@@ -73,7 +71,7 @@ export function plansSketch(subject: Subject): Sketch {
   legend(pad, isFree ? [corner[0] + (size[0] * scale - LEGEND.width) / 2, corner[1] + (size[1] * scale - LEGEND.height) / 2] : [FIELD.width - LEGEND.width, FIELD.height - LEGEND.height], scale)
 
   return {
-    title: 'Les plans', pad, facts, targets: sheets.flatMap((sheet) => targetsOn(subject, sheet)),
+    pad, facts, targets: sheets.flatMap((sheet) => targetsOn(subject, sheet)),
     spotOf: (on) => {
       const place = placeOf(subject, on)
       if (!place) return null
@@ -93,9 +91,11 @@ const isIndoors = ({ project }: Subject, id: Id) => {
   return room?.type === 'room' && room.use !== 'terrace'
 }
 
-/** Pillars may stand outside the walls. */
-const outside = ({ project }: Subject): Point[] =>
-  Object.values(project.elements).flatMap((element) => (element.type === 'pillar' ? flatten(element.outline, true) : []))
+/** What stands in front of a storey, below it on the paper: the ways in and the pillars of a porch. */
+const before = (subject: Subject, { storey }: FloorOf, { minY }: Box): Point[] => [
+  ...entrancesOf(subject).filter(({ opening }) => opening.storey === storey.id).map(({ at }): Point => [at[0], at[1]]),
+  ...elementsOf(subject.project, storey.id, 'pillar').map(({ outline }) => outline.points[0]!).filter(([, y]) => y < minY),
+]
 
 /** The number of columns that leaves the largest drawings. */
 function tableFor(count: number, size: Spot): { columns: number; scale: number } {

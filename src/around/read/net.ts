@@ -4,6 +4,9 @@ export type Ask = (url: string, init?: { headers?: Record<string, string>; signa
 /** A map service that does not answer as agreed. The message is French, ready to display. */
 export class MapTrouble extends Error {}
 
+/** The real volumes of Brussels could not be read. Everything else still can. */
+export class NoRealVolumes extends MapTrouble {}
+
 /** The service answers, but has nothing at this address. */
 export class NothingThere extends MapTrouble {}
 

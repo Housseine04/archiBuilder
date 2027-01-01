@@ -33,8 +33,8 @@ export interface Passage {
 
 /** In metres above the level of a room: what is higher is over the heads, the rest is underfoot. */
 const OVERHEAD = 1.5
-/** Just outside the face of a wall. */
-const BESIDE = 1e-4
+/** Just outside the face of a wall, and farther than the short segments that replace an arc stand off it. */
+const BESIDE = 1e-3
 
 /** Where everything stands in a building, worked out when it is asked for. */
 export type Site = ReturnType<typeof siteOf>

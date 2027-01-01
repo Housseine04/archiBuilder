@@ -27,6 +27,7 @@ export async function pagesPdf(pages: ReadonlyArray<Page | PicturePage>): Promis
       const { address, at: [x, y], width, height } = page.logo
       pdf.addImage(address, 'PNG', x, page.height - y - height, width, height, 'logo', 'FAST')
     }
+    page.paint?.(pdf)
     for (const ink of INKS) {
       const own = page.marks.filter((mark) => mark.ink === ink)
       if (own.length > 0) drawAll(pdf, own, penOf(ink, page.lines), ink === 'cut', page.height)

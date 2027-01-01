@@ -1,7 +1,7 @@
 import type { Box } from '../../plan/polygon'
 import { COLOUR, GLIDE, SLIDE, ZOOM_STEP } from '../draft/constants'
 import { listen, type Tip } from '../draft/hands'
-import { around, carried, kept, recentred, whole, type Size, type Spot, type View } from '../draft/view'
+import { around, carried, kept, recentred, type Size, type Spot, type View } from '../draft/view'
 import { createStore, type Store } from '../store'
 
 export type Pen = CanvasRenderingContext2D
@@ -39,6 +39,14 @@ export interface Lightbox {
 const GLASS = { radius: 68, away: 118, closer: 3 }
 const REST = 160
 const FINEST = 3
+/** White space around the whole sheet, in pixels. */
+const EDGE = 20
+
+/** The whole of it, in the middle. */
+function whole({ minX, minY, maxX, maxY }: Box, { width, height }: Size): View {
+  const scale = Math.min((width - 2 * EDGE) / (maxX - minX), (height - 2 * EDGE) / (maxY - minY))
+  return { scale, x: width / 2 - ((minX + maxX) / 2) * scale, y: height / 2 + ((minY + maxY) / 2) * scale }
+}
 
 export function createLightbox(frame: HTMLElement, canvas: HTMLCanvasElement, guest: Guest): Lightbox {
   const state = createStore({ view: { x: 0, y: 0, scale: 1 } as View, size: { width: 0, height: 0 } as Size })

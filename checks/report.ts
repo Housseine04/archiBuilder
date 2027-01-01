@@ -16,7 +16,7 @@ const SIGN = { passed: 'ok', failed: 'WRONG', skipped: 'skipped' } as const
 const row = (...[is, on, took, name]: string[]) => `${is!.padEnd(8)}${on!.padEnd(8)}${took!.padStart(6)}  ${name}`
 
 /** One line for each step, with its note under it. */
-export function table(results: readonly Result[]): string {
+export function table(results: readonly Result[], took: number): string {
   const count = (is: Result['is']) => results.filter((one) => one.is === is).length
   return [
     row('', 'on', 'time', 'what'),
@@ -26,6 +26,6 @@ export function table(results: readonly Result[]): string {
       ...(is === 'failed' && screenshot ? [`${' '.repeat(24)}${screenshot}`] : []),
     ]),
     '',
-    `${count('passed')} passed, ${count('failed')} wrong, ${count('skipped')} skipped`,
+    `${count('passed')} passed, ${count('failed')} wrong, ${count('skipped')} skipped, in ${took.toFixed(0)} s`,
   ].join('\n')
 }

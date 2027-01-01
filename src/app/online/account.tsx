@@ -18,6 +18,7 @@ type Shown =
   | { is: 'codes'; codes: string[] }
   | { is: 'invitation' | 'handover'; invitation: Invitation }
   | { is: 'asking'; to: 'hand-over' | 'sign-out'; waiting: number }
+  | { is: 'removing'; device: Device }
 
 /** The devices and sessions of the account, the recovery codes, and the ways out. */
 export function AccountDialog({ online, onClose }: { online: Online; onClose(): void }) {
@@ -29,6 +30,8 @@ export function AccountDialog({ online, onClose }: { online: Online; onClose(): 
 
   const read = async () => setKnown(await ask('GET /api/devices'))
   useEffect(() => { void run(read) }, [])
+  // Removing this very device ends its session.
+  useEffect(() => { if (me?.isSignedIn === false) onClose() }, [me])
   const list = () => {
     setShown({ is: 'list' })
     void run(read)
@@ -77,16 +80,30 @@ export function AccountDialog({ online, onClose }: { online: Online; onClose(): 
     )
   }
 
+  if (shown.is === 'removing') {
+    const { device } = shown
+    return (
+      <Dialog title={typeset(`Retirer « ${device.name} » ?`)} onClose={list}>
+        <p>Cet appareil n'ouvrira plus vos projets en ligne. Il faudra une invitation pour l'ajouter à nouveau.</p>
+        {refusal}
+        <div className="dialog-buttons">
+          <button type="button" className="button" onClick={list}>Garder</button>
+          <button type="button" className="button is-main" disabled={isBusy} onClick={() => void run(() => ask('DELETE /api/devices/:device', { at: { device: device.id } })).then((isDone) => { if (isDone) list() })}>Retirer</button>
+        </div>
+      </Dialog>
+    )
+  }
+
   const codesLeft = me?.isSignedIn ? me.codesLeft : 0
   const nameOf = (id: string | null) => known?.devices.find((device) => device.id === id)?.name ?? 'Code de secours'
   return (
     <Dialog title="Votre compte" onClose={onClose}>
       <h3>Appareils</h3>
       <ul className="rows is-plain account-rows">
-        {known?.devices.map(({ id, name, added, used }) => (
-          <li key={id}>
-            <span>{name}<small>{used === null ? `ajouté ${onDay(added)}` : `utilisé ${onDay(used)}`}</small></span>
-            {known.devices.length > 1 && <button type="button" className="button" aria-label={`Retirer ${name}`} disabled={isBusy} onClick={() => void run(async () => { await ask('DELETE /api/devices/:device', { at: { device: id } }); await read() })}>Retirer</button>}
+        {known?.devices.map((device) => (
+          <li key={device.id}>
+            <span>{device.name}<small>{device.used === null ? `ajouté ${onDay(device.added)}` : `utilisé ${onDay(device.used)}`}</small></span>
+            {known.devices.length > 1 && <button type="button" className="button" aria-label={`Retirer ${device.name}`} disabled={isBusy} onClick={() => setShown({ is: 'removing', device })}>Retirer</button>}
           </li>
         ))}
       </ul>

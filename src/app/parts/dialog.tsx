@@ -26,6 +26,8 @@ export function Dialog({ title, children, isWide, onClose }: DialogProps) {
         event.preventDefault()
         onClose?.()
       }}
+      // Escape leaves the dialog, and not the panel behind it as well.
+      onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation() }}
     >
       <h2 id={name}>{title}</h2>
       {children}

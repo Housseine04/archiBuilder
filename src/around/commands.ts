@@ -33,12 +33,13 @@ export function placeAt(extract: Extract, middle: Point, north: number | undefin
 /** A building that stays within this distance was not moved to another place. */
 const SAME_PLACE = 250
 
-/** The building moved and turned on its plot, in one gesture. */
-export const standAt = (at: Point, north: number): Command[] =>
-  [set(['at'], at), { do: 'settings', field: ['north'], to: given(((north % 360) + 360) % 360) }]
+/** The building moved and turned on its plot, in one gesture. Without a north, its direction stays as it is, or stays a question. */
+export const standAt = (at: Point, north: number | null): Command[] =>
+  [set(['at'], at), ...(north === null ? [] : [{ do: 'settings' as const, field: ['north'], to: given(((north % 360) + 360) % 360) }])]
 
 export const giveZero = (height: number): Command[] => [set(['zero'], given(height))]
-export const giveHeight = (field: keyof Surroundings['heights'], height: number): Command[] => [set(['heights', field], given(height))]
+/** Null makes it unknown again. */
+export const giveHeight = (field: keyof Surroundings['heights'], height: number | null): Command[] => [set(['heights', field], height === null ? { status: 'unknown' } : given(height))]
 export const hide = (ids: readonly Id[]): Command[] => ids.map((id) => set(['corrections', id], { hidden: true }))
 export const correct = (id: Id, height: number): Command[] => [set(['corrections', id], { height })]
 /** As the map gives it again. */

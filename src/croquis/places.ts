@@ -1,4 +1,4 @@
-import type { CroquisAnchor, Point } from '../core/types'
+import type { CroquisAnchor, Id, Point } from '../core/types'
 import type { Spot } from '../draw/types'
 import { contains, signedArea } from '../plan/polygon'
 import type { Place } from './eye'
@@ -35,18 +35,30 @@ function boxOf(pieces: readonly { positions: Float32Array }[]) {
 
 /** Between two places of a large surface on which a note can hang, in millimetres. */
 const APART = 14
+/** A place is in an element when it is this close, in metres. */
+const NEAR = 0.01
 
 /** Places all over what is seen of the building, so that a note can hang wherever the Pencil points. */
-export function targetsOf({ planes, eye }: View, onPaper: (point: Point) => Spot): Target[] {
+export function targetsOf({ shapes }: Subject, { planes, eye }: View, onPaper: (point: Point) => Spot): Target[] {
+  const boxes = new Map<Id, ReturnType<typeof boxOf>>()
+  const has = (id: Id, place: Place) => {
+    const box = boxes.get(id) ?? boxOf(shapes.get(id)?.pieces ?? [])
+    boxes.set(id, box)
+    return box !== null && place.every((value, k) => value > box.min[k]! - NEAR && value < box.max[k]! + NEAR)
+  }
   return planes.flatMap(({ plane, rings }) => {
-    const element = plane.type === 'ground' ? undefined : plane.shape
+    const own = plane.type === 'ground' ? [] : [...plane.shapes]
     const size = Math.hypot(onPaper([1, 0])[0] - onPaper([0, 0])[0], onPaper([1, 0])[1] - onPaper([0, 0])[1])
     const depthAt = depthOn(plane, eye)
     return rings.filter((ring) => signedArea(ring) !== 0).flatMap((ring): Target[] => {
       const [us, vs] = [ring.map(([u]) => u), ring.map(([, v]) => v)]
       const [minU, maxU, minV, maxV] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)]
       const places = between(minU, maxU, APART / size).flatMap((u) => between(minV, maxV, APART / size).map((v): Point => [u, v]))
-      return places.filter((at) => inside(rings, at)).map((at) => ({ on: { ...(element && { element }), at: depthAt(at).map(hundredth) as unknown as Place }, spot: onPaper(at) }))
+      return places.filter((at) => inside(rings, at)).map((at) => {
+        const place = depthAt(at)
+        const element = own.length > 1 ? own.find((id) => has(id, place)) : own[0]
+        return { on: { ...(element && { element }), at: place.map(hundredth) as unknown as Place }, spot: onPaper(at) }
+      })
     })
   })
 }

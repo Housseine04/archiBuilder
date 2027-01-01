@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createDigger, groundDrawn, groundFacade, groundSection } from '../src/ground'
+import { createDigger, groundAt, groundDrawn, groundFacade, groundSection } from '../src/ground'
 import { above, areaOf, at, box, build, flat, held, house, isClosed, levels, line, open, plot, point, slab, sliceOf, terrainOf, volumeOf, walls } from './ground-building'
 
 const digger = await createDigger()
@@ -52,6 +52,14 @@ describe('a house on a slope with a yard in front of the cellar', () => {
       expect(areaOf(section.earth)).toBeCloseTo(sliceOf(earth!, y), 1)
       expect(areaOf(section.walls)).toBeCloseTo(retaining.reduce((sum, { volume }) => sum + sliceOf(volume, y), 0), 2)
     }
+  })
+
+  it('tells someone outside how high the ground is', () => {
+    // −0,50 − 10/20 = −1,00 in front of the house, −2,00 in the yard.
+    expect(groundAt(terrain, [-10, -10])).toBeCloseTo(-1, 6)
+    expect(groundAt(terrain, [4.5, -1])).toBeCloseTo(-2, 6)
+    // In the house, on a wall of the yard, and out of the plot.
+    expect([[5, 4], [2.9, -1], [25, 0]].map(([x, y]) => groundAt(terrain, [x!, y!]))).toEqual([null, null, null])
   })
 
   it('cuts the walls of the yard', () => {

@@ -47,13 +47,13 @@ export const wholeOf = ({ width, height }: Size): Corners => [[0, 0], [width, 0]
 export const turned = ({ corners: [a, b, c, d], ...rest }: Source): Source => ({ ...rest, corners: [d, a, b, c] })
 
 /** A photo is evened, a scan and a PDF are kept as they are. */
-export const firstSource = (look: Look, page: number | null): Source =>
+const firstSource = (look: Look, page: number | null): Source =>
   ({ ...(page !== null && { page }), corners: look.found ?? wholeOf(look.size), evened: look.found !== null })
 
 /** Photos of a tablet all have the same name, which says nothing. */
 const MUTE = /^(image|img|photo|dsc|scan)?[\s_-]*\d*$/i
 
-export function nameFor(file: string, page: number | null, pages: number, number: number): string {
+function nameFor(file: string, page: number | null, pages: number, number: number): string {
   const name = file.replace(/\.[^.]+$/, '').trim()
   const own = MUTE.test(name) ? `Feuille ${number}` : name
   return pages > 1 ? `${own}, page ${page}` : own

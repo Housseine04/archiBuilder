@@ -9,17 +9,18 @@ export const ADDRESS_LEAVES: readonly Disclosure[] = [
 ]
 
 export const PLAN_LEAVES: readonly Disclosure[] = [
-  { whom: 'Overture Maps (États-Unis)', gets: 'le numéro des carrés de carte que vous regardez, de 2 à 6 km de côté' },
+  { whom: 'Overture Maps (États-Unis)', gets: 'le numéro des carrés de carte que vous regardez, de 1,5 à 400 km de côté' },
 ]
 
 export const MAPS_LEAVE: readonly Disclosure[] = [
+  { whom: 'Notre serveur', gets: "le carré d'un kilomètre des bâtiments en 3D, à Bruxelles seulement. Il le demande à Paradigm sans dire pour qui" },
   { whom: 'Paradigm (Région de Bruxelles)', gets: "un carré d'environ 700 m autour du lieu, à Bruxelles seulement" },
-  { whom: 'Overture Maps (États-Unis)', gets: 'le numéro des carrés de carte autour du lieu, de 2 à 3 km de côté' },
-  { whom: 'Mapterhorn (relief)', gets: 'le numéro des carrés de carte autour du lieu, de 2 km de côté' },
+  { whom: 'Overture Maps (États-Unis)', gets: 'le numéro des carrés de carte autour du lieu, de 1,5 à 3 km de côté' },
+  { whom: 'Mapterhorn (relief)', gets: 'le numéro des carrés de carte autour du lieu, de 1,5 à 6 km de côté' },
 ]
 
-/** True of every one of them. */
-export const ALL_SEE = "Comme tout site, ces services voient aussi l'adresse internet de l'appareil. Ils ne reçoivent ni le projet, ni son nom, ni votre compte."
+/** True of every service of maps. */
+export const ALL_SEE = "Comme tout site, les services de cartes voient aussi l'adresse internet de l'appareil. Ils ne reçoivent ni le projet, ni son nom, ni votre compte."
 
 /** The hosts that the page asks itself, for the rule that keeps everything else in: `connect-src`. */
 export const MAP_HOSTS = [

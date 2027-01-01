@@ -34,6 +34,9 @@ export interface PlacedNote {
   /** What `away` is counted from: the place that the note is about, or a corner of the field for a note about the whole croquis. */
   from: Spot
   isAnchored: boolean
+  /** The line that leads to what it is about, and what is written. */
+  leader: Trace[]
+  written: Trace[]
   /** For a fact that was rewritten: what the model says now, when it is no longer what it said then. */
   changed?: string
 }
@@ -51,7 +54,8 @@ export interface Croquis {
   title: string
   width: number
   height: number
-  traces: Trace[]
+  /** Without the notes, which are drawn over it. */
+  drawing: Trace[]
   notes: PlacedNote[]
   /** Facts that the architect has hidden, with what they say. */
   hidden: { id: Id; text: string }[]
@@ -60,4 +64,6 @@ export interface Croquis {
   targets: Target[]
   /** In French: what is left out because the project does not say it. Printed beside the croquis. */
   missing: string[]
+  /** The direction of sight in plan, in degrees from +x, for a view that can be turned. */
+  towards?: number
 }

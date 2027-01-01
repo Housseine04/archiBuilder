@@ -9,6 +9,7 @@ import { Choice } from '../parts/choice'
 import { NumberField } from '../parts/number-field'
 import { SelectField } from '../parts/select-field'
 import { TextField } from '../parts/text-field'
+import { keptStyle } from '../plans/styles'
 import type { Shelf } from '../shelf'
 import { add } from './actions'
 import { AreaField, keepEnter, LATER, NorthField, PlaceFields, SheetFields, type SettingsDraft } from './settings-fields'
@@ -53,7 +54,7 @@ export function NewProject({ shelf, onClose, onDone }: { shelf: Shelf; onClose()
   const said = summaries(draft, source)
 
   function create() {
-    const project = started(crypto.randomUUID(), draft, source)
+    const project = started(crypto.randomUUID(), draft, source, keptStyle(shelf.state.get().library)?.style)
     if (typeof project === 'string') return setRefusal(project)
     onDone(add(shelf, project))
   }

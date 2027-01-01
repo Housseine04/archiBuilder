@@ -1,39 +1,23 @@
 /** Every thing that stands has two dots in `uStanding`, in rows of 512 things. See `OWNER` in types.ts. */
 export const ROW = 512
 
-/** Neighbours and trees between the eye and the building sink to the ground, as in a model whose blocks can be taken off. */
 export const standing = /* glsl */`
 uniform highp sampler2D uStanding;
-/** The building: its middle and how far it reaches. */
-uniform vec4 uHero;
-uniform bool uLowers;
-struct Thing { vec2 at; float wide; float base; float top; float estimated; };
+struct Thing { float base; float estimated; float down; };
 
 Thing thingOf(float owner) {
   ivec2 at = ivec2(int(owner) % ${ROW} * 2, int(owner) / ${ROW});
-  vec4 a = texelFetch(uStanding, at, 0);
   vec4 b = texelFetch(uStanding, at + ivec2(1, 0), 0);
-  return Thing(a.xy, a.z, a.w, b.x, b.y);
+  return Thing(texelFetch(uStanding, at, 0).w, b.y, b.z);
 }
 
 bool isLightPass() { return projectionMatrix[2][3] == 0.0; }
 
-/** 1 when it is down. The light always sees it standing. */
-float sunk(Thing thing) {
-  if (!uLowers || isLightPass()) return 0.0;
-  vec2 way = uHero.xy - cameraPosition.xy;
-  float far = max(length(way), 0.001);
-  way /= far;
-  vec2 from = thing.at - cameraPosition.xy;
-  float along = dot(from, way);
-  float aside = abs(dot(from, vec2(-way.y, way.x)));
-  float share = clamp(along / max(far - uHero.w * 0.6, 0.001), 0.0, 1.0);
-  float beside = smoothstep(2.0, -2.0, aside - thing.wide - uHero.w * share);
-  float before = smoothstep(0.0, 3.0, far - uHero.w * 0.55 - along) * step(-thing.wide, along);
-  float sight = mix(cameraPosition.z, uHero.z - uHero.w * 0.45, share);
-  // Nothing stays halfway: while the camera turns, a neighbour goes down in one move.
-  return smoothstep(0.3, 0.7, beside * before * smoothstep(0.0, 3.0, thing.top - sight));
-}
+/** 1 when it was lowered because it hides the building. The light always sees it standing. */
+float sunk(Thing thing) { return isLightPass() ? 0.0 : thing.down; }
+
+/** Seen from above, what went down leaves its outline as a thin sheet. Seen from the street, nothing is left. */
+float sheetOf(Thing thing) { return thing.base + mix(-0.6, 0.15, smoothstep(4.0, 14.0, cameraPosition.z - thing.base)); }
 
 /** What a light sees before its near side still holds it back: it is laid on that side. */
 vec4 kept(vec4 at) {
@@ -52,10 +36,8 @@ uniform sampler2DShadow uWideSkyMap;
 /** Middle of the neighbourhood, then where it starts to melt into the horizon and where it is gone. */
 uniform vec4 uMelts;
 
-float wideSun(vec3 p, vec3 n) {
+float farSun(vec3 p, vec3 n) {
   float lean = clamp(1.0 - dot(n, uSunTo), 0.0, 1.0);
-  vec3 near = (uSunMatrix * vec4(p, 1.0)).xyz;
-  if (all(greaterThan(near.xy, vec2(0.01))) && all(lessThan(near.xy, vec2(0.99)))) return sunSeen(p, n);
   vec3 at = (uWideSunMatrix * vec4(p + n * uWideSunTexel.y * (1.0 + 2.0 * lean), 1.0)).xyz;
   if (any(lessThan(at.xy, vec2(0.0))) || any(greaterThan(at.xy, vec2(1.0)))) return 1.0;
   float seen = 0.0;
@@ -66,12 +48,19 @@ float wideSun(vec3 p, vec3 n) {
   return seen / 9.0;
 }
 
+/** The finer map of the building where it reaches, without a seam where it ends. */
+float wideSun(vec3 p, vec3 n) {
+  vec3 near = (uSunMatrix * vec4(p, 1.0)).xyz;
+  vec3 edge = min(near, 1.0 - near);
+  float fine = smoothstep(0.01, 0.06, min(edge.x, min(edge.y, 1.0 - near.z)));
+  if (fine == 0.0) return farSun(p, n);
+  return fine == 1.0 ? sunSeen(p, n) : mix(farSun(p, n), sunSeen(p, n), fine);
+}
+
 float wideSky(vec3 p, vec3 n) {
   vec3 from = p + n * 0.6;
   float seen = 0.0;
   float whole = 0.0001;
-  ivec2 cell = ivec2(gl_FragCoord.xy) & 3;
-  float dice = float(((cell.x ^ cell.y) & 1) * 8 + (cell.y & 1) * 4 + (((cell.x ^ cell.y) >> 1) & 1) * 2 + (cell.y >> 1)) / 16.0;
   int count = uFine ? 4 : 1;
   for (int i = 0; i < SKY; i++) {
     float facing = dot(n, uSkyTo[i]);
@@ -80,7 +69,7 @@ float wideSky(vec3 p, vec3 n) {
     vec3 at = vec3(dot(q, uSkyRight[i]), dot(q, cross(uSkyTo[i], uSkyRight[i])), -dot(q, uSkyTo[i])) * 0.5 + 0.5;
     vec2 tile = vec2(float(i % 6), float(i / 6));
     for (int j = 0; j < count; j++) {
-      float turn = 6.2831853 * (dice + float(i) * 0.618034 + float(j) * 0.381966);
+      float turn = 6.2831853 * (float(i) * 0.618034 + float(j) * 0.381966);
       vec2 spot = clamp(at.xy + vec2(cos(turn), sin(turn)) * 2.4 * sqrt((float(j) + 0.5) / float(count)) / uWideSkyBall[i].w, 0.004, 0.996);
       seen += facing * textureLod(uWideSkyMap, vec3((tile + spot) / vec2(6.0, 4.0), min(at.z, 1.0) - 0.002), 0.0) / float(count);
     }
@@ -88,21 +77,22 @@ float wideSky(vec3 p, vec3 n) {
   }
   float open = seen / whole;
   vec2 far = (p.xy - uSkyBall[0].xy) / uSkyBall[0].w;
-  return dot(far, far) < 2.2 ? min(open, skySeen(p, n)) : open;
+  float near = 1.0 - smoothstep(1.0, 2.2, dot(far, far));
+  return near > 0.0 ? mix(open, min(open, skySeen(p, n)), near) : open;
 }
 
-/** Card without any shine. */
-vec3 matte(vec3 colour, vec3 p, vec3 n) {
+/** Card without any shine. \`down\` is 1 for what was lowered: it lies in the light, as if nothing had stood there. */
+vec3 matte(vec3 colour, vec3 p, vec3 n, float down) {
   float gone = smoothstep(uMelts.z, uMelts.w, distance(p.xy, uMelts.xy));
   if (gone == 1.0) return uHorizon;
-  float open = wideSky(p, n);
+  float open = mix(wideSky(p, n), 0.9, down);
   float side = 0.9 + 0.1 * dot(n, vec3(0.5, -0.62, 0.6));
   vec3 result = colour * cornerLight(colour) * (
     uSkyLight * (0.5 + 0.5 * n.z) * open
     + uEarthLight * (0.5 - 0.5 * n.z) * (0.35 + 0.65 * open)
     + uInnerLight * side * (1.0 - 0.75 * open));
   float facing = dot(n, uSunTo);
-  if (facing > 0.0 && uSunColour.r > 0.0) result += colour * uSunColour * facing * wideSun(p, n);
+  if (facing > 0.0 && uSunColour.r > 0.0) result += colour * uSunColour * facing * max(wideSun(p, n), down);
   return mix(result, uHorizon, gone);
 }
 `
@@ -112,10 +102,12 @@ attribute float owner;
 varying vec3 vWorld;
 varying vec3 vNormal;
 flat varying float vEstimated;
+flat varying float vDown;
 void main() {
   Thing thing = thingOf(owner);
+  vDown = sunk(thing);
   vWorld = position;
-  vWorld.z = mix(vWorld.z, min(vWorld.z, thing.base + 0.15), sunk(thing));
+  vWorld.z = mix(vWorld.z, min(vWorld.z, sheetOf(thing)), vDown);
   vNormal = normal;
   vEstimated = thing.estimated;
   gl_Position = kept(projectionMatrix * viewMatrix * vec4(vWorld, 1.0));
@@ -128,10 +120,11 @@ export const volume = {
 varying vec3 vWorld;
 varying vec3 vNormal;
 flat varying float vEstimated;
+flat varying float vDown;
 uniform vec3 uMeasured;
 uniform vec3 uEstimated;
 void main() {
-  gl_FragColor = vec4(film(matte(mix(uMeasured, uEstimated, vEstimated), vWorld, normalize(vNormal))), 1.0);
+  gl_FragColor = vec4(film(matte(mix(uMeasured, uEstimated, vEstimated), vWorld, normalize(vNormal), vDown)), 1.0);
 }
 `,
 }
@@ -175,7 +168,7 @@ void main() {
   vec2 rim = clamp(1.0 - abs(edge.ra + 0.06) / (0.09 + wide.ra), 0.0, 1.0) * 0.09 / (0.09 + wide.ra);
   colour *= 1.0 - 0.28 * max(rim.x * (1.0 - cover.a), rim.y);
   if (n.z < 0.1) colour = uPlot;
-  gl_FragColor = vec4(film(matte(colour, vWorld, n)), 1.0);
+  gl_FragColor = vec4(film(matte(colour, vWorld, n, 0.0)), 1.0);
 }
 `,
 }
@@ -236,7 +229,7 @@ uniform vec3 uCrown;
 void main() {
   vec3 hit = onBall();
   vec3 n = normalize(hit - vBall.xyz);
-  gl_FragColor = vec4(film(matte(uCrown, hit, n)), cover);
+  gl_FragColor = vec4(film(matte(uCrown, hit, n, 0.0)), cover);
 }
 `,
 }
@@ -254,7 +247,7 @@ varying float vShown;
 void main() {
   Thing thing = thingOf(owner);
   float down = sunk(thing);
-  float floorAt = thing.base + 0.16;
+  float floorAt = sheetOf(thing) + 0.01;
   vec3 p = vec3(from.xy, mix(from.z, min(from.z, floorAt), down));
   vec3 q = vec3(to.xy, mix(to.z, min(to.z, floorAt), down));
   vec4 a = projectionMatrix * vec4((viewMatrix * vec4(p, 1.0)).xyz * (1.0 - uNearer), 1.0);

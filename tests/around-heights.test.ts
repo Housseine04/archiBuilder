@@ -5,6 +5,7 @@ import { correct, giveHeight, giveZero, hide, placeAt, removeSurroundings, resto
 import { EXTRACT_TYPE, readExtract, writeExtract } from '../src/around/file'
 import { openHeights, standingOf, treeStanding } from '../src/around/heights'
 import { apply, createSession } from '../src/core'
+import type { Author, Command } from '../src/core'
 import { sampleVilla } from '../src/samples/villa'
 import { around, box, given, neighbour, town, unknown } from './around-town'
 
@@ -72,12 +73,17 @@ describe('the file of an extract', () => {
 
 describe('the building in its place', () => {
   const villa = sampleVilla()
+  const after = (commands: Command[], author: Author = 'architect') => {
+    const result = apply(villa, commands, author)
+    return result.ok ? result.project : result.reason
+  }
   const footprint = footprintOf(villa)
   const middle = middleOf(footprint)
 
   test('its middle goes on the chosen place, whatever the north', () => {
     for (const north of [undefined, 82, 200]) {
-      const project = apply(villa, placeAt(town(), middle, north), 'architect')
+      const project = after(placeAt(town(), middle, north))
+      if (typeof project === 'string') throw new Error(project)
       const turn = ((90 - (north ?? 90)) * Math.PI) / 180
       const { at } = project.settings.around!
       expect(at[0] + middle[0] * Math.cos(turn) - middle[1] * Math.sin(turn)).toBeCloseTo(0, 9)
@@ -98,7 +104,7 @@ describe('the building in its place', () => {
 
   test('each gesture is one step to undo, and removing the surroundings leaves nothing', () => {
     const session = createSession(villa)
-    for (const commands of [placeAt(town(), middle, 82), standAt([5, -3], 442), giveZero(21.5), giveHeight('storey', 3), hide(['a', 'b']), correct('c', 7), restore(['a'])]) session.run(commands, 'architect')
+    for (const commands of [placeAt(town(), middle, 82), standAt([5, -3], 442), giveZero(21.5), giveHeight('storey', 3), hide(['a', 'b']), correct('c', 7), restore(['a'])]) expect(session.run(commands, { author: 'architect', label: 'Alentours' }).ok).toBe(true)
     const { around: now, north } = session.project.settings
     // 442° is one whole turn and 82°.
     expect(north).toEqual(given(82))
@@ -106,12 +112,12 @@ describe('the building in its place', () => {
     expect(now!.corrections).not.toHaveProperty('a')
     session.undo()
     expect(session.project.settings.around!.corrections).toHaveProperty('a')
-    session.run(removeSurroundings(), 'architect')
+    session.run(removeSurroundings(), { author: 'architect', label: 'Alentours retirés' })
     expect(session.project.settings).not.toHaveProperty('around')
   })
 
   test('Claude cannot choose the place', () => {
-    expect(() => apply(villa, placeAt(town(), middle, 82), 'claude')).toThrow("Seul l'architecte peut changer ce réglage.")
+    expect(after(placeAt(town(), middle, 82), 'claude')).toBe("Seul l'architecte peut changer ce réglage.")
   })
 
   test('what stands where the building goes is proposed, the most covered first', () => {

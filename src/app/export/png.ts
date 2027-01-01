@@ -7,7 +7,7 @@ const PRINT = 300 / 25.4
 const STRIP = 512
 
 /** A drawing as an image, at 300 pixels per inch. */
-export async function sheetPng(sheet: Sheet, { progress, signal }: { progress(share: number): void; signal: AbortSignal }): Promise<Blob> {
+export async function sheetPng(sheet: Pick<Sheet, 'width' | 'height' | 'svg'>, { progress, signal }: { progress(share: number): void; signal: AbortSignal }): Promise<Blob> {
   const [width, height] = [Math.round(sheet.width * PRINT), Math.round(sheet.height * PRINT)]
   const image = new Image()
   image.src = URL.createObjectURL(new Blob([sheet.svg], { type: 'image/svg+xml' }))

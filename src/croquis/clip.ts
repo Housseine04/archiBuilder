@@ -32,9 +32,12 @@ function crossingsOf(rings: readonly Spot[][], step: number): Map<number, number
   for (const ring of rings) {
     ring.forEach(([ax, ay], i) => {
       const [bx, by] = ring[(i + 1) % ring.length]!
-      const [low, high] = [Math.min(ay, by), Math.max(ay, by)]
-      for (let row = Math.ceil(low / step - 0.5); (row + 0.5) * step < high; row++) {
-        const at = ax + ((bx - ax) * ((row + 0.5) * step - ay)) / (by - ay)
+      const last = Math.ceil(Math.max(ay, by) / step - 0.5)
+      for (let row = Math.ceil(Math.min(ay, by) / step - 0.5); row <= last; row++) {
+        const v = (row + 0.5) * step
+        // A side that lies along a row does not cross it, whatever the rounding of its ends.
+        if (ay > v === by > v) continue
+        const at = ax + ((bx - ax) * (v - ay)) / (by - ay)
         const list = rows.get(row)
         if (list) list.push(at)
         else rows.set(row, [at])

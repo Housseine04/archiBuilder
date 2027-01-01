@@ -1,5 +1,5 @@
-import type { Collection, Command, Origin, Project } from '../../src/core/types'
-import { invalid } from '../refusal'
+import type { Collection, Command, Origin } from '../../src/core/types'
+import { Refusal } from '../refusal'
 
 /**
  * A project as Claude sees it and writes it: the value of a dimension is a number, or null when nobody knows it.
@@ -9,6 +9,8 @@ import { invalid } from '../refusal'
 const VALUES = new Set(['position', 'width', 'sill', 'height', 'risers', 'thickness', 'depth', 'offset', 'elevation', 'value', 'slopes'])
 /** Nothing else can be changed from a conversation: no sheet, no written figure, no setting, and no name of the project. */
 const OPEN: readonly Collection[] = ['elements', 'levels', 'storeys', 'globals', 'assemblies', 'finishes', 'sections', 'elevations']
+/** Kept by the app: who gave a value, from where, and whether the architect accepted it. */
+const OURS = ['status', 'seen', 'origin', 'printedArea']
 const REMOVABLE: readonly Collection[] = ['elements', 'sections', 'finishes']
 
 type Data = Record<string, unknown>
@@ -22,6 +24,10 @@ export function plain(data: unknown): unknown {
   return Object.fromEntries(Object.entries(data).filter(([key]) => key !== 'seen' && key !== 'printedArea').map(([key, one]) => [key, plain(one)]))
 }
 
+const no = (text: string) => new Refusal('refused', text)
+const notOpen = () => no("Ceci ne peut pas être changé depuis une conversation. L'architecte le fait dans l'application.")
+const notYours = () => no("N'indique ni état ni origine : donne un nombre, ou null quand la valeur est inconnue.")
+
 const proposed = (value: number, origin: Origin) => ({ status: 'proposed', value, origin, certainty: 1 })
 
 /** The same thing with proposals in the place of numbers. A claim about where a value comes from is refused. */
@@ -32,36 +38,40 @@ function valued(data: unknown, key: string, origin: Origin): unknown {
   }
   if (Array.isArray(data)) return data.map((one) => valued(one, '', origin))
   if (!isData(data)) return data
-  if ('status' in data || 'seen' in data || 'origin' in data) throw invalid()
+  if (OURS.some((name) => name in data)) throw notYours()
   return Object.fromEntries(Object.entries(data).map(([inside, one]) => [inside, valued(one, key === 'slopes' ? 'slopes' : inside, origin)]))
 }
 
 /** The commands of the core for what Claude asks. Anything that is not open to it is refused. */
-export function commandsOf(project: Project, changes: unknown, request: string): Command[] {
-  if (!Array.isArray(changes) || changes.length === 0) throw invalid()
+export function commandsOf(changes: unknown, request: string): Command[] {
+  if (!Array.isArray(changes) || changes.length === 0) throw no('changes : il faut une liste de commandes.')
   const origin: Origin = { kind: 'request', text: request }
-  const seen = { status: 'proposed', origin, certainty: 1 }
-  return changes.map((change): Command => {
-    if (!isData(change)) throw invalid()
-    const collection = (change.in ?? change.to ?? change.from) as Collection
-    switch (change.do) {
-      case 'add':
-        if (!OPEN.includes(collection) || !isData(change.entry)) throw invalid()
-        return { do: 'add', to: collection, entry: { ...(valued(change.entry, '', origin) as { id: string }), ...(collection === 'elements' && { seen }) } }
-      case 'set': {
-        if (!OPEN.includes(change.in as Collection) || !Array.isArray(change.field) || change.field.length === 0) throw invalid()
-        const field = change.field as Array<string | number>
-        if (field.some((part) => part === 'seen' || part === 'origin' || part === 'status' || part === 'printedArea')) throw invalid()
-        const key = field.includes('slopes') ? 'slopes' : String(field.at(-1))
-        return { do: 'set', in: change.in as Collection, id: String(change.id), field, to: valued(change.to, key, origin) }
-      }
-      case 'remove':
-        if (!REMOVABLE.includes(change.from as Collection)) throw invalid()
-        return { do: 'remove', from: change.from as Collection, id: String(change.id) }
-      case 'move':
-        return { do: 'move', ids: change.ids as string[], by: change.by as [number, number] }
-      default:
-        throw invalid()
+  return changes.map((change) => commandOf(change, origin))
+}
+
+function commandOf(change: unknown, origin: Origin): Command {
+  if (!isData(change)) throw no('changes : il faut une liste de commandes.')
+  // The core checks each part of a command again: here only what is open to Claude is decided.
+  const { do: what, ...given } = change
+  const check = (collections: readonly Collection[], collection: unknown) => { if (!collections.includes(collection as Collection)) throw notOpen() }
+  switch (what) {
+    case 'add': {
+      check(OPEN, given.to)
+      const entry = { ...(valued(given.entry, '', origin) as Data), ...(given.to === 'elements' && { seen: { status: 'proposed', origin, certainty: 1 } }) }
+      return { do: 'add', to: given.to, entry } as unknown as Command
     }
-  })
+    case 'set': {
+      check(OPEN, given.in)
+      const field: unknown[] = Array.isArray(given.field) ? given.field : [given.field]
+      if (field.some((part) => OURS.includes(String(part)))) throw notYours()
+      return { do: 'set', in: given.in, id: given.id, field, to: valued(given.to, field.includes('slopes') ? 'slopes' : String(field.at(-1)), origin) } as Command
+    }
+    case 'remove':
+      check(REMOVABLE, given.from)
+      return { do: 'remove', from: given.from, id: given.id } as Command
+    case 'move':
+      return { do: 'move', ids: given.ids, by: given.by } as Command
+    default:
+      throw notOpen()
+  }
 }

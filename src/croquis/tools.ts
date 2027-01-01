@@ -1,3 +1,4 @@
+import type { CroquisChoices } from '../core/types'
 import type { Hand } from './types'
 
 /** How much a line says, from what is cut to what only helps to construct the drawing. */
@@ -98,3 +99,6 @@ export const TOOLS: Record<Hand['tool'], Tool> = {
     },
   },
 }
+
+/** What the architect did not choose is taken from here. */
+export const handOf = ({ hand }: CroquisChoices): Hand => ({ tool: 'ink', looseness: 0.5, seed: 1, ...hand })

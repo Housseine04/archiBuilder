@@ -3,12 +3,12 @@ export const TONES = {
   /** A height that the map or the architect gives. */
   measured: '#efece5',
   /** Kraft card: a height worked out from storeys or from the rule of the project. */
-  estimated: '#d9bf98',
+  estimated: '#e3d3b6',
   plot: '#dcd8cf',
   street: '#c6c3bd',
   pavement: '#e6e2da',
-  green: '#c3cdb0',
-  water: '#a9c4cd',
+  green: '#c2c9b2',
+  water: '#b7cfd5',
   crown: '#c5d0b0',
 }
 

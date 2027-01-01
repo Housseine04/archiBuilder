@@ -3,7 +3,7 @@ import { netOf, risen, type Footprint } from './footprint'
 import { cancel, cross, distance, dot, minus, trace } from './net'
 import type { Run, Side } from './rise'
 import { kept, polygonsOf } from './rings'
-import { slopesOf, type Flat, type Line, type Slope } from './slopes'
+import { cosOf, slopesOf, type Flat, type Line, type Slope } from './slopes'
 import type { RoofForm, Surface } from './types'
 
 /**
@@ -30,6 +30,21 @@ export function sheetAt(form: RoofForm, print: Footprint, depth: number): Surfac
   const needed = bends(net.points, drawn.flatMap(({ loops: own }) => own))
   return drawn.flatMap(({ plane, loops: own }) =>
     polygonsOf(own.map((loop) => loop.filter((spot) => needed.has(spot)).map((spot) => net.points[spot]!)).filter((loop) => loop.length > 2)).map((polygon) => ({ ...plane, polygon })))
+}
+
+/**
+ * The surfaces at several depths, the first of which is 0, over one footprint. When every slope is the same, and no height is given
+ * where something changes, they are one surface that goes down.
+ */
+export function sheetsAt(form: RoofForm, print: Footprint, depths: readonly number[]): Surface[] | null {
+  const own = print.lines.flatMap(({ form: side }) => (side && side.slope !== null ? [side] : []))
+  const isOne = form.flatAbove === null && own.every(({ slope, upper }) => !upper && slope === own[0]!.slope)
+  const first = sheetAt(form, print, 0)
+  const rest = depths.slice(1).map((depth) => {
+    if (!isOne || !first) return sheetAt(form, print, depth)
+    return first.map((plane) => ({ ...plane, level: plane.level - depth / cosOf(plane.slope) }))
+  })
+  return first && rest.every((surface) => surface !== null) ? [first, ...rest] : null
 }
 
 /** How a side goes inwards while the height rises. Its planes are added to `flats`. */

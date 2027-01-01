@@ -11,6 +11,7 @@ import { createLight, type Light } from '../../view/light'
 import type { Shared } from '../../view/materials'
 import { chunks } from '../../view/shaders'
 import { MARGIN } from '../constants'
+import { hiding, type Hero } from '../model/hiding'
 import { groundUnder } from '../model/under'
 import { OWNER, type AroundModel, type Mesh as Shape } from '../types'
 import { LINES, MELTS, TONES } from './looks'
@@ -26,8 +27,11 @@ export interface Stand {
   /** False as long as there is no model. The flat ground of the viewer is hidden while it is true. */
   isShown(): boolean
   show(on: boolean): void
-  /** Where the building is, and whether what hides it sinks to the ground: outside, not during a visit. */
-  setHero(centre: Spot3, reach: number, lowers: boolean): void
+  /**
+   * Lowers what stands between the eye and the building. Null, during a visit, puts everything back.
+   * True while something still moves. `now` is in milliseconds, Infinity for a picture that waits for nothing.
+   */
+  clearView(now: number, view: { eye: Spot3; hero: Hero } | null): boolean
   /** How far the last thing is from a place. */
   farFrom(eye: Spot3): number
   /** The height of the ground at a place, or null while nothing is shown. */
@@ -41,6 +45,12 @@ export interface Stand {
 }
 
 const over: ShaderMaterialParameters = { transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, side: DoubleSide }
+
+/** Place of the number that says how far a thing is lowered. */
+const DOWN = 6
+/** The time that it takes, and the most that one picture adds to it. In milliseconds. */
+const LOWERING = 260
+const LONGEST = 50
 
 /** The edge of a ball covers a part of its pixels. Drawn after the sky, so that the picture stays opaque there. */
 const smoothEdge: ShaderMaterialParameters = {
@@ -56,16 +66,17 @@ export function createStand(renderer: WebGLRenderer, shared: Shared): Stand {
   let isOn = true
   let corners: Spot3[] = []
   let textures: DataTexture[] = []
+  let things: DataTexture | null = null
+  let hides: ReturnType<typeof hiding> | null = null
+  let before = 0
 
   const uStanding: IUniform = { value: null }
-  const uHero = { value: new Vector4() }
-  const uLowers = { value: false }
   const uMelts = { value: new Vector4() }
   const uToPicture = { value: new Matrix3() }
   const uPicture: IUniform = { value: null }
   const uRange = { value: 1 }
   const tone = (name: keyof typeof TONES): IUniform<Color> => ({ value: new Color(TONES[name]) })
-  const owned = { uStanding, uHero, uLowers }
+  const owned = { uStanding }
   const wide: Record<string, IUniform> = { uMelts }
 
   const make = (vertex: string, fragment: string, uniforms: Record<string, IUniform>, own: ShaderMaterialParameters = {}) =>
@@ -111,9 +122,10 @@ export function createStand(renderer: WebGLRenderer, shared: Shared): Stand {
   function build({ standing, volumes, edges, crowns, relief, ground, centre, radius, low, high }: AroundModel) {
     prepare()
     const rows = Math.max(1, Math.ceil(standing.length / OWNER / shaders.ROW))
-    const things = new Float32Array(rows * shaders.ROW * OWNER)
-    things.set(standing)
-    uStanding.value = texture(new DataTexture(things, shaders.ROW * 2, rows, RGBAFormat, FloatType))
+    const table = new Float32Array(rows * shaders.ROW * OWNER)
+    table.set(standing)
+    things = uStanding.value = texture(new DataTexture(table, shaders.ROW * 2, rows, RGBAFormat, FloatType))
+    hides = hiding({ standing, edges, crowns })
 
     const picture = texture(new DataTexture(ground.distances, ground.size, ground.size, RGBAFormat))
     picture.minFilter = LinearMipmapLinearFilter
@@ -170,9 +182,24 @@ export function createStand(renderer: WebGLRenderer, shared: Shared): Stand {
       shown.visible = casting.visible = isShown()
       light?.stale()
     },
-    setHero(centre, reach, lowers) {
-      uHero.value.set(...centre, reach)
-      uLowers.value = lowers
+    clearView(now, view) {
+      if (!isShown()) return false
+      const low = view ? hides!(view.eye, view.hero) : null
+      // After a pause, the movement starts from its beginning.
+      const step = now === Infinity ? 1 : Math.min(LONGEST, Math.max(0, now - before)) / LOWERING
+      if (now !== Infinity) before = now
+      let [isMoving, hasMoved] = [false, false]
+      const data = things!.image.data as Float32Array
+      for (let at = DOWN, owner = 0; at < data.length; at += OWNER, owner++) {
+        const goal = low?.has(owner) ? 1 : 0
+        const gap = goal - data[at]!
+        if (gap === 0) continue
+        data[at] = Math.abs(gap) <= step ? goal : data[at]! + Math.sign(gap) * step
+        hasMoved = true
+        isMoving ||= data[at] !== goal
+      }
+      if (hasMoved) things!.needsUpdate = true
+      return isMoving
     },
     farFrom([x, y, z]) {
       return Math.max(0, ...corners.map((corner) => new Vector3(...corner).distanceTo(new Vector3(x, y, z))))

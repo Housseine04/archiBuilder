@@ -46,7 +46,7 @@ const KEYS = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '±', '0', ',']
 const NAMES: Record<string, string> = { '±': 'Changer de signe', ',': 'Virgule' }
 
 /** Figures large enough for the Pencil and the finger. The keyboard of the tablet stays closed, and a real one works too. */
-export function Figures({ label, unit, value, typed = '', isSigned, onGive, onClose, isNamed = false, children }: FiguresProps) {
+function Figures({ label, unit, value, typed = '', isSigned, onGive, onClose, isNamed = false, children }: FiguresProps) {
   const [text, setText] = useState(typed)
   const [refusal, setRefusal] = useState<string | null>(null)
   const pad = useRef<HTMLDivElement>(null)

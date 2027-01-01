@@ -6,6 +6,7 @@ import {
 import type { Check, Found } from './check'
 import { croquis } from './croquis'
 import { fieldName } from './french'
+import { roofParts } from './roof'
 import { style } from './style'
 import type { Collection, ElementType, GlobalValue, Path, Point } from './types'
 
@@ -16,10 +17,11 @@ const element = (required: Record<string, Check>, optional: Record<string, Check
   object({ id: identifier, type: anything, storey: ref('storeys'), ...required }, { name: text, seen, ...optional })
 
 const roof: Check = (data, at, found) => {
-  const sides = isObject(data) ? ((data.outline as Path | undefined)?.points?.length ?? 0) : 0
+  const { outline: edge, holes } = (isObject(data) ? data : {}) as { outline?: Path; holes?: Path[] }
+  const sides = [edge, ...(Array.isArray(holes) ? holes : [])].reduce((total, path) => total + (path?.points?.length ?? 0), 0)
   return element({
     outline, holes: list(outline), assembly: ref('assemblies'), top: height, slopes: bySide(sides, param('slope')),
-  })(data, at, found)
+  }, roofParts(sides))(data, at, found)
 }
 
 const ELEMENTS: Record<ElementType, Check> = {
@@ -165,7 +167,7 @@ const SETTINGS = object({
   planCut: orNull(positive),
   titleBlock: orNull(object({ project: text, client: text, author: text })),
   tolerance: object({ length: limit, ratio: limit, uncertain: limit, area: limit }),
-}, { style, croquis, around })
+}, { style, croquis, around, headroom: value('size') })
 
 const field = list(
   (data, at) => (typeof data === 'string' || Number.isInteger(data) ? undefined : `${at.join('.')} : champ non valable`),

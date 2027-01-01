@@ -97,7 +97,7 @@ export interface GroundPicture {
   place: readonly [a: number, b: number, c: number, d: number, e: number, f: number]
 }
 
-/** Numbers for each thing that stands, in the order that `owners` gives: middle in plan, radius in plan, height of its ground, then of its top, and 1 when its height is estimated. */
+/** Numbers for each thing that stands, in the order that `owners` gives: middle in plan, radius in plan, height of its ground, then of its top, and 1 when its height is estimated. The viewer keeps the next one: 1 when it is lowered. */
 export const OWNER = 8
 
 /** Everything that the viewer needs. All of it can be transferred from a worker. */

@@ -1,4 +1,5 @@
-import type { Id, Point } from '../core/types'
+import type { Id, Lift, Point } from '../core/types'
+import { heightOf } from '../core/values'
 import { bestPlace, fits, groundOf, placesIn } from '../draw/place'
 import { stepsOf } from '../draw/plan-stairs'
 import { region } from '../draw/region'
@@ -36,7 +37,7 @@ export function drawFloor(pad: Pad, subject: Subject, floor: FloorOf, onPaper: (
   const gaps = names.map(({ box: { minX, minY, maxX, maxY } }): Spot[] => [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]])
   const tint = (polygon: Polygon) => pad.tone(placed(polygon), 'idea', { angle: 45, strength: 0.75, gaps })
   for (const [id, boundary] of floor.rooms) if (roleOf(subject, id) === 'serving') tint(boundary)
-  const shafts = elementsOf(project, floor.storey.id, 'lift').map(({ outline }) => flatten(outline, true))
+  const shafts = liftsOn(subject, floor).map(({ outline }) => flatten(outline, true))
   for (const outer of shafts) tint({ outer, holes: [] })
 
   for (const [a, b] of steps) pad.line(a, b, 'thin', { isLoose: false })
@@ -52,7 +53,7 @@ export function drawFloor(pad: Pad, subject: Subject, floor: FloorOf, onPaper: (
   for (const polygon of poche) pad.fill(placed(polygon))
   for (const { outline } of elementsOf(project, floor.storey.id, 'pillar')) pad.fill([flatten(outline, true).map(onPaper)])
 
-  for (const way of ways) arrow(pad, way, { weight: 'edge', head: 3.2 })
+  for (const way of ways) arrow(pad, way, { weight: 'edge', wide: 1.5, head: 3.6 })
   for (const { lines, at } of names) write(pad, lines, at, { size: NAME, align: 'centre' })
 }
 
@@ -93,6 +94,13 @@ function stepsSeen(subject: Subject, floor: FloorOf): [Point, Point][] {
   })
 }
 
+/** A lift goes through every storey between its two heights. */
+const liftsOn = ({ project }: Subject, { level }: FloorOf): Lift[] => Object.values(project.elements).filter((element): element is Lift => {
+  if (element.type !== 'lift') return false
+  const [base, top] = [heightOf(project, element.base), heightOf(project, element.top)]
+  return base !== undefined && top !== undefined && base <= level + 1 && top > level + 1
+})
+
 interface Name {
   lines: string[]
   at: Spot
@@ -112,10 +120,10 @@ function namesOf({ project }: Subject, floor: FloorOf, onPaper: (point: Point) =
     const box = boxOf(room.outer)
     const middle: Spot = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2]
     const found = [[name], writtenLines(name, NAME, writtenWidth(name, NAME) * 0.65)].flatMap((lines, turn) => {
-      const size: Spot = [Math.max(...lines.map((text) => writtenWidth(text, NAME))) + 2, writtenHeight(lines.length, NAME) + 2]
+      const size: Spot = [Math.max(...lines.map((text) => writtenWidth(text, NAME))) + 2, writtenHeight(lines.length, NAME) + 1.2]
       const around = ([x, y]: Spot): Box => ({ minX: x - size[0] / 2, maxX: x + size[0] / 2, minY: y - size[1] / 2, maxY: y + size[1] / 2 })
       const best = bestPlace(placesIn(box, 1), middle, (place) => (fits(around(place), room) ? ground.under(around(place)) : null), 0.4)
-      return best ? [{ lines, weight: best.weight + turn * 3, box: around(best.place), at: [best.place[0], best.place[1] + size[1] / 2 - 1 - NAME] as Spot }] : []
+      return best ? [{ lines, weight: best.weight + turn * 3, box: around(best.place), at: [best.place[0], best.place[1] + size[1] / 2 - 0.6 - NAME] as Spot }] : []
     }).sort((a, b) => a.weight - b.weight)[0]
     return found ? [found] : []
   })

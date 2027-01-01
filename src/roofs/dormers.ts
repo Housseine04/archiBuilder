@@ -4,42 +4,37 @@ import type { Volume } from '../shapes/kit'
 import { footprintOf } from './footprint'
 import { minus, moved } from './net'
 import { linesOf } from './lines'
-import { limitsOf, rectangle, slopeFrame, type SlopeFrame } from './place'
+import { limitsOf, NO_SLOPE, rectangle, slopeFrame, type SlopeFrame } from './place'
 import { kept, merged, polygonsOf, within } from './rings'
-import { sheetAt } from './sheet'
-import { heightOn, tanOf, type Flat } from './slopes'
+import { sheetsAt } from './sheet'
+import { heightOn, tanOf, type Flat, type Slope } from './slopes'
 import { between } from './solid'
 import type { Answer, Dormer, DormerForm, RoofForm, RoofLine, Spot, Surface } from './types'
 import { heightsAlong } from './under'
 
-/** A dormer, and what it takes from the roof that carries it. */
+/** A dormer, and what the roof that carries it has to know. */
 export interface Carried {
   dormer: Dormer
-  /** On which slope of its side it stands. */
-  run: 0 | 1
-  /** Its walls and what they enclose, in plan. */
+  /** Everything that it covers, in plan. */
   outline: Point[][]
-  /**
-   * What is open in the plane of the slope at the top of a layer, and where the ceiling of the dormer closes the bottom of this layer.
-   * `plane` is the slope at the top, `next` at the bottom.
-   */
-  cut(plane: Flat, next: Flat): { open: Point[][]; closed: Surface }
-  /** The ceiling of the dormer where it is above a plane. */
-  ceiling(plane: Flat): Surface
+  /** The planes of the slope on which it stands, for each limit between two layers. */
+  slopes: Slope[]
+  /** Its ceiling, where it is above a plane. */
+  ceilingOver(plane: Flat): Surface
 }
 
 /** How far the roof of a dormer is drawn behind the place where it meets the slope, before it is cut there. */
 const BEHIND = 1
 
 export function makeDormer(form: RoofForm, own: DormerForm): Answer<Carried> {
-  const refuse = (reason: string): Answer<never> => ({ ok: false, reason })
+  const refuse = (reason: string): Answer<never> => ({ ok: false, reason: `${own.name} ${reason}` })
   const frame = slopeFrame(form, own.side)
-  if (!frame) return refuse("son côté n'a pas de pente, ou est courbe")
+  if (!frame) return refuse(NO_SLOPE)
   const { inwards: start, run } = frame.climb(own.up)
   const { plane: slope, tan } = frame.slopes(0)[run]!
   const [left, right] = [own.position, own.position + own.width]
-  if (own.front !== null && own.sides === null && own.front >= slope.slope) return refuse('sa pente doit être plus faible que celle du toit qui la porte')
-  if (own.width <= 2 * own.walls) return refuse('ses murs occupent toute sa largeur')
+  if (own.front !== null && own.sides === null && own.front >= slope.slope) return refuse('doit avoir une pente plus faible que celle du toit qui la porte')
+  if (own.width <= 2 * own.walls) return refuse('a des murs qui occupent toute sa largeur')
 
   const gained = own.sides === null ? 0 : (own.width / 2) * tanOf(own.sides)
   const end = start + (own.height + gained) / (tan - (own.sides === null && own.front !== null ? tanOf(own.front) : 0)) + own.overhang + BEHIND
@@ -47,7 +42,7 @@ export function makeDormer(form: RoofForm, own: DormerForm): Answer<Carried> {
   const roof = roofOver(form, own, rectangle(frame, [left, right], [start, end]), top)
   const depths = depthsOf(form)
   const print = footprintOf(roof)
-  const sheets = depths.map((depth) => sheetAt(roof, print, depth)!)
+  const sheets = sheetsAt(roof, print, depths)!
   const ceiling = sheets.at(-1)!
 
   const inside = rectangle(frame, [left + own.walls, right - own.walls], [start + own.walls, end])
@@ -57,15 +52,14 @@ export function makeDormer(form: RoofForm, own: DormerForm): Answer<Carried> {
   const front = wallOn(ceiling, slope, foot)
   const sides = cheeks.map((along) => wallOn(ceiling, slope, rectangle(frame, along, [start + own.walls, end])))
   const isWhole = Math.abs(polygonsOf(joinedOf(front.top)).reduce((rest, polygon) => rest - area(polygon), signedArea(foot))) < 1e-6
-  if (!isWhole || sides.some(({ top: head }) => head.length === 0)) return refuse("sa hauteur est trop faible pour l'épaisseur de son toit")
+  if (!isWhole || sides.some(({ top: head }) => head.length === 0)) return refuse("est trop basse pour l'épaisseur de son toit")
 
   const visible = aboveIn(sheets[0]!, slope, print.loops.map((loop) => loop.map(({ point }) => print.points[point]!)))
   return {
     ok: true, made: {
-      run,
-      outline: merged(aboveIn(sheets[0]!, slope, [rectangle(frame, [left, right], [start, end])]).map(({ polygon }) => [polygon.outer])),
-      cut: (plane, next) => ({ open: joinedOf(ceilingOver(plane)), closed: belowIn(ceilingOver(next), plane) }),
-      ceiling: ceilingOver,
+      outline: joinedOf(aboveIn(sheets[0]!, slope, [rectangle(frame, [left, right], [start, end])])),
+      slopes: depths.map((depth) => frame.slopes(depth)[run]!),
+      ceilingOver,
       dormer: {
         id: own.id,
         layers: depths.slice(1).map((_, i) => layerOn(sheets[i]!, sheets[i + 1]!, slope)),
@@ -108,7 +102,7 @@ function aboveIn(surface: Surface, other: Flat, loops: readonly Point[][]): Surf
 }
 
 /** The part of a surface that is under a plane. */
-function belowIn(surface: Surface, other: Flat): Surface {
+export function belowIn(surface: Surface, other: Flat): Surface {
   return surface.flatMap((plane) => {
     const side = limit(other, plane)
     if (side === false) return []
@@ -118,7 +112,8 @@ function belowIn(surface: Surface, other: Flat): Surface {
 
 const inside = (loops: readonly Point[][], { polygon }: Surface[number]) => within(loops, limitsOf(polygon.outer))
 
-const joinedOf = (surface: Surface) => merged(surface.map(({ polygon }) => [polygon.outer]))
+/** What a surface covers in plan. */
+export const joinedOf = (surface: Surface) => merged(surface.map(({ polygon }) => [polygon.outer]))
 
 /** What stands on a slope inside a rectangle, up to the ceiling of the dormer. */
 function wallOn(ceiling: Surface, slope: Flat, shape: Point[]): { top: Surface; bottom: Surface } {

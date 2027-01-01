@@ -1,11 +1,8 @@
 import type { Grey } from '../sheets/raster'
 import { chunk } from '../view/png'
 import { CODE_WIDTH, writeCode } from './codes'
-import { BLOCK, blocksOf } from './tokens'
+import { BLOCK, blocksOf, MOST_BYTES } from './tokens'
 import type { Part } from './types'
-
-/** Claude limits one answer of a connector to about 150,000 signs, and a picture is written with four signs for three bytes. */
-export const MOST_BYTES = 100_000
 
 /** How much of a thin dark line stays when a sheet is reduced, between its mean with the paper and the line itself. */
 const KEPT = 0.5

@@ -156,7 +156,7 @@ const today = () => {
 const endText = (ends: number | null) => (ends === null ? 'sans date de fin' : ends < Date.now() ? `terminé ${onDay(ends)}` : `ouvert ${until(ends)}`)
 
 /** "RDC, R+1, mobilier, coupes" */
-export function seenIn(shows: Shows, project: Project): string {
+function seenIn(shows: Shows, project: Project): string {
   const storeys = shows.storeys?.flatMap((id) => project.storeys[id]?.name ?? [])
   const parts = PARTS.filter(([part]) => shows[part]).map(([, label]) => label.toLowerCase())
   return [storeys ? storeys.join(', ') || 'Aucun étage' : 'Tous les étages', ...parts].join(', ')

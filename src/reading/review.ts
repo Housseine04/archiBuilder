@@ -1,7 +1,8 @@
-import { capital, elementName, entryName, fieldName, metres } from '../core/french'
+import { capital, decimal, elementName, entryName, fieldName, metres, nounOf, quoted } from '../core/french'
+import { lengthOf } from '../core/geometry'
 import { contentsOf } from '../core/shape'
 import type { Collection, Command, Element, Field, Id, Origin, Point, Project, Seen, Value } from '../core/types'
-import { find } from '../core/values'
+import { find, resolve } from '../core/values'
 
 /** One thing that Claude read, still to be accepted, corrected or refused. */
 export interface Finding {
@@ -10,8 +11,10 @@ export interface Finding {
   in: Collection
   entry: Id
   group: Group
-  /** In French: what it is. */
+  /** In French: what it is, without its storey when one sheet is looked at. */
   text: string
+  /** The size that tells it from the others, such as « 1,50 × 1,40 m », or nothing. */
+  size: string
   /** On the sheet that is looked at, in its pixels. Null when it was read on another one. */
   at: Point | null
   /** The lowest of its certainties. */
@@ -30,6 +33,8 @@ export interface FoundValue {
   certainty: number
   /** As it is written on the sheet. Null when it was measured there. */
   text: string | null
+  /** Claude gave it for a request, and not from a sheet. */
+  isAsked: boolean
 }
 
 export const GROUPS = ['levels', 'walls', 'openings', 'rooms', 'stairs', 'others', 'dimensions'] as const
@@ -39,10 +44,10 @@ export const GROUP_NAMES: Record<Group, string> = {
 }
 const GROUP_OF: Partial<Record<Element['type'], Group>> = { wall: 'walls', opening: 'openings', room: 'rooms', stair: 'stairs' }
 
-/** What one sheet brought and that the architect has not seen yet, the least certain first. */
-export function findingsOf(project: Project, sheet: Id): Finding[] {
+/** What one sheet brought, or the requests made to Claude with null, and that the architect has not seen yet. The least certain first. */
+export function findingsOf(project: Project, sheet: Id | null): Finding[] {
   const findings: Finding[] = []
-  const isFrom = (origin: Origin) => 'sheet' in origin && origin.sheet === sheet
+  const isFrom = (origin: Origin) => (sheet === null ? origin.kind === 'request' : 'sheet' in origin && origin.sheet === sheet)
   for (const collection of ['levels', 'globals', 'assemblies', 'elements', 'dimensions'] as const) {
     for (const entry of Object.values(project[collection]) as Array<{ id: Id; seen?: Seen; elevation?: Value; value?: Value | number }>) {
       const isSeen = entry.seen?.status === 'proposed' && isFrom(entry.seen.origin)
@@ -55,13 +60,13 @@ export function findingsOf(project: Project, sheet: Id): Finding[] {
       if (!isSeen && proposed.length === 0) continue
       const values = proposed.map(({ at, value }): FoundValue => ({
         field: at, label: capital(at[0] === 'offset' ? 'décalage' : labelOf(collection, at)), value: value.value, certainty: value.certainty, unit: at[0] === 'risers' ? 'count' : 'm',
-        text: value.origin.kind === 'written' ? value.origin.text ?? null : null,
+        text: value.origin.kind === 'written' ? value.origin.text ?? null : null, isAsked: value.origin.kind === 'request',
       }))
       const origin = isSeen ? entry.seen!.origin : proposed[0]!.value.origin
       findings.push({
         id: `${collection}:${entry.id}`, in: collection, entry: entry.id, values, isNew: isSeen,
         group: collection === 'elements' ? GROUP_OF[project.elements[entry.id]!.type] ?? 'others' : collection === 'dimensions' ? 'dimensions' : 'levels',
-        text: capital(nameOf(project, collection, entry.id)), at: 'at' in origin ? origin.at ?? null : null,
+        ...saidOf(project, collection, entry.id, sheet !== null, values[0]), at: 'at' in origin ? origin.at ?? null : null,
         certainty: Math.min(...values.map(({ certainty }) => certainty), isSeen && entry.seen!.status === 'proposed' ? entry.seen!.certainty : 1),
       })
     }
@@ -71,12 +76,24 @@ export function findingsOf(project: Project, sheet: Id): Finding[] {
 
 const labelOf = (collection: Collection, at: Field) => (collection === 'globals' ? 'valeur' : fieldName(at))
 
-function nameOf(project: Project, collection: Collection, id: Id): string {
-  if (collection === 'elements') return elementName(project, project.elements[id]!)
-  if (collection !== 'dimensions') return entryName(project, collection, id)
+function saidOf(project: Project, collection: Collection, id: Id, isOneSheet: boolean, first: FoundValue | undefined): Pick<Finding, 'text' | 'size'> {
+  if (collection === 'elements') {
+    const element = project.elements[id]!
+    const name = capital(nounOf(element).one)
+    const short = element.type === 'wall' ? find(project.assemblies, element.assembly)?.name ?? name : element.name ? `${name} ${quoted(element.name)}` : name
+    return { text: isOneSheet ? short : capital(elementName(project, element)), size: sizeOf(project, element) }
+  }
+  if (collection !== 'dimensions') return { text: collection === 'assemblies' ? `Épaisseur ${quoted(project.assemblies[id]!.name)}` : capital(entryName(project, collection, id)), size: first ? metres(first.value) : '' }
   const { value, measures } = project.dimensions[id]!
   const level = (one: Id) => find(project.levels, one)?.name ?? ''
-  return measures.kind === 'levels' ? `hauteur de ${metres(value)} entre ${level(measures.from)} et ${level(measures.to)}` : `cote de ${metres(value)}`
+  return { text: measures.kind === 'levels' ? `Hauteur entre ${level(measures.from)} et ${level(measures.to)}` : measures.kind === 'chain' ? 'Cote totale' : 'Cote', size: metres(value) }
+}
+
+function sizeOf(project: Project, element: Element): string {
+  if (element.type === 'wall') return metres(lengthOf(element.path))
+  const sizes = element.type === 'opening' ? [element.width, element.height] : element.type === 'stair' ? [element.width] : []
+  const given = sizes.flatMap((size) => resolve(project, size) ?? [])
+  return given.length > 0 ? `${given.map(decimal).join(' × ')} m` : ''
 }
 
 /** One step to undo for all of them. */

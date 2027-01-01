@@ -29,9 +29,9 @@ const OPEN = { share: 0.12, named: 2 }
 
 /** The building in its place: north, the course of the sun, the ways in, what it opens to, and its neighbours when they are known. */
 export function siteSketch(subject: Subject): Sketch {
-  const { volumes, hand, north, sun, neighbours, project, storeys, sides } = subject
+  const { outer, hand, north, sun, neighbours, project, storeys, sides } = subject
   const pad = createPad(hand)
-  const box = boxOf(volumes)
+  const box = boxOf(outer)
   const centre: Point = [Math.round(box.minX + box.maxX) / 2, Math.round(box.minY + box.maxY) / 2]
   const scale = scaleFor([box.maxX - box.minX, box.maxY - box.minY], PLACE)
   const onPaper = ([x, y]: Point): Spot => [MIDDLE[0] + (x - centre[0]) * scale, MIDDLE[1] + (y - centre[1]) * scale]
@@ -40,7 +40,7 @@ export function siteSketch(subject: Subject): Sketch {
   const moment = sun?.at(SHADOWS.day, SHADOWS.hour)
   const light = moment && moment.altitude > 12 ? moment.towards : DRAWN
   const reach = (HORIZON * 1.1) / scale
-  const scene = sceneOf([...volumes, ...neighbours.flatMap(standing)], [
+  const scene = sceneOf([...outer, ...neighbours.flatMap(standing)], [
     [centre[0] - reach, centre[1] - reach], [centre[0] + reach, centre[1] - reach], [centre[0] + reach, centre[1] + reach], [centre[0] - reach, centre[1] + reach],
   ])
   const view = scene.seen(fromAbove)
@@ -80,7 +80,7 @@ export function siteSketch(subject: Subject): Sketch {
   if (moment && light !== DRAWN) facts.push({ id: 'light', text: `Ombres du ${DAYS[SHADOWS.day].name}, ${duration(SHADOWS.hour)} au soleil`, on: {}, spot: null })
 
   return {
-    title: 'Le site', pad, facts, targets: targetsOf(view, onPaper).filter(({ spot: [x, y] }) => Math.hypot(x - MIDDLE[0], y - MIDDLE[1]) < HORIZON),
+    pad, facts, targets: targetsOf(subject, view, onPaper).filter(({ spot: [x, y] }) => Math.hypot(x - MIDDLE[0], y - MIDDLE[1]) < HORIZON),
     spotOf: (on) => {
       const place = placeOf(subject, on)
       return place && onPaper([place[0], place[1]])

@@ -70,6 +70,10 @@ export function writerIn({ minX, maxX, maxY }: Pick<Box, 'minX' | 'maxX' | 'maxY
   return writer
 }
 
+/** The size, before the factor of the letters, that keeps a text on one row. */
+export const inOneRow = (text: string, size: number, width: number, { by, font }: Letters): number =>
+  Math.min(size, (width * 0.99) / textWidth(text, by, { font }))
+
 /** How high a list of open questions would be with the smallest letters. */
 export function leastHeight(notes: readonly string[], width: number, { by, font }: Letters): number {
   const size = smallest(by)

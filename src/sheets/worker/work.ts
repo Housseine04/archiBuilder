@@ -33,7 +33,7 @@ export async function look(original: Opened): Promise<Look> {
     const { pixels, ...small } = await original.read(wholeOf(size), scale)
     const corners = findCorners(greyOf(pixels, small))
     found = corners && (corners.map(([x, y]) => [(x * size.width) / small.width, (y * size.height) / small.height] as const) as unknown as Corners)
-    const sheet = straightSize(found ?? around(size), size, Infinity)
+    const sheet = straightSize(found ?? around(size), size, Infinity, original.lens)
     advice = adviceOn({ picture: size, sheet, isPhoto: found !== null, spread: spreadOf(await closeLooks(original, found ?? around(size))) })
   }
   const shown = Math.min(1, PREVIEW / long)
@@ -65,13 +65,13 @@ async function closeLooks(original: Opened, [a, b, c, d]: Corners): Promise<Grey
 }
 
 async function lightFor(original: Opened, corners: Corners): Promise<Light> {
-  const small = straightSize(corners, original.size, LIGHT)
+  const small = straightSize(corners, original.size, LIGHT, original.lens)
   return lightOf(await straightPiece(original, corners, small, wholeOf(small)), small)
 }
 
 export async function straighten(original: Opened, { corners: given, evened }: Source, most: number): Promise<Straight> {
   const corners = times(given, original.unit)
-  const size = straightSize(corners, original.size, Math.min(most, MOST_PIXELS))
+  const size = straightSize(corners, original.size, Math.min(most, MOST_PIXELS), original.lens)
   const light = evened ? await lightFor(original, corners) : null
   const share = Math.min(1, SMALL / Math.max(size.width, size.height))
   const pictures = await onCanvas(size.width, size.height, async (pen, canvas) => {

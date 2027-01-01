@@ -2,7 +2,7 @@ import { highestPoint } from '../core/highest'
 import { segmentsOf } from '../core/path'
 import type { CroquisChoices, Id, Opening, Point, Project, Storey } from '../core/types'
 import { heightOf, known } from '../core/values'
-import { pointAt, type Polygon } from '../plan'
+import { pathLength, pointAt, type Polygon } from '../plan'
 import { contains } from '../plan/polygon'
 import { elementsOf } from '../plan/walls'
 import { outdoorSides, placedWalls, roomFaces } from '../shapes/storeys'
@@ -10,6 +10,7 @@ import type { Shape } from '../shapes/types'
 import type { Place, Volume } from './eye'
 import { volumesOf } from './scene'
 import { sunOf, type Sun } from './sunlight'
+import { handOf } from './tools'
 import type { Hand } from './types'
 
 /** A building beside the project, in project axes. Its height is counted from level 0,00, and null when nobody knows it. */
@@ -23,6 +24,8 @@ export interface Subject {
   project: Project
   shapes: ReadonlyMap<Id, Shape>
   volumes: Volume[]
+  /** Without what one can only see from inside. */
+  outer: Volume[]
   hand: Hand
   choices: CroquisChoices
   neighbours: readonly Neighbour[]
@@ -84,14 +87,44 @@ export function subjectOf(project: Project, shapes: ReadonlyMap<Id, Shape>, neig
   }).sort((a, b) => a.level - b.level)
   const storeys = levels.map((one, i): FloorOf => ({ ...one, ceiling: levels[i + 1]?.level ?? top }))
   const bays = storeys.flatMap((storey) => baysOf(project, storey))
+  const volumes = volumesOf(shapes.values())
+  const within = indoors(project, storeys)
   return {
     project, shapes, neighbours, choices, storeys, top, bays,
     sides: sidesOf(project, storeys, bays),
-    volumes: volumesOf(shapes.values()),
-    hand: { tool: choices.hand?.tool ?? 'ink', looseness: choices.hand?.looseness ?? 0.5, seed: choices.hand?.seed ?? 1 },
+    volumes, outer: volumes.filter(({ id }) => !within.has(id)),
+    hand: handOf(choices),
     north: known(project.settings.north) ?? null,
     sun: sunOf(project),
   }
+}
+
+/** Places along a wall where both its sides are looked at. */
+const BESIDE = [0.1, 0.5, 0.9]
+
+/** Walls between two rooms, what is in them, and stairs in a closed room. Glass is drawn dark, so nobody sees them from outside. */
+function indoors(project: Project, storeys: readonly FloorOf[]): Set<Id> {
+  const within = new Set<Id>()
+  for (const { storey, rooms } of storeys) {
+    const closed = [...rooms].flatMap(([id, boundary]) => {
+      const room = project.elements[id]
+      return room?.type === 'room' && room.use !== 'terrace' ? [boundary] : []
+    })
+    const isIn = (point: Point) => closed.some((room) => contains(room, point))
+    for (const [id, { shape, offsets }] of placedWalls(project, storey.id)) {
+      const wall = project.elements[id]
+      if (!shape.ok || wall?.type !== 'wall') continue
+      const length = pathLength(wall.path)
+      const beside = BESIDE.flatMap((t) => [offsets[0]! + 0.05, offsets.at(-1)! - 0.05].map((aside): Point => {
+        const { at: [x, y], direction: [dx, dy] } = pointAt(wall.path, length * t)
+        return [x - dy * aside, y + dx * aside]
+      }))
+      if (beside.every(isIn)) within.add(id)
+    }
+    for (const { id, wall } of elementsOf(project, storey.id, 'opening')) if (within.has(wall)) within.add(id)
+    for (const { id, path } of elementsOf(project, storey.id, 'stair')) if (path.points.every(isIn)) within.add(id)
+  }
+  return within
 }
 
 function baysOf(project: Project, { storey, rooms }: FloorOf): Bay[] {

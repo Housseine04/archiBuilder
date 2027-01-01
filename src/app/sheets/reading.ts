@@ -67,7 +67,11 @@ export function createReading(size: Size, notes: () => readonly Note[]): { state
         stroke = tip = null
       },
       tap: (at, view) => tapped(at, view, REACH.finger),
-      glass: () => tip,
+      glass(view) {
+        const { pointed } = state.get()
+        // At the end that is pulled, which never leaves the sheet.
+        return stroke?.isDrawn && pointed?.length === 2 ? fromSheet(view, size, pointed[1]) : tip
+      },
     },
   }
 }

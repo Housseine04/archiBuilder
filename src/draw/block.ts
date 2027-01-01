@@ -1,4 +1,4 @@
-import { LINE, leastHeight, northArrow, notesMarks, scaleBar, SIZE, writerIn, type Letters, type Named } from './block-parts'
+import { inOneRow, LINE, leastHeight, northArrow, notesMarks, scaleBar, SIZE, writerIn, type Letters, type Named } from './block-parts'
 import { line, type Box } from './paper'
 import { sizeWithin, wrap } from './text'
 import type { Logo, Mark, Spot } from './types'
@@ -77,7 +77,7 @@ export const columnBlock = (block: Block, box: Box, letters: Letters): Laid => f
   foot.gap(4)
   foot.write('text', block.title, SIZE.title, true)
   foot.gap(1.5)
-  foot.write('text', block.subtitle, SIZE.scale)
+  foot.write('text', block.subtitle, inOneRow(block.subtitle, SIZE.scale, width, own))
 
   const marks = [...head.marks, ...foot.marks]
   let bottom = titleTop + 4
@@ -116,7 +116,7 @@ export const bandBlock = (block: Block, { minX, minY, maxX, maxY }: Box, letters
   const named = writerIn(inside(title, widths.title), own)
   named.write('text', block.title, SIZE.title, true)
   named.gap(1.5)
-  named.write('text', block.subtitle, SIZE.scale)
+  named.write('text', block.subtitle, inOneRow(block.subtitle, SIZE.scale, widths.title - PAD - BAND_PAD, own))
   for (const writer of [names, added, named]) {
     marks.push(...writer.marks)
     bottoms.push(writer.y)
@@ -161,7 +161,7 @@ export function cornerBlock(block: Block, box: Box, letters: Letters): Laid & { 
     writer.gap(4)
     writer.write('text', block.title, SIZE.title, true)
     writer.gap(1.5)
-    writer.write('text', block.subtitle, SIZE.scale)
+    writer.write('text', block.subtitle, inOneRow(block.subtitle, SIZE.scale, width, own))
     const radius = block.north === null ? 0 : 7.5
     const barHigh = block.bar === null ? 0 : 3 + SIZE.caption * by
     if (radius > 0 || barHigh > 0) {

@@ -10,8 +10,5 @@ export const MOST_PARTS = 6
 
 export const blocksOf = (width: number, height: number) => Math.ceil(width / BLOCK) * Math.ceil(height / BLOCK)
 
-/** Anthropic publishes no way to count text without its servers. Measured on French and figures, a token is rarely under three signs. */
-const SIGNS_IN_A_TOKEN = 3
-
-/** An estimate, rather too high than too low. */
-export const textTokens = (text: string) => Math.ceil(text.length / SIGNS_IN_A_TOKEN)
+/** Claude limits one answer of a connector to about 150,000 signs, and a picture is written with four signs for three bytes. */
+export const MOST_BYTES = 100_000

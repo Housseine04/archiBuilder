@@ -22,7 +22,7 @@ export interface BrowserStep extends Common {
    * Pixels of the 3D view for one point of the screen. Here the processor draws them: a sharp picture costs seconds, and a
    * visit needs several in one second. 0 is a device that cannot show 3D, for the steps that are not about it.
    */
-  sharpness: 0 | 0.3 | 0.5 | 1
+  sharpness: 0 | 0.2 | 0.3 | 0.5 | 1
   run(visitor: Visitor): Promise<Note>
 }
 
