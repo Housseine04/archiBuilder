@@ -80,6 +80,38 @@ test('a change is checked by the core, kept, and seen at once by every screen', 
   expect(partition(await open(iPad, id))).toBe(0.12)
 })
 
+test('a croquis with 200 000 places of the Pencil is kept, sent and taken back like the rest', { timeout: 30_000 }, async () => {
+  const { server, iPad } = await signedIn()
+  const id = await put(iPad, sampleVilla())
+  // About 20 letters for each place: 4 MB in one setting, twice what one row can hold.
+  const strokes = Array.from({ length: 400 }, (_, n) => Array.from({ length: 500 }, (_, i) => [n + i / 1000, i + 0.125, 0.512]))
+  const croquis = { notes: { n1: { croquis: 'angle', on: {}, strokes } } }
+  expect(JSON.stringify(croquis).length).toBeGreaterThan(2.5 * 1024 * 1024)
+  const news = await change(iPad, id, 1, run('Note', { do: 'settings', field: ['croquis'], to: croquis }))
+  expect(news).toMatchObject({ version: 2, changes: [{ in: 'settings', id: 'croquis' }] })
+  server.sleep()
+  expect((await open(iPad, id)).project.settings.croquis).toEqual(croquis)
+  // A short one in its place leaves nothing of the long one.
+  await change(iPad, id, 2, run('Note', { do: 'settings', field: ['croquis'], to: { eye: 'street' } }))
+  server.sleep()
+  expect((await open(iPad, id)).project.settings.croquis).toEqual({ eye: 'street' })
+  await change(iPad, id, 3, { do: 'undo' })
+  await change(iPad, id, 4, { do: 'undo' })
+  server.sleep()
+  expect((await open(iPad, id)).project.settings).toEqual(sampleVilla().settings)
+})
+
+test.each(['', 'x'])('long notes with pictures among the letters come back whole (%s)', async (shift) => {
+  const { server, iPad } = await signedIn()
+  const id = await put(iPad, sampleVilla())
+  // 999 letters, where each house takes two: whatever its parity, a cut at 500 000 falls inside one of them once.
+  const text = `${shift}${'🏠'.repeat(499)}`
+  const croquis = { notes: Object.fromEntries(Array.from({ length: 1100 }, (_, n) => [`n${1000 + n}`, { croquis: 'angle', on: {}, text }])) }
+  await change(iPad, id, 1, run('Notes', { do: 'settings', field: ['croquis'], to: croquis }))
+  server.sleep()
+  expect((await open(iPad, id)).project.settings.croquis).toEqual(croquis)
+})
+
 test('two screens at once: one wins, the other learns what changed and sends again', async () => {
   const { iPad } = await signedIn()
   const id = await put(iPad, sampleVilla())
@@ -188,7 +220,8 @@ test('a request of Claude is cancelled from the history, unless something depend
   expect(await change(iPad, id, 4, { do: 'cancel', step: claude })).toEqual({ code: 'refused', text: "D'autres changements en dépendent : « Zinc sur le mur ». Annulez-les d'abord.", steps: [used] })
   await change(iPad, id, 4, { do: 'cancel', step: used })
   const news = await change(iPad, id, 5, { do: 'cancel', step: claude })
-  expect(news.changes).toEqual([{ in: 'finishes', id: 'zinc' }])
+  // With what said that it waited for the architect.
+  expect(news.changes).toEqual([{ in: 'finishes', id: 'zinc' }, { in: 'replaced', id: 'finishes/zinc' }])
   // The later change of the architect stays.
   expect(partition(await open(iPad, id))).toBe(0.12)
   expect((await change(iPad, id, 6, { do: 'cancel', step: claude })).text).toBe('Cette étape a déjà été annulée, ou elle est trop ancienne.')
@@ -234,6 +267,17 @@ test('a screen that slept learns everything at once, and the whole project when 
   expect(steps.length).toBe(100)
   const older = await iPad.ask<{ steps: unknown[]; hasOlder: boolean }>(`GET /api/projects/${id}/steps?before=${steps[0]!.id}`)
   expect([older.steps.length, older.hasOlder]).toEqual([100, true])
+})
+
+test('a step that carries a very long name is kept, under the beginning of its words', async () => {
+  const { iPad } = await signedIn()
+  const id = await put(iPad, sampleVilla())
+  const name = 'Façade '.repeat(100).trim()
+  const command: Command = { do: 'set', in: 'elements', id: 'ground-south', field: ['name'], to: name }
+  expect(await change(iPad, id, 1, run(`Renommer « ${name} »`, command))).toMatchObject({ version: 2 })
+  const { project, steps } = await open(iPad, id)
+  expect(project.elements['ground-south']!.name).toBe(name)
+  expect(steps.at(-1)!.label).toBe(`Renommer « ${name} »`.slice(0, 200).trim())
 })
 
 test('strange changes are refused and leave the project as it was', async () => {

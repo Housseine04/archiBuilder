@@ -1,6 +1,6 @@
 import { createStore, type Store } from '../app/store'
 import { apply } from '../core/apply'
-import { COLLECTIONS } from '../core/links'
+import { PARTS } from '../core/links'
 import type { Version } from '../core/session'
 import type { Id, Project } from '../core/types'
 import { Refused } from './api'
@@ -261,8 +261,8 @@ const isEqual = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSO
 /** Compared entry by entry: nearly all of them are the same object. */
 function isSame(a: Project, b: Project): boolean {
   if (a === b) return true
-  return a.name === b.name && [...COLLECTIONS, 'settings', 'settled'].every((part) => {
-    const [one, other] = [a, b].map((project) => (project as unknown as Record<string, Record<Id, unknown>>)[part]!) as [Record<Id, unknown>, Record<Id, unknown>]
+  return a.name === b.name && PARTS.every((part) => {
+    const [one, other] = [a[part] ?? {}, b[part] ?? {}] as unknown as [Record<Id, unknown>, Record<Id, unknown>]
     const ids = Object.keys(one)
     return one === other || (ids.length === Object.keys(other).length && ids.every((id) => isEqual(one[id], other[id])))
   })

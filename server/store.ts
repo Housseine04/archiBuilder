@@ -8,8 +8,8 @@ export interface Store {
   together<T>(work: () => T): T
 }
 
-/** Far below the largest row, even when each character takes three bytes. */
-const PART = 500_000
+/** In characters. Far below the largest row, even when each of them takes three bytes. */
+export const PART = 500_000
 
 /** Texts of any length, cut in rows. */
 export function createTexts(store: Store) {
@@ -18,7 +18,11 @@ export function createTexts(store: Store) {
   return {
     write(key: string, text: string) {
       remove(key)
-      for (let n = 0; n * PART < text.length; n++) store.all('INSERT INTO texts VALUES (?, ?, ?)', key, n, text.slice(n * PART, (n + 1) * PART))
+      for (let n = 0, from = 0, to; from < text.length; n++, from = to) {
+        // The two halves of a character such as an emoji stay together: alone, neither can be kept.
+        to = from + PART - Number(/[\ud800-\udbff]/.test(text.charAt(from + PART - 1)))
+        store.all('INSERT INTO texts VALUES (?, ?, ?)', key, n, text.slice(from, to))
+      }
     },
     read: (key: string): string | null =>
       store.all<{ part: string }>('SELECT part FROM texts WHERE key = ? ORDER BY n', key).map(({ part }) => part).join('') || null,

@@ -37,7 +37,7 @@ writeFileSync(join(to, 'index.ts'), `import { siteOf } from '../hosting/site.ts'
 import { appOf } from '../server'
 ${files.map((_, i) => `import file${i} from './${i}.bin'`).join('\n')}
 
-export { AccountObject, FilesObject, ProjectObject } from '../server'
+export { AccountObject, ClaudeObject, FilesObject, ProjectObject } from '../server'
 export default appOf(siteOf(new Map([
 ${lines.join('\n')}
 ])))

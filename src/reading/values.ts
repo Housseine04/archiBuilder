@@ -1,3 +1,4 @@
+import { RULES } from '../core/check'
 import type { Id, Origin, Point, Seen, Value } from '../core/types'
 import { figureOf, metres } from './figures'
 import type { Measure, Scale } from './scale'
@@ -62,7 +63,7 @@ export function figureBeside({ place, scale }: Source, a: Point, b: Point): Meas
 
 export const count = (sheet: Id, text: string, at: Point, certainty: number): Value => {
   const figure = figureOf(text)
-  return figure && Number.isInteger(figure.number) && figure.number > 0 ? proposed(figure.number, { kind: 'written', sheet, at, text }, certainty) : UNKNOWN
+  return figure && !RULES.count.problem(figure.number) ? proposed(figure.number, { kind: 'written', sheet, at, text }, certainty) : UNKNOWN
 }
 
 /** Where something was seen, for what has no value of its own. */

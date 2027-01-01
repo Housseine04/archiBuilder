@@ -1,7 +1,8 @@
+import { addressOf } from './connector/door'
 import { fields, flag, json, name, UUID, uuid, whole } from './given'
 import { answer, bytesOf, cookie, cookieOf, fileAnswer, jsonAnswer, refusalAnswer, textOf } from './http'
-import { LARGEST_REQUEST, LARGEST_TEXT, PIECE } from './limits'
-import { missing, noLink, Refusal } from './refusal'
+import { LARGEST_READING, LARGEST_REQUEST, LARGEST_TEXT, PIECE } from './limits'
+import { invalid, missing, noLink, Refusal } from './refusal'
 import type { Online } from './online'
 import { printOf } from './secrets'
 
@@ -53,7 +54,8 @@ const OPEN: Record<string, Open> = {
   'POST register/options': async (visit) => answer(await visit.online.account.registrationOptions(askerOf(visit), await small(visit.request))),
   'POST register': async (visit) => {
     const { token, registered, isNewOwner } = await visit.online.account.register(askerOf(visit), await small(visit.request))
-    if (isNewOwner) await closeEverywhere(visit.online, null)
+    // The new owner receives the codes even when something could not be closed.
+    if (isNewOwner) await Promise.allSettled([closeEverywhere(visit.online, null), visit.online.access.disconnectAll(visit.url.origin)])
     return answer(registered, cookie(token))
   },
   'GET shared': async ({ request, online }) => {
@@ -98,6 +100,16 @@ const SIGNED: Record<string, Signed> = {
     const card = await online.account.projects.remove(id)
     await online.room(id).close(null, 'gone')
     return answer(card)
+  },
+  'GET claude': async ({ url, online }) => answer({ address: addressOf(url.origin), connections: await online.claude.connections() }),
+  'DELETE claude/connections/:': async ({ url, online, id }) => {
+    await online.access.disconnect(url.origin, id)
+    return answer(null)
+  },
+  'POST claude/entrance': async ({ request, url, online }) => answer(await online.access.entrance(url.origin, await queryOf(request))),
+  'POST claude/entrance/yes': async ({ request, url, online, print }) => {
+    const source = await online.account.source(print)
+    return answer(await online.access.letIn(url.origin, await queryOf(request), source))
   },
   'POST projects/:/back': async ({ online, id }) => answer(await online.account.projects.takeBack(id)),
 }
@@ -167,6 +179,20 @@ const PROJECT: Record<string, Signed> = {
     return answer(null)
   },
 
+  'GET projects/:/readings': async ({ online, id }) => answer(await online.claude.readings(id)),
+  'POST projects/:/readings': async ({ online, id }) => answer(await online.claude.takeAgain(id)),
+  'PUT projects/:/readings/:': async ({ request, online, id, parts }) => answer(await online.claude.prepare(id, parts[1]!, await small(request))),
+  'PUT projects/:/readings/:/pictures/#': async ({ request, online, id, parts }) => {
+    const bytes = await bytesOf(request, PIECE)
+    return answer(await online.claude.putPicture(id, parts[1]!, Number(parts[2]), bytes.buffer))
+  },
+  'POST projects/:/readings/:': async ({ request, online, id, parts }) => answer(await online.claude.paste(id, parts[1]!, await textOf(request, LARGEST_READING))),
+  'DELETE projects/:/readings/:': async ({ online, id, parts }) => {
+    await online.claude.forgetSheet(id, parts[1]!)
+    return answer(null)
+  },
+  'POST projects/:/claude': async ({ request, online, id }) => answer(await online.claude.start(id, await small(request))),
+
   'GET projects/:/links': async ({ online, id }) => answer(await online.account.links.of(id)),
   'POST projects/:/links': async ({ request, online, id }) => answer(await online.account.links.add(id, await small(request))),
   'DELETE projects/:/links/:': async ({ online, id, parts }) => {
@@ -178,6 +204,13 @@ const PROJECT: Record<string, Signed> = {
 async function checkRoom(online: Online, size: number) {
   const { used, limit } = await online.account.projects.storage()
   if (used + size > limit) throw new Refusal('full', "Il n'y a plus assez de place pour copier les fichiers de ce projet. Supprimez des fichiers ou des projets dont vous n'avez plus besoin.")
+}
+
+/** What Claude asked when it sent the architect here. */
+async function queryOf(request: Request): Promise<string> {
+  const { query } = fields(json(await small(request)), 'query')
+  if (typeof query !== 'string') throw invalid()
+  return query
 }
 
 type Route = { method: string; address: RegExp } & ({ kind: 'open'; respond: Open } | { kind: 'signed' | 'project'; respond: Signed })

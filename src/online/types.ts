@@ -3,6 +3,7 @@ import type {
 } from '@simplewebauthn/browser'
 import type { HistoryEntry, Version } from '../core/session'
 import type { Collection, Command, Id, Project } from '../core/types'
+import type { ReadingApi } from '../reading/exchange'
 
 /**
  * What the app and the server say to each other. Everything is JSON, except the bytes of the files and the copy of a project.
@@ -118,9 +119,9 @@ export interface Change {
 /** Steps with the same `request` come from one request of Claude. They are taken back together. */
 export type Step = HistoryEntry & { request?: Id }
 
-/** One place of the project: an entry of a collection, one setting, one settled question, or the name (`id` is then empty). */
+/** One place of the project: an entry of a collection, one setting, one settled question, what Claude replaced, or the name (`id` is then empty). */
 export interface Placed {
-  in: Collection | 'settings' | 'settled' | 'name'
+  in: Collection | 'settings' | 'settled' | 'replaced' | 'name'
   id: Id
   /** What is there now. Absent when it was removed. */
   to?: unknown
@@ -224,7 +225,7 @@ export interface Shared {
 // ---------------------------------------------------------------- addresses
 
 /** `takes` is the body, `gives` the answer. Everything needs a session, except what is marked. */
-export interface Api {
+export interface Api extends ReadingApi {
   /** Open to all, as are the five that follow. */
   'GET /api/me': { takes: null; gives: Me }
   'POST /api/sign-in/options': { takes: null; gives: PublicKeyCredentialRequestOptionsJSON }
@@ -238,7 +239,7 @@ export interface Api {
 
   'POST /api/sign-out': { takes: null; gives: null }
   'GET /api/devices': { takes: null; gives: { devices: Device[]; sessions: SignedIn[] } }
-  /** Also ends its sessions. */
+  /** Also ends its sessions. Both end the connections of Claude that were let in from there, and every invitation that was not used yet. Signing out does not. */
   'DELETE /api/devices/:device': { takes: null; gives: null }
   'DELETE /api/sessions/:session': { takes: null; gives: null }
   /** These three ask for a recent passkey: see `confirm`. */

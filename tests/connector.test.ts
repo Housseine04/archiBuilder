@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Opening } from '../src/core/types'
 import { heightOf } from '../src/project'
+import { accepted, findingsOf, rejected } from '../src/reading'
 import { connected, MINUTE, pictureNumber } from './connector-kit'
 import { emptyVilla, firstLines, groundLines, OVERVIEW, sectionLines } from './reading-villa'
 
@@ -85,6 +86,23 @@ describe('reading sheets with Claude', () => {
     expect(again.text).not.toContain("n'ont pas été comprises")
     expect(await openings()).toBe(7)
     expect(app.connector.readings(app.id)[0]!.reading!.lines).not.toContain('fenettre')
+  })
+
+  test('a figure that no building has is given back to Claude, and nothing is made of it', async () => {
+    const app = await connected(emptyVilla())
+    const { code } = await app.prepare({ plan0: parts })
+    const { use } = await app.claude()
+    const lines = both(groundLines()).split('\n')
+    const stair = lines.findIndex((line) => line.startsWith('escalier'))
+    const wrong = [...lines.with(stair, lines[stair]!.replace(/ n "\d+"/, ' n "5000"')), 'cote 1:100,100 1:900,100 "99999999999999999999"', 'niveau 1:100,100 "+5000,00" "Toit"']
+    expect(wrong[stair]).toContain('n "5000"')
+    const { text } = await use('save_reading', { code, feuille: 1, lignes: wrong.join('\n') })
+    expect(text).toContain(`ligne ${stair + 1} : « 5000 » : il faut 500 au plus`)
+    expect(text).toContain(`ligne ${lines.length + 1} : « 99999999999999999999 » est trop grand`)
+    expect(text).toContain(`ligne ${lines.length + 2} : « +5000,00 » est trop grand`)
+    // The rest is there, without a stair.
+    const elements = Object.values((await app.project()).elements)
+    expect([elements.filter(({ type }) => type === 'wall').length, elements.filter(({ type }) => type === 'stair').length]).toEqual([14, 0])
   })
 
   test('the architect can paste the answer of Claude instead: one step, by Claude, with the lines that were not understood', async () => {
@@ -178,11 +196,64 @@ describe('asking Claude for a change', () => {
     ['a setting', { do: 'settings', field: ['planCut'], to: 1 }, "L'architecte le fait dans l'application"],
     ['a wall that does not exist', { do: 'remove', from: 'elements', id: 'nothing' }, 'Commande 1 refusée'],
     ['something else', 'supprime tout', 'il faut une liste de commandes'],
+    ['a wall that ends at the other end of the world', { do: 'set', in: 'elements', id: 'lu.plan0.sud', field: ['path', 'points', 0], to: [1e20, 0] }, 'il faut des coordonnées entre −1\u202f000 et 1\u202f000 m'],
+    ['a curve without end', { do: 'set', in: 'elements', id: 'lu.plan0.sud', field: ['path', 'bulges'], to: { 0: 100_000 } }, 'il faut un nombre entre −10 et 10'],
+    ['fifty million steps', { do: 'set', in: 'elements', id: 'lu.plan0.stair1', field: ['risers'], to: 50_000_000 }, 'il faut 500 au plus'],
   ])('refuses %s', async (_, change, reason) => {
     const { use, code, project } = await villa()
     const before = await project()
     expect(await use('change_project', { code, demande: 'Un essai', changes: [change] })).toMatchObject({ isRefused: true, text: expect.stringContaining(reason) })
     expect(await project()).toEqual(before)
+  })
+
+  test('what it does to something that the architect had confirmed waits for the architect, and comes back as it was', async () => {
+    const { use, code, project, change } = await villa()
+    await change('Tout est juste', { do: 'run', commands: accepted(findingsOf(await project(), 'plan0')) })
+    const before = await project()
+    expect(findingsOf(before, null)).toEqual([])
+    const [kitchen] = Object.values(before.elements).filter(({ name }) => name === 'Cuisine')
+    await use('change_project', { code, demande: 'Un essai', changes: [
+      { do: 'move', ids: ['lu.plan0.nord'], by: [0, 1] },
+      { do: 'remove', from: 'elements', id: 'lu.plan0.sud' },
+      { do: 'set', in: 'elements', id: kitchen!.id, field: ['name'], to: 'Bureau' },
+    ] })
+    const changed = await project()
+    const findings = findingsOf(changed, null)
+    expect(findings.map(({ text }) => text)).toEqual([
+      "Changement d'un mur de l'étage « RDC » : tracé", "Suppression d'un mur de l'étage « RDC »", 'Changement de la pièce « Bureau » : nom (« Cuisine » avant)',
+    ])
+    await change('Refuser', { do: 'run', commands: rejected(changed, findings) })
+    expect(await project()).toEqual(before)
+  })
+
+  test('what it removed can still be brought back once the history has forgotten it', { timeout: 60_000 }, async () => {
+    const { use, code, project, change } = await villa()
+    const wall = (await project()).elements['lu.plan0.sud']
+    await use('change_project', { code, demande: 'Enlève le mur sud', changes: [{ do: 'remove', from: 'elements', id: 'lu.plan0.sud' }] })
+    // The history keeps what the last 2 000 steps changed.
+    for (let n = 0; n < 2001; n++) await change('Nom', { do: 'run', commands: [{ do: 'rename', name: `Maison ${n}` }] })
+    const now = await project()
+    await change('Refuser', { do: 'run', commands: rejected(now, findingsOf(now, null)) })
+    expect((await project()).elements['lu.plan0.sud']).toEqual(wall)
+  })
+
+  test('one line serves two hundred times, then the architect copies another one', async () => {
+    const { use, code, askForChange } = await villa()
+    const wider = (width: number, by = code) => use('change_project', { code: by, demande: 'Élargis la porte', changes: [{ do: 'set', in: 'elements', id: 'lu.plan0.opening2', field: ['width'], to: width }] })
+    // What is refused is not counted.
+    for (let n = 0; n < 5; n++) expect((await wider(-1)).isRefused).toBe(true)
+    for (let n = 0; n < 200; n++) expect((await wider(0.8 + n / 1000)).isRefused).toBe(false)
+    expect(await wider(1.2)).toMatchObject({ isRefused: true, text: "Ce code a déjà servi 200 fois. Demande à l'architecte de copier une nouvelle ligne dans archiBuilder." })
+    expect((await use('get_work', { code })).isRefused).toBe(false)
+    expect((await wider(1.2, (await askForChange()).code)).isRefused).toBe(false)
+  }, 30_000)
+
+  test('asking many times at the same moment does not go past the two hundred', async () => {
+    const { use, code } = await villa()
+    const wider = (width: number) => use('change_project', { code, demande: 'Élargis la porte', changes: [{ do: 'set', in: 'elements', id: 'lu.plan0.opening2', field: ['width'], to: width }] })
+    for (let n = 0; n < 198; n++) expect((await wider(0.8 + n / 1000)).isRefused).toBe(false)
+    const last = await Promise.all([1.1, 1.2, 1.3, 1.4, 1.5].map(wider))
+    expect(last.filter(({ isRefused }) => !isRefused)).toHaveLength(2)
   })
 
   test('a code for a change reads no sheet', async () => {
@@ -211,6 +282,20 @@ describe('who can come in', () => {
     expect(await use('get_work', { code: 'AAAAAA' })).toMatchObject({ isRefused: true, text: expect.stringMatching(/^Ce code ne convient pas/) })
     app.server.wait(14 * 24 * 60 * MINUTE)
     expect(await use('get_work', { code })).toMatchObject({ isRefused: true })
+  })
+
+  test('after ten wrong codes one connection waits ten minutes, even with the right one, and no other does', async () => {
+    const app = await connected(emptyVilla())
+    const { use } = await app.claude()
+    const { code } = await app.askForChange()
+    for (let n = 0; n < 9; n++) expect((await use('get_work', { code: 'AAAAAA' })).text).toMatch(/^Ce code ne convient pas/)
+    // Right ones are not taken for wrong ones, even together, but they do not wipe the nine others out: the tenth is the last.
+    expect((await Promise.all(Array.from({ length: 30 }, () => use('get_work', { code })))).some(({ isRefused }) => isRefused)).toBe(false)
+    await use('change_project', { code: 'AAAAAA' })
+    expect(await use('get_work', { code })).toEqual({ isRefused: true, picture: undefined, text: "Trop de codes qui ne conviennent pas. Attends 10 min, puis demande à l'architecte la ligne qu'il a copiée dans archiBuilder." })
+    expect((await (await app.claude(await app.letIn())).use('get_work', { code })).isRefused).toBe(false)
+    app.server.wait(10 * MINUTE)
+    expect((await use('get_work', { code })).isRefused).toBe(false)
   })
 
   test('another site, another method, another version', async () => {

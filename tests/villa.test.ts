@@ -4,6 +4,7 @@ import { analyse, apply, area, heightOf, outputs, storeyPlan, tables } from '../
 import type { Element, ElementType, Id, Param, Project } from '../src/project'
 import { incompleteVilla, sampleVilla } from '../src/samples/villa'
 import { after, done, given, set } from './core-sample'
+import { cpuTime } from './cpu-time'
 
 /**
  * The invented villa, checked by hand from the figures of src/samples/villa.ts.
@@ -274,9 +275,9 @@ test('a change is applied and analysed in a few milliseconds', () => {
   const times = { apply: [] as number[], analyse: [] as number[] }
   let project = villa
   const timed = <T>(list: number[], run: () => T): T => {
-    const start = performance.now()
+    const start = cpuTime()
     const result = run()
-    list.push(performance.now() - start)
+    list.push(cpuTime() - start)
     return result
   }
   for (let i = 0; i < 60; i++) {

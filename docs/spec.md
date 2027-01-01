@@ -267,6 +267,8 @@ These terms are used in the code, the connector and the tests.
 - The project is a versioned document of elements with permanent identifiers, in metres and degrees. It stores inputs only, never calculated geometry.
 - Each value stores its origin, its status and, when it comes from a sheet, the place on that sheet.
 - Everything Claude writes is **proposed**, with a degree of certainty, until the architect accepts it, one by one or by group. Claude can never set the origin "given by the architect". What the architect traces or types is confirmed.
+- What Claude moves, renames or removes among what was already there waits in the same way: the project keeps the fields as they were (`replaced`) until the architect keeps the change or brings them back. The drawings say it until then.
+- Every number, text and outline has a limit far beyond any building (`LIMITS` in src/core/check.ts), so that no mistake can ask for a drawing without end.
 - **An unknown value is a real state, not a default.** The element is drawn only as far as its known values allow. A wall without a height is shown as its flat outline, in the "incomplete" style, never at an assumed height. Sections, façades and the GLB leave it out and list it as missing. An area that depends on an unknown value is shown as "to be completed".
 - Walls follow a line that may be straight or curved, and have layers. Slabs and roofs are outlines with layers, a level and slopes. Levels belong to zones, not to whole storeys, so split levels and double heights fit from the start.
 - Written dimensions are stored as read, even when they are totals or part of a chain. The core compares each total with the sum of its parts, and each total height with the levels.

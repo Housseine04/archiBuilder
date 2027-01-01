@@ -142,7 +142,7 @@ function Layers({ assembly: { id, name, layers } }: { assembly: Assembly }) {
               }}
             ><Icon name="grip" /></button>
             <div className="layer">
-              <ParamField places={[{ in: 'assemblies', id }]} field={['layers', i, 'thickness']} label={layer.name} rule="size" isPlain onOpen={() => setOpened(opened === i ? null : i)} />
+              <ParamField places={[{ in: 'assemblies', id }]} field={['layers', i, 'thickness']} label={layer.name} rule="thickness" isPlain onOpen={() => setOpened(opened === i ? null : i)} />
               {opened === i && (
                 <LayerDetail
                   layer={layer} assembly={id} index={i} isOnly={layers.length === 1}
@@ -189,7 +189,7 @@ function LayerDetail({ layer, assembly, index, isOnly, onChange, onRemove, onMov
         label="Finition" value={layer.material ?? null} options={Object.values(finishes).map(({ id, name }) => ({ value: id, name }))}
         none={{ name: 'Aucune', onChoose: () => onChange(bare, layer.name) }} onChange={(material) => onChange({ ...layer, material }, layer.name)}
       />
-      <button type="button" className="link" onClick={() => open({ title: (now) => (now.assemblies[assembly]?.layers[index] ? `Épaisseur, ${layer.name}` : null), view: <SharePage places={[{ in: 'assemblies', id: assembly }]} field={field} label={layer.name} rule="size" /> })}>Partager cette épaisseur</button>
+      <button type="button" className="link" onClick={() => open({ title: (now) => (now.assemblies[assembly]?.layers[index] ? `Épaisseur, ${layer.name}` : null), view: <SharePage places={[{ in: 'assemblies', id: assembly }]} field={field} label={layer.name} rule="thickness" /> })}>Partager cette épaisseur</button>
       <div className="layer-acts">
         <button type="button" className="icon-button" aria-label={`Monter ${layer.name}`} disabled={!onMove.up} onClick={onMove.up ?? undefined}><Icon name="up" /></button>
         <button type="button" className="icon-button" aria-label={`Descendre ${layer.name}`} disabled={!onMove.down} onClick={onMove.down ?? undefined}><Icon name="down" /></button>

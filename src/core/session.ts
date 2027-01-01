@@ -1,5 +1,5 @@
 import { apply } from './apply'
-import { COLLECTIONS } from './links'
+import { PARTS } from './links'
 import { accepted } from './outputs'
 import { conflicts } from './put'
 import { contentsOf } from './shape'
@@ -42,7 +42,7 @@ export interface Session {
 
 const REQUEST_PAUSE = 10 * 60 * 1000
 
-type Part = Collection | 'settings' | 'settled' | 'name'
+type Part = Collection | 'settings' | 'settled' | 'replaced' | 'name'
 
 interface Change {
   part: Part
@@ -203,8 +203,8 @@ function patchBetween(before: Project, after: Project): Patch {
     if (!isSame(a, b)) patch.set(`${part}/${id}`, { part, id, before: a, after: b })
   }
   note('name', '', before.name, after.name)
-  for (const part of [...COLLECTIONS, 'settings', 'settled'] as const) {
-    const [a, b] = [before[part], after[part]] as unknown as [Record<Id, unknown>, Record<Id, unknown>]
+  for (const part of PARTS) {
+    const [a, b] = [before[part] ?? {}, after[part] ?? {}] as unknown as [Record<Id, unknown>, Record<Id, unknown>]
     if (a === b) continue
     for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) note(part, id, a[id], b[id])
   }
@@ -226,6 +226,8 @@ function withPatch(project: Project, patch: Patch, side: 'before' | 'after'): Pr
     if (entry === undefined) delete next[part][id]
     else next[part][id] = entry
   }
+  // A project has it only while something waits for the architect.
+  if (copied.has('replaced') && Object.keys(next.replaced).length === 0) delete (next as Partial<typeof next>).replaced
   return next as unknown as Project
 }
 
@@ -250,7 +252,7 @@ const refersTo = (a: Patch, b: Patch) => [...a.values()].some((change) => refsOf
 const kindOf = (entry: unknown) => (entry === undefined ? 'nothing' : (entry as Partial<Element> | null)?.type)
 
 function refsOf({ part, before, after }: Change): string[] {
-  if (part === 'name' || part === 'settled') return []
+  if (part === 'name' || part === 'settled' || part === 'replaced') return []
   return [before, after].flatMap((entry) => {
     if (typeof entry !== 'object' || entry === null) return []
     if (part !== 'settings') return contentsOf(part, entry).refs.map((ref) => `${ref.in}/${ref.id}`)

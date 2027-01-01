@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { createAccount } from '../server/account/account'
+import { createAccess, type AccessEnv } from '../server/connector/access'
+import { createConnector, type Connector } from '../server/connector/connector'
 import { createFiles } from '../server/files/files'
 import { createPieces } from '../server/files/pieces'
-import type { Online } from '../server/online'
+import type { Far, Online } from '../server/online'
 import { createRoom } from '../server/project/room'
 import { routeTo } from '../server/route'
 import type { Store } from '../server/store'
@@ -17,11 +19,16 @@ export const INVITATION = 'une invitation inventée pour les tests'
 export const MINUTE = 60_000
 export const DAY = 24 * 60 * MINUTE
 
+/** In bytes: a row of a Durable Object holds no more. https://developers.cloudflare.com/durable-objects/platform/limits/ */
+const LARGEST_CELL = 2 * 1024 * 1024
+
 function createStore(): Store {
   const database = new DatabaseSync(':memory:')
   return {
-    all: <Row>(query: string, ...values: (string | number | null | ArrayBuffer)[]) =>
-      database.prepare(query).all(...values.map((value) => (value instanceof ArrayBuffer ? new Uint8Array(value) : value))) as Row[],
+    all<Row>(query: string, ...values: (string | number | null | ArrayBuffer)[]) {
+      if (values.some((value) => (typeof value === 'string' ? Buffer.byteLength(value) : value instanceof ArrayBuffer ? value.byteLength : 0) > LARGEST_CELL)) throw new Error('string or blob too big: SQLITE_TOOBIG')
+      return database.prepare(query).all(...values.map((value) => (value instanceof ArrayBuffer ? new Uint8Array(value) : value))) as Row[]
+    },
     together(work) {
       database.exec('BEGIN')
       try {
@@ -32,6 +39,19 @@ function createStore(): Store {
         database.exec('ROLLBACK')
         throw error
       }
+    },
+  }
+}
+
+/** The little of KV that the tokens of Claude need. */
+function createKv() {
+  const kept = new Map<string, { value: string; metadata: unknown }>()
+  return {
+    async get(key: string) { return JSON.parse(kept.get(key)?.value ?? 'null') as unknown },
+    async put(key: string, value: string, { metadata }: { metadata?: unknown } = {}) { kept.set(key, { value, metadata }) },
+    async delete(key: string) { kept.delete(key) },
+    async list({ prefix }: { prefix: string }) {
+      return { keys: [...kept].filter(([name]) => name.startsWith(prefix)).map(([name, { metadata }]) => ({ name, metadata })), list_complete: true }
     },
   }
 }
@@ -56,11 +76,12 @@ export function createServer({ hasInvitation = true } = {}) {
   const lazily = <T>(make: (id: string) => T) => {
     const made = new Map<string, T>()
     const at = (id: string) => made.get(id) ?? made.set(id, make(id)).get(id)!
-    return Object.assign(at, { erase: (id: string) => { made.delete(id); gone.push(id) } })
+    return Object.assign(at, { erase: (id: string) => { made.delete(id); gone.push(id) }, sleep: () => made.clear() })
   }
+  const roomStores = lazily(createStore)
   const open = (project: string) => screens.filter((screen) => screen.project === project && screen.isClosed === null)
   const rooms = lazily((id) => createRoom({
-    store: createStore(), now, touched: account.projects.touch,
+    store: roomStores(id), now, touched: account.projects.touch,
     tell: (news) => { for (const screen of open(id)) screen.news.push(JSON.parse(news)) },
   }))
   const files = lazily((_: string) => {
@@ -89,17 +110,37 @@ export function createServer({ hasInvitation = true } = {}) {
     }),
   } as unknown as Online
 
+  const claude = createConnector({ store: createStore(), now, online })
+  const tokens = createKv()
+  const env = { OAUTH_KV: tokens } as unknown as AccessEnv
+  const access = createAccess(() => claude as unknown as Far<Connector>)
+  Object.assign(online, {
+    claude,
+    access: {
+      entrance: (origin, query) => access.entrance(origin, query, env),
+      letIn: (origin, query, source) => access.letIn(origin, query, source, env),
+      disconnect: (origin, connection) => access.disconnect(origin, connection, env),
+      disconnectAll: (origin) => access.disconnectAll(origin, env),
+    },
+  } satisfies { claude: Connector; access: Online['access'] })
+
   return {
-    answer: (request: Request) => routeTo(request, online),
+    answer: async (request: Request) => await access.fetch(request, env, {} as never) ?? routeTo(request, online),
     online,
+    claude,
+    /** What is kept of the tokens of Claude. */
+    tokens,
     screens,
     wait(duration: number) { time += duration },
     now,
+    /** The projects are forgotten from the memory, and read again from what was written. */
+    sleep() { rooms.sleep() },
     /** What the alarm of the account does. */
     sweep() {
       for (const id of account.projects.over()) {
         files.erase(id)
         rooms.erase(id)
+        claude.forget(id)
         account.forget(id)
       }
     },

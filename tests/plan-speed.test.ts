@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import type { Element, Point } from '../src/core/types'
 import { storeyPlan } from '../src/plan'
 import { assembly, known, layer, opening, room, storey, straight, wall } from './plan-building'
+import { cpuTime } from './cpu-time'
 
 test('a storey of 60 walls is worked out in a few milliseconds', () => {
   const facade = assembly(
@@ -35,9 +36,9 @@ test('a storey of 60 walls is worked out in a few milliseconds', () => {
   const project = storey([facade, partition], elements)
 
   const times = Array.from({ length: 60 }, () => {
-    const start = performance.now()
+    const start = cpuTime()
     const plan = storeyPlan(project, 'ground')
-    const time = performance.now() - start
+    const time = cpuTime() - start
     expect(plan.rooms.every(({ area }) => area !== null && area > 6)).toBe(true)
     return time
   })

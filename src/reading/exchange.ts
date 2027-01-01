@@ -5,7 +5,7 @@ import type { KeptReading, Part, Problem } from './types'
 export interface ReadingApi {
   'GET /api/claude': { takes: null; gives: ClaudeAccount }
   'DELETE /api/claude/connections/:connection': { takes: null; gives: null }
-  /** Claude sent the architect here, and `query` is what it asked. The first one says who asks, the second one lets it in. */
+  /** Claude sent the architect here, and `query` is what it asked. The first one says who asks, the second one lets it in and asks for a recent passkey: see `confirm`. */
   'POST /api/claude/entrance': { takes: { query: string }; gives: Entrance }
   'POST /api/claude/entrance/yes': { takes: { query: string }; gives: { to: string } }
 
@@ -25,6 +25,8 @@ export interface Connection {
   id: Id
   /** The program that asked, such as « Claude ». */
   name: string
+  /** The device from which the architect let it in, as `Me` names it. */
+  from: string
   since: number
   used: number | null
 }

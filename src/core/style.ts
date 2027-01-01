@@ -1,12 +1,9 @@
-import { choice, filled, list, number, object, text } from './check'
+import { between, choice, filled, list, object, text } from './check'
 import type { Check } from './check'
 import { fieldName } from './french'
 
 /** What a sheet can still show. Display limits: they say nothing about the building. */
 export const STYLE_LIMITS = { lines: [0.25, 4], texts: [0.5, 2], blockLines: 12, logo: 300_000 } as const
-
-const factor = ([least, most]: readonly [number, number]): Check =>
-  number((v) => v >= least && v <= most, `il faut un nombre entre ${[least, most].map((v) => String(v).replace('.', ',')).join(' et ')}`)
 
 const matches = (pattern: RegExp, needs: string): Check => (data, at) =>
   typeof data === 'string' && pattern.test(data) ? undefined : `${fieldName(at)} : ${needs}`
@@ -26,8 +23,8 @@ const blockLines: Check = (data, at, found) =>
 
 /** How the drawings look. */
 export const style: Check = object({}, {
-  lines: factor(STYLE_LIMITS.lines),
-  texts: factor(STYLE_LIMITS.texts),
+  lines: between(...STYLE_LIMITS.lines),
+  texts: between(...STYLE_LIMITS.texts),
   font: choice('sans', 'serif', 'narrow', 'hand'),
   cut: object({ look: choice('layers', 'solid', 'empty') }, { colour: matches(/^#[\da-f]{6}$/i, 'il faut une couleur comme #3d3d3d') }),
   dimensions: object({}, { ends: choice('tick', 'arrow', 'dot'), unit: choice('cm', 'm'), show: choice('all', 'outside', 'none') }),

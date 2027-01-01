@@ -1,5 +1,6 @@
 import { capital, elementNames } from '../core/french'
 import type { Element, Id, Project } from '../core/types'
+import { removedOf } from '../core/replaced'
 import { byId, find } from '../core/values'
 import { analyse } from '../project'
 import { isProposed } from './project'
@@ -27,6 +28,7 @@ export function notesFor(project: Project, { elements, storeys, levels }: Shown,
     ...sentence(project, 'Non dessiné, car une valeur manque', named(leftOut.filter(({ reason }) => reason === undefined).map(({ id }) => id))),
     ...leftOut.flatMap(({ reason }) => reason ?? []),
     ...sentence(project, 'Valeurs proposées, à confirmer', proposed),
+    ...sentence(project, 'Supprimé par Claude, à confirmer', removedOf(project).filter(({ storey }) => storeys.has(storey)).sort(byId)),
   ]
 }
 
