@@ -1,10 +1,10 @@
 import { elementContent } from '../core/content'
 import { highestPoint } from '../core/highest'
 import type { Element, Id, Point, Project, Roof } from '../core/types'
-import { where } from '../plan/arrangement'
-import { boxesMeet, boxOf, contains, type Box, type Polygon } from '../plan/polygon'
+import { boxesMeet, boxOf, type Box, type Polygon } from '../plan/polygon'
 import { aboveCeiling, heightOn, roofOf, type BuiltRoof, type Surface } from '../roofs'
 import type { Block, Cutter, Volume } from './kit'
+import { within } from './within'
 
 /** A sloped roof that is built, as what stands under it meets it. */
 export interface RoofOver {
@@ -107,5 +107,4 @@ export function coverOf({ form, surfaces, ceiling }: BuiltRoof): Surface {
 }
 
 /** What is left of a shape outside of some others. */
-const without = (shape: Polygon, others: readonly Polygon[]): Polygon[] =>
-  where([shape, ...others], (point) => contains(shape, point) && !others.some((other) => contains(other, point)))
+const without = (shape: Polygon, others: readonly Polygon[]): Polygon[] => within([[shape], others], ([own, taken]) => own === 1 && taken === 0)

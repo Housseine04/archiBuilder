@@ -101,7 +101,7 @@ export function angleSketch(subject: Subject): Sketch {
 interface Around { minX: number; minY: number; maxX: number; maxY: number; low: number; high: number }
 
 /** The ground around a building, as far as its shadow can go, anticlockwise. */
-export const ringAround = ({ minX, minY, maxX, maxY }: Around, by: number): Point[] =>
+export const ringAround = ({ minX, minY, maxX, maxY }: Omit<Around, 'low' | 'high'>, by: number): Point[] =>
   [[minX - by, minY - by], [maxX + by, minY - by], [maxX + by, maxY + by], [minX - by, maxY + by]]
 
 export function boxOf(volumes: Subject['volumes']): Around {

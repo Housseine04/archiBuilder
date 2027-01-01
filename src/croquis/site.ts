@@ -1,12 +1,14 @@
 import type { Point } from '../core/types'
 import type { Spot } from '../draw/types'
 import { area, type Polygon } from '../plan/polygon'
-import { boxOf } from './angle'
+import { boxOf, ringAround } from './angle'
 import { footprintsOf } from './envelope'
 import { fromAbove, type Place } from './eye'
 import { arrow, bigArrow, northArrow, scaleBar, sunMark } from './figures'
 import { write, writtenWidth } from './lettering'
+import type { Land } from './land'
 import { createPad, type Pad } from './pad'
+import { drawPlot, groundText } from './plot'
 import { placeOf, targetsOf } from './places'
 import { railsOf } from './rails'
 import { prism } from './prism'
@@ -29,7 +31,7 @@ const OPEN = { share: 0.12, named: 2 }
 
 /** The building in its place: north, the course of the sun, the ways in, what it opens to, and its neighbours when they are known. */
 export function siteSketch(subject: Subject): Sketch {
-  const { outer, hand, north, sun, neighbours, project, storeys, sides } = subject
+  const { outer, hand, north, sun, neighbours, project, storeys, sides, land } = subject
   const pad = createPad(hand)
   const box = boxOf(outer)
   const centre: Point = [Math.round(box.minX + box.maxX) / 2, Math.round(box.minY + box.maxY) / 2]
@@ -40,9 +42,7 @@ export function siteSketch(subject: Subject): Sketch {
   const moment = sun?.at(SHADOWS.day, SHADOWS.hour)
   const light = moment && moment.altitude > 12 ? moment.towards : DRAWN
   const reach = (HORIZON * 1.1) / scale
-  const scene = sceneOf([...outer, ...neighbours.flatMap(standing)], [
-    [centre[0] - reach, centre[1] - reach], [centre[0] + reach, centre[1] - reach], [centre[0] + reach, centre[1] + reach], [centre[0] - reach, centre[1] + reach],
-  ])
+  const scene = sceneOf([...outer, ...neighbours.flatMap((one, i) => standing(one, i, land))], land.within(ringAround({ minX: centre[0], maxX: centre[0], minY: centre[1], maxY: centre[1] }, reach)))
   const view = scene.seen(fromAbove)
   const fall = (Math.atan2(-light[1], -light[0]) * 180) / Math.PI
   drawView(pad, scene, view, { onPaper, sun: light, flat: fall + 90, strength: 0.8 })
@@ -52,6 +52,9 @@ export function siteSketch(subject: Subject): Sketch {
   for (const { footprint, height } of neighbours) {
     if (height === null) for (const { outer } of footprint) pad.path(outer.map(onPaper), 'fold', { isClosed: true })
   }
+
+  const plot = project.settings.ground?.outline
+  if (plot) drawPlot(pad, subject, { middle: MIDDLE, radius: HORIZON - 2 }, onPaper)
 
   const facts: Fact[] = []
   if (sun && north !== null) facts.push(...sunPath(pad, sun))
@@ -77,6 +80,7 @@ export function siteSketch(subject: Subject): Sketch {
     })
   }
   if (storeys.length > 0 && print.length > 0) facts.push({ id: 'footprint', text: `Emprise ${Math.round(print.reduce((total, one) => total + area(one), 0))} m²`, on: {}, spot: null })
+  if (land.terrain && print.length > 0) facts.push({ id: 'ground', text: groundText(print.flatMap(({ outer }) => outer).map(land.heightAt)), on: {}, spot: null })
   if (moment && light !== DRAWN) facts.push({ id: 'light', text: `Ombres du ${DAYS[SHADOWS.day].name}, ${duration(SHADOWS.hour)} au soleil`, on: {}, spot: null })
 
   return {
@@ -87,7 +91,8 @@ export function siteSketch(subject: Subject): Sketch {
     },
     missing: [
       ...(north === null ? ['Direction du nord inconnue : ni nord, ni course du soleil.'] : sun ? [] : ['Lieu du projet inconnu : pas de course du soleil.']),
-      ...(neighbours.length === 0 ? ['Voisins et limites du terrain non donnés.'] : []),
+      ...(neighbours.length === 0 ? [plot ? 'Voisins non donnés.' : 'Voisins et limites du terrain non donnés.'] : plot ? [] : ['Limites du terrain non données.']),
+      ...land.notes,
     ],
   }
 }
@@ -168,7 +173,10 @@ function opens(pad: Pad, subject: Subject, { out }: Side, print: readonly Polygo
 }
 
 /** A neighbour as an upright volume. Its roof is not known. */
-function standing({ footprint, height }: Neighbour, i: number) {
+function standing({ footprint, height }: Neighbour, i: number, land: Land) {
   if (height === null) return []
-  return footprint.flatMap(({ outer }: Polygon, k) => prism({ outer, holes: [] }, 0, height, `neighbour-${i}-${k}`))
+  return footprint.flatMap(({ outer }: Polygon, k) => {
+    const low = Math.min(...outer.map(land.heightAt), height) - 1
+    return prism({ outer, holes: [] }, low, height, `neighbour-${i}-${k}`)
+  })
 }

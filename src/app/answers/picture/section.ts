@@ -97,9 +97,9 @@ function cutThrough(project: Project, { bounds }: Measured): { cut: Cut; holder:
     .flatMap((one) => ('outline' in one ? one.outline.points : 'path' in one ? one.path.points : []))
   if (points.length === 0) return undefined
   const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)]
-  // Just beside the middle, where a wall often stands along the cut.
-  const at: Point = [(Math.min(...xs) + Math.max(...xs)) / 2, Math.min(...ys) + (Math.max(...ys) - Math.min(...ys)) * 0.47]
-  return { holder, cut: { at, along: [1, 0] } }
+  const [left, low, wide, deep] = [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]
+  // Just beside the middle, where a wall often stands along the cut. A long footing is cut across.
+  return { holder, cut: { at: [left + wide * 0.47, low + deep * 0.47], along: element && wide > deep ? [0, 1] : [1, 0] } }
 }
 
 /** A height, before and after an answer. Undefined when it cannot be drawn. */
@@ -112,6 +112,7 @@ export function sectionPicture(before: Project, after: Project | null, measured:
   const storeys = holder === undefined ? null : storeysAround(before, find(before.elements, holder)!.storey)
   const shapes = cutShapes(before, cut, storeys)
   const next = after && cutShapes(after, cut, storeys)
+  if (holder !== undefined && !(next ?? shapes).has(holder)) return undefined
   const frame = frameFor(before, [...now, ...(was ?? [])], holder, [...(next ?? shapes)], size)
 
   const picture: Picture = { ...blank(size), ...compared(shapes, next, asked, frame) }

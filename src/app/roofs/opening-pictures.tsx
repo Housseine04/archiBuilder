@@ -3,15 +3,18 @@ import { buildRoof } from '../../roofs/build'
 import type { Point, RoofDormer, RoofOpening } from '../../core/types'
 import type { RoofForm } from '../../roofs/types'
 import { written as figure } from '../number'
+import { FRONT, frontOf, type FrontName } from './dormer-front'
 import { builtFaces } from './faces'
 import { treeOf } from './hidden'
 import { Measure } from './measure'
-import { frontOf, FRONT, SHEET, sheetOf, type DormerRoof, type FrontName } from './openings'
+import type { DormerRoof } from './openings'
+import { SHEET, sheetOf } from './slope-sheet'
 import { PICTURE, viewOf } from './view'
 import { Shapes } from './volume'
 import { useRoof } from './work'
 
-const ring = (points: readonly Point[]) => `M${points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`
+const line = (points: readonly Point[]) => `M${points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}`
+const ring = (points: readonly Point[]) => `${line(points)}Z`
 const text = (value: number | null) => (value === null ? null : figure(value, 'm'))
 
 /** An opening in its slope, seen square to it from outside. */
@@ -23,6 +26,7 @@ export function SlopePicture({ opening }: { opening: RoofOpening }) {
   return (
     <svg className="roof-sheet" viewBox={`0 0 ${SHEET.width} ${SHEET.height}`} aria-hidden="true">
       <path className="roof-sheet-slope" d={sheet.slopes.map(ring).join('')} />
+      <path className="roof-sheet-base" d={line(sheet.base)} />
       <path className="roof-sheet-other" d={sheet.others.map(ring).join('')} />
       <path className={`roof-sheet-own${sheet.isWaiting ? ' is-waiting' : ''}`} d={ring(sheet.own)} />
       <Measure {...position} name={PLACES.position} text={text(position.value)} />
@@ -50,11 +54,11 @@ export function FrontPicture({ dormer, shows }: { dormer: RoofDormer; shows: 'wa
     <svg className="roof-sheet" viewBox={`0 0 ${FRONT.width} ${FRONT.height}`} aria-hidden="true">
       <path className={`roof-front${isWaiting(['width', 'height'])}`} d={ring(face)} />
       {shows === 'walls' && <path className="roof-front-walls" d={cheeks.map(ring).join('')} />}
-      <path className="roof-front-roof" d={ring(roof).replace('Z', '')} />
+      <path className="roof-front-roof" d={line(roof)} />
       {window && (
         <>
           <path className={`roof-front-window${isWaiting(['position', 'sill', 'opening', 'tall'])}`} d={ring(window)} />
-          <path className="roof-front-bars" d={bars.map((ends) => ring(ends)).join('')} />
+          <path className="roof-front-bars" d={bars.map(line).join('')} />
         </>
       )}
       {names.map((name) => (

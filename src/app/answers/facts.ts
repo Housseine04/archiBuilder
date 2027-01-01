@@ -40,7 +40,8 @@ export function titleOf(project: Project, question: Question): string {
   const name = nameOf(project, question)
   if (!name) return question.text
   const [twin = ''] = / \(\d+ sur \d+\)$/.exec(question.text) ?? []
-  return capital(name.replace(/^(la |le |les |l')/, '')) + twin
+  // A common value has a name of its own, which needs no guillemets when it stands alone.
+  return capital(name.replace(/^(la |le |les |l')/, '').replace(/^« ([^«»]*) »$/, '$1')) + twin
 }
 
 function nameOf(project: Project, question: Question): string | undefined {

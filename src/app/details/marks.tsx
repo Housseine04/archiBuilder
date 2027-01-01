@@ -19,14 +19,24 @@ interface DimensionProps {
   isOpen?: boolean
 }
 
-/** A length between two strokes, with its figure above it. */
-export function Across({ from, to, at, text, isOpen = false }: DimensionProps) {
+/** A length between two strokes, with its figure above it, higher where a knob stands beside it. */
+export function Across({ from, to, at, text, isOpen = false, lift = 5 }: DimensionProps & { lift?: number }) {
   const [left, right] = [Math.min(from, to), Math.max(from, to)]
   return (
     <g className={`dimension${isOpen ? ' is-open' : ''}`}>
       <path d={`M${left} ${at}H${right}${tick(left, at)}${tick(right, at)}`} />
-      {(right - left >= SKETCH.figure || isOpen) && <text x={(left + right) / 2} y={at - 5}>{text}</text>}
+      {(right - left >= SKETCH.figure || isOpen) && <text x={(left + right) / 2} y={at - lift}>{text}</text>}
     </g>
+  )
+}
+
+/** A length that is often shorter than its figure, which then stands over it or under it. */
+export function AcrossSmall({ from, to, at, value, isUnder = false }: Pick<DimensionProps, 'from' | 'to' | 'at'> & { value: number | undefined; isUnder?: boolean }) {
+  return (
+    <>
+      <Across from={from} to={to} at={at} text="" isOpen={value === undefined} />
+      <text className={`sketch-figure${value === undefined ? ' is-open' : ''}`} x={(from + to) / 2} y={at + (isUnder ? 17 : -8)}>{figureText(value)}</text>
+    </>
   )
 }
 
@@ -43,13 +53,13 @@ export function Upwards({ from, to, at, text, isOpen = false, side }: DimensionP
 
 const tick = (x: number, y: number) => `M${x - TICK} ${y + TICK}l${2 * TICK} ${-2 * TICK}`
 
-/** A level, with the sign that drawings give it. */
+/** A level, with the sign that drawings give it. Its name is on the right, away from the heights. */
 export function LevelMark({ y, name, from, to }: { y: number; name: string; from: number; to: number }) {
   return (
     <g className="level-mark">
       <path d={`M${from} ${y}H${to}`} />
-      <path className="level-sign" d={`M${from + 3} ${y}l4.5-6h-9z`} />
-      <text x={from + 12} y={y - 4}>{name}</text>
+      <path className="level-sign" d={`M${to - 5} ${y}l4.5-6h-9z`} />
+      <text x={to - 14} y={y - 4}>{name}</text>
     </g>
   )
 }

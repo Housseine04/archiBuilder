@@ -4,7 +4,7 @@ import { gap } from '../../edit/plane'
 import { sidesOf } from '../../edit/roofs'
 
 /** The size of the picture in its own units, and where its parts stand. */
-export const PROFILE = { width: 340, height: 186, side: 44, top: 22, foot: 38 }
+export const PROFILE = { width: 340, height: 186, side: 44, top: 22, foot: 54 }
 /** What is drawn of a value while it is unknown, as a part of the picture. It is dashed, with a question mark: it says nothing of the roof. */
 const DRAWN = { slope: 32, upper: 14, overhang: 0.09, gable: 0.14, height: 0.22 }
 

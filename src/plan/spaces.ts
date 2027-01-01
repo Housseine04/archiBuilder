@@ -7,7 +7,7 @@ import { aboveStorey, groundsOf, type Floor, type Ground } from './floors'
 import { shapesOf } from './joints'
 import { withoutRepeats, type Missing } from './missing'
 import { passingOn } from './passing'
-import { contains, type Polygon } from './polygon'
+import { boxOf, contains, isInBox, type Box, type Polygon } from './polygon'
 import { polygonOf } from './rings'
 import { topsOf } from './tops'
 import { elementsOf, structureOf, type StoreyWalls } from './walls'
@@ -23,6 +23,8 @@ export interface Space {
 
 interface Solid {
   polygon: Polygon
+  /** Around it: on a large storey, most walls are far from the point that is looked at. */
+  box: Box
   low: number | undefined
   high: number | undefined
   /** What it is above a height, when it changes there. */
@@ -48,13 +50,13 @@ export function spacesOf(project: Project, storeyId: Id, storey: StoreyWalls, ou
   const pillars = [...elementsOf(project, storeyId, 'pillar'), ...through.filter((element) => element.type === 'pillar')]
   const columns = pillars.flatMap(({ outline, base, top }): Solid[] => {
     const polygon = polygonOf(outline)
-    return polygon ? [{ polygon, low: above(base), high: above(top) }] : []
+    return polygon ? [{ polygon, box: boxOf(polygon.outer), low: above(base), high: above(top) }] : []
   })
   const tops = topsOf(project, storey)
   const solid = (polygon: Polygon, i: number): Solid => {
     const { id, base, top, upper } = storey.walls[i]!
     const pieces = tops.get(id)?.upper?.pieces
-    return { polygon, low: above(base), high: above(top), upper: upper && pieces && { polygon: outlineOf(pieces), from: above(upper.from) } }
+    return { polygon, box: boxOf(polygon.outer), low: above(base), high: above(top), upper: upper && pieces && { polygon: outlineOf(pieces), from: above(upper.from) } }
   }
   const whole = [...outlines.map(solid), ...columns]
   const counted = project.settings.areaRule === 'structure-faces'
@@ -81,7 +83,7 @@ export function spacesOf(project: Project, storeyId: Id, storey: StoreyWalls, ou
     const onFloor = (solids: Solid[]) => solids.map((one) =>
       one.upper?.from !== undefined && height !== undefined && one.upper.from <= height + NEAR ? { ...one, polygon: one.upper.polygon } : one)
     const faces = onFloor(counted)
-    if (faces.some((one) => contains(one.polygon, at) && !(isUnder(one) && isCovered(at)))) return null
+    if (faces.some((one) => isInBox(one.box, at) && contains(one.polygon, at) && !(isUnder(one) && isCovered(at)))) return null
 
     const plan = plans.get(ground) ?? arrange([
       ...lines, ...(use === 'terrace' ? railings : []),
@@ -117,10 +119,13 @@ function isBound({ at, separates, isCovered, solids, endsAt }: Edges) {
       [x + dx * along - dy * side * REACH, y + dy * along + dx * side * REACH]) as [Point, Point]
     if (owners.includes(UNDER) && !beside(0).every(isCovered)) return true
     // What closes the gap between the corner of a floor and a wall is known by the edge that it continues.
-    return owners.includes(FLOOR) && [0, 3 * REACH, -3 * REACH].some((along) => {
+    if (!owners.includes(FLOOR)) return false
+    const near = solids.filter(({ box }) => isInBox(box, [x, y], 4 * REACH))
+    return [0, 3 * REACH, -3 * REACH].some((along) => {
       const sides = beside(along)
+      if (near.some(({ polygon }) => sides.some((side) => contains(polygon, side)))) return false
       const [a, b] = sides.map(at) as [Floor | null, Floor | null]
-      if (!separates(a, b) || solids.some(({ polygon }) => sides.some((side) => contains(polygon, side)))) return false
+      if (!separates(a, b)) return false
       return (a && b) !== null || endsAt(a ? sides[1] : sides[0])
     })
   }

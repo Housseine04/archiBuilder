@@ -1,5 +1,5 @@
 import { lengthOf } from '../../core/geometry'
-import { cornersOf, flightsOf, goingOf } from '../../core/stairs'
+import { flightsOf, goingOf } from '../../core/stairs'
 import type { Point, Project, Stair } from '../../core/types'
 import { clean, heightOf, resolve } from '../../core/values'
 import { spread } from './sketch'
@@ -26,8 +26,6 @@ export interface StairProfile {
   going: number | null
   /** Those that are given, in the order of the stair. */
   landings: Landing[]
-  /** Where the centre line turns. */
-  corners: number[]
   /** Why its steps cannot be made, in the words of the core. */
   reason: string | null
 }
@@ -43,11 +41,10 @@ export function stairProfile(project: Project, stair: Stair): StairProfile {
   const landings = given.map(({ at, long }, i): Landing => ({
     from: places[i]!, to: places[i]! + (long ?? length * SHOWN.landing), isPlaceOpen: at === undefined, isLengthOpen: long === undefined,
   })).sort((a, b) => a.from - b.from)
-  const corners = cornersOf(stair.path).map(({ at }) => at)
 
   const found = flightsOf(project, stair)
   if (!found || 'reason' in found || risers === undefined) {
-    return { length, rise, isRiseOpen, steps: null, flights: [], going: null, landings, corners, reason: found && 'reason' in found ? found.reason : null }
+    return { length, rise, isRiseOpen, steps: null, flights: [], going: null, landings, reason: found && 'reason' in found ? found.reason : null }
   }
   const riser = rise / risers
   let climbed = 0
@@ -60,5 +57,5 @@ export function stairProfile(project: Project, stair: Stair): StairProfile {
     const at = flight.from + k * goingOf(flight)
     return [[at, flights[i]!.low + k * riser], [at, flights[i]!.low + (k + 1) * riser]]
   }).flat())
-  return { length, rise, isRiseOpen, steps, flights, going: found.going, landings, corners, reason: null }
+  return { length, rise, isRiseOpen, steps, flights, going: found.going, landings, reason: null }
 }

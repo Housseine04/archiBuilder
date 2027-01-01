@@ -1,6 +1,7 @@
 import type { Opening, Project } from '../../core/types'
 import { resolve } from '../../core/values'
-import { Across, figureText, Material, rect, Upwards } from './marks'
+import { written } from '../number'
+import { AcrossSmall, figureText, Material, rect, Upwards } from './marks'
 import { jambLine, type JambLine } from './jambs'
 import { frameOf, SKETCH } from './sketch'
 import { bandsOf, frontOf, pathDepth, thicknessOf, wallOf } from './wall-section'
@@ -8,7 +9,7 @@ import { bandsOf, frontOf, pathDepth, thicknessOf, wallOf } from './wall-section
 /** What is drawn of the wall under a sill, and of the window over it, in metres. A sill whose sizes wait is drawn with these ones. */
 const SILL = { under: 0.24, over: 0.12, out: 0.08, thickness: 0.05, air: 0.1 }
 /** Parts of the thickness of the wall: the widest opening that is drawn, and the wall beside it. */
-const PLAN = { widest: 1.9, beside: 0.7 }
+const PLAN = { widest: 1.2, beside: 0.4 }
 const HEIGHT = 170
 
 /** The names of the two sides of a wall. */
@@ -39,7 +40,7 @@ export function SillPicture({ project, opening }: { project: Project; opening: O
       <path className="sketch-break" d={`M${x(0) - 8} ${y(-under)}H${x(thickness) + 8}`} />
       <rect className="sketch-sash" {...rect(frame, [thickness / 2 - 0.035, thickness / 2 + 0.035], [0, SILL.over])} />
       <rect className={`sketch-ledge${isOpen ? ' is-open' : ''}`} {...rect(frame, [Math.min(edges[0], inner[0]), Math.max(edges[1], inner[1])], [-tall, 0])} />
-      <Across from={x(face)} to={x(tip)} at={y(-tall) + 24} text={figureText(out)} isOpen={out === undefined} />
+      <AcrossSmall from={x(face)} to={x(tip)} at={y(-tall) + 20} value={out} isUnder />
       <Upwards from={y(-tall)} to={y(0)} at={isFront ? x(tip) - 12 : x(tip) + 12} text={figureText(thick)} isOpen={thick === undefined} side={isFront ? 'left' : 'right'} />
       {SIDES[`${wall.external}`].map((name, i) => <text key={name} className={`sketch-side is-${i === 0 ? 'after' : 'before'}`} x={i === 0 ? 4 : SKETCH.width - 4} y={HEIGHT - 6}>{name}</text>)}
     </svg>
@@ -55,11 +56,10 @@ export function JambPicture({ project, opening }: { project: Project; opening: O
   const thickness = thicknessOf(bands)
   const lines = (['start', 'end'] as const).map((jamb) => jambLine(project, opening, jamb, front === 'left', thickness, pathDepth(wall, front, thickness)))
   const [left, right] = lines[0]!.side === 'left' ? [lines[0]!, lines[1]!] : [lines[1]!, lines[0]!]
-  const lean = [left, right].flatMap(({ front, back }) => [Math.abs(front), Math.abs(back)])
-  // The jambs are what the picture is about: a wide opening is drawn narrower.
-  const width = Math.min(resolve(project, opening.width) ?? Infinity, PLAN.widest * thickness) + Math.max(...lean)
-  const beside = PLAN.beside * thickness + Math.max(...lean)
-  const frame = frameOf({ left: -beside, right: width + beside, low: 0, high: thickness }, { width: SKETCH.width, height: HEIGHT, side: 0, above: 26, below: 30 })
+  // The jambs are what the picture is about: a wide opening is drawn narrower, and never closed by them.
+  const width = Math.min(resolve(project, opening.width) ?? Infinity, PLAN.widest * thickness) + Math.max(0, left.front - right.front, left.back - right.back)
+  const beside = PLAN.beside * thickness + Math.max(0, -left.front, -left.back, right.front, right.back)
+  const frame = frameOf({ left: -beside, right: width + beside, low: 0, high: thickness }, { width: SKETCH.width, height: HEIGHT, side: 0, above: 26, below: 32 })
   const { x, y } = frame
   const at = (line: JambLine, edge: 'front' | 'back') => x((line.side === 'left' ? 0 : width) + line[edge])
   const polygon = (line: JambLine) => {
@@ -84,8 +84,9 @@ export function JambPicture({ project, opening }: { project: Project; opening: O
   )
 }
 
-/** Radius of the arc of an angle, and of the figure beyond it. */
-const [ARC, FIGURE] = [24, 42]
+/** Radius of the arc of an angle, and where its figure stands, under the wall beside the corner. */
+const ARC = 26
+const FIGURE = { aside: 18, under: 17 }
 
 function AngleMark({ line: { side, angle }, x, y }: { line: JambLine; x: number; y: number }) {
   const way = side === 'left' ? 1 : -1
@@ -94,7 +95,7 @@ function AngleMark({ line: { side, angle }, x, y }: { line: JambLine; x: number;
   return (
     <g className={`dimension${angle === undefined ? ' is-open' : ''}`}>
       <path d={`M${x + way * ARC} ${y}A${ARC} ${ARC} 0 0 ${side === 'left' ? 0 : 1} ${endX} ${endY}`} />
-      <text x={x + way * FIGURE * Math.cos(turned / 2)} y={y - FIGURE * Math.sin(turned / 2) + 5}>{angle === undefined ? '?' : `${String(Math.round(angle * 10) / 10).replace('.', ',')}°`}</text>
+      <text x={x - way * FIGURE.aside} y={y + FIGURE.under}>{angle === undefined ? '?' : `${written(angle, 'deg')}°`}</text>
     </g>
   )
 }

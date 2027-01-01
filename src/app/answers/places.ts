@@ -44,7 +44,7 @@ export function placer(project: Project, rooms: Rooms): (question: Question) => 
     return { key: `${storey}/${name}`, title, name, rank: [storeys.findIndex(({ id }) => id === storey), part] }
   }
 
-  /** The room that holds an element, or the façade that shows it. Rooms come first, in the order of the project. */
+  /** The room that holds an element, or the façade that shows it. One goes through the rooms in the order of the project, and then around the building. */
   const partOf = memo<Element, { name: string; part: number } | null>()
   const ownPart = (element: Element) => partOf(element, [], () => {
     const wall = element.type === 'opening' ? find(project.elements, element.wall) : element
@@ -106,3 +106,6 @@ function placesOf(project: Project, element: Element): Point[] {
   const { at: [x, y], direction: [dx, dy] } = pointAt(wall.path, along)
   return wall.type === 'wall' ? [[x - dy * BESIDE, y + dx * BESIDE], [x + dy * BESIDE, y - dx * BESIDE]] : [[x, y]]
 }
+
+/** As one says it: the room with its storey, and a subject of the whole building by itself. */
+export const placeText = ({ title, name }: Place) => (title === BUILDING ? name : [title, name].filter(Boolean).join(' · '))

@@ -1,7 +1,6 @@
 import { capital } from '../core/french'
 import { roofOpeningName, roofValueName } from '../core/roof'
 import type { Opening, Point, Project, Roof, RoofDormer } from '../core/types'
-import { union } from '../plan/arrangement'
 import { contains, type Polygon } from '../plan/polygon'
 import { makeRoof, roofOf, type BuiltRoof, type Dormer } from '../roofs'
 import { SKIN } from './display'
@@ -10,6 +9,7 @@ import type { Block, Cutter, Kit } from './kit'
 import { looksOf, missingValues, readingOf } from './reading'
 import { ribbon } from './ribbon'
 import type { Piece, Shape } from './types'
+import { within } from './within'
 
 /** The window in the front of a dormer. Its path runs along the front, seen from outside from left to right, with the dormer on its left. */
 export interface DormerWindow {
@@ -57,7 +57,7 @@ export function dormerWindows(project: Project, roof: Roof, dormers: readonly Do
 function withEdge(roof: Roof, { surfaces, lines }: BuiltRoof, pieces: readonly Piece[], kit: Kit): Piece[] {
   if (roof.edge === undefined) return [...pieces]
   const ridge = Math.max(...lines.flatMap(({ from, to }) => [from[2], to[2]]))
-  const outside = union(surfaces.flatMap((surface) => surface.map(({ polygon }) => polygon))).map(({ outer }): Polygon => ({ outer, holes: [] }))
+  const outside = within([surfaces.flatMap((surface) => surface.map(({ polygon }) => polygon))], ([around]) => around! > 0).map(({ outer }): Polygon => ({ outer, holes: [] }))
   const inside: Block = { polygons: outside, wider: -SKIN, low: ridge - DEEPEST, high: ridge + 1 }
   return pieces.flatMap((piece): Piece[] => {
     const skin = piece.role === 'layer' ? kit.carve(piece, [inside]) : null

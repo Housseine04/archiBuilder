@@ -55,11 +55,16 @@ function stairLines(project: Project, { path, width }: Extract<Element, { type: 
 interface Line {
   axis: Point
   across: Point
+  places: number[]
+  /** Where each place is across the axis. */
+  reaches: number[]
   /** How far the figures stand across the axis, and whether that is beside what they measure. */
   at: number
   isBeside: boolean
-  places: number[]
 }
+
+/** Less than this across the axis, in metres, leaves no room for figures through what they measure. */
+const THROUGH = 0.3
 
 /** Where figures are written in a plan: through what they measure, or beside a length that lies on one line. */
 function lineOf(project: Project, measured: Measured): Line | undefined {
@@ -67,11 +72,10 @@ function lineOf(project: Project, measured: Measured): Line | undefined {
   const places = axis && placesIn(project, measured, axis)
   if (!axis || axis === 'up' || !places) return undefined
   const across: Point = [-axis[1], axis[0]]
-  const reaches = measured.bounds.flatMap((bound) => (bound === 'zero' ? [] : reachOf(project, bound, across) ?? []))
-  const pairs = reaches.flatMap((_, i) => (i % 2 === 0 ? [[reaches[i]!, reaches[i + 1]!] as const] : []))
-  const [low, high] = [Math.max(...pairs.map(([from]) => from)), Math.min(...pairs.map(([, to]) => to))]
-  const isBeside = high - low < 0.3
-  return { axis, across, places, at: (low + high) / 2, isBeside }
+  const spans = measured.bounds.map((bound) => (bound === 'zero' ? undefined : reachOf(project, bound, across)) ?? [0, 0] as const)
+  const [low, high] = [Math.max(...spans.map(([from]) => from)), Math.min(...spans.map(([, to]) => to))]
+  const at = (low + high) / 2
+  return { axis, across, places, at, isBeside: Math.abs(high - low) < THROUGH, reaches: spans.map(([from, to]) => Math.min(Math.max(at, from), to)) }
 }
 
 /** The outside of the wall that holds an opening or a length, as seen across the axis: there is room there. */
@@ -81,6 +85,20 @@ function outOf(project: Project, [bound]: readonly Bound[], across: Point): numb
   if (wall?.type !== 'wall') return -1
   const [dx, dy] = minus(wall.path.points.at(-1)!, wall.path.points[0]!)
   return Math.sign(dot([dy, -dx], across)) || -1
+}
+
+/** How far out the face of what is measured is. */
+function faceOf(shapes: Shapes, bounds: readonly Bound[], { at, across }: Line, side: number): number {
+  const own = at * side
+  const points = bounds.flatMap((bound) => (bound.kind === 'opening' || bound.kind === 'wall' ? pointsOf(shapes.get(holderOf(bound))) : []))
+  return Math.max(own, ...points.map((point) => dot(point, across) * side).filter((out) => out < own + 1))
+}
+
+/** From a line of figures to where arrows stand, in pixels: further out, or on the side where the figures are not written. */
+function offFigures([dx, dy]: Point, outwards: Point | null): Point {
+  const away: Point = outwards ?? (Math.abs(dx) > Math.abs(dy) ? [0, 1] : [-1, 0])
+  const size = Math.hypot(...away)
+  return times(away, PAPER.aside / size)
 }
 
 interface Plan {
@@ -97,7 +115,7 @@ export function planPicture(before: Project, after: Project | null, { storey, me
   const is = measured && after ? lineOf(after, measured) : was
   const line = is ?? was
   const points = line
-    ? [line, ...(was ? [was] : [])].flatMap(({ axis, across, at, places }) => places.map((place) => plus(times(axis, place), times(across, at))))
+    ? [line, ...(was ? [was] : [])].flatMap(({ axis, across, places, reaches }) => places.map((place, i) => plus(times(axis, place), times(across, reaches[i]!))))
     : [...asked].flatMap((id) => pointsOf(next?.get(id) ?? shapes.get(id)))
   if (points.length === 0 || (measured && !line)) return undefined
 
@@ -105,13 +123,16 @@ export function planPicture(before: Project, after: Project | null, { storey, me
   const picture: Picture = { ...blank(size), ...compared(shapes, next, asked, frame), names: roomNames(before, storey, frame, size) }
   if (!line || !measured) return picture
   const side = line.isBeside ? outOf(before, measured.bounds as Bound[], line.across) : 0
-  const stand = line.at + (side * (PAPER.dim + PAPER.aside / 2)) / frame.scale
-  const spot = (place: number, at = stand) => frame.on(plus(times(line.axis, place), times(line.across, at)))
+  const stand = side === 0 ? line.at : side * faceOf(next ?? shapes, measured.bounds as Bound[], line, side) + (side * PAPER.dim) / frame.scale
+  const on = (place: number, at: number) => frame.on(plus(times(line.axis, place), times(line.across, at)))
+  const spot = (place: number) => on(place, stand)
   picture.dims = line.places.slice(1).map((to, i): Dim => {
     const from = line.places[i]!
-    return { from: spot(from), to: spot(to), text: decimal(Math.abs(to - from)), feet: side === 0 ? [] : [from, to].map((place) => [spot(place, line.at), spot(place)] as const) }
+    const feet = [[from, line.reaches[i]!], [to, line.reaches[i + 1]!]].flatMap(([place, at]) => (Math.abs(at! - stand) * frame.scale < 2 ? [] : [[on(place!, at!), spot(place!)] as const]))
+    return { from: spot(from), to: spot(to), text: decimal(Math.abs(to - from)), feet }
   })
-  picture.arrows = is && was ? arrowsOf(was.places, is.places, (place) => spot(place, stand + ((side || -1) * PAPER.aside) / frame.scale)) : []
+  const aside = offFigures(minus(spot(1), spot(0)), side === 0 ? null : minus(on(0, stand + side), spot(0)))
+  picture.arrows = is && was ? arrowsOf(was.places, is.places, (place) => plus(spot(place), aside)) : []
   picture.names = picture.names.filter(({ at }) => picture.dims.every((dim) => apart(at, dim)))
   return picture
 }

@@ -8,6 +8,7 @@ import { useRefusal } from '../parts/refusal'
 import type { Detail } from './detail'
 import { figureText } from './marks'
 import { frameOf, SKETCH } from './sketch'
+import './details.css'
 
 /** Asked only in a project that has a stair: which one a railing goes up with. */
 export function RailingStair({ project, elements: railings, run }: Detail<Railing>) {
@@ -19,7 +20,7 @@ export function RailingStair({ project, elements: railings, run }: Detail<Railin
     <section>
       <SelectField
         label="Suit un escalier" value={followed?.value ?? null} isMixed={!followed} options={stairs.map((stair) => ({ value: stair.id, name: nameOf(project, stair) }))}
-        none={{ name: 'Aucun', onChoose: () => tell(run("Garde-corps sans escalier", setAll('elements', railings, ['stair'], null))) }}
+        none={{ name: 'Aucun', onChoose: () => tell(run('Garde-corps sans escalier', setAll('elements', railings, ['stair'], null))) }}
         onChange={(id) => tell(run("Garde-corps le long de l'escalier", setAll('elements', railings, ['stair'], id)))}
       />
       {refusal}
@@ -51,16 +52,20 @@ function FollowingPicture({ project, railing }: { project: Project; railing: Rai
   const { x, y } = frameOf({ left: 0, right: Math.max(...knots.map(({ at }) => at)), low, high }, { width: SKETCH.width, height: HEIGHT, side: SKETCH.side, above: 10, below: 14 })
   const line = (run: typeof knots, of: (knot: (typeof knots)[number]) => number) => `M${run.map((knot) => `${x(knot.at)} ${y(of(knot))}`).join('L')}`
   const first = knots[0]!
+  const isLevel = knots.every(({ nose }) => nose === first.nose)
   return (
-    <svg className="sketch" viewBox={`0 0 ${SKETCH.width} ${HEIGHT}`} role="img" aria-label="Le garde-corps déroulé, vu de côté">
-      {runs.map((run, i) => (
-        <g key={i}>
-          <path className="sketch-tread" d={line(run, ({ foot }) => foot)} />
-          <path className="sketch-rail" d={line(run, ({ nose }) => nose + height)} />
-          {run.map(({ at, foot, nose }) => <path key={at} className="sketch-post" d={`M${x(at)} ${y(foot)}V${y(nose + height)}`} />)}
-        </g>
-      ))}
-      <text className="sketch-side is-before" x={x(first.at) - 8} y={(y(first.nose) + y(first.nose + height)) / 2 + 4}>{figureText(height)}</text>
-    </svg>
+    <>
+      <svg className="sketch" viewBox={`0 0 ${SKETCH.width} ${HEIGHT}`} role="img" aria-label="Le garde-corps déroulé, vu de côté">
+        {runs.map((run, i) => (
+          <g key={i}>
+            <path className="sketch-tread" d={line(run, ({ foot }) => foot)} />
+            <path className="sketch-rail" d={line(run, ({ nose }) => nose + height)} />
+            {[run[0]!, run.at(-1)!].map(({ at, foot, nose }) => <path key={at} className="sketch-post" d={`M${x(at)} ${y(foot)}V${y(nose + height)}`} />)}
+          </g>
+        ))}
+        <text className="sketch-side is-before" x={x(first.at) - 8} y={(y(first.nose) + y(first.nose + height)) / 2 + 4}>{figureText(height)}</text>
+      </svg>
+      {isLevel && <p className="incomplete">Il ne passe pas sur les marches de cet escalier : il reste horizontal.</p>}
+    </>
   )
 }

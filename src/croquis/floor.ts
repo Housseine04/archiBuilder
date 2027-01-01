@@ -15,12 +15,14 @@ import type { Pad } from './pad'
 import { roleOf } from './serving'
 import { FIELD } from './sketch'
 import { roomName, type FloorOf, type Subject } from './subject'
-import { stairsFrom, stairsTo, waysOn } from './ways'
+import { halfFlightsTo, stairsFrom, stairsTo, waysOn } from './ways'
 
 /** Height of the names of the rooms, in millimetres. */
 const NAME = 2.3
 /** Strokes of the cross over a void, and the paper between them, in millimetres. */
 const VOID = [2.2, 1.2]
+/** A side of a room this close to a wall is closed by it, in metres. */
+const TOUCHING = 0.02
 /** What a name may cover: rather a step than a way, and neither when there is room. */
 const WEIGHT = { step: 3, way: 6 }
 
@@ -47,6 +49,10 @@ export function drawFloor(pad: Pad, subject: Subject, floor: FloorOf, onPaper: (
     pad.line(b, d, 'thin', { isLoose: false })
   }
   for (const line of voidsOn(subject, floor)) pad.line(onPaper(line[0]!), onPaper(line.at(-1)!), 'thin', { isLoose: false, dashes: VOID })
+  const closed = walls.map(({ outline }) => outline)
+  for (const { outer } of floor.rooms.values()) {
+    for (const part of partsOf([...outer, outer[0]!], closed, 'outside', TOUCHING)) pad.path(part.map(onPaper), 'thin')
+  }
   for (const { outline, isLow } of walls) if (isLow) for (const ring of placed(outline)) pad.path(ring, 'fold', { isClosed: true })
   for (const { path } of elementsOf(project, floor.storey.id, 'railing')) pad.path(flatten(path, false).map(onPaper), 'fold')
   for (const opening of openings) if (isWindow(subject, opening.id)) drawWindow(pad, opening, onPaper)
@@ -87,10 +93,10 @@ function drawWindow(pad: Pad, { polygon: { outer } }: WallHere['openings'][numbe
   for (const face of [one, other, glass]) pad.path(face, 'thin')
 }
 
-/** The stairs that leave from here. Where none does, those that arrive are seen from above. */
+/** The stairs that leave from here, and those that arrive from half a storey away. Where none does, those that arrive are seen from above. */
 function stepsSeen(subject: Subject, floor: FloorOf): [Point, Point][] {
   const own = stairsFrom(subject, floor)
-  return (own.length > 0 ? own : stairsTo(subject, floor)).flatMap((stair) => {
+  return (own.length > 0 ? [...own, ...halfFlightsTo(subject, floor)] : stairsTo(subject, floor)).flatMap((stair) => {
     const steps = stepsOf(subject.project, stair)
     return steps ? steps.risers.map((at) => steps.across(at) as [Point, Point]) : []
   })

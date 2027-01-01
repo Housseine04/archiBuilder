@@ -18,7 +18,7 @@ export function EavesPicture({ project, roof, cut }: { project: Project; roof: R
   return (
     <svg className="roof-eaves" viewBox={`0 0 ${EAVES.width} ${EAVES.height}`} aria-hidden="true">
       {bands.map(({ corners, isWaiting }, i) => <path key={i} className={isWaiting ? 'is-waiting' : undefined} d={`M${path(corners)}Z`} fill={isWaiting ? 'none' : colourOf(i)} />)}
-      <path className="roof-eaves-edge" d={`M${path(edge)}`} stroke={finish?.colour ?? 'none'} />
+      {finish && <path className="roof-eaves-edge" d={`M${path(edge)}`} style={{ stroke: finish.colour }} />}
     </svg>
   )
 }

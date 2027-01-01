@@ -16,7 +16,7 @@ const BESIDE = 0.02
 
 const START = 'Touchez un mur : la limite part de là.'
 const NEXT = "Menez la limite jusqu'à un autre mur, avec un coude où il en faut un."
-const LOOSE = 'La limite ne sépare encore rien : menez-la jusqu’à un mur, ou touchez deux fois le dernier point.'
+const LOOSE = "La limite ne sépare encore rien : menez-la jusqu'à un mur, ou touchez deux fois le dernier point."
 
 /** The line where a room ends without a wall. Drawn from a wall, it is done as soon as it comes to another one. */
 export const limitTool: MakeTool = (bench) => {

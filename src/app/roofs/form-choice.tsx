@@ -6,7 +6,7 @@ import { changesOf } from './changes'
 import { builtFaces, slabFaces } from './faces'
 import { formOf, FORMS, remembered, turned, withForm, type FormName, type Given } from './form'
 import { treeOf } from './hidden'
-import { PICTURE, viewOf } from './view'
+import { frameOf, viewOf } from './view'
 import { Shapes } from './volume'
 import { useRoof } from './work'
 
@@ -68,5 +68,5 @@ function FormPicture({ form }: { form: FormName }) {
     const faces = sampleFaces(form)
     return viewOf(treeOf(faces), faces, SAMPLE.azimuth)
   }, [form])
-  return <svg className="roof-volume is-small" viewBox={`40 20 ${PICTURE.width - 80} ${PICTURE.height - 40}`} aria-hidden="true"><Shapes drawn={drawn} /></svg>
+  return <svg className="roof-volume is-small" viewBox={frameOf(drawn)} preserveAspectRatio="xMidYMax meet" aria-hidden="true"><Shapes drawn={drawn} /></svg>
 }

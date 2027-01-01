@@ -1,7 +1,8 @@
-import type { Id, Origin, Point, Seen, Value } from '../core/types'
+import type { Candidate, Id, Origin, Point, Seen, Value } from '../core/types'
+import { differ } from '../core/values'
 import { figureOf, metres } from './figures'
 import type { Measure, Scale } from './scale'
-import type { Place, Unit } from './types'
+import type { Figured, Place, Thing, Unit } from './types'
 
 /** A length measured on the picture is less sure than what Claude read there. */
 const MEASURED = 0.7
@@ -10,11 +11,15 @@ const DISAGREES = 0.5
 /** What the eye may miss at both ends counts once and a half. Beyond that, and beyond this share of the length, they disagree. */
 const TOLERATED = { eye: 1.5, share: 0.03 }
 
+/** Two figures this close are the same one, in metres. */
+const SAME = 0.001
+
 const rounded = (certainty: number) => Math.round(certainty * 100) / 100
 
 export const UNKNOWN: Value = { status: 'unknown' }
 
-const proposed = (value: number, origin: Origin, certainty: number): Value => ({ status: 'proposed', value, origin, certainty: rounded(certainty) })
+const proposed = (value: number, origin: Origin, certainty: number, candidates: readonly Candidate[] = []): Value =>
+  ({ status: 'proposed', value, origin, certainty: rounded(certainty), ...(candidates.length > 0 && { candidates: [...candidates] }) })
 
 /** What makes the values of one sheet. */
 export interface Source {
@@ -24,13 +29,47 @@ export interface Source {
   place: Place
 }
 
-/** A figure that is written beside what it measures. `drawn` is the same length on the picture, when it can be measured. */
-export function written({ sheet, unit, place }: Source, text: string | undefined, at: Point, certainty: number, drawn?: number): Value {
-  const figure = text === undefined ? null : figureOf(text)
-  if (!figure || (!figure.unit && !unit)) return UNKNOWN
-  const value = metres(figure, figure.unit ?? unit!)
-  const isFar = drawn !== undefined && Math.abs(drawn - value) > Math.max(TOLERATED.eye * place.precision, TOLERATED.share * value)
-  return proposed(value, { kind: 'written', sheet, at, text: text! }, isFar ? certainty * DISAGREES : certainty)
+/** A figure as it is written, and what else it may say. */
+export interface Said {
+  text: string | undefined
+  other?: string | undefined
+}
+
+export const said = <K extends Figured>(thing: Pick<Thing, 'others'> & { readonly [field in K]?: string }, field: K): Said => ({ text: thing[field], other: thing.others?.[field] })
+
+const isFar = (place: Place, value: number, drawn: number) => Math.abs(drawn - value) > Math.max(TOLERATED.eye * place.precision, TOLERATED.share * value)
+
+/**
+ * A figure that is written beside what it measures. `drawn` is the same length on the picture, when it can be measured: of two readings, it is
+ * the one that fits it. What was found besides is kept with it, for the architect to choose.
+ */
+export function written({ sheet, unit, place }: Source, { text, other }: Said, at: Point, certainty: number, drawn?: number): Value {
+  const read = [text, other].flatMap((one) => {
+    const figure = one === undefined ? null : figureOf(one)
+    return figure && (figure.unit ?? unit) ? [{ value: metres(figure, figure.unit ?? unit!), text: one! }] : []
+  })
+  const isWrong = ({ value }: { value: number }) => drawn !== undefined && isFar(place, value, drawn)
+  const [first, second] = read.sort((a, b) => Number(isWrong(a)) - Number(isWrong(b)))
+  if (!first) return UNKNOWN
+  const doubt = isWrong(first) || second ? DISAGREES : 1
+  return proposed(first.value, { kind: 'written', sheet, at, text: first.text }, certainty * doubt, [
+    ...(second ? [{ value: second.value, origin: { kind: 'written', sheet, at, text: second.text } as const, certainty: rounded(certainty * DISAGREES) }] : []),
+    ...(isWrong(first) ? foundIn(measured({ sheet, place }, drawn!, at, certainty * DISAGREES)) : []),
+  ])
+}
+
+/** What a value says and where it comes from, to be kept beside another one. */
+const foundIn = (value: Value): Candidate[] => (value.status === 'proposed' ? [{ value: value.value, origin: value.origin, certainty: value.certainty }, ...(value.candidates ?? [])] : [])
+
+/** A value once a sheet has given another figure for it. Null when nothing changes: it is confirmed, or the figure says the same. */
+export function withFound(before: Value, found: Value, { place }: Pick<Source, 'place'>): Value | null {
+  if (before.status === 'confirmed' || found.status !== 'proposed') return null
+  const known = [...foundIn(before), ...(before.status === 'unknown' ? before.candidates ?? [] : [])]
+  if (known.length === 0) return found
+  const isSaid = ({ value, origin }: Candidate) => known.some((one) =>
+    (origin.kind === 'measured' || one.origin.kind === 'measured' ? !isFar(place, one.value, value) : !differ(one.value, value, SAME)))
+  const others = foundIn(found).filter((one) => !isSaid(one))
+  return others.length === 0 ? null : { ...before, candidates: [...(before.candidates ?? []), ...others] }
 }
 
 /** A length between two points: exact when written figures give both. */
@@ -60,9 +99,21 @@ export function figureBeside({ place, scale }: Source, a: Point, b: Point): Meas
   return scale.measures.filter((measure) => isStraight(measure) && gapOf(measure) <= place.precision).sort((p, q) => gapOf(p) - gapOf(q))[0]
 }
 
-export const count = (sheet: Id, text: string, at: Point, certainty: number): Value => {
-  const figure = figureOf(text)
-  return figure && Number.isInteger(figure.number) && figure.number > 0 ? proposed(figure.number, { kind: 'written', sheet, at, text }, certainty) : UNKNOWN
+export const count = (sheet: Id, { text, other }: Said, at: Point, certainty: number): Value => {
+  const [first, ...rest] = [text, other].flatMap((one): Candidate[] => {
+    const number = one === undefined ? undefined : figureOf(one)?.number
+    return number !== undefined && Number.isInteger(number) && number > 0 ? [{ value: number, origin: { kind: 'written', sheet, at, text: one! }, certainty: rounded(certainty * (other === undefined ? 1 : DISAGREES)) }] : []
+  })
+  return first ? proposed(first.value, first.origin, first.certainty, rest) : UNKNOWN
+}
+
+/** A slope, as it is written on a roof: « 35° », or « 70 % », which is its height for what it covers on the plan. */
+export const slopeOf = (sheet: Id, text: string, at: Point, certainty: number): Value => {
+  const [, number, sign] = /^(\d+(?:[.,]\d+)?) ?(°|%)?$/.exec(text.trim()) ?? []
+  if (number === undefined) return UNKNOWN
+  const size = Number(number.replace(',', '.'))
+  const degrees = sign === '%' ? Math.round(((Math.atan(size / 100) * 180) / Math.PI) * 100) / 100 : size
+  return degrees > 0 && degrees < 90 ? proposed(degrees, { kind: 'written', sheet, at, text }, certainty) : UNKNOWN
 }
 
 /** Where something was seen, for what has no value of its own. */

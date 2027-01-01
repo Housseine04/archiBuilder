@@ -36,7 +36,7 @@ export function HeightFields({ project, label, height, question, questions, run,
         label={label} note={isLevelKnown ? 'Par rapport au niveau 0,00' : `Par rapport au niveau ${level?.name ?? ''}`} value={value} unit="m" isPlain={value === null}
         onChange={(next) => onChange(heightAt(project, height, next))} onClear={() => onChange(heightAt(project, height, null))}
       />
-      <Asked id={question} questions={questions} run={run} />
+      <Asked id={question} questions={questions} run={run} text={isLevelKnown ? 'À quelle hauteur, en mètres par rapport au niveau 0,00 ?' : undefined} />
       <SelectField
         label="Suit le niveau" value={height.level}
         options={levels.map(({ id, name, elevation }) => ({ value: id, name: `${name} (${known(elevation) === undefined ? '?' : levelText(known(elevation)!)})` }))}

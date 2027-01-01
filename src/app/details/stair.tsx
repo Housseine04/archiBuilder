@@ -11,6 +11,7 @@ import { Removal, RemoveOne } from './removal'
 import { frameOf, SKETCH } from './sketch'
 import { stairProfile, type StairProfile } from './stair-profile'
 import { STAIR_TILES } from './tiles'
+import './details.css'
 
 const UNKNOWN = { status: 'unknown' } as const
 
@@ -39,7 +40,7 @@ export function StairDetails(detail: Detail<Stair>) {
           ))}
           <button type="button" className="link" onClick={() => tell(run('Palier ajouté', add()))}>Ajouter un palier</button>
           {refusal}
-          <Removal label="Enlever tous les paliers" onRemove={() => run('Sans palier', setAll('elements', stairs, ['landings'], null))} />
+          <Removal label={count === 1 ? 'Enlever le palier' : 'Enlever tous les paliers'} onRemove={() => run('Sans palier', setAll('elements', stairs, ['landings'], null))} />
         </Fold>
       )}
       {count === 0 && <Extras extras={[{ name: 'Palier dans une volée', picture: STAIR_TILES.landing, onAdd: () => run('Palier', add()) }]} />}
@@ -47,14 +48,15 @@ export function StairDetails(detail: Detail<Stair>) {
   )
 }
 
-const [HEIGHT, MOST] = [190, 120]
+/** The tallest that a stair is drawn, and what stands over and under it. */
+const [MOST, OVER, UNDER] = [120, 16, 36]
 
 function StairPicture({ project, stair }: { project: Project; stair: Stair }) {
   const profile = stairProfile(project, stair)
   const { length, rise, isRiseOpen, steps, flights, going, landings, reason } = profile
   const tall = Math.min(MOST, ((SKETCH.width - 2 * SKETCH.side) * rise) / length)
-  const size = HEIGHT - MOST + tall
-  const { x, y } = frameOf({ left: 0, right: length, low: 0, high: rise }, { width: SKETCH.width, height: size, side: SKETCH.side, above: 20, below: size - tall - 20 })
+  const size = OVER + tall + UNDER
+  const { x, y } = frameOf({ left: 0, right: length, low: 0, high: rise }, { width: SKETCH.width, height: size, side: SKETCH.side, above: OVER, below: UNDER })
   const line = steps && [...steps, [length, rise] as const].map(([a, b]) => `${x(a)} ${y(b)}`).join('L')
   return (
     <>
@@ -68,8 +70,8 @@ function StairPicture({ project, stair }: { project: Project; stair: Stair }) {
         {flights.map(({ from, to, risers, low, high }) => (
           <text key={from} className="sketch-count is-before" x={x((from + to) / 2) - 8} y={y((low + high) / 2) - 10}>{risers}</text>
         ))}
-        {chainOf(profile).map(({ from, to, isOpen, isLanding }) => (
-          <Across key={from} from={x(from)} to={x(to)} at={y(0) + 24} text={figureText(isOpen ? undefined : to - from)} isOpen={isOpen && isLanding} />
+        {chainOf(profile).map(({ from, to, isOpen }) => (
+          <Across key={from} from={x(from)} to={x(to)} at={y(0) + 24} text={figureText(isOpen ? undefined : to - from)} isOpen={isOpen} />
         ))}
         <Upwards from={y(0)} to={y(rise)} at={x(0) - 14} text={figureText(isRiseOpen ? undefined : rise)} isOpen={isRiseOpen} side="left" />
       </svg>
@@ -92,9 +94,9 @@ function heightAt({ flights, length, rise }: StairProfile, from: number, to: num
 function chainOf({ length, landings }: StairProfile) {
   let [at, isOpen] = [0, false]
   const pieces = landings.flatMap((landing) => {
-    const before = { from: at, to: landing.from, isOpen: isOpen || landing.isPlaceOpen, isLanding: landing.isPlaceOpen }
+    const before = { from: at, to: landing.from, isOpen: isOpen || landing.isPlaceOpen }
     ;[at, isOpen] = [landing.to, landing.isPlaceOpen || landing.isLengthOpen]
-    return [before, { from: landing.from, to: landing.to, isOpen: landing.isLengthOpen, isLanding: true }]
+    return [before, { from: landing.from, to: landing.to, isOpen: landing.isLengthOpen }]
   })
-  return [...pieces, { from: at, to: length, isOpen, isLanding: false }].filter(({ from, to }) => to - from > 1e-3)
+  return [...pieces, { from: at, to: length, isOpen }].filter(({ from, to }) => to - from > 1e-3)
 }

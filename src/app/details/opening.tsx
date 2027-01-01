@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { Command, Opening } from '../../core/types'
-import { common } from '../panels/common'
 import { resolve } from '../../core/values'
+import { written } from '../number'
+import { common } from '../panels/common'
 import { Choice } from '../parts/choice'
 import { Fold } from '../parts/fold'
 import { useRefusal } from '../parts/refusal'
@@ -15,9 +16,10 @@ import { figureText } from './marks'
 import { addJambs, addLedge, addPart, followLevel, removePart, squareJamb, toEqual, toUnequal, without } from './opening-commands'
 import { JambPicture, SillPicture } from './opening-sections'
 import { Removal, RemoveOne } from './removal'
-import { frontOf, wallOf } from './wall-section'
 import { OPENING_TILES } from './tiles'
+import { frontOf, wallOf } from './wall-section'
 import { WindowPicture } from './window-picture'
+import './details.css'
 
 const WAITING = 'à préciser'
 const LEVELS = [{ field: 'sillAt', label: 'Bas sur un niveau', end: 'Le bas suit' }, { field: 'headAt', label: 'Haut sur un niveau', end: 'Le haut suit' }] as const
@@ -57,7 +59,7 @@ export function OpeningDetails(detail: Detail<Opening>) {
       {LEVELS.filter(({ field }) => has(field) || following === field).map(({ field, label, end }) => (
         <Fold key={field} label={label} isOpen={following === field} summary={summaryOfLevel(detail, field)}>
           <LevelFollow detail={detail} field={[field]} label={end} onLevel={(height) => run(label, followLevel(openings, field, height))} />
-          <Removal label={has(field) ? 'Reprendre une hauteur donnée' : 'Annuler'} onRemove={() => { setFollowing(null); return has(field) ? run('Hauteur donnée', followLevel(openings, field, null)) : null }} />
+          <Removal isGentle label={has(field) ? 'Reprendre une hauteur donnée' : 'Annuler'} onRemove={() => { setFollowing(null); return has(field) ? run('Hauteur donnée', followLevel(openings, field, null)) : null }} />
         </Fold>
       ))}
       <Extras extras={extras}>
@@ -83,13 +85,13 @@ function Uprights({ detail }: { detail: Detail<Opening> }) {
     <Fold label="Vantaux inégaux" isOpen={isOpen} summary={isOpen ? WAITING : count && `${count + 1} vantaux`}>
       {count === undefined ? <p className="note is-quiet">Ces ouvertures n'ont pas le même nombre de montants.</p> : (
         <>
-          <p className="note is-quiet">Place de chaque montant, {from} à son axe. On peut aussi le glisser sur le dessin.</p>
+          <p className="note is-quiet">Place de chaque montant, {from} à son axe.{openings.length === 1 && ' On peut aussi le glisser sur le dessin.'}</p>
           <Places detail={detail} field="mullions" count={count} name="Montant" />
           <button type="button" className="link" onClick={() => tell(run('Montant ajouté', addPart(openings, 'mullions')))}>Ajouter un montant</button>
         </>
       )}
       {refusal}
-      <Removal label="Revenir à des vantaux égaux" onRemove={() => run('Vantaux égaux', toEqual(openings))} />
+      <Removal isGentle label="Revenir à des vantaux égaux" onRemove={() => run('Vantaux égaux', toEqual(openings))} />
     </Fold>
   )
 }
@@ -109,7 +111,7 @@ function Bars({ detail }: { detail: Detail<Opening> }) {
         </>
       )}
       {refusal}
-      <Removal label="Enlever toutes les traverses" onRemove={() => run('Sans traverse', without(openings, 'transoms'))} />
+      <Removal label={count === 1 ? 'Enlever la traverse' : 'Enlever toutes les traverses'} onRemove={() => run('Sans traverse', without(openings, 'transoms'))} />
     </Fold>
   )
 }
@@ -121,7 +123,7 @@ function Places({ detail, field, count, name }: { detail: Detail<Opening>; field
     const label = count === 1 ? name : `${name} ${i + 1}`
     return (
       <div key={i} className="with-removal">
-        <Figure detail={detail} field={[field, i]} label={label} rule="size" />
+        <Figure detail={detail} field={[field, i]} label={label} rule="size" isPlain />
         {count > 1 && <RemoveOne label={`Enlever : ${label}`} onRemove={() => run(`${label} enlevé${field === 'transoms' ? 'e' : ''}`, removePart(elements, field, i))} />}
       </div>
     )
@@ -157,8 +159,13 @@ function Jambs({ detail, isMirrored }: { detail: Detail<Opening>; isMirrored: bo
   const isOpen = openings.some(({ jambs }) => [jambs?.start, jambs?.end].some((one) => isWaiting(project, one)))
   const { tell, refusal } = useRefusal()
   const inOrder: readonly Jamb[] = isMirrored ? ['end', 'start'] : ['start', 'end']
+  const angles = inOrder.map((jamb) => {
+    const param = common(openings, ({ jambs }) => jambs?.[jamb])?.value
+    const angle = param ? resolve(project, param) : 90
+    return angle === undefined ? '?' : `${written(param ? turnedAngle(sideOfJamb(jamb, isMirrored))(angle) : angle, 'deg')}°`
+  })
   return (
-    <Fold label="Tableaux biais" isOpen={isOpen} summary={isOpen ? WAITING : undefined}>
+    <Fold label="Tableaux biais" isOpen={isOpen} summary={isOpen ? WAITING : angles.join(' · ')}>
       {openings.length === 1 && <JambPicture project={project} opening={openings[0]} />}
       <p className="note is-quiet">Angle entre la face du mur et le tableau. 90° : d'équerre. Au-delà, l'ouverture s'élargit vers {wallOf(project, openings[0])?.external ? "l'intérieur" : "l'autre face"}.</p>
       {inOrder.map((jamb) => {
@@ -166,7 +173,7 @@ function Jambs({ detail, isMirrored }: { detail: Detail<Opening>; isMirrored: bo
         const label = side === 'left' ? 'Tableau gauche' : 'Tableau droit'
         return openings.every(({ jambs }) => jambs?.[jamb] !== undefined) ? (
           <div key={jamb} className="with-removal">
-            <Figure detail={detail} field={['jambs', jamb]} label={label} rule="angle" turned={turnedAngle(side)} />
+            <Figure detail={detail} field={['jambs', jamb]} label={label} rule="angle" isPlain turned={turnedAngle(side)} />
             <RemoveOne label={`${label} d'équerre`} onRemove={() => run(`${label} d'équerre`, squareJamb(openings, jamb))} />
           </div>
         ) : (
@@ -177,7 +184,7 @@ function Jambs({ detail, isMirrored }: { detail: Detail<Opening>; isMirrored: bo
         )
       })}
       {refusal}
-      <Removal label="Remettre les tableaux d'équerre" onRemove={() => run("Tableaux d'équerre", without(openings, 'jambs'))} />
+      <Removal isGentle label="Remettre les tableaux d'équerre" onRemove={() => run("Tableaux d'équerre", without(openings, 'jambs'))} />
     </Fold>
   )
 }

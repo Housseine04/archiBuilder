@@ -1,7 +1,7 @@
 import { metres } from './french'
 import { pointAt, segmentsOf } from './path'
-import type { Element, Path, Project, Railing, Stair, Storey } from './types'
-import { heightOf, resolve } from './values'
+import type { Element, Height, Id, Path, Project, Railing, Slab, Stair, Storey } from './types'
+import { groupBy, heightOf, resolve } from './values'
 
 /** The steps follow a bend of the centre line that is gentler than this, in radians. A sharper one is a corner. */
 const BEND = (5 * Math.PI) / 180
@@ -193,8 +193,16 @@ export function arrivesOn(project: Project, { storey, to }: Pick<Stair, 'storey'
   if (storey === id) return false
   if (to.level === level) return true
   const end = heightOf(project, to)
-  const floors = Object.values(project.elements).flatMap((element) => (element.type === 'slab' && element.storey === id ? [element.top] : []))
-  return end !== undefined && [{ level }, ...floors].some((floor) => Math.abs((heightOf(project, floor) ?? Infinity) - end) < SAME_FLOOR)
+  return end !== undefined && [{ level }, ...floorsOn(project, id)].some((floor) => Math.abs((heightOf(project, floor) ?? Infinity) - end) < SAME_FLOOR)
+}
+
+const keptFloors = new WeakMap<Project, Map<Id, Slab[]>>()
+
+/** The heights of the floors of a storey. Every stair is compared with them, so they are looked for once. */
+function floorsOn(project: Project, storey: Id): Height[] {
+  const floors = keptFloors.get(project) ?? groupBy(Object.values(project.elements).filter((element) => element.type === 'slab'), (slab) => slab.storey)
+  keptFloors.set(project, floors)
+  return (floors.get(storey) ?? []).map(({ top }) => top)
 }
 
 /** The railings that follow one of these stairs. */

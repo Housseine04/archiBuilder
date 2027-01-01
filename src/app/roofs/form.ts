@@ -1,4 +1,4 @@
-import type { Param, Point, Roof, RoofSide } from '../../core/types'
+import type { Param, Roof, RoofSide } from '../../core/types'
 import { sidesOf, type Side } from '../../edit/roofs'
 import { dot, gap } from '../../edit/plane'
 import { UNKNOWN, withSides } from './changes'
@@ -71,7 +71,7 @@ export function withForm(roof: Roof, form: Exclude<FormName, 'mixed'>, before: G
   const sides: Record<number, RoofSide> = Object.fromEntries(Object.entries(roof.sides ?? {}).filter(([side]) => Number(side) >= all.length))
   for (const side of all) {
     const { index } = side
-    const overhang = now.length > 0 ? roof.sides?.[index]?.overhang : again((given, one) => given.sides?.[one]?.overhang, index)
+    const { overhang } = (now.length > 0 ? roof : before).sides?.[index] ?? {}
     sides[index] = {
       ...(overhang && { overhang }),
       ...(form === 'half-hips' && !along.includes(side) && { gable: again((given, one) => given.sides?.[one]?.gable, index) ?? UNKNOWN }),
@@ -82,11 +82,18 @@ export function withForm(roof: Roof, form: Exclude<FormName, 'mixed'>, before: G
   return withSides({ ...roof, slopes }, sides)
 }
 
-/** What was given so far, with what the roof has now. */
-export const remembered = (before: Given, { slopes, sides = {} }: Given): Given => ({
-  slopes: { ...before.slopes, ...slopes },
-  sides: { ...before.sides, ...Object.fromEntries(Object.entries(sides).map(([side, own]) => [side, { ...before.sides?.[Number(side)], ...own }])) },
-})
+/** What was given so far, with what the roof has now. A flat roof has lost its overhangs: one that has slopes says which ones there are. */
+export function remembered(before: Given, { slopes, sides = {} }: Given): Given {
+  const isFlat = Object.keys(slopes).length === 0
+  const all = [...new Set([...Object.keys(before.sides ?? {}), ...Object.keys(sides)])].map(Number)
+  return {
+    slopes: { ...before.slopes, ...slopes },
+    sides: Object.fromEntries(all.map((side) => {
+      const { overhang, ...own } = before.sides?.[side] ?? {}
+      return [side, { ...own, ...(isFlat && overhang && { overhang }), ...sides[side] }]
+    })),
+  }
+}
 
 /** Each slope goes to the next side, with its half hip and its second slope. An overhang stays where it is. */
 export function turned(roof: Roof): Roof {
@@ -100,7 +107,3 @@ export function turned(roof: Roof): Roof {
     return [side, { ...(overhang && { overhang }), ...moving }]
   })))
 }
-
-/** The middle of a side and the way out of the roof, where its number stands. */
-export const outwards = ({ from, to, inwards }: Side): { middle: Point; out: Point } =>
-  ({ middle: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2], out: [-inwards[0], -inwards[1]] })

@@ -46,10 +46,11 @@ export function ValueField({ label, fields, rule, name = label, none, check }: V
     return give(given(number), rule === 'slope' ? slopeText(number, unit) : `${written(number, 'm')} m`)
   }
 
+  const others = global ? followers(project, 'globals', global.id).length : 0
   const note = [
     isPercent ? 'en %' : '',
     rule === 'slope' && own !== null ? `soit ${slopeText(own, isPercent ? 'deg' : 'percent')}` : '',
-    global ? `${global.name}, suivie par ${counted(followers(project, 'globals', global.id).length)}` : '',
+    global ? `${global.name}${others > 1 ? `, suivie par ${counted(others)}` : ''}` : '',
   ].filter(Boolean).join(', ')
   const other = !none ? null
     : shared.is === 'absent' ? <button type="button" className="link" onClick={() => void give(UNKNOWN, 'inconnu')}>Je ne sais pas</button>

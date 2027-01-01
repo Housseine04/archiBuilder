@@ -37,7 +37,7 @@ export function WellSides({ well, onChange, ...rest }: SidesProps & { well: Extr
 /** One edge of a ramp. */
 export const RampSide = ({ ramp, side, onChange, ...rest }: SidesProps & { ramp: Extract<Dig, { kind: 'ramp' }>; side: 'left' | 'right'; onChange(side: DigSide): string | null }) => (
   <section>
-    <h3>{side === 'left' ? 'Bord gauche, en montant vers l\'arrivée' : 'Bord droit'}</h3>
+    <h3>{side === 'left' ? "Bord gauche, du départ vers l'arrivée" : 'Bord droit'}</h3>
     <Hold id={ramp.id} sides={[ramp[side]]} onChange={(next) => onChange(next(ramp[side]))} {...rest} />
   </section>
 )

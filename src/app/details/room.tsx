@@ -4,6 +4,7 @@ import { common, setAll } from '../panels/common'
 import { useRefusal } from '../parts/refusal'
 import type { Detail } from './detail'
 import { pierce, togetherWith, unpierced } from './void-floor'
+import './details.css'
 
 const USES: ReadonlyArray<{ use: Room['use']; name: string; picture: React.ReactNode }> = [
   { use: 'interior', name: 'Intérieur', picture: <><path className="is-cut" d="M6 9h36v4H6zM6 35h36v4H6zM6 13h4v22H6zM38 13h4v22h-4z" /></> },

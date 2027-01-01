@@ -1,9 +1,12 @@
 import { useId } from 'react'
+import { metres } from '../../core/french'
 import type { Assembly, Layer, LayerRole } from '../../core/types'
 import { resolve } from '../../core/values'
+import { typeset } from '../number'
 import { useRefusal } from '../parts/refusal'
 import type { Detail } from './detail'
-import { figureText, Material } from './marks'
+import { Material } from './marks'
+import './details.css'
 
 const ROLES: ReadonlyArray<{ role: Exclude<LayerRole, 'unknown'>; name: string }> = [
   { role: 'structure', name: 'Structure' }, { role: 'insulation', name: 'Isolant' }, { role: 'cavity', name: "Lame d'air" }, { role: 'finish', name: 'Finition' },
@@ -25,8 +28,8 @@ function RoleField({ layer: { name }, thickness, onChoose }: { layer: Layer; thi
   const { tell, refusal } = useRefusal()
   return (
     <section className="layer-role">
-      <p className="incomplete" id={title}>À quoi sert la couche « {name} »{thickness !== undefined && `, de ${figureText(thickness)} m`} ?</p>
-      <div className="role-tiles" role="group" aria-labelledby={title}>
+      <p className="incomplete" id={title}>{typeset(`À quoi sert la couche « ${name} »${thickness === undefined ? '' : `, de ${metres(thickness)}`} ?`)}</p>
+      <div className="role-tiles is-roles" role="group" aria-labelledby={title}>
         {ROLES.map((one) => (
           <button key={one.role} type="button" onClick={() => tell(onChoose(one.role, one.name))}>
             <svg viewBox="0 0 48 30" aria-hidden="true"><Material role={one.role} x={15} y={1} width={18} height={28} /></svg>

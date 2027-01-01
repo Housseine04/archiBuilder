@@ -1,9 +1,11 @@
 import { quoted } from '../core/french'
-import type { Command, Field, Id, Point, Project, Sheet, WrittenDimension } from '../core/types'
+import { lengthName } from '../core/length-names'
+import type { Command, Field, Id, Point, Project, Sheet, Tie, WrittenDimension } from '../core/types'
 import { find, known } from '../core/values'
+import { betweenOn } from './between'
 import { fromStraight, inverse, seen, times } from './homography'
 import { notesOn } from './notes'
-import { followed, scaledBy } from './place'
+import { followed, scaledBy, toProject } from './place'
 import type { Size, Source, Spot } from './types'
 
 /** What the architect says about the sheets, as commands of the core. Every function gives one step to undo. */
@@ -12,8 +14,8 @@ export const sizeOf = ([width, height]: NonNullable<Sheet['size']>): Size => ({ 
 
 /** What a figure of the sheet says. */
 export type Meaning =
-  /** A length between two places, with the name of what it measures. */
-  | { kind: 'length'; label: string }
+  /** A length between two places, with the name of what it measures. `between`: what the architect said that it runs between, or null for nothing of the model. Without it, the app looks for it. */
+  | { kind: 'length'; label: string; between?: Tie | null }
   /** The sum of other dimensions. */
   | { kind: 'total'; parts: Id[] }
   /** The height from one level to another. */
@@ -34,16 +36,35 @@ export interface Figure {
   at: readonly [Spot] | readonly [Spot, Spot]
 }
 
+/** A place tapped on a sheet is missed by less than this, in pixels of the straight picture. */
+const MISSED = 6
+
+/** The ends of a figure stand on something, and the eye of the architect has put them there. */
+const FOUND = 0.9
+
+/** What a figure of a plan measures in the model, once its sheet lies on the building, with its name: « largeur de la fenêtre « F1 » ». The app found it, so it says how sure it is. */
+export function measuredBy(project: Project, { sheet: id, at }: Pick<Figure, 'sheet' | 'at'>): { between: Tie; name: string } | null {
+  const sheet = find(project.sheets, id)
+  if (sheet?.shows.kind !== 'plan' || !sheet.placed || !sheet.size || at.length < 2) return null
+  const [placed, size, precision] = [sheet.placed, sizeOf(sheet.size), MISSED * sheet.placed.metresPerPixel]
+  const found = betweenOn(project, sheet.shows.storey, [toProject(placed, size, at[0]), toProject(placed, size, at[1]!)], precision)
+  if (!found) return null
+  const { noun, rest } = lengthName(project, [found.from, found.to])
+  return { between: { ...found, seen: { status: 'proposed', origin: { kind: 'measured', sheet: id, precision }, certainty: FOUND } }, name: `${noun} ${rest}` }
+}
+
 /** Keeps a figure as it is written, even when it disagrees: the core then asks its questions. Gives the reason when it has no meaning yet. */
-export function recorded(project: Project, { id, sheet, value, text, at }: Figure, meaning: Meaning): Command[] | { refused: string } {
+export function recorded(project: Project, figure: Figure, meaning: Meaning): Command[] | { refused: string } {
+  const { id, sheet, value, text, at } = figure
+  const between = meaning.kind === 'length' && meaning.between !== undefined ? meaning.between : measuredBy(project, figure)?.between
   const dimension = (size: number, measures: WrittenDimension['measures']): Command[] =>
     [{ do: 'add', to: 'dimensions', entry: { id, sheet, value: size, at: [at[0], at[1] ?? at[0]], measures } }]
   const origin = { kind: 'written', sheet, at: at[0], text }
   switch (meaning.kind) {
     case 'length':
-      return dimension(value, { kind: 'length', label: meaning.label })
+      return dimension(value, { kind: 'length', label: meaning.label, ...(between && { between }) })
     case 'total':
-      return dimension(value, { kind: 'chain', parts: meaning.parts })
+      return dimension(value, { kind: 'chain', parts: meaning.parts, ...(between && { between }) })
     case 'levels':
       return dimension(value, { kind: 'levels', from: meaning.from, to: meaning.to })
     case 'area':

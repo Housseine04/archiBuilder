@@ -5,7 +5,7 @@ import { assemblyThickness, flatten, pointAt, pathLength, type WallShape } from 
 import { arrange, edgesOf, type Line } from '../plan/arrangement'
 import { outlineOf } from '../plan/body'
 import { shapesOf } from '../plan/joints'
-import { boxOf, contains, type Box, type Polygon } from '../plan/polygon'
+import { boxOf, contains, isInBox, type Box, type Polygon } from '../plan/polygon'
 import { polygonOf, roomShapes } from '../plan/rooms'
 import { passingOn } from '../plan/passing'
 import { elementsOf, storeyWalls, wallShapes, wallsOn, type StoreyWalls } from '../plan/walls'
@@ -147,6 +147,7 @@ function outdoorsOf(storey: StoreyWalls, outlines: Polygon[], terraces: Point[])
     const around = plan.faceAt(point)
     return !around || terraces.some((at) => contains(around, at))
   }
+  const walls = outlines.map((outline) => ({ outline, box: boxOf(outline.outer) }))
   return new Map(external.map((wall) => {
     const { offsets } = storey.bodies[storey.walls.indexOf(wall)]!
     const length = pathLength(wall.path)
@@ -154,7 +155,7 @@ function outdoorsOf(storey: StoreyWalls, outlines: Polygon[], terraces: Point[])
       const seen = SAMPLES.flatMap((t) => {
         const { at, direction: [dx, dy] } = pointAt(wall.path, length * t)
         const point: Point = [at[0] - dy * offset, at[1] + dx * offset]
-        return outlines.some((outline) => contains(outline, point)) ? [] : [isOutdoors(point)]
+        return walls.some(({ outline, box }) => isInBox(box, point) && contains(outline, point)) ? [] : [isOutdoors(point)]
       })
       return seen.filter(Boolean).length * 2 > seen.length
     }

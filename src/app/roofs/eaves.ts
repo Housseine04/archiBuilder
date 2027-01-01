@@ -30,7 +30,9 @@ export function eavesOf(layers: ReadonlyArray<{ role: LayerRole; thickness: numb
   const [along, down]: [Point, Point] = [[Math.cos(turn), -Math.sin(turn)], [Math.sin(turn), Math.cos(turn)]]
   const spot = (from: Point, a: number, d: number): Point => [from[0] + along[0] * a + down[0] * d, from[1] + along[1] * a + down[1] * d]
   // The top of the low edge: low enough for the slope to be seen going up.
-  const start: Point = [edge + 20, height - edge - 20 - (cut === 'plumb' ? DEPTH / Math.cos(turn) : DEPTH * Math.cos(turn))]
+  const top = height - edge - 20 - (cut === 'plumb' ? DEPTH / Math.cos(turn) : DEPTH * Math.cos(turn))
+  // A steep roof leaves the picture at its top: it stands in the middle.
+  const start: Point = [Math.max(edge + 20, (width - top / Math.tan(turn)) / 2 - 20), top]
   const far = Math.hypot(width, height) * 1.2
   const startAt = (depth: number) => (cut === 'plumb' ? depth * Math.tan(turn) * -1 : 0)
   let depth = 0

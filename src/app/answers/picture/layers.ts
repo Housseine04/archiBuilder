@@ -8,7 +8,7 @@ import { pathOf } from './frame'
 import { blank, type Dim, type Picture, type Size } from './types'
 
 /** The composition that a question is about, with the layer that it names. */
-export interface Layered {
+interface Layered {
   assembly: Id
   layer?: number
 }
@@ -48,7 +48,7 @@ export function layersPicture(before: Project, after: Project | null, { assembly
     else picture.lines += ring
     const text = now[i] === undefined ? '?' : decimal(now[i])
     if (i === shown || to - from > text.length * 8 + 8) picture.dims.push({ from: [from, low + PAPER.dim], to: [to, low + PAPER.dim], text, feet: [], isQuiet: i !== shown } satisfies Dim)
-    if (to - from > name.length * 6.6 + 8) picture.names.push({ at: [(from + to) / 2, (top + low) / 2 + 4], text: name, anchor: 'middle', tone: role === 'structure' && i !== shown ? 'light' : 'quiet' })
+    if (to - from > name.length * 6.6 + 8) picture.names.push({ at: [(from + to) / 2, (top + low) / 2 + 4], text: name, anchor: 'middle', tone: (i === shown ? changed !== -1 : role === 'structure') ? 'light' : 'quiet' })
   })
   return picture
 }

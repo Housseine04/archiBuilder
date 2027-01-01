@@ -44,4 +44,4 @@ const follow = (listener: () => void) => {
 }
 
 /** Kept on this device, for every roof. */
-export const useSlopeUnit = (): SlopeUnit => useSyncExternalStore(follow, kept)
+export const useSlopeUnit = (): SlopeUnit => useSyncExternalStore(follow, kept, kept)

@@ -14,6 +14,7 @@ import { Across, figureText, Upwards } from './marks'
 import { RemoveOne } from './removal'
 import { frameOf, SKETCH, type Frame } from './sketch'
 import { FOOTING_TILES } from './tiles'
+import './details.css'
 
 const HEIGHT = 190
 /** The dashes of an edge that was not seen whole go on past it as far as this, in the units of the picture. */
@@ -27,6 +28,7 @@ export function FootingDetails({ project, elements: footings, run }: Detail<Foot
   const isOne = footings.length === 1
   const { holes = [] } = footing
   const isPartial = common(footings, ({ extent }) => extent === 'unknown')?.value ?? null
+  const mark = (isOn: boolean) => run(isOn ? 'Contour à compléter' : 'Contour complet', setAll('elements', footings, ['extent'], isOn ? 'unknown' : null))
   const isSimple = holes.length === 0 && !isPartial && !form
   return (
     <section>
@@ -46,17 +48,17 @@ export function FootingDetails({ project, elements: footings, run }: Detail<Foot
         </Fold>
       )}
       {isOne && form && <HoleForm form={form} onChange={setForm} onCancel={() => setForm(null)} onAdd={(rectangle) => {
-        const reason = holeProblem(footing.outline, rectangle) ?? run('Vide dans la fondation', addHole(footing, rectangleIn(footing.outline, rectangle)))
+        const reason = holeProblem(footing, rectangle) ?? run('Vide dans la fondation', addHole(footing, rectangleIn(footing.outline, rectangle)))
         if (!reason) setForm(null)
         return reason
       }} />}
-      <Switch
-        label="Contour vu en partie seulement" isOn={isPartial}
-        onChange={(isOn) => tell(run(isOn ? 'Contour à compléter' : 'Contour complet', setAll('elements', footings, ['extent'], isOn ? 'unknown' : null)))}
-      />
+      {isPartial !== false && <Switch label="Contour vu en partie seulement" isOn={isPartial} onChange={(isOn) => tell(mark(isOn))} />}
       {isPartial && <p className="note is-quiet">Jusqu'où elle va reste une question. Complétez son contour sur le plan, puis éteignez ce réglage.</p>}
       {refusal}
-      {isOne && !form && <Extras extras={[{ name: holes.length > 0 ? 'Autre vide' : 'Vide', picture: FOOTING_TILES.hole, onAdd: () => setForm({}) }]} />}
+      <Extras extras={[
+        ...(isOne && !form ? [{ name: holes.length > 0 ? 'Autre vide' : 'Vide', picture: FOOTING_TILES.hole, onAdd: () => setForm({}) }] : []),
+        ...(isPartial === false ? [{ name: 'Contour vu en partie', picture: FOOTING_TILES.partial, onAdd: () => mark(true) }] : []),
+      ]} />
     </section>
   )
 }
@@ -84,7 +86,7 @@ function HoleForm({ form, onChange, onCancel, onAdd }: HoleFormProps) {
         <NumberField key={field} label={label} value={form[field] ?? null} unit="m" isPlain onChange={(value) => { onChange({ ...form, [field]: value }); return null }} />
       ))}
       {refusal}
-      <div className="button-pair">
+      <div className="button-pair is-folded">
         <button type="button" className="button" onClick={onCancel}>Annuler</button>
         <button type="button" className="button is-main" disabled={!isWhole(form)} onClick={() => isWhole(form) && tell(onAdd(form))}>Ajouter</button>
       </div>

@@ -24,4 +24,5 @@ export const STAIR_TILES = {
 
 export const FOOTING_TILES = {
   hole: <><path d="M7 11h34v26H7z" /><path className="is-new is-full" d="M19 19h11v10H19z" /></>,
+  partial: <><path d="M26 11H7v26h19" /><path className="is-new is-dashed" d="M26 11h16M26 37h16" /></>,
 }

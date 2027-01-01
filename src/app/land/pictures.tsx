@@ -5,14 +5,15 @@ import { boxOf } from '../../plan/polygon'
 /** The earth that the small cuts show, in metres: what stands in them is drawn at the same scale. */
 const DEPTH = 1.2
 const CUT = { width: 96, height: 56, ground: 12, scale: 30, foot: 62 }
+/** What stands for an unknown thickness or slope, dashed, in pixels. */
+const OPEN = { wall: 9, run: 30 }
 
 /** An upright cut through the side of a dig: the earth on the left, the bottom on the right. */
 export function HoldPicture({ hold, thickness, angle }: { hold: DigSide['hold']; thickness: number | null; angle: number | null }) {
   const { width, height, ground, scale, foot } = CUT
   const floor = ground + DEPTH * scale
-  // While its slope is unknown, a bank is a line without a figure: it leans, and nobody knows by how much.
-  const run = hold === 'slope' ? Math.min(foot, (DEPTH * scale) / Math.tan((((angle !== null && angle > 0 && angle < 90) ? angle : 50) * Math.PI) / 180)) : 0
-  const wall = hold === 'wall' ? Math.min(foot, (thickness ?? 0.3) * scale) : 0
+  const run = hold !== 'slope' ? 0 : angle === null ? OPEN.run : Math.min(foot, (DEPTH * scale) / Math.tan((angle * Math.PI) / 180))
+  const wall = hold !== 'wall' ? 0 : thickness === null ? OPEN.wall : Math.min(foot, thickness * scale)
   const isOpen = (hold === 'slope' && angle === null) || (hold === 'wall' && thickness === null)
   const top = foot - run
   return (

@@ -13,12 +13,12 @@ import { WAYS } from './constants'
 import { titleOf } from './facts'
 import { QuestionPicture } from './question-picture'
 import { pictureOf } from './picture'
-import type { Place } from './places'
+import { placeText, type Place } from './places'
 import { usePictureSize, type Room } from './use-size'
 import { useWays } from './use-ways'
 import { consequences, type Way } from './ways'
 
-export interface Reply {
+interface Reply {
   /** Gives the reason in French when it is refused, or null. */
   answer(way: Way): string | null
   /** Leaves everything as it is and closes the question. */
@@ -50,19 +50,23 @@ interface AskingProps {
 export function Asking({ project, question, place, left, last, room, reply, onBeside, onList, onShow, onSheet, onDraw, children }: AskingProps) {
   const cards = useMemo(() => cardsOf(question), [question])
   const canType = takesFigure(question)
-  const [picked, setPicked] = useState<number | null>(null)
+  const [picked, setPicked] = useState<Card | null>(null)
   const [typed, setTyped] = useState<string | null>(canType && cards.length === 0 ? '' : null)
   const [index, setIndex] = useState<number | null>(null)
   const { tell, refusal } = useRefusal()
   const { ref, size } = usePictureSize(room)
   const title = useRef<HTMLHeadingElement>(null)
+  const keys = useRef<HTMLDivElement>(null)
   useEffect(() => { if (typed === null) title.current?.focus({ preventScroll: true }) }, [])
+  // The whole keypad comes up when it is asked for.
+  const isTyping = typed !== null
+  useEffect(() => { if (isTyping && cards.length > 0) keys.current?.scrollIntoView({ block: 'nearest' }) }, [isTyping])
 
   const unit = question.unit ?? 'm'
   const figure = typed === null ? null : read(typed)
   const large = figure === null ? null : tooLarge(figure, unit)
-  const value = large ? null : typed === null ? picked : figure
-  const ways = useWays(project, question, value, typed !== null)
+  const value = large ? null : typed === null ? picked?.value ?? null : figure
+  const ways = useWays(project, question, value, typed !== null)?.filter(({ said }) => picked === null || said.head === picked.head) ?? null
   const way = ways?.length === 1 ? ways[0]! : index === null ? null : ways?.[index] ?? null
   const after = way && way.problem === undefined ? way.after : null
   const shown = way ? value : null
@@ -73,10 +77,11 @@ export function Asking({ project, question, place, left, last, room, reply, onBe
   // Of two values, the one that the model already shows needs no explanation.
   const does = way && way.said.does !== '' && !(ways!.length > 1) ? capital(way.said.does) : ''
   const also = way && way.problem === undefined ? consequences(project, question, way) : []
+  const says = saysOf(question, cards)
   const isKept = question.kind === 'area' || question.kind === 'drawing'
   const canKeep = question.kind === 'contradiction' && !cards.some(({ isShown }) => isShown) && !isKept
 
-  function look(next: number | null, text: string | null) {
+  function look(next: Card | null, text: string | null) {
     setPicked(next)
     setTyped(text)
     setIndex(null)
@@ -89,34 +94,45 @@ export function Asking({ project, question, place, left, last, room, reply, onBe
     else if (way && way.problem === undefined) tell(reply.answer(way))
   }
 
+  const form = useRef<HTMLFormElement>(null)
+  const submit = () => form.current?.requestSubmit()
+
+  /** With a mouse, the figure that was just touched keeps the keyboard: Enter accepts all the same. */
+  function enter(event: React.KeyboardEvent) {
+    if (event.key !== 'Enter' || typed === '') return
+    event.preventDefault()
+    event.stopPropagation()
+    submit()
+  }
+
   return (
-    <form className="answers-asking" onSubmit={accept}>
+    <form ref={form} className="answers-asking" onSubmit={accept}>
       <div className="answers-top">
         {onList && <button type="button" className="icon-button" aria-label="Toutes les questions" onClick={onList}><Icon name="back" /></button>}
-        <button type="button" className="answers-place" aria-label={`Montrer : ${[place.title, place.name].filter(Boolean).join(', ')}`} onClick={onShow}>
-          <span><span>{place.title}{place.name && ` · ${place.name}`}</span><small>{left.here}</small></span><Icon name="target" />
+        <button type="button" className="answers-place" aria-label={`Montrer : ${placeText(place)}`} onClick={onShow}>
+          <span><span>{typeset(placeText(place))}</span><small>{left.here}</small></span><Icon name="target" />
         </button>
         <span className="answers-left">{left.all}</span>
       </div>
 
       <div className="answers-body">
         <h3 ref={title} className="answers-title" tabIndex={-1}>{typeset(titleOf(project, question))}</h3>
-        <p className="answers-says">{typeset(saysOf(question, cards))}</p>
-        <div ref={ref} className="answers-drawing" style={{ minHeight: size?.height }}>{picture && <QuestionPicture picture={picture} />}</div>
+        {says && <p className="answers-says">{typeset(says)}</p>}
+        <div ref={ref} className="answers-drawing" style={{ minHeight: size ? 0 : room.picture }}>{picture && <QuestionPicture picture={picture} />}</div>
 
         {question.kind === 'area' && <AreaTable candidates={question.candidates} />}
         {question.kind === 'drawing' && onDraw && <button type="button" className="button answers-wide" onClick={onDraw}>Dessiner le contour</button>}
         {!isKept && cards.length > 0 && (
           <div className={`answers-cards${cards.some(({ from }) => from !== '') ? '' : ' is-plain'}`} role="radiogroup" aria-label="Valeurs trouvées">
             {cards.map((card) => (
-              <label key={card.value} className="answers-card">
-                <input type="radio" name="value" checked={typed === null && picked === card.value} onChange={() => look(card.value, null)} />
+              <label key={card.head} className="answers-card">
+                <input type="radio" name="value" checked={typed === null && picked?.head === card.head} onChange={() => look(card, null)} />
                 <strong>{typeset(card.head)}</strong>
-                {card.from && <span>{typeset(capital(card.from))}</span>}
+                {card.from && !(card.isShown && card.from.includes('maquette')) && <span>{typeset(capital(card.from))}</span>}
                 {card.isShown && <em>Dans la maquette</em>}
               </label>
             ))}
-            {cards.length === 2 && question.difference !== undefined && <span className="answers-gap">{gapText(question.difference, question.unit)}</span>}
+            {cards.length === 2 && question.difference !== undefined && <span className="answers-gap">{typeset(`écart ${gapText(question.difference, question.unit)}`)}</span>}
           </div>
         )}
         <div className="answers-links">
@@ -126,12 +142,12 @@ export function Asking({ project, question, place, left, last, room, reply, onBe
           ))}
         </div>
         {typed !== null && (
-          <>
+          <div ref={keys} onKeyDownCapture={enter}>
             {last !== null && typed === '' && (
               <button type="button" className="answers-again" onClick={() => look(null, written(last, unit))}><strong>{written(last, unit)}{unit === 'm' && ' '}{UNIT[unit]}</strong> votre dernière réponse</button>
             )}
-            <Keypad label="Votre valeur" unit={UNIT[unit]} text={typed} isSigned onChange={(text) => look(null, text)} onEnter={() => title.current?.closest('form')?.requestSubmit()} />
-          </>
+            <Keypad label="Votre valeur" unit={UNIT[unit]} text={typed} isSigned onChange={(text) => look(null, text)} onEnter={submit} />
+          </div>
         )}
 
         {ways && ways.length > 1 && <Ways ways={ways} index={index} size={size} project={project} question={question} value={value!} onPick={(next) => { setIndex(next); tell(null) }} />}
@@ -142,7 +158,6 @@ export function Asking({ project, question, place, left, last, room, reply, onBe
             <div className="answers-effect">{does && <p>{typeset(does)}.</p>}{also.map((text) => <p key={text} className="is-also">{typeset(text)}</p>)}</div>
           )}
         </div>
-        {canKeep && <button type="button" className="link" onClick={() => tell(reply.keep())}>Laisser tel quel</button>}
         {refusal}
       </div>
 
@@ -165,10 +180,13 @@ const sheetsOf = (cards: readonly Card[]) => [...new Set(cards.flatMap(({ sheets
 
 /** What the title and the cards do not say. */
 function saysOf(question: Question, cards: readonly Card[]): string {
-  const { id, text, difference, unit } = question
+  const { id, kind, text, difference, unit, setting, concerns: [first] } = question
+  if (kind === 'area') return 'La feuille et la maquette ne donnent pas les mêmes surfaces. Ce sont les murs qui décident.'
+  // A height says from where it counts. Of other sizes, the name and the picture say all.
+  if (kind === 'missing' && cards.length === 0 && first?.in !== 'levels' && (!setting || setting[1] === 'digs')) return ''
   if (cards.length < 2 || !takesFigure(question) || id.startsWith('chain:')) return text.replace(/ \(\d+ sur \d+\)$/, '')
-  const count = cards.length === 2 ? 'Deux valeurs' : `${cards.length} valeurs`
-  return `${count}${difference === undefined ? '' : `, ${gapText(difference, unit)} d'écart`}. Laquelle retenir ?`
+  if (cards.length === 2) return 'Deux valeurs trouvées. Laquelle retenir ?'
+  return `${cards.length} valeurs trouvées${difference === undefined ? '' : `, jusqu'à ${gapText(difference, unit)} d'écart`}. Laquelle retenir ?`
 }
 
 function acceptText({ kind }: Question, way: Way | null, ways: Way[] | null, isLooked: boolean, isTyped: boolean): string {
@@ -176,7 +194,7 @@ function acceptText({ kind }: Question, way: Way | null, ways: Way[] | null, isL
   if (kind === 'drawing') return 'Garder ce contour'
   if (way && way.problem === undefined) return /^\D/.test(way.said.head) && !way.said.head.startsWith('−') ? way.said.head : `Retenir ${way.said.head}`
   if (ways && ways.length > 1) return 'Choisissez ce qui bouge'
-  return isLooked ? 'Retenir' : isTyped ? 'Tapez une valeur' : 'Choisissez une valeur'
+  return isLooked ? 'Retenir' : isTyped ? 'Tapez une valeur' : kind === 'choice' ? 'Choisissez une réponse' : 'Choisissez une valeur'
 }
 
 interface WaysProps {

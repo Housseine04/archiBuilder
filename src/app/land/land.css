@@ -1,0 +1,110 @@
+/* The ground outside: its panel, its small pictures, and the plan on which it is drawn */
+
+.land, .land-screen { --incomplete: #c2410c; --earth: #efe9df; --brown: #96733f; }
+
+/* The small section */
+
+.land-section { display: block; width: 100%; margin-bottom: 12px; border: 1px solid var(--rule); background: var(--sheet); }
+/* What a value changes stays in sight while it is typed. */
+@media (min-height: 700px) and (min-width: 761px) {
+  .land-section { position: sticky; z-index: 1; top: 0; box-shadow: 0 -20px var(--paper); }
+  .land-parts li > button { scroll-margin-top: 230px; }
+}
+.land-section path { fill: none; stroke-linejoin: round; }
+.land-section .is-earth { fill: var(--earth); fill-rule: evenodd; }
+.land-section .is-before { stroke: var(--brown); stroke-width: 1; stroke-dasharray: 4 3; }
+.land-section .is-zero { stroke: var(--quiet); stroke-width: .8; stroke-dasharray: 9 3 1.5 3; }
+.land-section .is-cut { fill: #4b4c48; stroke: #4b4c48; stroke-width: .5; }
+.land-section .is-wall { fill: #8d8b83; stroke: var(--ink); stroke-width: .8; }
+.land-section .is-ground { stroke: var(--ink); stroke-width: 2; }
+.land-section .is-ground.is-extended { stroke-width: 1.2; }
+.land-section .is-dug { stroke: var(--accent); stroke-width: 3; }
+.land-section text { font-size: 12px; fill: var(--ink); paint-order: stroke; stroke: var(--earth); stroke-width: 3; stroke-linejoin: round; }
+.land-section .is-zero-name { fill: var(--quiet); stroke: none; }
+.land-section .is-height text { text-anchor: middle; font-weight: 500; }
+.land-section .is-height path { fill: var(--ink); }
+.land-section .is-unknown path { stroke: var(--incomplete); stroke-width: 1.5; stroke-linecap: round; }
+.land-section .is-unknown text { text-anchor: middle; font-weight: 500; fill: var(--incomplete); stroke: none; }
+
+/* Values */
+
+.land .number small { hyphens: manual; }
+.land > .number:first-of-type { border-top: 1px solid var(--rule); }
+.land-asked { margin: 8px 0; padding: 4px 0 0 12px; }
+.land-asked .link { padding: 8px 0; }
+.land-later { padding: 6px 0; }
+.land-more { padding-top: 12px; }
+.land-more .button, .land-draw { display: block; width: 100%; margin-top: 4px; }
+.land-draw { margin-bottom: 12px; }
+.land-from { padding-top: 12px; }
+.land-height .field { border-bottom: 1px solid var(--rule); }
+.land-height .number { border-bottom: 0; }
+.land-height .field select { width: 190px; }
+
+.land-parts { border-top: 1px solid var(--rule); }
+.land-parts li { border-bottom: 1px solid var(--rule); }
+.land-parts li > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 0; }
+.land-parts li > button > :nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
+.land-parts li > button .icon { color: var(--quiet); }
+.land-parts .is-open > button { font-weight: 500; color: var(--accent); }
+.land-parts .is-open > button .icon { color: var(--accent); }
+.land-parts .figure b { padding-left: 6px; color: var(--incomplete); font-weight: 600; }
+.land-part { padding: 0 0 6px 14px; margin-bottom: 8px; box-shadow: inset 2px 0 var(--accent); }
+.land-part .number, .land-part .field { border-bottom-color: var(--rule); }
+.land-part h3 { padding-top: 20px; }
+.land .text-field .field input { width: 190px; flex: 0 1 auto; min-width: 0; }
+.land .link.is-removing { color: var(--refused); }
+
+/* What holds the earth */
+
+.land-holds { display: grid; grid-template-columns: repeat(3, 1fr); margin: 4px 0; border: 1px solid var(--rule); background: var(--sheet); }
+.land-holds button { display: grid; justify-items: center; gap: 4px; padding: 8px 4px; font-size: 13px; text-align: center; }
+.land-holds button + button { border-left: 1px solid var(--rule); }
+.land-holds button[aria-pressed='true'] { color: var(--accent); background: var(--accent-wash); box-shadow: inset 0 0 0 2px var(--accent); font-weight: 500; }
+.land-holds svg { display: block; width: 100%; max-width: 96px; height: auto; }
+.land-holds path { fill: none; }
+.land-holds .is-earth { fill: #e5dccb; }
+.land-holds .is-ground { stroke: var(--ink); stroke-width: 1.5; }
+.land-holds .is-wall { fill: #8d8b83; stroke: var(--ink); stroke-width: 1; }
+.land-holds .is-open .is-side { stroke-dasharray: 3 3; }
+.land-holds .is-open .is-wall { fill: none; stroke-dasharray: 3 3; }
+
+.land-well { display: block; width: 100%; border: 1px solid var(--rule); background: var(--sheet); }
+.land-well path { fill: none; }
+.land-well .is-bottom { fill: #f4f1e9; }
+.land-well g { cursor: pointer; outline: none; }
+.land-well .is-touch { stroke: transparent; pointer-events: stroke; }
+.land-well .is-wall { stroke: #6f6e67; stroke-width: 7; }
+.land-well .is-slope { stroke: var(--brown); stroke-width: 7; stroke-dasharray: 1.5 4; }
+.land-well .is-nothing { stroke: var(--ink); stroke-width: 1; }
+.land-well g[aria-pressed='true'] path:last-child { stroke: var(--accent); stroke-width: 9; }
+.land-well g:focus-visible .is-touch { stroke: var(--accent-wash); }
+
+/* The plan, with its values beside it */
+
+.land-screen { position: absolute; z-index: 3; inset: 0; display: grid; grid-template: 'head head' auto 'plan side' minmax(0, 1fr) / minmax(0, 1fr) var(--panel); background: var(--paper); }
+.land-head { grid-area: head; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 0 calc(12px + var(--right)) 0 calc(20px + var(--left)); border-bottom: 1px solid var(--rule); }
+.land-screen > .draft { grid-area: plan; min-width: 0; min-height: 0; height: auto; }
+.land-side { grid-area: side; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 16px calc(20px + var(--right)) calc(28px + var(--bottom)) 20px; border-left: 1px solid var(--rule); }
+.land-toggle { gap: 0; padding: 0 12px; }
+.land-toggle small { padding-right: 8px; }
+.land-toggle.is-open small { color: var(--incomplete); }
+.draft-slot.land-storey { margin-left: auto; padding: 0; border-left: 1px solid var(--rule); }
+.land-storey small { position: absolute; top: 9px; left: 14px; pointer-events: none; }
+/* All of it opens the list, not only the name. */
+.draft-slot.land-storey select { max-width: 240px; height: 56px; padding: 20px 36px 0 14px; }
+.land-screen .draft-dock .draft-slot.is-asked > span { color: var(--incomplete); }
+
+@media (max-width: 1100px) {
+  .land-screen { grid-template-columns: minmax(0, 1fr) 328px; }
+}
+
+/* A phone: the values under the plan */
+
+@media (max-width: 760px) {
+  .land-screen { grid-template: 'head' auto 'plan' minmax(0, 1fr) 'side' 38dvh / minmax(0, 1fr); }
+  .land-side { border-left: 0; border-top: 1px solid var(--rule); }
+  .land-toggle small { display: none; }
+  /* The figures take the place of the values, so that the plan stays in sight. */
+  .land-screen .draft-pad.is-right { left: 0; bottom: -38dvh; width: 100%; border-width: 1px 0 0; padding-bottom: var(--bottom); }
+}

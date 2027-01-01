@@ -14,10 +14,11 @@ export interface Card {
   sheets: string[]
 }
 
-/** Each value once, whatever the number of ways to build it. */
+/** Each value once, whatever the number of ways to build it. To follow a row of figures and to leave it have the same total. */
 export function cardsOf({ candidates }: Question): Card[] {
-  return [...groupBy(candidates, ({ value }) => value)].map(([value, same]) => {
-    const { head, from, does } = partsOf(same[0]!.label)
+  return [...groupBy(candidates, ({ label }) => partsOf(label).head).values()].map((same) => {
+    const [{ value, label }] = same as [Question['candidates'][number]]
+    const { head, from, does } = partsOf(label)
     const sheets = same.flatMap(({ origin }) => ('sheet' in origin ? [origin.sheet] : []))
     return { value, head, from, isShown: does === STAYS, sheets: [...new Set(sheets)] }
   })

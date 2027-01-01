@@ -20,7 +20,7 @@ export interface Arranged {
 const ONLY_AREAS = new Set<unknown>(['headroom', 'roomStep', 'stairsInRooms'])
 
 /** Whether something cannot be drawn or shown in 3D before the answer. Where figures disagree, one of them is shown meanwhile. */
-export const isBlocking = ({ kind, setting }: Question) => kind === 'missing' && !ONLY_AREAS.has(setting?.[0])
+const isBlocking = ({ kind, setting }: Question) => kind === 'missing' && !ONLY_AREAS.has(setting?.[0])
 
 export const partOf = (question: Question): Part => (question.isLater ? 'later' : isBlocking(question) ? 'blocking' : 'open')
 

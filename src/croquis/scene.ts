@@ -1,7 +1,7 @@
 import type { Id, Point } from '../core/types'
 import type { Front } from '../draw/faces'
 import type { Seen as Side } from '../draw/outline'
-import { sightOf } from '../draw/sight'
+import { sightOf, type Line3 } from '../draw/sight'
 import type { Shape } from '../shapes/types'
 import { bodySeen, fromAfar, type Eye, type Place, type Volume } from './eye'
 import type { Floor } from './land'
@@ -99,7 +99,7 @@ export function sceneOf(volumes: readonly Volume[], floor: Floor = { volumes: []
   }
 
   function look(eye: Eye, shown: readonly Volume[], from?: number) {
-    const sight = sightOf(shown.flatMap((volume) => bodySeen(eye, volume) ?? []), { fronts: [], edges: [] }, from)
+    const sight = sightOf(shown.flatMap((volume) => bodySeen(eye, volume) ?? []), { fronts: [], edges: floor.volumes.flatMap((volume) => sidesSeen(eye, volume)) }, from)
     const known = new Map<Front, Plane>()
     const planeAt = (side: Side | null) => {
       if (!side) return null
@@ -144,7 +144,8 @@ export function sceneOf(volumes: readonly Volume[], floor: Floor = { volumes: []
         }
         // The parts of a window are too thin for the pen.
         if (a?.type === 'opening' && b?.type === 'opening' && step < STEP) return []
-        const weight = step > OUTLINE ? 'profile' : step > STEP || meetsGround ? 'edge' : 'fold'
+        // Through the slit between two leaves one sees far into the building.
+        const weight = owner.role === 'leaf' ? 'fold' : step > OUTLINE ? 'profile' : step > STEP || meetsGround ? 'edge' : 'fold'
         return [{ points: [from, to], weight, owner }]
       })
       return {
@@ -175,6 +176,16 @@ export function sceneOf(volumes: readonly Volume[], floor: Floor = { volumes: []
       }
     },
   }
+}
+
+/** The sides of every triangle of the land: where it bends too little for an edge, one part of it ends and another begins all the same. */
+function sidesSeen({ see }: Eye, { positions, indices }: Volume): Line3[] {
+  const at = (i: number) => see([positions[3 * i]!, positions[3 * i + 1]!, positions[3 * i + 2]!])
+  return Array.from(indices).flatMap((from, i): Line3[] => {
+    const to = indices[i % 3 === 2 ? i - 2 : i + 1]!
+    const [a, b] = from < to ? [at(from), at(to)] : []
+    return a && b ? [[a, b]] : []
+  })
 }
 
 const minus = (a: Place, b: Place): Place => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]

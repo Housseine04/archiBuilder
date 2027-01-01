@@ -86,10 +86,11 @@ export const hipped = (...more: Command[]): Project => after(emptyProject('hippe
   ...more,
 ])
 
-const facade = { south: [6.2, 0], north: [6.2, 8] } satisfies Record<string, Point>
+/** Where the two halves meet on the outer walls. */
+const facade = { south: [5.9, 0], north: [5.9, 8] } satisfies Record<string, Point>
 
 /**
- * Two halves of 6.20 and 5.80 m by 8 m inside walls of 0.30 m, half a storey apart. West: 0.00 and +2.80 under a flat roof at +5.60. East: a garage at
+ * Two halves of 6.20 and 6.40 m by 8.60 m, walls included, half a storey apart. West: 0.00 and +2.80 under a flat roof at +5.60. East: a garage at
  * −1.40, then +1.40 under a flat roof at +4.20. Each flight climbs 1.40 m in 8 risers, and a duct stands beside them.
  */
 export const halfLevels = (...more: Command[]): Project => after(emptyProject('halves', 'Maison à demi-niveaux'), [

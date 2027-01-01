@@ -3,9 +3,19 @@ import { groupBy } from '../core/values'
 import { cut, sortByAngle, startOf, type Net } from '../plan/arrangement'
 import { boxOf, contains, signedArea, tidy, type Box, type Polygon } from '../plan/polygon'
 
-/** Joining the points that are the same can make two lines cross again. They are cut once more, seen a little smaller, so that it ends. */
+/** A side that is moved less than this by the points that are joined stays straight. They are joined from 1e-7 apart. */
+const STRAIGHT = 2e-9
+/** Lines with a side that is moved are cut again. Where points keep each other from being joined, it ends once all is seen a little smaller. */
 const SMALLER = 0.75
-const ROUNDS = 10
+const PATIENCE = 4
+const ROUNDS = 40
+
+/** A side of some rings. */
+interface Side {
+  from: Point
+  to: Point
+  rings: number[]
+}
 
 /** What lies between lines. Edge e can be followed in two ways, 2e and 2e + 1, each with a place on its left. */
 interface Place {
@@ -83,29 +93,35 @@ export function within(sets: readonly (readonly Polygon[])[], isSo: (counts: rea
 /** Without the points that say nothing. What is left of the thinnest slivers is a line. */
 const clean = (limits: readonly { ring: Point[] }[]): Point[][] => limits.map(({ ring }) => tidy(ring)).filter((ring) => ring.length > 2)
 
-/**
- * Cuts the plane along closed lines. `groups` are the places that hang together: the one around them first, and the
- * largest group first.
- */
+/** Cuts the plane along closed lines. `groups` are the places that hang together: the one around them first, and the largest group first. */
 function mapOf(rings: readonly Point[][]): Places & { net: Net; groups: number[][] } {
-  let net = cut(rings.map((points, owner) => ({ points, closed: true, owner })))
-  for (let round = 1, size = 1; ; round++, size *= SMALLER) {
-    sortByAngle(net)
-    const { places, onLeft } = placesOf(net)
-    const groups = groupsOf(places, onLeft)
-    const corners = net.around.filter((ways) => ways.length > 0).length
-    // True as long as lines only meet at their ends.
-    const isFlat = corners - net.from.length + places.length === 2 * groups.length
-    if (isFlat || round === ROUNDS) return { net: { ...net, xs: net.xs.map((x) => x / size), ys: net.ys.map((y) => y / size) }, places, onLeft, groups }
-    const at = net.xs.map((x, corner): Point => [x * SMALLER, net.ys[corner]! * SMALLER])
-    const { from, to, owners } = net
-    // The corners go first, each alone. Lines that share one still share it, whatever it is joined to.
-    net = cut([
-      ...at.map((corner) => ({ points: [corner], closed: false })),
-      ...owners.flatMap((list, e) => list.map((owner) => ({ points: [at[from[e]!]!, at[to[e]!]!], closed: false, owner }))),
+  let sides = rings.flatMap((ring, i) => ring.map((from, k): Side => ({ from, to: ring[k + 1] ?? ring[0]!, rings: [i] })))
+  for (let round = 1, size = 1; ; round++) {
+    // The corners go first, each alone. Sides that share one still share it, whatever it is joined to.
+    const net = cut([
+      ...sides.flatMap(({ from, to }) => [{ points: [from], closed: false }, { points: [to], closed: false }]),
+      ...sides.map(({ from, to }, owner) => ({ points: [from, to], closed: false, owner })),
     ])
+    const ringsAlong = net.owners.map((along) => along.flatMap((side) => sides[side]!.rings))
+    if (round === ROUNDS || !isBent(net, sides)) {
+      sortByAngle(net)
+      const { places, onLeft } = placesOf(net)
+      return { net: { ...net, xs: net.xs.map((x) => x / size), ys: net.ys.map((y) => y / size), owners: ringsAlong }, places, onLeft, groups: groupsOf(places, onLeft) }
+    }
+    const smaller = round % PATIENCE === 0 ? SMALLER : 1
+    size *= smaller
+    const at = (corner: number): Point => [net.xs[corner]! * smaller, net.ys[corner]! * smaller]
+    sides = ringsAlong.map((rings, e) => ({ from: at(net.from[e]!), to: at(net.to[e]!), rings }))
   }
 }
+
+/** Whether joining points that are nearly the same moved a side, which can then cross another one. */
+const isBent = ({ xs, ys, from, to, owners }: Net, sides: readonly Side[]): boolean => owners.some((along, e) => along.some((side) => {
+  const { from: [x, y], to: [u, v] } = sides[side]!
+  const [dx, dy] = [u - x, v - y]
+  const reach = STRAIGHT * Math.hypot(dx, dy)
+  return [from[e]!, to[e]!].some((corner) => Math.abs(dx * (ys[corner]! - y) - dy * (xs[corner]! - x)) > reach)
+}))
 
 /** Follows the edges that count, with a place on the left. */
 function placesOf(net: Net, counts: (edge: number) => boolean = () => true): Places {

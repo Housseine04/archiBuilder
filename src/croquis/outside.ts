@@ -1,5 +1,5 @@
 import { flatten } from '../core/path'
-import type { Id, Point, Project } from '../core/types'
+import type { Id, Point, Project, Wall } from '../core/types'
 import { heightOf } from '../core/values'
 import { pathLength, pointAt } from '../plan'
 import { contains } from '../plan/polygon'
@@ -25,10 +25,34 @@ export function closedRooms(project: Project, storeys: readonly FloorOf[]): Clos
   return ([x, y, z]) => spaces.some(({ level, ceiling, rooms }) => z >= level && z < ceiling && rooms.some((room) => contains(room, [x, y])))
 }
 
-/** Places along a wall where both its sides are looked at. */
+/** Places along a wall where both its sides are looked at, and how far from its faces in metres. */
 const BESIDE = [0.1, 0.5, 0.9]
+const ASIDE = 0.05
 /** How far above a floor one looks at what is beside a wall, in metres. */
 const LOOKED = { own: 0.05, other: 1 }
+
+/** Places just outside both faces of a wall. */
+function besideWall({ path }: Wall, offsets: readonly number[]): { left: Point[]; right: Point[] } {
+  const length = pathLength(path)
+  const places = (aside: number) => BESIDE.map((t): Point => {
+    const { at: [x, y], direction: [dx, dy] } = pointAt(path, length * t)
+    return [x - dy * aside, y + dx * aside]
+  })
+  return { left: places(offsets[0]! + ASIDE), right: places(offsets.at(-1)! - ASIDE) }
+}
+
+/** The side of each outer wall of a storey that looks out. The walls of one part of a split level close nothing by themselves: its rooms say it. */
+function outerSides(project: Project, { storey, level }: FloorOf, isClosed: Closed): Map<Id, 'left' | 'right'> {
+  const placed = placedWalls(project, storey.id)
+  return new Map([...outdoorSides(project, storey.id)].flatMap(([id, { left, right }]): [Id, 'left' | 'right'][] => {
+    if (left !== right) return [[id, left ? 'left' : 'right']]
+    const [wall, own] = [project.elements[id], placed.get(id)]
+    if (!left || !own?.shape.ok || wall?.type !== 'wall') return []
+    const beside = besideWall(wall, own.offsets)
+    const [inLeft, inRight] = [beside.left, beside.right].map((places) => places.filter(([x, y]) => isClosed([x, y, level + LOOKED.own])).length * 2 > places.length)
+    return inLeft === inRight ? [] : [[id, inLeft ? 'right' : 'left']]
+  }))
+}
 
 /** Walls between two rooms, what is in them, and stairs in a closed room. Glass is drawn dark, so nobody sees them from outside. */
 export function indoors(project: Project, storeys: readonly FloorOf[], isClosed: Closed): Set<Id> {
@@ -37,11 +61,8 @@ export function indoors(project: Project, storeys: readonly FloorOf[], isClosed:
     for (const [id, { shape, offsets }] of placedWalls(project, storey.id)) {
       const wall = project.elements[id]
       if (!shape.ok || wall?.type !== 'wall') continue
-      const [base, top, length] = [heightOf(project, wall.base), heightOf(project, wall.top), pathLength(wall.path)]
-      const beside = BESIDE.flatMap((t) => [offsets[0]! + 0.05, offsets.at(-1)! - 0.05].map((aside): Point => {
-        const { at: [x, y], direction: [dx, dy] } = pointAt(wall.path, length * t)
-        return [x - dy * aside, y + dx * aside]
-      }))
+      const [base, top] = [heightOf(project, wall.base), heightOf(project, wall.top)]
+      const beside = Object.values(besideWall(wall, offsets)).flat()
       const through = storeys.map((one) => one.level + LOOKED.other).filter((z) => base !== undefined && top !== undefined && z > level + LOOKED.other && z > base && z < top)
       if ([level + LOOKED.own, ...through].every((z) => beside.every(([x, y]) => isClosed([x, y, z])))) within.add(id)
     }
@@ -55,17 +76,18 @@ export function indoors(project: Project, storeys: readonly FloorOf[], isClosed:
 const INSIDE = 0.5
 const OUTSIDE = 0.1
 
-export function baysOf(project: Project, { storey, rooms }: FloorOf, isClosed: Closed): Bay[] {
-  const [placed, outdoors] = [placedWalls(project, storey.id), outdoorSides(project, storey.id)]
+export function baysOf(project: Project, floor: FloorOf, isClosed: Closed): Bay[] {
+  const { storey, rooms } = floor
+  const [placed, outdoors] = [placedWalls(project, storey.id), outerSides(project, floor, isClosed)]
   return elementsOf(project, storey.id, 'wall').flatMap((wall) => {
-    const [own, sides, base] = [placed.get(wall.id), outdoors.get(wall.id), heightOf(project, wall.base)]
-    if (!own?.shape.ok || !sides || base === undefined || sides.left === sides.right) return []
-    const face = sides.left ? own.offsets[0]! : own.offsets.at(-1)!
+    const [own, side, base] = [placed.get(wall.id), outdoors.get(wall.id), heightOf(project, wall.base)]
+    if (!own?.shape.ok || !side || base === undefined) return []
+    const face = side === 'left' ? own.offsets[0]! : own.offsets.at(-1)!
     return own.shape.openings.flatMap(({ id, from, to, sill, head, polygon }): Bay[] => {
       const opening = project.elements[id]
       if (opening?.type !== 'opening' || opening.kind === 'void') return []
       const { at: [x, y], direction: [dx, dy] } = pointAt(wall.path, (from + to) / 2)
-      const out: Point = sides.left ? [-dy, dx] : [dy, -dx]
+      const out: Point = side === 'left' ? [-dy, dx] : [dy, -dx]
       const at: Place = [x - dy * face, y + dx * face, base + (sill + head) / 2]
       if (isClosed([at[0] + out[0] * OUTSIDE, at[1] + out[1] * OUTSIDE, at[2]])) return []
       const depth = Math.abs(own.offsets[0]! - own.offsets.at(-1)!) + INSIDE
@@ -95,19 +117,19 @@ export function sidesOf(project: Project, storeys: readonly FloorOf[], bays: rea
     return made
   }
   const roofs = roofsOver(project)
-  for (const { storey } of storeys) {
-    const [placed, outdoors] = [placedWalls(project, storey.id), outdoorSides(project, storey.id)]
-    for (const wall of elementsOf(project, storey.id, 'wall')) {
-      const [faces, base, top] = [outdoors.get(wall.id), heightOf(project, wall.base), heightOf(project, wall.top)]
-      if (!faces || faces.left === faces.right || base === undefined || top === undefined) continue
+  for (const floor of storeys) {
+    const [placed, outdoors] = [placedWalls(project, floor.storey.id), outerSides(project, floor, isClosed)]
+    for (const wall of elementsOf(project, floor.storey.id, 'wall')) {
+      const [side, base, top] = [outdoors.get(wall.id), heightOf(project, wall.base), heightOf(project, wall.top)]
+      if (!side || base === undefined || top === undefined) continue
       const offsets = placed.get(wall.id)?.offsets ?? []
-      const face = Math.abs((faces.left ? offsets[0] : offsets.at(-1)) ?? 0) + OUTSIDE
+      const face = (side === 'left' ? offsets[0] ?? 0 : -(offsets.at(-1) ?? 0)) + OUTSIDE
       const over = roofs.filter(({ lowest, highest }) => top > lowest && top < highest + OUTSIDE)
       const points = flatten(wall.path, false)
       for (const [i, [bx, by]] of points.slice(1).entries()) {
         const [ax, ay] = points[i]!
         const length = Math.hypot(bx - ax, by - ay)
-        const out: Point = faces.left ? [(ay - by) / length, (bx - ax) / length] : [(by - ay) / length, (ax - bx) / length]
+        const out: Point = side === 'left' ? [(ay - by) / length, (bx - ax) / length] : [(by - ay) / length, (ax - bx) / length]
         for (let k = 0; k < PARTS.along; k++) {
           const t = (k + 0.5) / PARTS.along
           const at: Point = [ax + (bx - ax) * t, ay + (by - ay) * t]

@@ -18,7 +18,6 @@ export interface WallTop {
   thickness: number
   /** From the start of the upper part to the top of the wall. */
   upperHeight: number | undefined
-  front: 'left' | 'right'
 }
 
 export function wallTop(project: Project, wall: Wall): WallTop {
@@ -46,6 +45,6 @@ export function wallTop(project: Project, wall: Wall): WallTop {
     lower: { bands, low: from - SHOWN.below, high: from },
     upper: upper ? { bands: moved, low: from, high: under, isOpen: upperHeight === undefined, isShortened: isTall } : null,
     cap: cap && over ? { left: left - (over.front ?? SHOWN.over), right: right + (over.back ?? SHOWN.over), low: under, high: 0, isOpen: capThickness === undefined || over.front === undefined || over.back === undefined } : null,
-    over, thickness, upperHeight, front,
+    over, thickness, upperHeight,
   }
 }

@@ -19,8 +19,11 @@
 .answers-overview h3 { padding: 24px 0 0; font-size: 15px; color: var(--ink); }
 .answers-overview h3 span { font-weight: 400; color: var(--quiet); }
 .answers-overview h4 { padding: 14px 0 2px; font-size: 13px; font-weight: 400; color: var(--quiet); }
-.answers-storey .fold:first-of-type { border-top: 1px solid var(--rule); }
-.answers-row { display: grid; gap: 2px; align-content: center; width: 100%; min-height: 52px; padding: 7px 0; border-top: 1px solid var(--rule); line-height: 1.3; }
+.answers-overview h3 + .fold { margin-top: 8px; border-top: 1px solid var(--rule); }
+.answers-group > ul { border: 1px solid var(--rule); border-width: 1px 0; }
+.fold .answers-group:last-child > ul { border-bottom: 0; }
+.answers-row { display: grid; gap: 2px; align-content: center; width: 100%; min-height: 52px; padding: 7px 0; line-height: 1.3; }
+.answers-group li + li > .answers-row { border-top: 1px solid var(--rule); }
 .answers-row[aria-current='true'] { color: var(--accent); font-weight: 500; }
 .answers-row small { font-weight: 400; }
 .answers-row:active { background: var(--accent-wash); }
@@ -56,13 +59,16 @@
 .answers-picture .is-dim .is-foot { stroke: #a5a299; stroke-width: .8; }
 .answers-picture .is-dim.is-quiet path { stroke: #a5a299; }
 .answers-picture .is-arrow path { stroke: var(--accent); stroke-width: 2; }
+/* An arrow is also read over a wall. */
+.answers-picture .is-arrow .is-clear { stroke: var(--sheet); stroke-width: 13; }
 .answers-picture marker path { fill: var(--accent); }
 .answers-picture text { font-size: 14px; font-weight: 500; fill: var(--ink); stroke: var(--sheet); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; }
 .answers-picture text.is-quiet, .answers-picture .is-quiet text { font-size: 12px; font-weight: 400; fill: var(--quiet); }
 .answers-picture text.is-light { font-size: 12px; font-weight: 400; fill: var(--sheet); stroke: none; }
 .answers-picture text.is-new { fill: var(--accent); }
 .answers-picture text.is-figure { font-size: 20px; }
-.answers-picture .is-arrow text { fill: var(--accent); }
+.answers-picture .is-arrow text { fill: var(--accent); stroke: none; }
+.answers-picture .is-arrow rect { fill: var(--sheet); }
 
 .answers-cards { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .answers-card { position: relative; display: grid; align-content: start; gap: 4px; min-height: 92px; padding: 12px; border: 1px solid #a5a299; background: var(--sheet); font-size: 13px; line-height: 1.3; cursor: pointer; }
@@ -102,7 +108,7 @@
 .answers-done { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: -6px; font-size: 13px; color: var(--quiet); }
 .answers-done span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.is-wide .answers-asking .answers-body, .is-wide .answers-asking .answers-foot { padding-inline: max(28px, calc(50% - 300px)); }
+.is-wide .answers-asking .answers-body, .is-wide .answers-asking .answers-foot { padding-inline: max(28px, calc(50% - 270px)); }
 
 @media (max-width: 640px) {
   /* One question needs more height than a list of settings, and the building stays in sight above it. */

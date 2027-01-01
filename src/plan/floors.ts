@@ -1,6 +1,6 @@
 import type { Height, Id, Point, Project, Room } from '../core/types'
 import { clean, find, heightOf, known, resolve } from '../core/values'
-import { contains, type Polygon } from './polygon'
+import { boxOf, contains, isInBox, type Box, type Polygon } from './polygon'
 import { polygonOf } from './rings'
 import { elementsOf } from './walls'
 
@@ -12,6 +12,7 @@ const SAME_FLOOR = 0.0005
 /** One slab as the floor of a room. */
 export interface Floor {
   polygon: Polygon
+  box: Box
   /** Above the level of the storey. Undefined while it is not known. */
   height: number | undefined
   /** The height as it is given, to compare those that are not known. */
@@ -50,7 +51,7 @@ export function groundsOf(project: Project, storeyId: Id): (room: Pick<Room, 'us
       const ring = polygonOf(hole)
       return ring !== null && isKept(ring)
     }))
-    return polygon ? [{ polygon, height: above(top), given: JSON.stringify([top.level, top.offset]) }] : []
+    return polygon ? [{ polygon, box: boxOf(polygon.outer), height: above(top), given: JSON.stringify([top.level, top.offset]) }] : []
   }).sort((a, b) => (b.height ?? Infinity) - (a.height ?? Infinity) || 0)
   const outside = floors(() => true)
   const around = (places: readonly Point[]) => floors((hole) => places.some((at) => contains(hole, at)))
@@ -89,4 +90,4 @@ export function groundsOf(project: Project, storeyId: Id): (room: Pick<Room, 'us
 }
 
 /** Of floors with the highest first, the one at a point. */
-const floorAt = (floors: readonly Floor[], point: Point) => floors.find(({ polygon }) => contains(polygon, point)) ?? null
+const floorAt = (floors: readonly Floor[], point: Point) => floors.find(({ polygon, box }) => isInBox(box, point) && contains(polygon, point)) ?? null

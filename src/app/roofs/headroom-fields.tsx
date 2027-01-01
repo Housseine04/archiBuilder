@@ -17,7 +17,8 @@ interface HeadroomProps {
 
 /** The identifier of its question in the core. */
 const QUESTION = 'setting:headroom'
-const ring = (points: readonly Point[]) => `M${points.map((point) => point.map((value) => value.toFixed(1)).join(' ')).join('L')}Z`
+const line = (points: readonly Point[]) => `M${points.map((point) => point.map((value) => value.toFixed(1)).join(' ')).join('L')}`
+const ring = (points: readonly Point[]) => `${line(points)}Z`
 
 /** From which height the area of a room under a slope counts. Nothing is shown while no room needs it. */
 export function HeadroomFields({ project, rooms, run }: HeadroomProps) {
@@ -34,7 +35,7 @@ export function HeadroomFields({ project, rooms, run }: HeadroomProps) {
       <svg className="roof-attic" viewBox={`0 0 ${ATTIC.width} ${ATTIC.height}`} aria-hidden="true">
         <path className="roof-attic-counted" d={ring(counted)} />
         <path className="roof-attic-low" d={low.map(ring).join('')} />
-        <path className="roof-attic-roof" d={ring(roof).replace('Z', '')} />
+        <path className="roof-attic-roof" d={line(roof)} />
         <path className="roof-attic-floor" d={`M${ATTIC.left - 20} ${ATTIC.foot}H${ATTIC.right + 20}`} />
         <g className={`roof-measure${value === null ? ' is-waiting' : ' is-asked'}`}>
           <path d={`M${limit.from[0]} ${limit.from[1]}L${lx} ${ly}`} />

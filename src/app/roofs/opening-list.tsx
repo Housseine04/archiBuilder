@@ -10,7 +10,7 @@ import { Icon } from '../parts/icons'
 import { useRefusal } from '../parts/refusal'
 import { SelectField } from '../parts/select-field'
 import { TextField } from '../parts/text-field'
-import { troubles } from './built'
+import { isKnown, troubles } from './built'
 import { withAt, withOpenings } from './changes'
 import { DormerFields } from './dormer-fields'
 import { FinishField } from './finish-field'
@@ -61,7 +61,7 @@ function Row({ own, index, problem }: { own: RoofOpening; index: number; problem
   return (
     <li ref={row} className={isOpen ? 'is-open' : undefined}>
       <button type="button" className="roof-opening" aria-expanded={isOpen} onClick={() => choose(isOpen ? null : own.id)}>
-        <span>{titleOf(roof, own)}<small>Côté {own.side + 1}{problem && ', à corriger'}</small></span>
+        <span>{titleOf(roof, own)}<small>Côté {own.side + 1}{problem ? ', à corriger' : isKnown(project, roof, own) ? '' : ', à compléter'}</small></span>
         <span className="figure">{sizes.map((size) => (size === undefined ? '?' : measure(size, 'm').replace(' m', ''))).join(' × ')}<Icon name={isOpen ? 'up' : 'down'} /></span>
       </button>
       {problem && <p className="incomplete">{typeset(problem)}</p>}
@@ -103,6 +103,3 @@ function OpeningFields({ own, index }: { own: RoofOpening; index: number }) {
     </div>
   )
 }
-
-export type Checked = (next: Roof) => string | null
-export type At = (...field: Field) => Field

@@ -73,7 +73,7 @@ export function facadesSketch(subject: Subject): Sketch {
     const ground = line.map(onPaper)
     const [west, east] = [ground[0]![0], ground.at(-1)![0]]
     // What is below the ground is not a part of a façade.
-    const deep = foot - Math.max(TABLE.name, 1 - box.low * scale)
+    const deep = foot - Math.max(TABLE.name, TABLE.name * 0.25 - box.low * scale)
     pad.paper([[...ground, [east, deep], [west, deep]]])
     if (ground.length === 2) pad.line(ground[0]!, ground[1]!, 'cut')
     else pad.path(ground, 'cut')

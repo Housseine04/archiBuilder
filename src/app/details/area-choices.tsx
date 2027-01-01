@@ -10,6 +10,7 @@ import { useRefusal } from '../parts/refusal'
 import { given } from '../sharing'
 import { areaAfter, stepIn } from './area-effect'
 import type { Run } from './detail'
+import './details.css'
 
 interface ChoicesProps {
   project: Project
@@ -62,10 +63,10 @@ function StepChoice({ project, run, room }: ChoicesProps & { room: RoomShape }) 
         <path className="sketch-steps" d="M20 74h150V44h150v34H20z" />
         <path className="sketch-tread" d="M20 74h150V44h150" />
         <path className="sketch-slope" d="M170 10v30" />
-        <g className="dimension"><path d="M186 44V74M182.500 47.500l7-7M182.500 77.500l7-7" /></g>
+        <g className="dimension"><path d="M186 44v30M182.5 47.5l7-7M182.5 77.5l7-7" /></g>
         {step !== undefined && <text className="sketch-figure is-after" x={196} y={66}>{written(step, 'm')}</text>}
       </svg>
-      {step !== undefined && <p className="note is-quiet">Ici, les deux sols sont à {metres(step)} l'un de l'autre. Jusqu'à {metres(step)}, votre réponse en fait deux pièces. Au-delà, une seule.</p>}
+      {step !== undefined && <p className="note is-quiet">Ici, les deux sols sont à {metres(step)} l'un de l'autre. Une réponse de {metres(step)} ou moins en fait deux pièces, une plus grande une seule.</p>}
       <NumberField label="Deux pièces à partir de" value={null} unit="m" isPlain onChange={(value) => giveStep(run, value)} />
       <p className="note is-quiet">Cette réponse vaut pour tout le projet.</p>
     </section>

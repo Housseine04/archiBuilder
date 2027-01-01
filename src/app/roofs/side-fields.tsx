@@ -74,6 +74,7 @@ function OneSide({ side, length }: { side: number; length: number }) {
     const { gable: _gable, upper: _upper, ...rest } = own ?? {}
     keep('Pignon', withAt(withAt(roof, ['slopes', side], undefined), ['sides', side], rest))
   }
+  if (Object.keys(roof.slopes).length === 0) return <><button type="button" className="link" onClick={toSlope}>Donner une pente au côté {side + 1}</button>{refusal}</>
   return (
     <>
       <h3>Côté {side + 1}<span className="figure">{metres(Math.round(length * 100) / 100)}</span></h3>
@@ -86,7 +87,7 @@ function OneSide({ side, length }: { side: number; length: number }) {
         <>
           <Switch label="Demi-croupe : pignon sous la pente" isOn={own?.gable !== undefined} onChange={(isOn) => keep(isOn ? 'Demi-croupe' : 'Sans demi-croupe', withAt(roof, ['sides', side, 'gable'], isOn ? UNKNOWN : undefined))} />
           {own?.gable && <ValueField label={NAMES.gable} fields={[['sides', side, 'gable']]} rule="size" />}
-          <Switch label="Brisis : deux pentes l'une sur l'autre" isOn={own?.upper !== undefined} onChange={(isOn) => keep(isOn ? 'Seconde pente' : 'Une seule pente', withAt(roof, ['sides', side, 'upper'], isOn ? { height: UNKNOWN, slope: UNKNOWN } : undefined))} />
+          <Switch label="Seconde pente plus haut" isOn={own?.upper !== undefined} onChange={(isOn) => keep(isOn ? 'Seconde pente' : 'Une seule pente', withAt(roof, ['sides', side, 'upper'], isOn ? { height: UNKNOWN, slope: UNKNOWN } : undefined))} />
           {own?.upper && <UpperFields sides={[side]} />}
         </>
       )}

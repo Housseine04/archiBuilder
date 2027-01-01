@@ -14,6 +14,15 @@ const SHOWN = { stair: 1.6, outside: 1.2 }
 
 export const stairsFrom = ({ project }: Subject, { storey }: FloorOf): Stair[] => elementsOf(project, storey.id, 'stair')
 
+/** The stairs of half a storey end beside the floor, where one sees them from both sides. In metres. */
+const HALF = 2
+
+/** The flights that arrive from the other part of a split level. */
+export const halfFlightsTo = (subject: Subject, floor: FloorOf): Stair[] => stairsTo(subject, floor).filter(({ storey }) => {
+  const from = subject.storeys.find((one) => one.storey.id === storey)
+  return from !== undefined && Math.abs(floor.level - from.level) < HALF
+})
+
 export const stairsTo = ({ project }: Subject, { storey }: FloorOf): Stair[] =>
   Object.values(project.elements).filter((element): element is Stair => element.type === 'stair' && arrivesOn(project, element, storey))
 

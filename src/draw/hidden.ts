@@ -3,6 +3,8 @@ import type { Body, Edge, Front } from './faces'
 
 /** In metres. Two lines closer than this in the picture are the same line. */
 export const SAME = 2e-5
+/** The corners of one volume are exact. The outline of a rounded wall can be this close to the face beside it, which does not hide it. */
+const EXACT = 1e-9
 /** Something hides an edge only from this far in front of it. */
 const DEPTH = 1e-4
 /** Side of the squares of the picture in which faces are looked up. */
@@ -69,7 +71,7 @@ export function pictureOf(all: readonly Front[], from = -Infinity): Picture {
           if (fronts[i]!.near >= far) break
           if (seen[i] === turn) continue
           seen[i] = turn
-          const part = hiddenPart(a, b, length, fronts[i]!, sides[i]!, from)
+          const part = hiddenPart(a, b, length, fronts[i]!, sides[i]!, from, fronts[i]!.body === edge.body ? EXACT : SAME)
           if (!part) continue
           if (part.start <= 0 && part.end >= 1) return []
           hidden.push([part.start, part.end])
@@ -129,13 +131,13 @@ function beyond({ a, b }: Edge, from: number): [End, End] | null {
   return a[2] < from ? [middle, b] : [a, middle]
 }
 
-/** Between 0 and 1 along an edge, where a face is in front of it. */
-function hiddenPart(a: End, b: End, length: number, { du, dv, d }: Front, sides: readonly Side[], from: number): { start: number; end: number; isPierced: boolean } | null {
+/** Between 0 and 1 along an edge, where a face is in front of it. An edge can stand out of the face by `near` and still be behind it. */
+function hiddenPart(a: End, b: End, length: number, { du, dv, d }: Front, sides: readonly Side[], from: number, near: number): { start: number; end: number; isPierced: boolean } | null {
   let [start, end] = [0, 1]
   for (const [nu, nv, c] of sides) {
     const [p, q] = [nu * a[0] + nv * a[1] + c, nu * b[0] + nv * b[1] + c]
-    if (Math.min(p, q) >= -SAME) continue
-    if (Math.max(p, q) <= SAME) return null
+    if (Math.min(p, q) >= -near) continue
+    if (Math.max(p, q) <= near) return null
     if (p < q) start = Math.max(start, p / (p - q))
     else end = Math.min(end, p / (p - q))
   }

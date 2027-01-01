@@ -30,6 +30,7 @@ export function QuestionPicture({ picture }: { picture: Picture }) {
         const on = (part: number): Point => [at[0] + (dx * part * PAPER.arrow) / 2, at[1] + (dy * part * PAPER.arrow) / 2]
         return (
           <g key={i} className="is-arrow">
+            <path className="is-clear" d={line(on(-1.2), on(1.2))} />
             <path d={line(on(-1), on(1))} markerEnd={`url(#${head})`} />
             <ArrowText at={at} across={Math.abs(dx) > Math.abs(dy) ? Math.sign(dx) : 0} text={text} width={width} />
           </g>
@@ -47,7 +48,14 @@ const tick = ([x, y]: Point) => `M${(x - 4).toFixed(1)} ${(y + 4).toFixed(1)}l8 
 function ArrowText({ at: [x, y], across, text, width }: { at: Point; across: number; text: string; width: number }) {
   const room = PAPER.arrow / 2 + PAPER.text
   const side = across === 0 ? (x + room > width ? -1 : 1) : x + across * room > width || x + across * room < 0 ? -across : across
-  return <text x={x + side * (across === 0 ? 10 : PAPER.arrow / 2 + 6)} y={y + 5} textAnchor={side > 0 ? 'start' : 'end'}>{text}</text>
+  const from = x + side * (across === 0 ? 10 : PAPER.arrow / 2 + 6)
+  const wide = text.length * PAPER.letter
+  return (
+    <>
+      <rect x={(side > 0 ? from : from - wide) - 3} y={y - 9} width={wide + 6} height={18} />
+      <text x={from} y={y + 5} textAnchor={side > 0 ? 'start' : 'end'}>{text}</text>
+    </>
+  )
 }
 
 /** Above a figure that lies flat, and beside one that stands. */

@@ -1,5 +1,5 @@
-import type { Point } from '../../core/types'
 import { useMemo } from 'react'
+import type { Point } from '../../core/types'
 import { PLAN, planOf, touched, type PlanSide } from './plan'
 import { slopeText, useSlopeUnit } from './slope-unit'
 import { useRoof } from './work'
@@ -22,12 +22,12 @@ export function PlanPicture() {
   }
 
   return (
-    <svg className="roof-plan" viewBox={`0 0 ${PLAN.width} ${PLAN.height}`} aria-hidden="true" onPointerUp={touch}>
+    <svg className={`roof-plan${now.is === 'flat' ? ' is-flat' : ''}`} viewBox={`0 0 ${PLAN.width} ${PLAN.height}`} aria-hidden="true" onPointerUp={touch}>
       {plan.planes.filter(({ side }) => side === part).map(({ polygon }, i) => <path key={i} className="roof-plan-chosen" d={`${written(polygon.outer)}Z`} />)}
       <path className="roof-plan-edge" d={plan.edges.map(written).join('')} />
       <path className="roof-plan-line" d={plan.lines.map(written).join('')} />
       {plan.sides.map((side) => <Side key={side.index} side={side} isChosen={side.index === part} />)}
-      {plan.openings.map(({ id, ring }) => <path key={id} className={`roof-plan-opening${id === part ? ' is-chosen' : ''}`} d={`${written(ring)}Z`} />)}
+      {plan.openings.map(({ id, ring, isOut }) => <path key={id} className={`roof-plan-opening${id === part ? ' is-chosen' : ''}${isOut ? ' is-out' : ''}`} d={`${written(ring)}Z`} />)}
     </svg>
   )
 }
@@ -47,7 +47,7 @@ function Side({ side: { index, points, number: [x, y], isSloped, slope, text, do
       {isSloped && (
         <>
           <path className="roof-side-down" d={`${written([at(-ARROW.from, 0), at(ARROW.to + 8, 0)])}${written([at(ARROW.to + 8 - ARROW.barb, 3), at(ARROW.to + 8, 0), at(ARROW.to + 8 - ARROW.barb, -3)])}`} />
-          <text className="roof-side-slope" x={tx} y={ty} textAnchor={isUpright ? 'start' : 'middle'}>{slope === null ? '?' : slopeText(slope, unit)}</text>
+          <text className={`roof-side-slope${slope === null ? ' is-waiting' : ''}`} x={tx} y={ty} textAnchor={isUpright ? 'start' : 'middle'}>{slope === null ? '?' : slopeText(slope, unit)}</text>
         </>
       )}
     </g>

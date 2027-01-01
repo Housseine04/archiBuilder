@@ -5,13 +5,13 @@
 .roof-pictures .incomplete { margin: 10px 0; }
 .roof-fields h3:first-child { padding-top: 18px; }
 
-.roof-volume { display: block; width: 100%; height: auto; touch-action: pan-y; cursor: grab; }
+.roof-volume { display: block; width: 100%; max-width: 400px; height: auto; margin: 0 auto; touch-action: pan-y; cursor: grab; }
 .roof-volume:active { cursor: grabbing; }
 .roof-volume path[class], .roof-volume path:not([fill]) { fill: none; stroke: var(--ink); stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
 .roof-volume path.is-wall { stroke: #8d8a80; stroke-width: .8; }
 .roof-volume text { text-anchor: middle; font-size: 12px; fill: var(--quiet); pointer-events: none; }
 .roof-volume text.is-chosen { fill: var(--accent); font-weight: 600; }
-.roof-volume.is-small { cursor: inherit; pointer-events: none; }
+.roof-volume.is-small { height: 52px; cursor: inherit; pointer-events: none; }
 .roof-volume.is-small path:not([fill]), .roof-volume.is-small path[class] { stroke-width: 2.4; }
 
 .roof-heights { display: flex; justify-content: center; gap: 24px; padding-bottom: 4px; font-size: 13px; color: var(--quiet); }
@@ -19,8 +19,8 @@
 
 /* Small pictures to choose from */
 
-.roof-forms { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--rule); border-width: 1px 0 0 1px; background: var(--sheet); }
-.roof-forms button { display: grid; align-content: space-between; min-height: 84px; padding: 6px 4px 8px; border: 1px solid var(--rule); border-width: 0 1px 1px 0; text-align: center; font-size: 12.5px; line-height: 1.2; }
+.roof-forms { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--rule); border-width: 1px 0 0 1px; }
+.roof-forms button { display: grid; background: var(--sheet); align-content: space-between; min-height: 84px; padding: 6px 4px 8px; border: 1px solid var(--rule); border-width: 0 1px 1px 0; text-align: center; font-size: 12.5px; line-height: 1.2; }
 .roof-forms button[aria-pressed='true'] { color: var(--accent); font-weight: 500; background: var(--accent-wash); box-shadow: inset 0 0 0 2px var(--accent); }
 .roof-forms span { display: block; padding-top: 4px; }
 
@@ -36,24 +36,27 @@
 
 /* The roof from above */
 
-.roof-plan { display: block; width: 100%; height: auto; touch-action: pan-y; cursor: pointer; }
+.roof-plan { display: block; width: 100%; max-width: 460px; height: auto; margin: 0 auto; touch-action: pan-y; cursor: pointer; }
 .roof-plan path { fill: none; }
 .roof-plan .roof-plan-chosen { fill: var(--accent-wash); }
 .roof-plan-line { stroke: var(--ink); stroke-width: 1; }
 .roof-plan-edge { stroke: var(--quiet); stroke-width: 1; }
 .roof-plan .roof-plan-opening { fill: var(--sheet); stroke: var(--ink); stroke-width: 1; }
 .roof-plan .roof-plan-opening.is-chosen { fill: #cfe2d8; stroke: var(--accent); stroke-width: 2; }
+.roof-plan .roof-plan-opening.is-out { fill: none; stroke: var(--refused); stroke-dasharray: 5 4; }
 .roof-side path { stroke: var(--quiet); stroke-width: 1.4; stroke-dasharray: 5 4; }
 .roof-side.is-sloped > path:first-child { stroke: var(--ink); stroke-width: 2.6; stroke-dasharray: none; }
 .roof-side.is-chosen > path:first-child { stroke: var(--accent); stroke-width: 4.5; stroke-dasharray: none; }
 .roof-side .roof-side-down { stroke: var(--quiet); stroke-width: 1; stroke-dasharray: none; }
 .roof-side circle { fill: var(--sheet); stroke: var(--rule); }
-.roof-side text { text-anchor: middle; font-size: 13px; fill: var(--ink); }
-.roof-side .roof-side-slope { text-anchor: inherit; font-size: 12px; fill: var(--quiet); }
+.roof-side circle + text { text-anchor: middle; }
+.roof-side text { font-size: 13px; fill: var(--ink); }
+.roof-side .roof-side-slope { font-size: 12px; fill: var(--quiet); paint-order: stroke; stroke: var(--paper); stroke-width: 4; stroke-linejoin: round; }
+.roof-plan.is-flat .roof-side:not(.is-chosen) path { stroke: var(--ink); stroke-dasharray: none; }
 .roof-side.is-chosen circle { fill: var(--accent); stroke: var(--accent); }
 .roof-side.is-chosen circle + text { fill: var(--sheet); }
 .roof-side.is-waiting circle { stroke: var(--refused); }
-.roof-side.is-waiting:not(.is-chosen) circle + text, .roof-side.is-waiting .roof-side-slope { fill: var(--refused); }
+.roof-side.is-waiting:not(.is-chosen) circle + text, .roof-side .roof-side-slope.is-waiting { fill: var(--refused); }
 
 .roof-chips { display: flex; flex-wrap: wrap; margin: 4px 0 10px; border: 1px solid var(--rule); border-width: 1px 0 0 1px; background: var(--sheet); }
 .roof-chips button { flex: 1 0 var(--touch); min-height: var(--touch); border: 1px solid var(--rule); border-width: 0 1px 1px 0; text-align: center; font-size: 14px; }
@@ -61,9 +64,10 @@
 
 /* What the values measure */
 
-.roof-profile, .roof-sheet, .roof-attic { display: block; width: 100%; height: auto; margin: 8px 0 4px; }
+.roof-profile, .roof-sheet, .roof-attic { display: block; width: 100%; max-width: 460px; height: auto; margin: 8px auto 4px; }
 .roof-profile path, .roof-attic path { fill: none; stroke: var(--ink); }
-.roof-profile .roof-profile-wall { fill: var(--sheet); stroke: var(--quiet); }
+.roof-profile .roof-profile-wall { fill: #e4e0d5; stroke: var(--quiet); }
+.roof-profile .roof-profile-way { stroke: var(--rule); }
 .roof-profile .roof-profile-level { stroke: var(--rule); }
 .roof-profile .roof-profile-line { stroke-width: 4; stroke-linejoin: round; }
 .roof-profile-line.is-waiting { stroke-dasharray: 9 6; }
@@ -77,9 +81,10 @@
 
 .roof-sheet path { fill: none; stroke: var(--ink); stroke-width: 1; }
 .roof-sheet .roof-sheet-slope { fill: #f1eee4; stroke: var(--quiet); }
+.roof-sheet .roof-sheet-base { stroke-dasharray: 6 4; }
 .roof-sheet .roof-sheet-other { fill: var(--sheet); stroke: var(--quiet); }
 .roof-sheet .roof-sheet-own, .roof-sheet .roof-front-window { fill: #c9d8d2; stroke-width: 1.6; }
-.roof-sheet .is-waiting { stroke: var(--refused); stroke-dasharray: 5 4; }
+.roof-sheet .roof-sheet-own.is-waiting, .roof-sheet .roof-front.is-waiting, .roof-sheet .roof-front-window.is-waiting { stroke: var(--refused); stroke-dasharray: 5 4; }
 .roof-sheet .roof-front { fill: var(--sheet); }
 .roof-sheet .roof-front-walls { fill: #e4e0d5; }
 .roof-sheet .roof-front-roof { stroke-width: 4; stroke-linejoin: round; }
@@ -90,7 +95,7 @@
 .roof-attic .roof-measure path { stroke: var(--accent); stroke-width: 2; }
 .roof-attic .roof-measure.is-waiting path { stroke: var(--refused); stroke-dasharray: 5 4; }
 .roof-attic .roof-measure text { stroke: #cfe2d8; }
-.roof-attic-name { font-size: 12px; fill: var(--quiet); }
+.roof-attic-name, .roof-profile-name { font-size: 12px; fill: var(--quiet); }
 
 .roof-unit { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; font-size: 14px; color: var(--quiet); }
 .roof-unit .choice { margin: 0; color: var(--ink); }
@@ -120,10 +125,13 @@
 
 @container (min-width: 720px) {
   .roof-pictures { float: left; width: 46%; margin: 0; padding-right: 0; border: 0; }
+  .roof-pictures .roof-volume { max-width: none; }
   .roof-fields { margin-left: calc(46% + 32px); max-width: 460px; }
 }
 
-/* On a phone the panel is half of the screen: nothing stays in the way */
+/* On a phone the panel is half of the screen, and under a plan it has the maquette over it: nothing stays in the way */
+
+.is-both .roof-pictures { position: static; }
 
 @media (max-width: 640px) {
   .roof-pictures { position: static; }

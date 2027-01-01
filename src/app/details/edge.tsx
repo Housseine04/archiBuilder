@@ -1,12 +1,13 @@
 import type { Project, Roof, Slab } from '../../core/types'
 import { find } from '../../core/values'
 import { common, setAll } from '../panels/common'
+import { useRefusal } from '../parts/refusal'
 import type { Detail } from './detail'
 import { FinishSelect } from './finish-select'
 import { Material } from './marks'
-import { useRefusal } from '../parts/refusal'
 import { SKETCH } from './sketch'
 import { bandsOf, thicknessOf } from './wall-section'
+import './details.css'
 
 /** The picture, and how high a floor is in it: its layers keep their proportions. */
 const [HEIGHT, PLATE, EDGE] = [92, 64, 116]
@@ -23,7 +24,7 @@ export function EdgeDetails(detail: Detail<Slab | Roof>) {
     <section>
       <h3>Rive</h3>
       <EdgePicture project={project} plate={first} colour={edge?.value ? find(project.finishes, edge.value)?.colour : undefined} />
-      <FinishSelect detail={detail} field={['edge']} label="Finition de la rive" purpose="facade" none="Celle des couches" />
+      <FinishSelect detail={detail} field={['edge']} label="Finition" purpose="facade" none="Celle des couches" />
       {hasOwnKind && edge?.value && others.length > 0 && (
         <button type="button" className="link" onClick={() => tell(run('Rives des dalles', setAll('elements', others, ['edge'], edge.value)))}>Donner la même à toutes les dalles ({others.length + elements.length})</button>
       )}
@@ -41,11 +42,11 @@ function EdgePicture({ project, plate, colour }: { project: Project; plate: Slab
   return (
     <svg className="sketch" viewBox={`0 0 ${SKETCH.width} ${HEIGHT}`} role="img" aria-label="La rive en coupe">
       {bands.map(({ role, from, to, isOpen }, i) => (
-        <Material key={i} role={role} isOpen={isOpen} along="across" x={EDGE} y={top + from * scale} width={SKETCH.width} height={(to - from) * scale} />
+        <Material key={i} role={role} isOpen={isOpen} along="across" x={EDGE} y={top + from * scale} width={SKETCH.width - EDGE} height={(to - from) * scale} />
       ))}
-      <rect className="sketch-edge" x={EDGE - 12} y={top} width={12} height={PLATE} style={colour ? { fill: colour } : undefined} />
-      <path className="sketch-arrow" d={`M${EDGE - 62} ${HEIGHT / 2}h36m-8-5 8 5-8 5`} />
-      <text className="sketch-side is-after" x={4} y={HEIGHT - 6}>Dehors</text>
+      {colour && <rect className="sketch-edge" x={EDGE - 12} y={top} width={12} height={PLATE} style={{ fill: colour }} />}
+      <path className="sketch-arrow" d={`M${EDGE - 78} ${HEIGHT / 2}h54m-8-5 8 5-8 5`} />
+      <text className="sketch-side" x={EDGE - 51} y={HEIGHT / 2 - 10}>Dehors</text>
     </svg>
   )
 }

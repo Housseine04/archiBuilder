@@ -9,7 +9,7 @@ import { crossingsOf } from './crossings'
 import { shapesOf } from './joints'
 import { withoutRepeats, type Missing } from './missing'
 import { passingOn } from './passing'
-import { area, contains, type Polygon } from './polygon'
+import { area, boxesMeet, boxOf, contains, type Polygon } from './polygon'
 import { spacesOf } from './spaces'
 import { stairwellsOf } from './stairwells'
 import type { UnderRoofs } from './under-roofs'
@@ -75,9 +75,13 @@ export function roomShapes(project: Project, storeyId: Id, storey: StoreyWalls, 
 }
 
 /** The parts of a room that some places take, each counted once. */
-const placesIn = (boundary: Polygon, places: Polygon[]): Polygon[] =>
-  (places.length === 0 ? [] : where([boundary, ...places], (point) => contains(boundary, point) && places.some((place) => contains(place, point))))
+function placesIn(boundary: Polygon, all: Polygon[]): Polygon[] {
+  const around = boxOf(boundary.outer)
+  const places = all.filter(({ outer }) => boxesMeet(around, boxOf(outer)))
+  if (places.length === 0) return []
+  return where([boundary, ...places], (point) => contains(boundary, point) && places.some((place) => contains(place, point)))
     .filter((part) => area(part) > NOTHING)
+}
 
 interface Surveyed {
   rooms: RoomShape[]

@@ -91,7 +91,7 @@ export function Answers({ project, questions, warnings, rooms, run, onUndo, onSh
   }
 
   function answer(one: Question, { command, said }: Way): string | null {
-    const reason = reply(one, command, `${titleOf(project, one)} : ${said.head}`)
+    const reason = reply(one, command, `${said.head} · ${titleOf(project, one)}`)
     if (reason === null && command.do === 'answer' && typeof command.value === 'number' && !one.candidates.some(({ value }) => value === command.value)) {
       given.current.set(kindOfValue(project, one), command.value)
     }
@@ -99,7 +99,7 @@ export function Answers({ project, questions, warnings, rooms, run, onUndo, onSh
   }
 
   function putOff(one: Question) {
-    if (reply(one, { do: 'answer', question: one.id, value: 'later' }, `${titleOf(project, one)} : mise de côté`) === null) return
+    if (reply(one, { do: 'answer', question: one.id, value: 'later' }, `Plus tard · ${titleOf(project, one)}`) === null) return
     left.current = { id: one.id, order, part: partOf(one) }
     setAside(new Set([...aside, one.id]))
   }
@@ -122,7 +122,7 @@ export function Answers({ project, questions, warnings, rooms, run, onUndo, onSh
           last={given.current.get(kindOfValue(project, question)) ?? null}
           reply={{
             answer: (way) => answer(question, way),
-            keep: () => reply(question, { do: 'answer', question: question.id, value: 'keep' }, `${titleOf(project, question)} : rien ne change`),
+            keep: () => reply(question, { do: 'answer', question: question.id, value: 'keep' }, `Rien ne change · ${titleOf(project, question)}`),
             later: () => putOff(question),
           }}
           onBeside={order.length > 1 ? (way) => openOne(beside(order, question.id, way)) : null}

@@ -1,11 +1,11 @@
-import type { Id, Point, Project, Wall } from '../core/types'
+import type { Id, Project, Wall } from '../core/types'
 import { heightOf } from '../core/values'
 import { area, pathLength, pointAt, type Polygon, type WallShape } from '../plan'
 import { union } from '../plan/arrangement'
 import { passingOn } from '../plan/passing'
 import { contains } from '../plan/polygon'
 import { elementsOf } from '../plan/walls'
-import { outdoorSides, placedWalls } from '../shapes/storeys'
+import { placedWalls } from '../shapes/storeys'
 import type { FloorOf, Subject } from './subject'
 
 /** What a storey covers, walls included. Terraces and loggias are outside. */
@@ -31,8 +31,6 @@ const CUT = 1.2
 const EDGE = 0.1
 /** Smaller than this it is the gap of a drawing, not a part of a building. In square metres. */
 const LEAST = 0.05
-/** A wall that stops before this part of the height of its storey is low. */
-const HIGH = 0.5
 /** Where one looks at what is beside a wall: along it, and how far from its faces in metres. */
 const BESIDE = { along: [0.1, 0.5, 0.9], away: 0.05 }
 
@@ -48,7 +46,7 @@ export function wallsHere(project: Project, floor: FloorOf): WallHere[] {
     if (!shape.ok || wall?.type !== 'wall') return []
     const base = heightOf(project, wall.base)
     const { upper, openings } = shape
-    const isUpper = upper?.from !== undefined && base !== undefined && base + upper.from <= level + (project.settings.planCut ?? CUT)
+    const isUpper = upper?.from !== undefined && base !== undefined && base + upper.from <= cutOf(project, floor)
     return [{
       wall, outline: isUpper ? upper.outline : shape.outline, isLow: isLow(project, floor, wall, offsets),
       openings: base === undefined ? openings : openings.filter(({ sill, head }) => base + head > level + EDGE && base + sill < (ceiling ?? Infinity) - EDGE),
@@ -57,18 +55,17 @@ export function wallsHere(project: Project, floor: FloorOf): WallHere[] {
 }
 
 /** A wall whose height is not known is not low, nor is one that closes a room: the slope of a roof can come down on it. */
-function isLow(project: Project, { storey, level, ceiling, rooms }: FloorOf, { id, path, top }: Wall, offsets: readonly number[]): boolean {
-  const high = heightOf(project, top)
-  if (high === undefined || ceiling === null || high - level > (ceiling - level) * HIGH) return false
-  const sides = outdoorSides(project, storey.id).get(id)
-  if (!sides || sides.left === sides.right) return true
-  const aside = sides.left ? offsets.at(-1)! - BESIDE.away : offsets[0]! + BESIDE.away
-  const inside = BESIDE.along.map((t): Point => {
+function isLow(project: Project, floor: FloorOf, { path, top }: Wall, offsets: readonly number[]): boolean {
+  if ((heightOf(project, top) ?? Infinity) > cutOf(project, floor)) return false
+  const isInRoom = (aside: number) => BESIDE.along.some((t) => {
     const { at: [x, y], direction: [dx, dy] } = pointAt(path, pathLength(path) * t)
-    return [x - dy * aside, y + dx * aside]
+    return [...floor.rooms].some(([room, boundary]) => isIndoors(project, room) && contains(boundary, [x - dy * aside, y + dx * aside]))
   })
-  return ![...rooms].some(([room, boundary]) => isIndoors(project, room) && inside.some((at) => contains(boundary, at)))
+  return isInRoom(offsets[0]! + BESIDE.away) === isInRoom(offsets.at(-1)! - BESIDE.away)
 }
+
+/** The height at which the plan of a storey is cut. */
+const cutOf = (project: Project, { level }: FloorOf) => level + (project.settings.planCut ?? CUT)
 
 const isIndoors = (project: Project, id: Id) => {
   const room = project.elements[id]
@@ -83,7 +80,9 @@ export function footprintsOf({ project, storeys }: Subject): { storeys: Footprin
     const terraces = elementsOf(project, floor.storey.id, 'room').filter(({ use }) => use === 'terrace')
     const isOutside = (hole: Polygon['outer']) => terraces.some(({ at }) => contains({ outer: hole, holes: [] }, at))
     const polygons = union(walls).map(({ outer, holes }) => ({ outer, holes: holes.filter(isOutside) }))
-    return [{ floor, polygons: union(polygons).filter((polygon) => area(polygon) > LEAST) }]
+    // The walls of one part of a split level close nothing by themselves.
+    const open = elementsOf(project, floor.storey.id, 'room').filter(({ use, at }) => use !== 'terrace' && !polygons.some((polygon) => contains(polygon, at))).flatMap(({ id }) => floor.rooms.get(id) ?? [])
+    return [{ floor, polygons: union([...polygons, ...open]).filter((polygon) => area(polygon) > LEAST) }]
   })
   return { storeys: own, whole: union(own.flatMap(({ polygons }) => polygons)) }
 }

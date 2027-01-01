@@ -1,7 +1,7 @@
 import { decimal } from '../../core/french'
 import { flatten } from '../../core/path'
 import type { Dig, LandHeight, LandMark, Point, Project } from '../../core/types'
-import { heightOf, known } from '../../core/values'
+import { heightOf, known, resolve } from '../../core/values'
 import { landOf } from '../../draw/land'
 import { line, words } from '../../draw/paper'
 import { signed } from '../../draw/plan-rooms'
@@ -71,9 +71,10 @@ function markSigns(mark: LandMark, mm: number): Mark[] {
   return [own, post(first), post(last), figure(beside(first), text), figure(beside(last), textOf(mark.end))]
 }
 
-/** A level in plan: a circle with two filled quarters, and the height. */
-function levelSign([x, y]: Spot, text: string | null): Mark[] {
+/** A level in plan: a circle with two filled quarters, and the height beside it, around the middle together. */
+function levelSign([middle, y]: Spot, text: string | null): Mark[] {
   const radius = SIGN.triangle * 0.75
+  const x = middle - SIGN.text * 1.5
   const quarter = (from: number): Mark => brown({ kind: 'area', ink: 'level', rings: [[[x, y], ...arcOf([x, y], radius, from, from + 90)]] })
   return [quarter(0), quarter(180), brown({ kind: 'arc', ink: 'level', centre: [x, y], radius, from: 0, to: 360 }), figure([x + radius + SIGN.air, y - SIGN.text * 0.36], text)]
 }
@@ -135,22 +136,30 @@ function rampSigns(project: Project, ramp: Extract<Dig, { kind: 'ramp' }>, mm: n
   const points = stations.map(({ at }) => onPaper(mm)(at))
   const [from, to] = [heightOf(project, ramp.from), heightOf(project, ramp.to)]
   const { length } = middleAlong(points)
-  const ends: Mark[] = [[points[0]!, from, 1], [points.at(-1)!, to, -1]].map((end) => {
-    const [[x, y], height, way] = end as [Spot, number | undefined, 1 | -1]
-    const next = way === 1 ? points[1]! : points.at(-2)!
-    const size = Math.hypot(next[0] - x, next[1] - y)
-    const inside = SIGN.text * 1.4
-    return figure([x + ((next[0] - x) / size) * inside, y + ((next[1] - y) / size) * inside - SIGN.text * 0.36], heightText(height), 'centre')
-  })
-  if (from === undefined || to === undefined || from === to || length < SIGN.written) return ends
+  // While its width is unknown, a ramp is only a line: its heights stand over it.
+  const lift = resolve(project, ramp.width) === undefined ? SIGN.text : 0
+  const ends = [endSign(points[0]!, points[1]!, from, lift), endSign(points.at(-1)!, points.at(-2)!, to, lift)]
+  const margin = Math.max(...ends.map(({ taken }) => taken))
+  // On a short ramp the two heights would cover each other. What is unknown is still asked.
+  const signs = ends.flatMap(({ sign, isUnknown }) => (isUnknown || length > 2 * margin ? [sign] : []))
+  if (from === undefined || to === undefined || from === to) return signs
   const way = to > from ? points : [...points].reverse()
   const middle = middleAlong(points)
   const angle = (middle.turned * Math.PI) / 180
   const slope = (Math.abs(to - from) * mm * 100) / length
   return [
-    ...ends, ...arrow(between(way, SIGN.text * 3.2)),
-    brown(words('dimension', [middle.at[0] - Math.sin(angle) * SIGN.air, middle.at[1] + Math.cos(angle) * SIGN.air], `${decimal(Math.round(slope * 10) / 10).replace(/,?0+$/, '')}\u202f%`, SIGN.text, { turned: middle.turned })),
+    ...signs, ...arrow(between(way, margin)),
+    ...(length < 2 * margin + SIGN.written ? [] : [brown(words('dimension', [middle.at[0] - Math.sin(angle) * SIGN.air, middle.at[1] + Math.cos(angle) * SIGN.air], `${decimal(Math.round(slope * 10) / 10).replace(/,?0+$/, '')}\u202f%`, SIGN.text, { turned: middle.turned }))]),
   ]
+}
+
+/** The height of one end of a ramp, written just inside of it, and what it takes of the length. */
+function endSign([x, y]: Spot, next: Spot, height: number | undefined, lift: number): { sign: Mark; taken: number; isUnknown: boolean } {
+  const size = Math.hypot(next[0] - x, next[1] - y)
+  const [dx, dy] = [(next[0] - x) / size, (next[1] - y) / size]
+  const half = SIGN.text * (Math.abs(dx) * 1.9 + Math.abs(dy) * 0.8)
+  const inside = half + SIGN.arrow
+  return { sign: figure([x + dx * inside, y + dy * inside - SIGN.text * 0.36 + lift], heightText(height), 'centre'), taken: inside + half + SIGN.air, isUnknown: height === undefined }
 }
 
 /** A line without a length at both of its ends. */

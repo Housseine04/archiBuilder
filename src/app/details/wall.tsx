@@ -17,6 +17,7 @@ import { WALL_TILES } from './tiles'
 import { addCap, addUpper, withoutPart } from './wall-commands'
 import { WallTopPicture } from './wall-picture'
 import { above, frontOf } from './wall-section'
+import './details.css'
 
 /** Where the thinner part stands on the wall, as its picture shows it. */
 type Flush = 'front' | 'centre' | 'back'
@@ -86,7 +87,7 @@ function Upper({ detail }: { detail: Detail<Wall> }) {
       />
       <LevelFollow detail={detail} field={['upper', 'from']} label="Commence au niveau" onLevel={(from) => run('Départ de la partie haute', setAll('elements', walls, ['upper', 'from'], from))} />
       {refusal}
-      <Removal label="Revenir au même mur jusqu'en haut" onRemove={() => run('Sans partie haute', withoutPart(walls, 'upper'))} />
+      <Removal isGentle label="Revenir au même mur jusqu'en haut" onRemove={() => run('Sans partie haute', withoutPart(walls, 'upper'))} />
     </Fold>
   )
 }
@@ -111,7 +112,7 @@ function NewUpper({ detail: { project, elements: walls, run }, onDone }: { detai
       <h4>Alignée sur la face</h4>
       <Choice label="Alignée sur la face" options={flushOptions(walls.every(({ external }) => external))} value={flush} onChange={(next) => setFlush(next)} />
       {refusal}
-      <div className="button-pair">
+      <div className="button-pair is-folded">
         <button type="button" className="button" onClick={onDone}>Annuler</button>
         <button
           type="button" className="button is-main" disabled={!assembly || !flush}

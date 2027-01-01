@@ -1,7 +1,7 @@
 import { middleOf } from '../../edit/plane'
 import { sidesOf } from '../../edit/roofs'
 import type { Point, Roof } from '../../core/types'
-import { contains } from '../../plan/polygon'
+import { boxOf, contains } from '../../plan/polygon'
 import type { Spot } from '../../roofs'
 import { dot, type Face } from './faces'
 import { seenFrom, type Tree } from './hidden'
@@ -10,8 +10,13 @@ import { seenFrom, type Tree } from './hidden'
 const HIGH = 32
 export const START = -58
 /** The size of the picture in its own units, and what is left free around the roof. */
-export const PICTURE = { width: 340, height: 214, edge: 10 }
+export const PICTURE = { width: 340, height: 214, edge: 14 }
 const RAD = Math.PI / 180
+/** How far under its wall a number stands, and how much a side faces us at least before it has one. */
+const UNDER = 9
+const FACING = 0.12
+/** Around the shapes of a small picture. */
+const MARGIN = 4
 
 /** Some faces that are drawn together, and the lines on them. */
 export interface Drawn {
@@ -44,16 +49,22 @@ export function viewOf(tree: Tree | null, faces: readonly Face[], azimuth: numbe
   return drawn
 }
 
-/** The sides whose wall is seen, and where their numbers stand on it. */
+/** The sides that one sees, and where their numbers stand: under the wall, where nothing hides them. */
 export function numbersOn(drawn: readonly Drawn[], faces: readonly Face[], roof: Roof, azimuth: number): Array<{ side: number; at: Point }> {
   const at = placerOf(faces, azimuth)
-  const walls = faces.filter(({ looks, of }) => looks === 'wall' && typeof of === 'number')
-  const foot = Math.min(...walls.map(({ points }) => points[0]![2]))
-  const eaves = Math.min(...walls.flatMap(({ points }) => [points[2]![2], points[3]![2]]))
-  return sidesOf(roof).flatMap(({ index, from, to }) => {
-    const place = at([...middleOf(from, to), (foot + eaves) / 2])
-    return partAt(drawn, place) === index ? [{ side: index, at: place }] : []
+  const foot = Math.min(...faces.filter(({ looks }) => looks === 'wall').map(({ points }) => points[0]![2]))
+  return sidesOf(roof).flatMap(({ index, from, to, inwards }) => {
+    const isSeen = inwards[0] * Math.cos(azimuth * RAD) + inwards[1] * Math.sin(azimuth * RAD) < -FACING
+    const [x, y] = at([...middleOf(from, to), foot])
+    const place: Point = [x, y + UNDER]
+    return isSeen && [null, index].includes(partAt(drawn, place) as number | null) ? [{ side: index, at: place }] : []
   })
+}
+
+/** What a small picture shows: the shapes, and a little around them. */
+export function frameOf(drawn: readonly Drawn[]): string {
+  const { minX, minY, maxX, maxY } = boxOf(drawn.flatMap(({ shapes }) => shapes.flat()))
+  return [minX - MARGIN, minY - MARGIN, maxX - minX + 2 * MARGIN, maxY - minY + 2 * MARGIN].map((value) => value.toFixed(1)).join(' ')
 }
 
 /** The side or the opening that one sees at a place of the picture. Null beside the roof. */

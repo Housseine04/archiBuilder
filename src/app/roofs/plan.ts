@@ -1,12 +1,11 @@
 import { flatten } from '../../core/path'
 import type { Id, Point, Project, Roof } from '../../core/types'
 import { resolve } from '../../core/values'
-import { from as going, nearest, nearestOn } from '../../edit/plane'
+import { from as going, gap, nearest, nearestOn } from '../../edit/plane'
 import { outlineOf } from '../../edit/roof-openings'
 import { sidesOf } from '../../edit/roofs'
-import { contains, type Polygon } from '../../plan/polygon'
-import type { RoofNow } from './built'
-import { unknownSides } from './built'
+import { contains, signedArea, type Polygon } from '../../plan/polygon'
+import { unknownSides, type RoofNow } from './built'
 import type { Part } from './work'
 
 /** The size of the plan in its own units, which are pixels of the panel, and the room left around the roof for the numbers. */
@@ -16,6 +15,11 @@ const NUMBER = 21
 const REACH = 24
 /** From a side to its slope, written inside. */
 const INSIDE = 20
+/** Where else along a side its number and its slope can stand, as parts of its length, and how far they stay from what is there already. */
+const PLACES = [0.5, 0.35, 0.65, 0.22, 0.78]
+const APART = { number: 30, slope: 18, text: 44 }
+/** In square metres. */
+const SEEN = 1e-3
 /** A roof is drawn no larger than this, in units for a metre. */
 const LARGEST = 60
 
@@ -41,7 +45,8 @@ export interface RoofPlan {
   lines: Array<readonly [Point, Point]>
   edges: Array<readonly [Point, Point]>
   planes: Array<{ side: number; polygon: Polygon }>
-  openings: Array<{ id: Id; ring: Point[] }>
+  /** `isOut`: the roof cannot have it there. */
+  openings: Array<{ id: Id; ring: Point[]; isOut: boolean }>
 }
 
 /** A roof from above, y downwards, with its sides numbered as everywhere else. */
@@ -62,29 +67,39 @@ export function planOf(project: Project, roof: Roof, now: RoofNow): RoofPlan {
   const paths = [roof.outline, ...roof.holes]
   const pieces = paths.flatMap((path) => path.points.map((from, i) =>
     flatten({ points: [from, path.points[(i + 1) % path.points.length]!], bulges: { 0: path.bulges?.[i] ?? 0 } }, false).map(at)))
+  const there = new Set([...(built?.windows ?? []), ...(built?.dormers ?? [])].map(({ id }) => id))
+  const openings = (roof.openings ?? []).flatMap((opening) => {
+    const ring = (built && outlineOf(project, roof, opening)) ?? []
+    // A dormer that is higher than its roof goes nowhere into it.
+    if (Math.abs(signedArea(ring)) < SEEN) return []
+    return [{ id: opening.id, ring: ring.map(at), isOut: !there.has(opening.id) }]
+  })
+  const [numbers, texts]: [Point[], Point[]] = [[], []]
   return {
     scale,
     sides: sidesOf(roof).map(({ index, inwards }) => {
       const points = pieces[index]!
-      const middle = points.length % 2 === 1 ? points[(points.length - 1) / 2]! : half(points[points.length / 2 - 1]!, points[points.length / 2]!)
       const out: Point = [-inwards[0], inwards[1]]
       const param = roof.slopes[index]
-      return {
-        index, points, number: going(middle, out, NUMBER + (roof.sides?.[index]?.overhang && built ? overhangOf(project, roof, index) * scale : 0)),
-        isSloped: param !== undefined, slope: (param && resolve(project, param)) ?? null, text: going(middle, out, -INSIDE), down: out, isWaiting: waiting.has(index),
-      }
+      // A curve has its middle only: elsewhere, its way down is another one.
+      const places = points.length === 2 ? PLACES.map((share) => between(points[0]!, points[1]!, share)) : [middleOf(points)]
+      const past = NUMBER + (roof.sides?.[index]?.overhang && built ? overhangOf(project, roof, index) * scale : 0)
+      const [outside, inside] = [places.map((place) => going(place, out, past)), places.map((place) => going(place, out, -INSIDE))]
+      const number = outside.find((place) => numbers.every((other) => gap(other, place) >= APART.number)) ?? outside[0]!
+      numbers.push(number)
+      const text = inside.find((place) => texts.every((other) => gap(other, place) >= APART.text) && !openings.some(({ ring }) => contains({ outer: ring, holes: [] }, place, APART.slope))) ?? inside[0]!
+      if (param) texts.push(text)
+      return { index, points, number, isSloped: param !== undefined, slope: (param && resolve(project, param)) ?? null, text, down: out, isWaiting: waiting.has(index) }
     }),
     lines: seg(['ridge', 'hip', 'valley', 'break', 'step']),
     edges: seg(['eaves', 'verge']),
     planes: (built?.surfaces[0] ?? []).flatMap(({ sides: [side], polygon }) => (side === undefined ? [] : [{ side, polygon: { outer: polygon.outer.map(at), holes: polygon.holes.map((hole) => hole.map(at)) } }])),
-    openings: (roof.openings ?? []).flatMap((opening) => {
-      const ring = built && outlineOf(project, roof, opening)
-      return ring ? [{ id: opening.id, ring: ring.map(at) }] : []
-    }),
+    openings,
   }
 }
 
-const half = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+const between = (a: Point, b: Point, share: number): Point => [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share]
+const middleOf = (points: readonly Point[]): Point => between(points[Math.floor((points.length - 1) / 2)]!, points[Math.ceil((points.length - 1) / 2)]!, 0.5)
 
 const overhangOf = (project: Project, roof: Roof, side: number): number => resolve(project, roof.sides![side]!.overhang!) ?? 0
 

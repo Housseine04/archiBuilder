@@ -1,6 +1,6 @@
 import type { Project, Wall } from '../../core/types'
 import { resolve } from '../../core/values'
-import { Across, figureText, Material, rect, Upwards } from './marks'
+import { AcrossSmall, figureText, Material, rect, Upwards } from './marks'
 import { frameOf, SKETCH } from './sketch'
 import { wallTop } from './wall-top'
 
@@ -24,23 +24,13 @@ export function WallTopPicture({ project, wall }: { project: Project; wall: Wall
       <path className="sketch-break" d={`M${x(0) - 8} ${y(lower.low)}H${x(thickness) + 8}`} />
       {upper?.isShortened && <path className="sketch-cut" d={cutAcross(x(face) - 8, x(back) + 8, y((upper.low + upper.high) / 2))} />}
       {cap && <rect className={`sketch-ledge${cap.isOpen ? ' is-open' : ''}`} {...rect(frame, [cap.left, cap.right], [cap.low, cap.high])} />}
-      {overs.map(({ from, to, value }) => <Overhang key={from} from={x(from)} to={x(to)} at={y(0) - 10} value={value} />)}
-      {cap && <Upwards from={y(cap.low)} to={y(0)} at={x(right) + 14} text={figureText(capThickness)} isOpen={capThickness === undefined} side="right" />}
+      {overs.map(({ from, to, value }) => <AcrossSmall key={from} from={x(from)} to={x(to)} at={y(0) - 10} value={value} />)}
+      {cap && <Upwards from={y(cap.low)} to={y(0)} at={x(cap.right) + 14} text={figureText(capThickness)} isOpen={capThickness === undefined} side="right" />}
       {upper && <Upwards from={y(upper.low)} to={y(0)} at={x(left) - 14} text={figureText(upperHeight)} isOpen={upper.isOpen} side="left" />}
       {(wall.external ? ['Extérieur', 'Intérieur'] : ['Face droite', 'Face gauche']).map((name, i) => (
         <text key={name} className={`sketch-side is-${i === 0 ? 'after' : 'before'}`} x={i === 0 ? 4 : SKETCH.width - 4} y={HEIGHT - 8}>{name}</text>
       ))}
     </svg>
-  )
-}
-
-/** What a cap goes past a face. Its figure stands over it, also where it is small. */
-function Overhang({ from, to, at, value }: { from: number; to: number; at: number; value: number | undefined }) {
-  return (
-    <>
-      <Across from={from} to={to} at={at} text="" isOpen={value === undefined} />
-      <text className={`sketch-figure${value === undefined ? ' is-open' : ''}`} x={(from + to) / 2} y={at - 8}>{figureText(value)}</text>
-    </>
   )
 }
 

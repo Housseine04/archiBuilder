@@ -1,6 +1,6 @@
 import { capital } from '../../core/french'
 import { contentsOf } from '../../core/shape'
-import type { Id, Param, Project, Roof, RoofOpening } from '../../core/types'
+import type { Id, Project, Roof, RoofOpening } from '../../core/types'
 import { resolve } from '../../core/values'
 import { isSloped } from '../../shapes/roofs'
 import { dormerWindows, type DormerWindow } from '../../shapes/dormers'
@@ -19,7 +19,8 @@ export function roofNow(project: Project, roof: Roof): RoofNow {
   return answer.ok ? { is: 'built', made: answer.made, panes: dormerWindows(project, roof, answer.made.dormers).windows } : { is: 'waiting', reason: answer.reason }
 }
 
-const isKnown = (project: Project, roof: Roof, opening: RoofOpening) =>
+/** Whether nothing that places an opening and gives its size is missing. */
+export const isKnown = (project: Project, roof: Roof, opening: RoofOpening) =>
   contentsOf('elements', { ...roof, openings: [opening] }).values.every(({ at, param }) => at[0] !== 'openings' || at[2] === 'window' || resolve(project, param) !== undefined)
 
 /** Why each opening is not in the roof, or not as it is described: one sentence in French. Those that lack a value are not named. */
@@ -43,6 +44,4 @@ export function troubles(project: Project, roof: Roof): Map<Id, string> {
 
 /** The sides that wait for a value. */
 export const unknownSides = (project: Project, roof: Roof): Set<number> => new Set(contentsOf('elements', roof).values.flatMap(({ at, param }) =>
-  ((at[0] === 'slopes' || at[0] === 'sides') && isUnknown(project, param) ? [Number(at[1])] : [])))
-
-export const isUnknown = (project: Project, param: Param) => resolve(project, param) === undefined
+  ((at[0] === 'slopes' || at[0] === 'sides') && resolve(project, param) === undefined ? [Number(at[1])] : [])))

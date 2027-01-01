@@ -1,4 +1,4 @@
-import type { Command, Dig, Field, Id, LandMark, Param, Path, Point, Project, Value } from '../../core/types'
+import type { Command, Dig, Field, Id, LandMark, Path, Point, Project, Value } from '../../core/types'
 import { quoted } from '../../core/french'
 import { given } from '../change'
 import { cleaned, plus } from '../plane'
@@ -33,11 +33,11 @@ const NAMES: Record<LandPart['kind'], [name: string, the: string]> = {
   flat: ['Zone plate', 'la zone plate'], well: ['Cour', 'la cour'], ramp: ['Rampe', 'la rampe'],
 }
 
-/** "Cour « Jardin bas »" */
-export const partName = (part: LandPart): string => named(NAMES[part.kind][0], part)
+const ownName = (part: LandPart) => ('name' in part ? part.name : undefined)
+/** "Jardin bas", or "Cour" while it has no name. */
+export const partName = (part: LandPart): string => ownName(part) ?? NAMES[part.kind][0]
 /** "la cour « Jardin bas »" */
-export const thePart = (part: LandPart): string => named(NAMES[part.kind][1], part)
-const named = (noun: string, part: LandPart) => ('name' in part && part.name ? `${noun} ${quoted(part.name)}` : noun)
+export const thePart = (part: LandPart): string => [NAMES[part.kind][1], ...(ownName(part) ? [quoted(ownName(part)!)] : [])].join(' ')
 
 // ---------------------------------------------------------------- commands
 
@@ -68,6 +68,3 @@ export const giveGroundLevel = (height: number | null): Command[] => [set(['grou
 export const giveZero = ({ settings: { around } }: Project, height: number | null): Command[] => [set([around ? 'around' : 'ground', 'zero'], valueOf(height))]
 
 export const valueOf = (value: number | null): Value => (value === null ? { status: 'unknown' } : given(value))
-
-/** A value that follows a shared one keeps to it until it gets its own. */
-export const isOwn = (param: Param): param is Value => 'status' in param

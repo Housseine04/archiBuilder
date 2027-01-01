@@ -8,9 +8,9 @@ import { numbersOn, partAt, PICTURE, START, STEP, turning, viewOf, wrapped, type
 import { useRoof, type Part } from './work'
 
 /** From the shade to the light. */
-const TONES = { roof: ['#a9a497', '#efebe1'], wall: ['#e4e0d5', '#fffefb'], glass: ['#9fb4ad', '#c9d8d2'], chosen: ['#8fb3a2', '#cfe2d8'] } as const
+const TONES = { roof: ['#a9a497', '#efebe1'], wall: ['#e4e0d5', '#fffefb'], glass: ['#9fb4ad', '#c9d8d2'], chosen: ['#8fb3a2', '#cfe2d8'], pane: ['#3f7a63', '#7fb29f'] } as const
 
-const written = (points: readonly Point[]) => points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')
+const written = (points: readonly Point[]) => points.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L')
 
 /** The roof as it is now, in volume. One turns it, and touches a side or an opening to choose it. */
 export function Volume() {
@@ -71,10 +71,10 @@ export const Shapes = ({ drawn, part = null }: { drawn: readonly Drawn[]; part?:
   drawn.map((one, i) => <Shape key={i} drawn={one} isChosen={part !== null && one.of === part} />)
 
 function Shape({ drawn: { looks, light, shapes, lines }, isChosen }: { drawn: Drawn; isChosen: boolean }) {
-  const colour = mixed(TONES[isChosen && looks !== 'glass' ? 'chosen' : looks], light)
+  const colour = mixed(TONES[!isChosen ? looks : looks === 'glass' ? 'pane' : 'chosen'], light)
   return (
     <>
-      <path d={shapes.map((points) => `M${written(points)}Z`).join('')} fill={colour} stroke={colour} strokeWidth={0.6} />
+      <path d={shapes.map((points) => `M${written(points)}Z`).join('')} fill={colour} stroke={colour} strokeWidth={1} />
       <path className={looks === 'wall' ? 'is-wall' : undefined} d={lines.map((ends) => `M${written(ends)}`).join('')} />
     </>
   )

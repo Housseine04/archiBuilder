@@ -2,6 +2,7 @@ import type { Command, Project } from '../../core/types'
 import { Switch } from '../parts/switch'
 import { useRefusal } from '../parts/refusal'
 import type { Run } from './detail'
+import './details.css'
 
 /** Takes every mark of what is open away from the drawings, or puts them back. */
 export function presentationCommands({ settings: { style } }: Project, isOn: boolean): Command[] {

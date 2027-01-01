@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'vitest'
+import type { Opening, Wall } from '../src/core/types'
 import { analyse, apply, emptyProject, type Command, type Project } from '../src/project'
 import { measuredOn, notesOn } from '../src/sheets/notes'
-import { forgotten, nextLabel, recorded, recut, scaleFrom, withoutSheet, type Figure, type Meaning } from '../src/sheets/record'
+import { forgotten, measuredBy, nextLabel, recorded, recut, scaleFrom, withoutSheet, type Figure, type Meaning } from '../src/sheets/record'
 import { toProject } from '../src/sheets/place'
 import type { Corners } from '../src/sheets/types'
 import { sampleVilla } from '../src/samples/villa'
+import { building } from './core-sample'
 
 function done(project: Project, commands: Command[] | { refused: string }): Project {
   if ('refused' in commands) throw new Error(commands.refused)
@@ -86,6 +88,46 @@ describe('figures read on a sheet by hand', () => {
     const printed = record(villa, figure(99, '99,00', [10, 20]), { kind: 'area', room: room.id })
     expect(notesOn(printed, 's')).toMatchObject([{ kind: 'area', text: '99,00 m²', about: room.name, at: [[10, 20]] }])
     expect(analyse(printed).questions.length).toBe(analyse(villa).questions.length + 1)
+  })
+})
+
+describe('what a figure of a plan measures', () => {
+  /** 10 × 8 m from axis to axis: walls of 0.40 m, a window of 1.50 m at 1.00 m from the corner. The sheet lies on it at one centimetre per pixel, its bottom left corner at (−2, −3). */
+  const plan = done(building(1), [{
+    do: 'add', to: 'sheets', entry: { id: 's', name: 'Plan', shows: { kind: 'plan', storey: 'S0' }, size: [1600, 1500], placed: { at: [-2, -3], rotation: 0, metresPerPixel: 0.01 } },
+  }])
+  const window = plan.elements.window0 as Opening
+  const from = (plan.elements.south0 as Wall).path.points[0]![0]
+  /** In pixels, for a place of the building: 100 pixels per metre, from the top of the sheet at y = 12. */
+  const on = (x: number, y: number) => [Math.round((x + 2) * 100), Math.round((12 - y) * 100)] as const
+  const [start, end] = [from + 1, from + 1 + 1.5]
+  const tieOf = (project: Project, id: string) => {
+    const { measures } = project.dimensions[id]!
+    return measures.kind === 'length' ? measures.between : undefined
+  }
+
+  test('a figure under a window is its width, though the finger missed it by two centimetres', () => {
+    expect([window.position, window.width]).toMatchObject([{ value: 1 }, { value: 1.5 }])
+    const one = figure(1.5, '1,50', on(start + 0.02, -1), on(end - 0.01, -1))
+    expect(measuredBy(plan, one)!.name).toMatch(/^largeur de la fenêtre/)
+    const project = record(plan, one, { kind: 'length', label: 'Cote 1' })
+    expect(tieOf(project, one.id)).toMatchObject({ from: { kind: 'opening', opening: 'window0', edge: 'start' }, to: { kind: 'opening', opening: 'window0', edge: 'end' }, along: 0, seen: { status: 'proposed' } })
+    expect(analyse(project).questions.filter(({ concerns }) => concerns.some(({ id }) => id === one.id))).toEqual([])
+  })
+
+  test('once it is known what it measures, a figure that the model does not follow becomes a question', () => {
+    const one = figure(1.8, '1,80', on(start, -1), on(end, -1))
+    const project = record(plan, one, { kind: 'length', label: 'Cote 1' })
+    expect(analyse(project).questions.find(({ concerns }) => concerns.some(({ id }) => id === one.id))!.text).toContain('1,80 m')
+  })
+
+  test('the architect can say that it measures something else', () => {
+    const one = figure(1.8, '1,80', on(start, -1), on(end, -1))
+    expect(tieOf(record(plan, one, { kind: 'length', label: 'Un meuble', between: null }), one.id)).toBeUndefined()
+  })
+
+  test('a figure that ends where nothing stands says nothing of the model', () => {
+    expect(measuredBy(plan, figure(1, '1,00', on(from + 4.5, 4), on(from + 5.5, 4)))).toBeNull()
   })
 })
 

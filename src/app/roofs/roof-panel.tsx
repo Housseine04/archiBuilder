@@ -64,7 +64,7 @@ function Roof({ project, element: roof, rooms, run, onComposition }: RoofPanelPr
           <h3>Fenêtres de toit et lucarnes</h3>
           <OpeningList />
           <h3>Bords et couches</h3>
-          <Fold label="Sommet, égout et tranche" summary={<EdgeSummary />}><EdgeFields /></Fold>
+          <Fold label={Object.keys(roof.slopes).length > 0 ? 'Sommet et bords' : 'Bords'} summary={<EdgeSummary />}><EdgeFields /></Fold>
           <Fold label="Couches" summary={<LayerSummary />}><LayerFields onOpen={onComposition} /></Fold>
           <HeadroomFields project={project} rooms={rooms} run={run} />
         </div>

@@ -67,7 +67,7 @@ describe('the line where a room ends without a wall', () => {
     tap([2, 0], [2, 3])
     expect(limits()).toEqual([])
     hover([5, 3])
-    expect(hint()).toBe('La limite ne sépare encore rien : menez-la jusqu’à un mur, ou touchez deux fois le dernier point.')
+    expect(hint()).toBe("La limite ne sépare encore rien : menez-la jusqu'à un mur, ou touchez deux fois le dernier point.")
     tap([6, 3])
     expect(limits()).toEqual([[[2, 0], [2, 3], [6, 3]]])
     // The corner takes 4 × 3 = 12 m² of the 24.

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
-import { given } from '../sharing'
 import type { Opening, Project } from '../../core/types'
+import { given } from '../sharing'
 import type { Run } from './detail'
 import { Across, figureText, LevelMark, rect, Upwards } from './marks'
 import { placePart } from './opening-commands'
@@ -9,10 +9,12 @@ import { frameOf, SKETCH, type Frame } from './sketch'
 
 /** The tallest that the opening is drawn, and the wall that is seen over it. */
 const [TALLEST, OVER] = [168, 20]
-/** Radius of what a hand pulls, and the square around it where a finger finds it. */
-const [KNOB, TOUCH] = [8, 44]
+/** Radius of what a hand pulls, and the square around it where a finger finds it: still 44 pixels on a phone, where the picture is smaller. */
+const [KNOB, TOUCH] = [7, 48]
 /** From the opening to the figures beside it. */
 const BESIDE = 14
+/** Between the two rows of figures, so that no knob touches the lower ones. */
+const ROWS = 29
 
 interface WindowPictureProps {
   project: Project
@@ -26,12 +28,15 @@ export function WindowPicture({ project, opening, run }: WindowPictureProps) {
   const picture = openingPicture(project, pulled ? withPulled(opening, pulled) : opening)
   const { width, height, floor, ledge, uprights, bars, isWidthOpen, isHeightOpen } = picture
 
-  const low = Math.min(0, floor ?? 0, ledge?.low ?? 0)
+  // A level far from the opening would make it too small to be seen.
+  const levels = picture.levels.filter(({ at }) => at > -height && at < 2 * height)
+  const low = Math.min(0, floor ?? 0, ledge?.low ?? 0, ...levels.map(({ at }) => at))
+  const high = Math.max(height, ...levels.map(({ at }) => at))
   const across = SKETCH.width - 2 * SKETCH.side
-  const tall = Math.min(TALLEST, (across * (height - low)) / width)
-  const under = 10 + (uprights.length > 0 ? 2 : 1) * SKETCH.row
+  const tall = Math.min(TALLEST, (across * (high - low)) / width)
+  const under = 10 + SKETCH.row + (uprights.length > 0 ? ROWS : 0)
   const size = OVER + tall + under
-  const frame = frameOf({ left: 0, right: width, low, high: height }, { width: SKETCH.width, height: size, side: SKETCH.side, above: OVER, below: under })
+  const frame = frameOf({ left: 0, right: width, low, high }, { width: SKETCH.width, height: size, side: SKETCH.side, above: OVER, below: under })
   const { x, y } = frame
   const chain = y(low) + SKETCH.row
 
@@ -48,7 +53,7 @@ export function WindowPicture({ project, opening, run }: WindowPictureProps) {
       {floor !== null && <path className="sketch-ground" d={`M0 ${y(floor)}H${SKETCH.width}`} />}
       <Face picture={picture} frame={frame} />
       {ledge && <rect className="sketch-ledge" {...rect(frame, [ledge.left, ledge.right], [ledge.low, ledge.high])} />}
-      {picture.levels.map(({ at, name }) => <LevelMark key={`${at}${name}`} y={y(at)} name={name} from={8} to={SKETCH.width - 8} />)}
+      {levels.map(({ at, name }) => <LevelMark key={`${at}${name}`} y={y(at)} name={name} from={8} to={SKETCH.width - 8} />)}
 
       <Upwards from={y(0)} to={y(height)} at={x(0) - BESIDE} text={figureText(isHeightOpen ? undefined : height)} isOpen={isHeightOpen} side="left" />
       {floor !== null && floor < 0 && <Upwards from={y(floor)} to={y(0)} at={x(0) - BESIDE} text={figureText(-floor)} side="left" />}
@@ -56,9 +61,9 @@ export function WindowPicture({ project, opening, run }: WindowPictureProps) {
         <Upwards key={from} from={y(from)} to={y(to)} at={x(width) + BESIDE} text={figureText(isOpen ? undefined : to - from)} isOpen={isOpen} side="right" />
       ))}
       {uprights.length > 0 && stopsOf(uprights, width, isWidthOpen).map(({ from, to, isOpen }) => (
-        <Across key={from} from={x(from)} to={x(to)} at={chain} text={figureText(isOpen ? undefined : to - from)} isOpen={isOpen} />
+        <Across key={from} from={x(from)} to={x(to)} at={chain} lift={KNOB + 3} text={figureText(isOpen ? undefined : to - from)} isOpen={isOpen} />
       ))}
-      <Across from={x(0)} to={x(width)} at={chain + (uprights.length > 0 ? SKETCH.row : 0)} text={figureText(isWidthOpen ? undefined : width)} isOpen={isWidthOpen} />
+      <Across from={x(0)} to={x(width)} at={chain + (uprights.length > 0 ? ROWS : 0)} text={figureText(isWidthOpen ? undefined : width)} isOpen={isWidthOpen} />
 
       {opening.mullions && !isWidthOpen && uprights.map(({ at }, i) => isFree('mullions', i) && <Knob key={i} {...knob('mullions', i)} at={[x(at), chain]} from={y(0)} />)}
       {!isHeightOpen && bars.map(({ at }, i) => isFree('transoms', i) && <Knob key={i} {...knob('transoms', i)} at={[x(width) + BESIDE, y(at)]} from={x(width)} />)}

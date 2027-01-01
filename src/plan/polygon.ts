@@ -48,6 +48,9 @@ export function boxesMeet(a: Box, b: Box, margin = 0): boolean {
   )
 }
 
+export const isInBox = ({ minX, minY, maxX, maxY }: Box, [x, y]: Point, margin = 0): boolean =>
+  x >= minX - margin && x <= maxX + margin && y >= minY - margin && y <= maxY + margin
+
 function inRing(ring: readonly Point[], x: number, y: number): boolean {
   let inside = false
   let a = ring[ring.length - 1]!

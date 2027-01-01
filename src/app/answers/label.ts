@@ -16,8 +16,7 @@ function find(text: string, mark: string): number {
   for (let i = 0; i < text.length; i++) {
     if (text[i] === '«') depth++
     else if (text[i] === '»') depth--
-    // « demandé à Claude : « … » » is one piece.
-    else if (depth === 0 && text.startsWith(mark, i) && !text.startsWith('«', i + mark.length)) return i
+    else if (depth === 0 && text.startsWith(mark, i) && !(text.startsWith('«', i + mark.length) && text.slice(0, i).endsWith('Claude'))) return i
   }
   return -1
 }

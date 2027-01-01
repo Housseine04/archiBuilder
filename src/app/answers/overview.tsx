@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { Id, Project, Question, Warning } from '../../core/types'
 import { find, groupBy } from '../../core/values'
 import { typeset } from '../number'
@@ -6,6 +7,7 @@ import { summaryOf } from './candidates'
 import { FEW } from './constants'
 import { titleOf } from './facts'
 import { countOf, type Arranged, type Group } from './order'
+import { placeText, type Place } from './places'
 
 interface OverviewProps {
   project: Project
@@ -57,19 +59,29 @@ export function Overview({ project, arranged, warnings, open, onOpen, onShow, ch
   )
 }
 
+/** A few questions stand under the names of their places. Many of them are folded away, storey by storey. */
 function Places({ project, groups, isOpen, open, onOpen }: Pick<OverviewProps, 'project' | 'open' | 'onOpen'> & { groups: readonly Group[]; isOpen: boolean }) {
-  return [...groupBy(groups, ({ place }) => place.title)].map(([title, own]) => (
-    <div key={title} className="answers-storey">
-      <h4>{title}</h4>
-      {own.map(({ place: { key, name }, questions }) => (
-        <Fold key={`${key} ${isOpen}`} label={name || "Tout l'étage"} summary={questions.length} isOpen={isOpen || questions.some(({ id }) => id === open)}>
-          <ul>{questions.map((question) => <Row key={question.id} project={project} question={question} isOpen={question.id === open} onOpen={onOpen} />)}</ul>
-        </Fold>
-      ))}
+  const list = (own: readonly Group[], nameOf: (place: Place) => string) => own.map(({ place, questions }) => (
+    <div key={place.key} className="answers-group">
+      {nameOf(place) && <h4>{typeset(nameOf(place))}</h4>}
+      <ul>{questions.map((question) => <Row key={question.id} project={project} question={question} isOpen={question.id === open} onOpen={onOpen} />)}</ul>
     </div>
   ))
+  if (isOpen) return list(groups, placeText)
+  return [...groupBy(groups, ({ place }) => place.title)].map(([title, own]) => {
+    const hasOpen = own.some(({ questions }) => questions.some(({ id }) => id === open))
+    return <Fold key={`${title} ${hasOpen}`} label={title} summary={countOf(own)} isOpen={hasOpen}>{list(own, ({ name }) => name)}</Fold>
+  })
 }
 
-const Row = ({ project, question, isOpen, onOpen }: { project: Project; question: Question; isOpen: boolean; onOpen(id: Id): void }) => (
-  <li><button type="button" className="answers-row" aria-current={isOpen} onClick={() => onOpen(question.id)}><span>{typeset(titleOf(project, question))}</span><small>{typeset(summaryOf(question))}</small></button></li>
-)
+function Row({ project, question, isOpen, onOpen }: { project: Project; question: Question; isOpen: boolean; onOpen(id: Id): void }) {
+  const row = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (isOpen) row.current?.scrollIntoView({ block: 'nearest' }) }, [isOpen])
+  return (
+    <li>
+      <button ref={row} type="button" className="answers-row" aria-current={isOpen} onClick={() => onOpen(question.id)}>
+        <span>{typeset(titleOf(project, question))}</span><small>{typeset(summaryOf(question))}</small>
+      </button>
+    </li>
+  )
+}
