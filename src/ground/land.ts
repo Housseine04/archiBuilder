@@ -79,10 +79,11 @@ const NOTHING = 1e-6
 /** Without what stands in a room, where there is no earth anyway: a partition that moves then leaves the land as it is. */
 function takingEarth({ cuts, surface }: Terrain): Cut[] {
   const highest = highestOf(surface)
-  const rooms = cuts.filter(({ by }) => by === 'air').map((cut) => ({ ...cut, box: boxOf(cut.polygon.outer) }))
+  // The air over the steps of a stair begins on a slope: it holds what stands above its highest place.
+  const rooms = cuts.filter(({ by }) => by === 'air').map((cut) => ({ ...cut, box: boxOf(cut.polygon.outer), from: Math.max(...cut.polygon.outer.map((at) => heightOn(cut.bottom, at))) }))
   const isIn = ({ polygon, bottom: [, , low], high }: Cut) => {
     const own = boxOf(polygon.outer)
-    return rooms.some((room) => room.bottom[2] <= low + NOTHING && room.high >= Math.min(high, highest) - NOTHING
+    return rooms.some((room) => room.from <= low + NOTHING && room.high >= Math.min(high, highest) - NOTHING
       && own.minX >= room.box.minX - NOTHING && own.maxX <= room.box.maxX + NOTHING && own.minY >= room.box.minY - NOTHING && own.maxY <= room.box.maxY + NOTHING
       && region([polygon], [room.polygon]).reduce((sum, part) => sum + area(part), 0) < NOTHING)
   }

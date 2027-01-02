@@ -1,5 +1,5 @@
 import type { Height, LandHeight, LandMark, Param, Project } from '../../core/types'
-import { find, heightOf, known, resolve } from '../../core/values'
+import { clean, find, heightOf, known, resolve } from '../../core/values'
 import type { Entry } from '../types'
 import { valueOf } from './parts'
 import type { LandPart } from './types'
@@ -41,4 +41,17 @@ export function withFigure(project: Project, part: LandPart, field: string, valu
   if (part.kind !== 'ramp') return part
   if (field === 'width') return { ...part, width: valueOf(value) }
   return field === 'from' || field === 'to' ? { ...part, [field]: heightAt(project, part[field], value) } : part
+}
+
+/**
+ * A mark whose heights are counted from elsewhere. With the altitude of level 0,00 its figures are written again, so that the land stays
+ * where it is. Without it they stay as typed.
+ */
+export function countedFrom<T extends LandMark>(mark: T, above: LandHeight['above'], zero?: number): T {
+  const counted = (height: LandHeight): LandHeight => {
+    const value = known(height.value)
+    if (height.above === above || zero === undefined || value === undefined) return { ...height, above }
+    return { above, value: valueOf(clean(above === 'sea' ? value + zero : value - zero)) }
+  }
+  return { ...mark, height: counted(mark.height), ...(mark.kind === 'line' && mark.end && { end: counted(mark.end) }) }
 }

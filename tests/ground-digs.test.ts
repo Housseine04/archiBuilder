@@ -99,8 +99,26 @@ describe('what cannot be dug', () => {
   })
 })
 
-it('fills nothing: a dig above the ground leaves it as it is', () => {
-  const { earth } = groundSection(terrainOf(plot([level], [well(box(0, 0, 2, 3), 1, open, open, open, open)]), empty), line([-20, 1], [20, 1]))
-  // 40 m wide, 1 m deep.
-  expect(areaOf(earth)).toBeCloseTo(40, 3)
+describe('a dig above the ground', () => {
+  const said = (dig: Dig) => readGround(empty, plot([level], [dig]), noSea).problems
+  const advice = " Rien n'y est remblayé : pour un sol plus haut que le terrain, donnez-lui une zone plate à cette hauteur."
+
+  it('fills nothing: it leaves the ground as it is', () => {
+    const { terrain } = readGround(empty, plot([level], [well(box(0, 0, 2, 3), 1, open, open, open, open)]), noSea)
+    const { earth } = groundSection(terrain!, line([-20, 1], [20, 1]))
+    // 40 m wide, 1 m deep.
+    expect(areaOf(earth)).toBeCloseTo(40, 3)
+  })
+
+  it('says so, with what gives a higher ground', () => {
+    expect(said(well(box(0, 0, 2, 3), 1, open, open, open, open))).toEqual([`La cour anglaise « Patio » ne creuse rien : son fond est au-dessus du terrain.${advice}`])
+    // A ramp that starts 0,50 m over the land and goes down into it.
+    const ramp: Dig = { id: 'r', name: 'Garage', kind: 'ramp', path: { points: [[-5, 0], [5, 0]] }, width: given(3), from: at('zero', 0.5), to: at('zero', -2), left: open, right: open }
+    expect(said(ramp)).toEqual([`Le fond de la rampe « Garage » passe jusqu'à 0,50 m au-dessus du terrain.${advice}`])
+  })
+
+  it('says nothing of a dig in the ground, nor of a ramp that comes up to the land', () => {
+    expect(said(well(box(0, 0, 2, 3), -2, open, open, open, open))).toEqual([])
+    expect(said({ id: 'r', kind: 'ramp', path: { points: [[-5, 0], [5, 0]] }, width: given(3), from: at('zero', 0.05), to: at('zero', -2), left: open, right: open })).toEqual([])
+  })
 })

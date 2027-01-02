@@ -6,12 +6,15 @@ import {
 import type { Check, Found } from './check'
 import { croquis } from './croquis'
 import { fieldName, grouped } from './french'
+import { distanceTo, segmentsOf, sidesCross } from './geometry'
 import { ground } from './ground'
 import { dividedOnce, heightOr, levels, panes } from './opening'
+import { flatten } from './path'
 import { roofParts } from './roof'
+import { encloses } from './solids'
 import { style } from './style'
 import { tie } from './tie'
-import type { Collection, ElementType, GlobalValue, Path, Point } from './types'
+import type { Collection, ElementType, Footing, GlobalValue, Path, Point } from './types'
 
 const order = number(Number.isInteger, 'il faut un nombre entier', (v) =>
   over(Math.abs(v), LIMITS.count, `il faut un nombre entier entre −${LIMITS.count} et ${LIMITS.count}`, BEARABLE.count))
@@ -53,6 +56,28 @@ const opening: Check = (data, at, found) => {
   ))(data, at, found)
 }
 
+/** Closer than this to the outline, a corner of a hole is on it, in metres. */
+const ON_OUTLINE = 1e-3
+
+/** Whether a hole goes out of an outline somewhere: nothing is there to take away. */
+function leaves(edge: Path, hole: Path): boolean {
+  const [outer, inner] = [edge, hole].map((path) => ({ points: flatten(path, true) }))
+  const closed = { points: [...outer!.points, outer!.points[0]!] }
+  return inner!.points.some((corner) => !encloses(outer!, corner) && distanceTo(closed, corner) > ON_OUTLINE)
+    || segmentsOf(inner!, true).some((side) => segmentsOf(outer!, true).some((other) => sidesCross(side, other)))
+}
+
+/** A hole that leaves its footing cannot be written. One that an older project holds stays, and is said. */
+const footing: Check = (data, at, found) => {
+  const problem = element({ outline, top: height, depth: param('size') }, { holes: voids, extent: choice('unknown') })(data, at, found)
+  if (problem) return problem
+  const { outline: edge, holes = [] } = data as Footing
+  holes.forEach((hole, i) => {
+    if (leaves(edge, hole)) found.excesses.push({ at: [...at, 'holes', i], problem: 'un vide sort du contour de la fondation', far: 1 })
+  })
+  return undefined
+}
+
 const whichPart = choice('left', 'centre', 'right')
 
 const ELEMENTS: Record<ElementType, Check> = {
@@ -77,7 +102,7 @@ const ELEMENTS: Record<ElementType, Check> = {
     { finish: ref('finishes'), stair: ref('elements', 'stair') },
   ),
   lift: element({ outline, base: height, top: height }),
-  footing: element({ outline, top: height, depth: param('size') }, { holes: voids, extent: choice('unknown') }),
+  footing,
   room: element(
     { at: point, use: choice('interior', 'terrace', 'void') },
     { finishes: object({}, { floor: ref('finishes'), walls: ref('finishes'), ceiling: ref('finishes') }), printedArea },

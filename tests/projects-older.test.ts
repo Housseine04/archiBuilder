@@ -91,6 +91,39 @@ describe('a wall of 16 m in an open project', () => {
   })
 })
 
+/** A footing of 4 m by 2 m. The panel never let a hole out of it, the core did. */
+describe('a hole that leaves its footing', () => {
+  const box = (left: number, low: number, right: number, high: number) => ({ points: [[left, low], [right, low], [right, high], [left, high]] })
+  const based = after(villa, [add('elements', { id: 'strip', type: 'footing', storey: 'ground', name: 'Semelle', outline: box(20, 0, 24, 2), top: { level: 'ground' }, depth: given(0.5) })])
+  const holes = (...all: object[]) => set('strip', ['holes'], all)
+  const REFUSED = 'Trémies : un vide sort du contour de la fondation.'
+
+  test('cannot be written any more: outside, across an edge, or around the whole footing', () => {
+    expect(refusal(based, [holes(box(30, 0, 31, 1))])).toBe(REFUSED)
+    expect(refusal(based, [holes(box(23, 0.5, 25, 1.5))])).toBe(REFUSED)
+    expect(refusal(based, [holes(box(19, -1, 25, 3))])).toBe(REFUSED)
+    // Across a corner of a footing that is not convex, with every corner of the hole inside.
+    const angled = after(based, [set('strip', ['outline'], { points: [[20, 0], [24, 0], [24, 1], [21, 1], [21, 4], [20, 4]] })])
+    expect(refusal(angled, [holes({ points: [[20.2, 3.8], [23.8, 0.2], [23.8, 0.8], [20.8, 3.8]] })])).toBe(REFUSED)
+    expect(refusal(based, [add('elements', { ...based.elements.strip, id: 'other', holes: [box(30, 0, 31, 1)] })])).toBe(REFUSED)
+  })
+
+  test('inside, up to the edge, it is written as before', () => {
+    expect(refusal(based, [holes(box(20.5, 0.5, 23.5, 1.5))])).toBe('accepted')
+    expect(refusal(based, [holes(box(20, 0.5, 21, 1.5), box(22, 0.5, 23, 1.5))])).toBe('accepted')
+  })
+
+  test('an older project that holds one opens, says so, and lets everything else change', () => {
+    const old = written(['elements', 'strip', 'holes'], [box(23, 0.5, 25, 1.5)], based)
+    expect(isProject(old)).toBe(true)
+    expect(troubleOf(kept(old))).toBeNull()
+    expect(warnings(old).map(({ text }) => text)).toEqual(['La fondation « Semelle » dépasse les limites (trémies) : un vide sort du contour de la fondation.'])
+    expect(refusal(old, [set('strip', ['depth'], given(0.8))])).toBe('accepted')
+    expect(refusal(old, [set('strip', ['name'], 'Semelle filante')])).toBe('accepted')
+    expect(warnings(after(old, [holes(box(22, 0.5, 23, 1.5))]))).toEqual([])
+  })
+})
+
 test('a project of this app has another number than those of the first one, which then says that it is too recent', async () => {
   expect(blank('mine', null, villa).version).toBeGreaterThan(2)
   expect(JSON.parse(await copyOf('Essai', { project: villa, views: [] }).text()).version).toBeGreaterThan(2)

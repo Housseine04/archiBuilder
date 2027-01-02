@@ -3,6 +3,7 @@ import { across, viewTowards, type View } from '../draw/faces'
 import { partsOf } from '../draw/region'
 import type { Polygon } from '../plan/polygon'
 import { BESIDE, STEP } from './constants'
+import { heightOn } from './plane'
 import { lowOf } from './section'
 import { levelled, outlined, SAME, type Band, type Slope } from './strips'
 import { landAlong } from './surface'
@@ -58,7 +59,9 @@ export function groundFacade(terrain: Terrain, towards: number): GroundFacade | 
   const sky = Math.max(...line.map(([, z]) => z)) + 1
   const [start, end] = [line[0]!, line.at(-1)!]
   const over: Polygon = { outer: [...line, [end[0], sky], [start[0], sky]], holes: [] }
-  const blocks = terrain.cuts.flatMap(({ by, polygon, bottom: [, , bottom], high }): Band[] => {
+  const blocks = terrain.cuts.flatMap(({ by, polygon, bottom: plane, high }): Band[] => {
+    // The air over the steps of a stair begins on a slope: its lowest place stands for it.
+    const bottom = Math.min(...polygon.outer.map((at) => heightOn(plane, at)))
     if (by === 'dig' || high === Infinity || bottom >= sky) return []
     const sides = polygon.outer.map(across(view))
     const own: Slope = { from: [Math.min(...sides), bottom], to: [Math.max(...sides), bottom] }

@@ -225,3 +225,63 @@ describe('a door or a window that the land covers', () => {
     expect(said(inLand({}))).toEqual([])
   })
 })
+
+/** The entrance is at 0,00, the door of the first floor at +3,00. Both are in the south wall, from x = 4 to 5. */
+describe('a door that opens high above the land', () => {
+  const said = (project: Project) => analyse(project).warnings.filter(({ id }) => id.startsWith('in-the-air:')).map(({ text }) => text)
+  const steps = (from: number, to: number): Command =>
+    add('elements', { id: 'steps', type: 'stair', storey: 'ground', path: { points: [[4.5, -2], [4.5, -0.4]] }, width: given(1), risers: given(3), from: at('zero', from), to: at('zero', to), thickness: given(0.15) })
+  const upstairs = "Une porte de l'étage « Étage » s'ouvre à 3,15 m au-dessus du sol extérieur, sans marches ni plancher devant elle."
+
+  test('is told when neither a floor nor a stair leads to it', () => {
+    // The entrance is 0,15 m above the land: one step.
+    const low = inLand(level(-0.15))
+    expect(said(low)).toEqual([upstairs])
+    expect(said(after(low, [slab('deck', 'first', box(3, -1.5, 6, 0), at('top'))]))).toEqual([])
+    expect(said(after(low, [steps(-0.15, 3)]))).toEqual([])
+    // A floor far below the door does not lead to it.
+    expect(said(after(low, [slab('deck', 'first', box(3, -1.5, 6, 0), at('zero'))]))).toEqual([upstairs])
+  })
+
+  test('is told of the entrance too, once the land is more than a step below it', () => {
+    const high = inLand(level(-0.45))
+    const entrance = "Une porte de l'étage « Rez-de-chaussée » s'ouvre à 0,45 m au-dessus du sol extérieur, sans marches ni plancher devant elle."
+    expect(said(high)).toEqual([expect.stringContaining('3,45 m'), entrance])
+    expect(said(after(high, [steps(-0.45, 0)]))).toEqual([expect.stringContaining('3,45 m')])
+    // The door of the cellar is under the land: something else is said of it.
+    expect(said(high).join(' ')).not.toContain('Sous-sol')
+  })
+
+  test('is measured from the bottom of a yard, and not judged while nobody gives the height of the land', () => {
+    // The yard at −3,10 frees the door of the cellar, and lies 3,10 m under the entrance above it.
+    expect(said(inLand({ ...level(-0.15), ground: plot([], [yard]) }))).toEqual([upstairs.replace('3,15', '6,10'), expect.stringContaining("« Rez-de-chaussée » s'ouvre à 3,10 m")])
+    expect(said(inLand({}))).toEqual([])
+  })
+})
+
+describe('a terrace drawn over a slab that lies under the land', () => {
+  const said = (project: Project) => analyse(project).warnings.filter(({ id }) => id.startsWith('terrace-under:'))
+  /** A tank in the garden, in front of the house: its cover is a slab of the ground floor, 0,60 m under level 0,00. */
+  const tank = slab('tank', 'ground', box(12, 0, 16, 4), at('zero', -0.6))
+  const terrace = (at: Point): Command => add('elements', { id: 't', type: 'room', storey: 'ground', name: 'Terrasse', at, use: 'terrace' })
+
+  test('is told that it takes the height of that slab, and how to give it its own', () => {
+    const project = after(inLand(level(-0.1)), [tank, terrace([14, 2])])
+    expect(said(project)).toEqual([{
+      id: 'terrace-under:t', concerns: ['t', 'tank'],
+      text: "La pièce « Terrasse » n'a pas de dalle à elle : elle prend la hauteur d'une dalle de l'étage « Rez-de-chaussée », à 0,50 m sous le terrain. "
+        + "Si cette dalle est enterrée, posez le repère de la terrasse à côté d'elle, ou tracez la dalle de la terrasse.",
+    }])
+    // Both ways out: its own slab over the tank, or its mark beside the tank.
+    expect(said(after(project, [slab('deck', 'ground', box(11, -1, 17, 5), at('zero', -0.02))]))).toEqual([])
+    expect(said(after(inLand(level(-0.1)), [tank, terrace([14, 6])]))).toEqual([])
+  })
+
+  test('is not told of a slab at its own height, nor of one that the land does not cover', () => {
+    const own = slab('tank', 'ground', box(12, 0, 16, 4), at('zero', -0.2))
+    expect(said(after(inLand(level(-0.1)), [own, terrace([14, 2])]))).toEqual([])
+    // The land is 0,80 m under level 0,00: the slab at −0,60 stands out of it. And nothing is said while the land has no height.
+    expect(said(after(inLand(level(-0.8)), [tank, terrace([14, 2])]))).toEqual([])
+    expect(said(after(inLand({}), [tank, terrace([14, 2])]))).toEqual([])
+  })
+})

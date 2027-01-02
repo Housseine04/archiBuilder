@@ -2,9 +2,13 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { LandPanel } from '../src/app/land/panel'
+import { countingFrom } from '../src/app/land/part'
 import { profileOf } from '../src/app/land/profile'
+import { landOf as landIn } from '../src/draw/land'
+import { keepPart } from '../src/edit/land/parts'
+import { groundAt } from '../src/ground'
 import { signedArea } from '../src/plan/polygon'
-import { analyse, apply, type Command, type Ground, type Id, type Project } from '../src/project'
+import { analyse, apply, type Command, type Ground, type Id, type LandMark, type Project } from '../src/project'
 import { above, build, given, house, plot, point, unknown } from './ground-building'
 import { ground, halves, landOf } from './land-house'
 import { roofed } from './roofed-house'
@@ -70,6 +74,71 @@ describe('the panel of the ground', () => {
     const { text } = read(withLand(plot([point('loin', [60, 0], above(0)), point('a', [0, 15], above(0))])))
     expect(text).toContain('loin')
     expect(read(withLand(plot([point('a', [0, 15], above(0))]))).html).not.toContain('class="incomplete"')
+  })
+})
+
+/** A point 0,50 m above level 0,00, which is 62,00 m above the sea when `zero` says so. */
+describe('counting a height from elsewhere', () => {
+  const corner = point('coin', [-15, -15], above(0.5))
+  const drawn = (zero?: number, mark = corner) => withLand({ ...plot([mark]), ...(zero !== undefined && { zero: given(zero) }) })
+  const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ')
+  /** The land at the point, against level 0,00. Undefined while nothing places it. */
+  const landAt = (project: Project) => {
+    const land = landIn(project).land
+    return land ? groundAt(land.terrain, [-15, -15]) : undefined
+  }
+
+  it('converts the figure when level 0,00 has an altitude, and offers to keep it, each with what it does', () => {
+    const project = drawn(62)
+    const { says, ways } = countingFrom(project, corner, 'sea')!
+    expect(plain(says)).toBe("L'altitude du niveau 0,00 est de 62,00 m.")
+    expect(ways.map(({ label, note }) => plain(`${label} | ${note}`))).toEqual([
+      'Même hauteur : 62,50 m depuis la mer | Le terrain reste où il est.',
+      'Garder le chiffre : 0,50 m depuis la mer | Le terrain descend de 62,00 m à cet endroit.',
+    ])
+    const [same, kept] = ways.map(({ mark }) => change(project, keepPart(project, mark)))
+    expect(landAt(project)).toBeCloseTo(0.5)
+    expect(landAt(same!)).toBeCloseTo(0.5)
+    expect(landAt(kept!)).toBeCloseTo(-61.5)
+  })
+
+  it('goes back the same way', () => {
+    const high = point('coin', [-15, -15], { above: 'sea', value: given(62.5) })
+    const project = drawn(62, high)
+    const { ways } = countingFrom(project, high, 'zero')!
+    expect(ways.map(({ label, note }) => plain(`${label} | ${note}`))).toEqual([
+      'Même hauteur : +0,50 m depuis le niveau 0,00 | Le terrain reste où il est.',
+      'Garder le chiffre : +62,50 m depuis le niveau 0,00 | Le terrain monte de 62,00 m à cet endroit.',
+    ])
+    expect(landAt(change(project, keepPart(project, ways[0]!.mark)))).toBeCloseTo(0.5)
+  })
+
+  it('takes both ends of a line along, and leaves an unknown one unknown', () => {
+    const kerb: LandMark = { id: 'k', kind: 'line', path: { points: [[-15, -15], [15, -15]] }, height: above(0.5), end: { above: 'zero', value: unknown } }
+    const { ways } = countingFrom(drawn(62, kerb), kerb, 'sea')!
+    expect(ways[0]!.mark).toMatchObject({ height: { above: 'sea', value: { value: 62.5 } }, end: { above: 'sea', value: unknown } })
+    expect(plain(ways[0]!.label)).toBe('Même hauteur : 62,50 → … depuis la mer')
+  })
+
+  it('keeps the figure while the altitude is unknown, and says what that means', () => {
+    const project = drawn()
+    const { says, ways } = countingFrom(project, corner, 'sea')!
+    expect(says).toBe("L'altitude du niveau 0,00 est inconnue : le chiffre ne peut pas être converti.")
+    expect(ways.map(({ label }) => plain(label))).toEqual(['Garder le chiffre : 0,50 m depuis la mer'])
+    expect(ways[0]!.note).toContain('ne place pas le terrain')
+    const kept = change(project, keepPart(project, ways[0]!.mark))
+    expect(kept.settings.ground!.marks[0]).toMatchObject({ height: { above: 'sea', value: { value: 0.5 } } })
+    expect(landAt(kept)).toBeUndefined()
+    // The panel goes on saying it under the choice, and asks for the altitude.
+    expect(read(kept, 'coin').text).toContain(plain(ways[0]!.note))
+    expect(read(project, 'coin').text).not.toContain('ne place pas le terrain')
+    expect(read(drawn(62, ways[0]!.mark), 'coin').text).not.toContain('ne place pas le terrain')
+  })
+
+  it('has nothing to ask while no figure is given, or when level 0,00 is at the sea', () => {
+    const empty: LandMark = { ...corner, height: { above: 'zero', value: unknown } }
+    expect(countingFrom(drawn(62, empty), empty, 'sea')).toBeNull()
+    expect(countingFrom(drawn(0), corner, 'sea')).toBeNull()
   })
 })
 

@@ -113,7 +113,7 @@ export function Answers({ project, questions, warnings, rooms, run, onUndo, onSh
   return (
     <div ref={ref} className={`answers${room.hasList ? ' is-wide' : room.isLow ? ' is-low' : ''}`}>
       {(room.hasList || !question) && (
-        <Overview project={project} arranged={arranged} warnings={warnings} open={question?.id ?? null} onOpen={openOne} onShow={onShow}>{!question && undo}</Overview>
+        <Overview project={project} arranged={arranged} warnings={warnings} open={question?.id ?? null} onOpen={openOne} onShow={onShow} run={run}>{!question && undo}</Overview>
       )}
       {question && part && (
         <Asking

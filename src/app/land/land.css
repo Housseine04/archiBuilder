@@ -38,6 +38,9 @@
 .land-more .button, .land-draw { display: block; width: 100%; margin-top: 4px; }
 .land-draw { margin: 20px 0 12px; }
 .land-from { padding-top: 12px; }
+.land-counting { padding: 0 0 4px 12px; margin-bottom: 8px; border-left: 2px solid var(--accent); font-size: 14px; }
+.land-counting .button { display: block; width: 100%; margin-top: 10px; }
+.land-counting .note { padding: 4px 0 0; }
 .land-height .field { border-bottom: 1px solid var(--rule); }
 .land-height .number { border-bottom: 0; }
 .land-height .field select { width: 190px; }
