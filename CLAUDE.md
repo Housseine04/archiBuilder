@@ -18,11 +18,12 @@
 - Imports are relative and without extension, except in `hosting/` and `checks/`, which Node runs as they are and which write `.ts`.
 - No new dependency and no large table without need. The build stops when the first page or the page of a client link loads more than `FIRST` of `vite.config.ts` allows: load later what the first screen does not show, with `later()` of `src/app/parts/later.ts`. `npm run site` stops when the program of the server nears the 3000 KiB, gzip, that the free plan takes; the files of the app are served beside it and do not count in it.
 - The server has 10 ms of processing for a request on the free plan: the Worker only leads a request to the object that answers it.
+- A project and its entries are never changed in place: `apply()` gives new ones and leaves the others as they were. What is remembered between two gestures relies on it (`memo` of `src/core/memo.ts`, the walls of `src/plan`), and the list that `elementsOf` gives is shared: copy it before sorting or adding.
 
 ## Before saying that it works
 
 1. `npm run typecheck`.
-2. The tests of the part that changed, such as `npx vitest run tests/draw-` or `npx vitest run tests/server-account.test.ts`, then `npm test` once. `tests/gesture-speed.test.ts` and a time limit in `tests/connector.test.ts` can fail on a busy machine: run them alone.
+2. The tests of the part that changed, such as `npx vitest run tests/draw-` or `npx vitest run tests/server-account.test.ts`, then `npm test` once. `tests/gesture-speed.test.ts` runs last, in a Vitest project of its own. It and a time limit in `tests/connector.test.ts` can still fail on a very busy machine: run them alone.
 3. A screen that changed is looked at, in a browser of the size of the iPad first (1366 × 1024, with touch), then a laptop and a phone.
 4. A new feature gets a step in `checks/steps/` when a step can show it, and `npm run check:online -- <address> --only <words of its name>` passes. No test is added to `e2e/`.
 

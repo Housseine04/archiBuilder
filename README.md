@@ -42,7 +42,7 @@ Open `http://localhost:8787`, touch « Se connecter », then « J'ai un code d'i
 The tests give the app what an architect would give it and look at what the architect would see. Most go through the core (`tests/core-*.test.ts`, `tests/whole-house.test.ts`). The tests of the server (`tests/server-*.test.ts`, `tests/connector*.test.ts`) run the real code of `server/` in Node: `tests/server-kit.ts` gives a server with a clock that can be moved and a browser with a software passkey, and `tests/connector-kit.ts` a real MCP client.
 
 - `tests/server-real.test.ts` and `tests/connector-real.test.ts` are skipped unless a server runs and `SERVER`, `INVITATION` and, for the second, `CLIENT` are set. Their first lines say how. They are only for a copy that nobody uses: they register as its owner.
-- `tests/gesture-speed.test.ts` measures a time and can fail on a busy machine. So can a time limit in `tests/connector.test.ts`. Run them alone before believing them.
+- `tests/gesture-speed.test.ts` measures what the page waits for once a wall is let go. It is a Vitest project of its own (`alone` in `vite.config.ts`) that runs after every other file, and it counts the time of its own thread. On a very busy machine it can still fail, and so can a time limit in `tests/connector.test.ts`. Run them alone before believing them.
 
 ### The check of a running app
 
@@ -88,7 +88,7 @@ No address, token, invitation or passkey file is written in this repository.
 | Folder | What it holds |
 |---|---|
 | `src/core` | The project: its format, the commands, `apply()`, the questions and the warnings. No screen and no network. Every change of a project is a command, and `check.ts` says what a project may contain |
-| `src/plan` | Walls joined to each other, rooms and their areas |
+| `src/plan` | Walls joined to each other, rooms and their areas, kept from one change to the next where nothing moved |
 | `src/shapes` | The volumes of the building, kept up to date after each change |
 | `src/ground` | The land: heights, slopes, digs, the plot |
 | `src/roofs` | Roofs of every form, with their windows and dormers |
@@ -101,7 +101,7 @@ No address, token, invitation or passkey file is written in this repository.
 | `src/sheets` | Sheets: PDFs, scans and photos, straightened and kept |
 | `src/library` | Furniture, finishes and people, the same for every project. What the architect keeps for every project, « Ma bibliothèque », is in `src/app/mine.ts`, and follows the account through `src/online/library.ts` |
 | `src/online` | What the screens need of the server: requests, account, live line, copies without a connection |
-| `src/app` | The screens, in React and in French |
+| `src/app` | The screens, in React and in French. `projects/` also makes and opens the copies of a project: a file with the pictures of its sheets and the maps of its surroundings, and the complete copy of an online project, a ZIP that `server/files/zip.ts` makes and that « Ouvrir un fichier » takes as it was downloaded |
 | `src/samples` | The invented villa |
 | `server` | The Worker: `account/` (passkeys, sessions, codes, invitations, links, the library of the architect), `project/` (changes, history, the copy for a link), `files/`, `connector/` (the tools of Claude and its way in), `route.ts` (every address), `limits.ts` |
 | `hosting` | Puts the built app beside the program of the Worker, and the headers sent with every file |
