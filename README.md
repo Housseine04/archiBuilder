@@ -17,8 +17,8 @@ Node 22.18 or later is needed: `hosting/` and `checks/` are TypeScript that Node
 | `npm run dev` | The screens alone, at `http://localhost:5173`, with the invented villa. There is no server: projects stay in the browser |
 | `npm run typecheck` | TypeScript, for the app, the tests and the checks, then for the server |
 | `npm test` | Every test of `tests/`, in Node, with Vitest. It takes several minutes. One file: `npx vitest run tests/server-account.test.ts` |
-| `npm run build` | `typecheck`, then the app in `dist/` |
-| `npm run site` | `build`, then `.site/`: the app packed into the program that serves it, with the server |
+| `npm run build` | `typecheck`, then the app in `dist/`. It says what the first page and the page of a client link load, and stops above the limits of `vite.config.ts` |
+| `npm run site` | `build`, then `.site/`: the program of the server, and beside it in `files/` the files of the app, which the program serves. It says their sizes |
 | `npm run check:online -- <address>` | Uses a running app as an architect does, in a browser. See below |
 
 `npm run e2e` is an older, small browser suite in `e2e/`. Nothing is added to it: a new feature gets a step in `checks/`.
@@ -55,6 +55,7 @@ npm run check:online -- http://localhost:8787 --account /tmp/archibuilder-accoun
 ```
 
 - `--only <words>` keeps the steps whose name contains these words, `--shots <folder>` says where the last picture of each step goes, `--json` is for a machine. Without a right name, it lists the steps.
+- `--maps` adds two steps that ask the real map services for the surroundings of two public squares. It is for a run by hand, a few times at most: every other step uses an invented town and asks no service.
 - With `--account`, on a copy for tests only, the steps named « online: … » also sign in, put a project online, share it with a client and add a device. The file holds a passkey, so it must be outside the repository. The first time it does not exist: `--invitation` makes it, with the first invitation of a new copy, or with a code of « Ajouter un appareil ». What these steps make begins with « Test automatique » and is deleted at the end.
 - Against `npm run dev`, the browser steps work, with `--only`. The four steps that question the server (headers, files, unknown addresses) are wrong there: they are for the packed app.
 
@@ -62,7 +63,7 @@ It is slow without a graphics card: the whole check takes many minutes.
 
 ## Putting it online
 
-The app and its server are one Cloudflare Worker, on the free plan: four Durable Objects keep the account, the projects, the files and the connections of Claude, and one KV namespace keeps the tokens of Claude. `wrangler.jsonc` describes them.
+The app and its server are one Cloudflare Worker, on the free plan: four Durable Objects keep the account, the projects, the files and the connections of Claude, and one KV namespace keeps the tokens of Claude. The files of the app are the static files of the Worker: its program answers first at every address and sends them itself, with its headers. `wrangler.jsonc` describes all of it.
 
 Each copy online is a Worker of its own: one test address, and the main one that the architect uses. For each, once:
 
@@ -72,8 +73,8 @@ Each copy online is a Worker of its own: one test address, and the main one that
 Then, for each version:
 
 ```sh
-npm run site
-npx wrangler deploy --dry-run    # the upload must stay under 3000 KiB, gzip: the free plan takes no more
+npm run site                     # stops when the program nears the 3000 KiB, gzip, that the free plan takes
+npx wrangler deploy --dry-run    # prints the size of the program; the files of the app, beside it, do not count in it
 npx wrangler deploy              # with the account and a token of Cloudflare in the environment
 npm run check:online -- https://<the address>
 ```
@@ -98,12 +99,12 @@ No address, token, invitation or passkey file is written in this repository.
 | `src/around` | The surroundings from an address: maps, neighbours, trees, relief |
 | `src/reading` | Reading sheets with Claude: what Claude writes, how it is compared and proposed |
 | `src/sheets` | Sheets: PDFs, scans and photos, straightened and kept |
-| `src/library` | Furniture, finishes and people, the same for every project |
+| `src/library` | Furniture, finishes and people, the same for every project. What the architect keeps for every project, « Ma bibliothèque », is in `src/app/mine.ts`, and follows the account through `src/online/library.ts` |
 | `src/online` | What the screens need of the server: requests, account, live line, copies without a connection |
 | `src/app` | The screens, in React and in French |
 | `src/samples` | The invented villa |
-| `server` | The Worker: `account/` (passkeys, sessions, codes, invitations, links), `project/` (changes, history, the copy for a link), `files/`, `connector/` (the tools of Claude and its way in), `route.ts` (every address), `limits.ts` |
-| `hosting` | Packs the built app into the Worker, and the headers sent with every file |
+| `server` | The Worker: `account/` (passkeys, sessions, codes, invitations, links, the library of the architect), `project/` (changes, history, the copy for a link), `files/`, `connector/` (the tools of Claude and its way in), `route.ts` (every address), `limits.ts` |
+| `hosting` | Puts the built app beside the program of the Worker, and the headers sent with every file |
 | `checks` | The check of a running app, one file of steps for each subject |
 | `tests` | The tests, and the invented buildings that they use |
 

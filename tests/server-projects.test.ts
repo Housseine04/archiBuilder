@@ -48,7 +48,10 @@ test('a page of before, which does not know the format of today, is led to the n
   const newer = { code: 'outdated', text: OUTDATED }
   // The words are all that such a page shows: they name the line that loads the newer version, which loading the page again does not.
   expect(OUTDATED).toContain('touchez « Recharger » sur la ligne « Nouvelle version prête »')
-  for (const knows of [null, VERSION - 1]) {
+  // A page of before keeps what it was refused under these very words, and the newer page knows it by them: they stay as they are, to the letter.
+  expect(OUTDATED).toBe("Les projets en ligne demandent la nouvelle version d'archiBuilder. Au bas de l'écran, touchez « Recharger » sur la ligne « Nouvelle version prête ». Si cette ligne n'y est pas, rechargez la page, ou fermez archiBuilder puis rouvrez-le : elle apparaît après quelques secondes. Rien n'est perdu : un changement refusé pour cela sera envoyé par la nouvelle version.")
+  // 4 is what a page knew before a storey could say where its visit begins.
+  for (const knows of [null, 4, VERSION - 1]) {
     const old = createBrowser(server, { knows })
     await old.signIn(passkey)
     expect(await old.ask(`GET /api/projects/${id}`)).toEqual(newer)

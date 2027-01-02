@@ -16,7 +16,7 @@
 
 - TypeScript strict, ESM, erasable syntax only: no `enum`, no `namespace`, no parameter properties. Types are imported with `import type`.
 - Imports are relative and without extension, except in `hosting/` and `checks/`, which Node runs as they are and which write `.ts`.
-- No new dependency and no large table without need: the upload to Cloudflare is close to the 3000 KiB, gzip, that the free plan takes. After `npm run site`, `npx wrangler deploy --dry-run` prints its size.
+- No new dependency and no large table without need. The build stops when the first page or the page of a client link loads more than `FIRST` of `vite.config.ts` allows: load later what the first screen does not show, with `later()` of `src/app/parts/later.ts`. `npm run site` stops when the program of the server nears the 3000 KiB, gzip, that the free plan takes; the files of the app are served beside it and do not count in it.
 - The server has 10 ms of processing for a request on the free plan: the Worker only leads a request to the object that answers it.
 
 ## Before saying that it works
@@ -32,7 +32,7 @@ Never deploy and never push unless the owner asks. Never ask a map service for a
 
 | Change | Files |
 |---|---|
-| A field of the project | `src/core/types.ts`, its check in `src/core/check.ts`, then what reads it: `src/plan`, `src/shapes`, `src/draw` |
+| A field of the project | `src/core/types.ts`, its check in `src/core/check.ts`, then what reads it: `src/plan`, `src/shapes`, `src/draw`. `VERSION` of `src/app/version.ts` goes up by one: the server then refuses the projects online to a page that knows less, and leads it to the newer version |
 | A question or a warning | `src/core/questions.ts`, `src/core/warnings.ts` |
 | A screen or a panel | `src/app`, with its words in French |
 | An address of the server | `server/route.ts`, its entry in `Api` of `src/online/types.ts`, a test through real requests with `tests/server-kit.ts` |

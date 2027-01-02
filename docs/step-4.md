@@ -117,7 +117,7 @@ Sections, façades and the roof plan print only the questions that touch them. 3
 
 | What | In the copy |
 |---|---|
-| Storeys and elements | Those of the chosen storeys, with the levels, compositions and finishes that they use. An opening goes with its wall, a railing with its stair. Furniture and people only when chosen |
+| Storeys and elements | Those of the chosen storeys, with the levels, compositions and finishes that they use. A storey comes with the place where its visit begins, when the architect chose one. An opening goes with its wall, a railing with its stair. Furniture and people only when chosen |
 | Finishes | Only when chosen. Without them the building has one neutral tone |
 | Names | Those of the storeys, of the sections, façades and finishes that are shown, of the rooms when chosen, and of the levels with sections or façades. An element, a composition and its layers have no name, and identifiers are replaced by numbers, because they are words that somebody chose |
 | Values | The figure, and whether it is confirmed, proposed or unknown. Never where it comes from. A global value is written in its place |
