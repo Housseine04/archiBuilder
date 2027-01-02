@@ -1,7 +1,9 @@
-import { useEffect, useRef } from 'react'
-import { decimal } from '../../core/french'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { decimal, metres } from '../../core/french'
+import { zeroOf } from '../../core/ground'
 import type { Dig, LandHeight, LandMark, Project, Question } from '../../core/types'
 import { heightOf, known, resolve } from '../../core/values'
+import { countedFrom } from '../../edit/land/figures'
 import { isDig, keepPart, removePart, thePart, valueOf } from '../../edit/land/parts'
 import type { LandPart } from '../../edit/land'
 import { pathLength } from '../../plan'
@@ -67,7 +69,7 @@ interface FieldsProps<T> {
   onChange(part: T): string | null
 }
 
-function MarkFields({ mark, questions, run, onChange }: FieldsProps<LandMark> & { mark: LandMark }) {
+function MarkFields({ project, mark, questions, run, onChange }: FieldsProps<LandMark> & { mark: LandMark }) {
   const end = mark.kind === 'line' ? mark.end : undefined
   const field = (label: string, name: 'height' | 'end', height: LandHeight) => {
     const value = known(height.value) ?? null
@@ -79,7 +81,6 @@ function MarkFields({ mark, questions, run, onChange }: FieldsProps<LandMark> & 
       </>
     )
   }
-  const measured = (above: LandHeight['above']) => onChange({ ...mark, height: { ...mark.height, above }, ...(end && { end: { ...end, above } }) } as LandMark)
   return (
     <>
       {field(end ? 'Hauteur au départ' : 'Hauteur', 'height', mark.height)}
@@ -90,8 +91,78 @@ function MarkFields({ mark, questions, run, onChange }: FieldsProps<LandMark> & 
           onChange(isOn ? { ...level, end: { above: mark.height.above, value: { status: 'unknown' } } } : level)
         }} />
       )}
-      <div className="land-from"><Choice label="Hauteurs mesurées" options={FROM} value={mark.height.above} onChange={measured} /></div>
+      <CountedFrom project={project} mark={mark} onChange={onChange} />
     </>
+  )
+}
+
+const COUNTED: Record<LandHeight['above'], string> = { zero: 'depuis le niveau 0,00', sea: 'depuis la mer' }
+
+interface Counting {
+  says: string
+  ways: Array<{ label: string; note: string; mark: LandMark }>
+}
+
+/**
+ * What counting the heights of a mark from elsewhere does to the land, to be read before it is done. Null when there is nothing to choose:
+ * no figure was given, or level 0,00 is at the height of the sea.
+ */
+export function countingFrom(project: Project, mark: LandMark, above: LandHeight['above']): Counting | null {
+  const zero = known(zeroOf(project.settings))
+  const kept = countedFrom(mark, above)
+  if (summaryOf(project, mark) === '' || zero === 0) return null
+  const keeping = (note: string) => ({ label: `Garder le chiffre : ${summaryOf(project, kept)} ${COUNTED[above]}`, note, mark: kept })
+  if (zero === undefined) {
+    return {
+      says: "L'altitude du niveau 0,00 est inconnue : le chiffre ne peut pas être converti.",
+      ways: [keeping(above === 'sea' ? WAITING : 'Le terrain suivra ce chiffre, compté depuis le niveau 0,00.')],
+    }
+  }
+  const same = countedFrom(mark, above, zero)
+  return {
+    says: `L'altitude du niveau 0,00 est de ${metres(zero)}.`,
+    ways: [
+      { label: `Même hauteur : ${summaryOf(project, same)} ${COUNTED[above]}`, note: 'Le terrain reste où il est.', mark: same },
+      keeping(`Le terrain ${(above === 'sea') === (zero > 0) ? 'descend' : 'monte'} de ${metres(Math.abs(zero))} à cet endroit.`),
+    ],
+  }
+}
+
+const WAITING = "Tant que l'altitude du niveau 0,00 manque, cette hauteur ne place pas le terrain. Elle se donne plus bas, sous « Niveau 0,00 du projet »."
+
+/** From where the heights of a mark are counted. Another choice says what it does to the land before anything changes. */
+function CountedFrom({ project, mark, onChange }: { project: Project; mark: LandMark; onChange(mark: LandMark): string | null }) {
+  const [asked, ask] = useState<LandHeight['above'] | null>(null)
+  const { tell, refusal } = useRefusal()
+  const from = mark.height.above
+  const counting = asked !== null && asked !== from ? countingFrom(project, mark, asked) : null
+  const keep = (next: LandMark) => {
+    ask(null)
+    tell(onChange(next))
+  }
+  const isWaiting = from === 'sea' && known(zeroOf(project.settings)) === undefined && summaryOf(project, mark) !== ''
+  return (
+    <div className="land-from">
+      <Choice label="Hauteurs mesurées" options={FROM} value={from} onChange={(above) => {
+        tell(null)
+        if (above === from || countingFrom(project, mark, above)) ask(above)
+        else keep(countedFrom(mark, above))
+      }} />
+      {counting && (
+        <div className="land-counting" role="group" aria-label={`Compter les hauteurs ${COUNTED[asked!]}`}>
+          <p>{typeset(counting.says)}</p>
+          {counting.ways.map((way) => (
+            <Fragment key={way.label}>
+              <button type="button" className="button" onClick={() => keep(way.mark)}>{typeset(way.label)}</button>
+              <p className="note is-quiet">{typeset(way.note)}</p>
+            </Fragment>
+          ))}
+          <button type="button" className="link" onClick={() => ask(null)}>Ne rien changer</button>
+        </div>
+      )}
+      {refusal}
+      {isWaiting && !counting && <p className="note is-quiet">{typeset(WAITING)}</p>}
+    </div>
   )
 }
 

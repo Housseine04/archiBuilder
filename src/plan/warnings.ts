@@ -1,4 +1,4 @@
-import { capital, distance, elementName, elementNames, entryName, metres, of } from '../core/french'
+import { capital, distance, elementName, elementNames, entryName, metres, of, squareMetres } from '../core/french'
 import { lengthOf } from '../core/geometry'
 import { roomName } from '../core/room-names'
 import { flightsOf, placeAfter } from '../core/stairs'
@@ -6,11 +6,12 @@ import { sizesOf } from '../core/opening'
 import type { Height, Id, Opening, Point, Project, Room, Roof, Slab, Stair, Wall, Warning } from '../core/types'
 import { byId, clean, find, heightOf, resolve } from '../core/values'
 import { pointAt } from '../core/path'
-import { union } from './arrangement'
+import { union, where } from './arrangement'
 import { clearOf, facesOf } from './faces'
+import { groundsOf } from './floors'
 import { missesOf, type Miss } from './misses'
 import { openHoles } from './open-holes'
-import { contains, type Polygon } from './polygon'
+import { area, boxesMeet, boxOf, contains, type Polygon } from './polygon'
 import { polygonOf, survey, type RoomShape } from './rooms'
 import { assemblyThickness, elementsOf, joinedWalls, type JoinedWalls } from './walls'
 
@@ -26,6 +27,7 @@ export function planWarnings(project: Project, rooms: Map<Id, RoomShape>): Warni
     ...openRooms(project, rooms),
     ...sharedSpaces(project, rooms),
     ...openHoles(project, rooms),
+    ...lowWalls(project, rooms),
     ...crossingPairs(project).flatMap((pair) => crossingWalls(project, pair)),
     ...missedPairs(project).flatMap((miss) => missedCorner(project, miss)),
     ...Object.keys(project.storeys).sort().flatMap((storey) => noFacade(project, storey, rooms)),
@@ -71,6 +73,47 @@ function sharedSpaces(project: Project, rooms: Map<Id, RoomShape>): Warning[] {
     })
   }
   return found
+}
+
+/** A wall that rises less than this over a floor is the edge of that floor, in metres. */
+const KERB = 0.05
+/** In square metres: less is the trace of a calculation. */
+const NOTHING = 1e-4
+
+/**
+ * The walls of another storey that stand up in a terrace and end under the cut of its plan, such as a parapet drawn as the top of the
+ * façade below. Only the walls of its own storey and those that its plan cuts end a terrace: the place of these is counted in its area.
+ */
+function lowWalls(project: Project, rooms: Map<Id, RoomShape>): Warning[] {
+  const terraces = [...rooms.values()].flatMap(({ id, boundary }) => (boundary && roomOf(project, id).use === 'terrace' ? [{ room: roomOf(project, id), boundary }] : []))
+  if (terraces.length === 0) return []
+  const outlines = new Map(Object.keys(project.storeys).flatMap((storey) => {
+    const { walls, outlines } = joinedWalls(project, storey)
+    return walls.flatMap((wall, i): [Wall, Polygon][] => (wall.storey === storey ? [[wall, outlines[i]!]] : []))
+  }))
+  return terraces.flatMap(({ room, boundary }): Warning[] => {
+    const [level, { height }] = [heightOf(project, { level: find(project.storeys, room.storey)?.level ?? '' }), groundsOf(project, room.storey)(room)]
+    if (level === undefined || height === undefined) return []
+    const [floor, cut] = [level + height, level + (project.settings.planCut ?? Infinity)]
+    const around = boxOf(boundary.outer)
+    let [counted, highest] = [0, 0]
+    const low = [...outlines].filter(([wall, outline]) => {
+      const [base, top] = [heightOf(project, wall.base), heightOf(project, wall.top)]
+      if (wall.storey === room.storey || base === undefined || top === undefined || base > floor || top <= floor + KERB || top > cut) return false
+      if (!boxesMeet(around, boxOf(outline.outer))) return false
+      const taken = where([boundary, outline], (point) => contains(boundary, point) && contains(outline, point)).reduce((sum, part) => sum + area(part), 0)
+      if (taken < NOTHING) return false
+      counted += taken
+      highest = Math.max(highest, top - floor)
+      return true
+    }).map(([wall]) => wall).sort(byId)
+    if (low.length === 0) return []
+    const [stand, them, it] = low.length > 1 ? ['dépassent', 'ces murs', 'eux'] : ['dépasse', 'ce mur', 'lui']
+    return [{
+      id: `low-walls:${room.id}`, concerns: [room.id, ...low.map(({ id }) => id)],
+      text: `${capital(elementNames(project, low))} ${stand} de ${metres(clean(highest))} le sol ${of(roomName(project, room))} sans la limiter : ${squareMetres(counted)} sous ${them} sont comptés dans sa surface. Pour qu'elle s'arrête là, tracez une limite de pièce le long de ${them}, ou arrêtez sa dalle contre ${it}.`,
+    }]
+  })
 }
 
 /** Two walls that can meet, or null when one of them starts above the other. */

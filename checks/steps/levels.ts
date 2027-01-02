@@ -1,4 +1,4 @@
-import { dialog, fileFrom, panel, press, pressButton, see } from '../app.ts'
+import { dialog, fileFrom, panel, press, pressButton, see, seeGone } from '../app.ts'
 import { correct, drawnOn, give, goTo, pick, planFrom, type Plan } from '../board.ts'
 import { point, type Spot } from '../hands.ts'
 import { answerWith, areasAreRight, check, closePanel, fill, openings, openPanel, startProject, usualName, type Start } from '../house.ts'
@@ -144,8 +144,12 @@ async function attic(visitor: Visitor, plan: Plan) {
   for (const [label, text] of [['Largeur', '1,80'], ['Hauteur', '1,30'], ['Épaisseur des murs', '0,20']] as const) await correct(visitor, label, text)
 }
 
-/** The roof closes the gables only once they reach it, and they then end under its slopes. */
+/** The roof closes the gables only once they reach it, and they then end under its slopes. Until then the app says that they are open. */
 async function gables(visitor: Visitor, plan: Plan) {
+  const open = panel(visitor).getByText(/s'arrêtent? sous .+ de vide au-dessus/)
+  await openPanel(visitor, 'Questions')
+  await see(open, 'The warning about the gables that the roof leaves open')
+  await closePanel(visitor)
   await pressButton(visitor, 'Sélection')
   for (const [x, y] of [[11.8, 2], [-0.7, 3.2]] as const) {
     await plan.tap(x, y)
@@ -153,6 +157,10 @@ async function gables(visitor: Visitor, plan: Plan) {
     await pressButton(visitor, "Monter jusqu'au toit")
     await closePanel(visitor)
   }
+  await openPanel(visitor, 'Questions')
+  await see(panel(visitor).getByText('Questions', { exact: true }), 'The panel « Questions »')
+  await seeGone(open, 'The warning about the gables, once they reach the roof')
+  await closePanel(visitor)
 }
 
 async function nameRooms(visitor: Visitor, plan: Plan) {

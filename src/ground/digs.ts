@@ -25,6 +25,8 @@ const OPEN: Hold = { thickness: 0, slope: null }
 
 export interface DigReading {
   cuts: Cut[]
+  /** Its bottom alone, without the slopes around it. */
+  bottom: Floor[]
   walls: Retaining[]
   questions: GroundQuestion[]
   problems: string[]
@@ -63,7 +65,7 @@ export function readDig(project: Project, dig: Dig, sky: number): DigReading {
     ? [height(dig.bottom, 'bottom', 'le fond')]
     : [height(dig.from, 'from', 'le départ'), height(dig.to, 'to', "l'arrivée")]
   const without = (reason?: string): DigReading =>
-    ({ cuts: [], walls: [], questions: [...questions.values()], problems: reason ? [`${capital(name)} n'est pas creusée : ${reason}.`] : [] })
+    ({ cuts: [], bottom: [], walls: [], questions: [...questions.values()], problems: reason ? [`${capital(name)} n'est pas creusée : ${reason}.`] : [] })
   if (questions.size > 0 || isLevelMissing) return without()
   if (dig.kind === 'well' && sides.length !== dig.outline.points.length) return without(`son contour a ${dig.outline.points.length} côtés, et ${sides.length} disent ce qui retient la terre`)
   if (holds.some(({ slope }) => slope !== null && !(slope > 0 && slope < 90))) return without("la pente d'un talus se mesure depuis l'horizontale, entre 0 et 90 degrés")
@@ -73,6 +75,7 @@ export function readDig(project: Project, dig: Dig, sky: number): DigReading {
   const slopes = slopesOf(dug.rims, sky)
   return {
     cuts: [...dug.floors, ...slopes.floors].map((floor) => ({ ...floor, high: Infinity, by: 'dig' })),
+    bottom: dug.floors,
     walls: [...dug.walls, ...slopes.walls].map((wall) => ({ dig: dig.id, ...wall })),
     questions: [], problems: [],
   }

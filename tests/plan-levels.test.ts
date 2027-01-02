@@ -226,6 +226,31 @@ describe('a terrace', () => {
     expect(areas(terrace(edge({ top: at('zero', 1), upper: { assembly: 'thin', from: at('zero', -0.02), flush: 'right' } })))).toEqual({ Terrasse: 34.8 })
   })
 
+  test('on the roof, says which walls of the storey below stand up in it without ending it', () => {
+    // The walls of the ground floor go 0,90 m over the roof, and its slab goes under them to their outer faces: 12,68 × 6,68 = 84,7024.
+    const roof = (top: number, ...more: Command[]) => house(...shell('wall', [0, 12], { top: at('high', top) }),
+      slab('deck', box(-0.34, -0.34, 12.34, 6.34), at('high'), { storey: 'et' }), room('t', 'Toit-terrasse', [6, 3], { storey: 'et', use: 'terrace' }), ...more)
+    const told = (project: Project) => analyse(project).warnings.filter(({ id }) => id.startsWith('low-walls:'))
+    expect(areas(roof(0.9))).toEqual({ 'Toit-terrasse': 84.7024 })
+    // 84,7024 − 12 × 6 = 12,70 m² of walls.
+    expect(told(roof(0.9))).toEqual([{
+      id: 'low-walls:t', concerns: ['t', 'wall-east', 'wall-north', 'wall-south', 'wall-west'],
+      text: "4 murs de l'étage « RDC » dépassent de 0,90 m le sol de la pièce « Toit-terrasse » sans la limiter : 12,70 m² sous ces murs sont comptés dans sa surface. "
+        + "Pour qu'elle s'arrête là, tracez une limite de pièce le long de ces murs, ou arrêtez sa dalle contre eux.",
+    }])
+    // Walls that end under the roof, or that the plan of the storey cuts, are not told: the first do not stand up, the others end the terrace.
+    expect(told(roof(-0.3))).toEqual([])
+    expect(told(roof(1.5))).toEqual([])
+    expect(areas(roof(1.5))).toEqual({ 'Toit-terrasse': 72 })
+    // With a limit along their inner faces, or a slab that stops against them, the terrace ends there and nothing is left to say.
+    const along = add('elements', { id: 'along', type: 'limit', storey: 'et', path: path([0, 0], [12, 0], [12, 6], [0, 6], [0, 0]) })
+    expect(areas(roof(0.9, along))).toEqual({ 'Toit-terrasse': 72 })
+    expect(told(roof(0.9, along))).toEqual([])
+    const inside = house(...shell('wall', [0, 12], { top: at('high', 0.9) }), slab('deck', box(0, 0, 12, 6), at('high'), { storey: 'et' }), room('t', 'Toit-terrasse', [6, 3], { storey: 'et', use: 'terrace' }))
+    expect(areas(inside)).toEqual({ 'Toit-terrasse': 72 })
+    expect(told(inside)).toEqual([])
+  })
+
   test('on the earth, it ends where it was drawn and not at a slab under the ground', () => {
     const garden = (...more: Command[]) => house(...shell('wall'), railing('rail', path([0, 6.34], [0, 9.34], [12, 9.34], [12, 6.34])), room('t', 'Terrasse', [6, 7], { use: 'terrace' }), ...more)
     expect(areas(garden())).toEqual({ Terrasse: 36 })

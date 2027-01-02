@@ -1,14 +1,16 @@
+import { capital, metres, quoted } from '../core/french'
 import { memo } from '../core/memo'
 import { flatten } from '../core/path'
 import type { Project } from '../core/types'
 import { known } from '../core/values'
 import { polygonOf } from '../plan/rooms'
 import { buildingCuts } from './building'
-import { readDig } from './digs'
+import { readDig, type DigReading } from './digs'
 import { readMarks } from './marks'
+import { heightOn } from './plane'
 import { faultOf } from './rings'
-import { highestOf, surfaceThrough } from './surface'
-import type { Ground, GroundReading, Sea } from './types'
+import { highestOf, landAt, surfaceThrough } from './surface'
+import type { Dig, Ground, GroundReading, Sea, Terrain } from './types'
 
 interface Land extends Pick<GroundReading, 'questions' | 'problems'> {
   terrain: Pick<NonNullable<GroundReading['terrain']>, 'outline' | 'surface'> | null
@@ -29,9 +31,25 @@ export function readGround(project: Project, ground: Ground, sea: Sea): GroundRe
   return {
     terrain: land.terrain && { ...land.terrain, walls: digs.flatMap(({ walls }) => walls), cuts: [...digs.flatMap(({ cuts }) => cuts), ...building.cuts] },
     questions: [...land.questions, ...digs.flatMap((dig) => dig.questions)],
-    problems: [...land.problems, ...digs.flatMap((dig) => dig.problems)],
+    problems: [...land.problems, ...digs.flatMap((dig, i) => [...dig.problems, ...(land.terrain ? aboveLand(ground.digs[i]!, dig, land.terrain.surface) : [])])],
     incomplete: land.terrain ? building.incomplete : [],
   }
+}
+
+/** A bottom this far over the land is not the end of a ramp that comes up to it, in metres. */
+const FILLED = 0.1
+
+/** A dig only takes earth away: where its bottom is higher than the land, nothing is there to stand on. */
+function aboveLand(dig: Dig, { bottom }: DigReading, surface: Terrain['surface']): string[] {
+  const over = bottom.flatMap(({ polygon, bottom: plane }) => polygon.outer.flatMap((at) => {
+    const land = landAt(surface, at)
+    return land === undefined ? [] : [heightOn(plane, at) - land]
+  }))
+  const most = Math.max(...over)
+  if (!(most > FILLED)) return []
+  const name = `${dig.kind === 'well' ? 'la cour anglaise' : 'la rampe'}${dig.name ? ` ${quoted(dig.name)}` : ''}`
+  const what = over.every((gap) => gap > 0) ? `${capital(name)} ne creuse rien : son fond est au-dessus du terrain` : `Le fond de ${name} passe jusqu'à ${metres(Math.round(most * 100) / 100)} au-dessus du terrain`
+  return [`${what}. Rien n'y est remblayé : pour un sol plus haut que le terrain, donnez-lui une zone plate à cette hauteur.`]
 }
 
 /** The land of the given heights, before anything is dug or built in it. */

@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react'
-import type { Id, Project, Question, Warning } from '../../core/types'
+import type { Command, Id, Project, Question, Warning } from '../../core/types'
 import { find, groupBy } from '../../core/values'
+import { OPEN_UNDER } from '../../shapes/open-walls'
 import { typeset } from '../number'
+import { upToRoof } from '../panels/to-roof'
 import { Fold } from '../parts/fold'
+import { useRefusal } from '../parts/refusal'
 import { summaryOf } from './candidates'
 import { FEW } from './constants'
 import { titleOf } from './facts'
@@ -18,11 +21,13 @@ interface OverviewProps {
   open: Id | null
   onOpen(id: Id): void
   onShow(ids: Id[]): void
+  /** One step to undo, for a warning that offers what ends it. */
+  run(label: string, commands: Command[]): string | null
   children?: React.ReactNode
 }
 
 /** All the questions by place. Only what keeps the building from being drawn is counted in large. */
-export function Overview({ project, arranged, warnings, open, onOpen, onShow, children }: OverviewProps) {
+export function Overview({ project, arranged, warnings, open, onOpen, onShow, run, children }: OverviewProps) {
   const { parts, order } = arranged
   const sheets = sheetsAwait(project)
   const [blocking, choices, later] = [countOf(parts.blocking), countOf(parts.open) + (sheets.length > 0 ? 1 : 0), countOf(parts.later)]
@@ -45,7 +50,13 @@ export function Overview({ project, arranged, warnings, open, onOpen, onShow, ch
             <ul className="answers-warnings">
               {warnings.map(({ id, text, concerns }) => {
                 const ids = concerns.filter((one) => find(project.elements, one))
-                return <li key={id}><p>{typeset(text)}</p>{ids.length > 0 && <button type="button" className="link" onClick={() => onShow(ids)}>Montrer</button>}</li>
+                return (
+                  <li key={id}>
+                    <p>{typeset(text)}</p>
+                    {id.startsWith(OPEN_UNDER) && <ToRoof project={project} ids={ids} run={run} />}
+                    {ids.length > 0 && <button type="button" className="link" onClick={() => onShow(ids)}>Montrer</button>}
+                  </li>
+                )
               })}
             </ul>
           </section>
@@ -58,6 +69,19 @@ export function Overview({ project, arranged, warnings, open, onOpen, onShow, ch
         </div>
       )}
     </div>
+  )
+}
+
+/** What closes the walls that a roof leaves open, as in their own panel. */
+function ToRoof({ project, ids, run }: Pick<OverviewProps, 'project' | 'run'> & { ids: readonly Id[] }) {
+  const { tell, refusal } = useRefusal()
+  const commands = upToRoof(project, ids.map((id) => find(project.elements, id)!))
+  if (commands.length === 0) return null
+  return (
+    <>
+      <button type="button" className="link" onClick={() => tell(run("Monter jusqu'au toit", commands))}>Monter jusqu'au toit</button>
+      {refusal}
+    </>
   )
 }
 

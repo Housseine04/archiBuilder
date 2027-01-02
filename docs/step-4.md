@@ -34,15 +34,19 @@ Each one is a file of `tests/`. Use them to look at a change.
 
 ## What is left in the model and the drawings
 
-- Outdoor stairs are not cut out of the earth. A buried room without a slab is filled with earth. Nothing can be filled above the land: give it a higher mark.
+- Nothing can be filled above the land. A well or a ramp whose bottom is more than 0,10 m over the land says so in the panel « Terrain », over the maquette and in the notes of sections and façades, and names the flat area (« Zone plate ») that gives a higher ground. A light well and a ramp need the limit of the plot first: their tools say « Tracez d'abord la limite du terrain. »
+- The steps of a stair are cut out of the earth along the line of their inside corners, not step by step. A stair whose steps cannot be placed yet leaves earth in its place and counts among the incomplete parts.
+- A cellar whose floor is not drawn is empty from the level of its storey only where a room is named between closed walls. Without a room, the earth stays between its walls.
 - Retaining walls end level with the ground. Wells and ramps are not drawn on the plans.
 - A stair that passes a storey without stopping shows no steps on the plan of that storey.
 - The underside of a landing in a curved stair can be up to 8 cm off.
 - Square eaves do not take the edge finish.
 - Written lengths are not compared with the height of a ridge.
-- A low parapet does not bound a terrace above it, and a terrace without a slab of its own, over a buried slab, takes the height of that slab.
+- A low parapet drawn as the top of the walls of the storey below does not bound the terrace above it. « À vérifier » names these walls, with the area that is counted under them, and says what ends the terrace there: a room limit along them, or a slab that stops against them (`lowWalls` of src/plan/warnings.ts).
+- A terrace without a slab of its own takes the height of the slab of its storey that lies under its mark. When that slab is more than a step (0,32 m) under the level of the storey and under the land, « À vérifier » says so and gives the two ways out (`terracesOnBuried` of src/ground/buried.ts). Without a height of the land, nothing is said.
 - The level signs of a plan stay black while the height of the floor is only proposed.
-- A door far above the land outside gives no warning. Sections and façades write « Seuil à … du sol ».
+- A door of a façade that opens more than a step (0,32 m) over the ground outside, with no floor and no end of a stair in front of it, is named in « À vérifier » with that height (`doorsInTheAir` of src/ground/buried.ts). Windows and free openings are not. Sections and façades still write « Seuil à … du sol ».
+- A hole of a footing that leaves its outline is refused by the core as well, in the words « un vide sort du contour de la fondation ». A project that already has one still opens, and « À vérifier » says it.
 - `scene.shell()` of src/edit leaves out the walls that only pass through a storey.
 - Standard views of the maquette can crop a large yard.
 
@@ -55,7 +59,7 @@ Joined so far: the questions (src/app/panels/side.tsx), the tool « Limite », t
 What one meets while drawing:
 
 - A floor or a roof that is touched into place follows the walls marked « Extérieur », of this storey or of the one below, with their curves. A flat roof lies between the façades, a sloped one over them.
-- A gable ends at the height of its walls: « Monter jusqu'au toit », in the panel of the walls, takes them up to the ridge. If the slope changes later, this has to be done again.
+- A gable ends at the height of its walls: « Monter jusqu'au toit », in the panel of the walls, takes them up to the ridge. Nothing moves them when the slope changes later. As long as an outside wall leaves an opening under the sloped roof of its storey, from one face to the other, « À vérifier » names it with the height that stays open and offers the same button (`openWalls` of src/shapes/open-walls.ts). A gable that stands out of a roof made lower passes through it, as a fire wall does: nothing is said of it.
 - A railing stands on the floor that is under it, also at a half level. Where a stair arrives, its edge counts as free.
 - A large hole in a floor counts in the room around it, as a stairwell does. When it is much larger than its stairs, the app asks for a name: with the use « Vide » it is a double height and leaves the area.
 - Façades are named by the side of the plan. Once the north is given in the settings, those that still have that name become « Façade sud » and so on.
