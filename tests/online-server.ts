@@ -1,7 +1,7 @@
 import { createSession, type Accepted, type Project } from '../src/project'
 import { Lost, Refused } from '../src/online/api'
 import type { Signals } from '../src/online/connection'
-import type { Copies, KeptFile, Waiting } from '../src/online/copies'
+import type { Copies, KeptFile, LibraryDue, Waiting } from '../src/online/copies'
 import type { Socket } from '../src/online/live'
 import type { Change, Me, News, Opened, Placed, ProjectCard, Step, Views } from '../src/online/types'
 
@@ -142,6 +142,7 @@ export function memory(): Copies & { all: Map<string, Waiting>; isFull: boolean 
   const projects = new Map<string, Opened>()
   const all = new Map<string, Waiting>()
   const files = new Map<string, KeptFile>()
+  let library: LibraryDue = { isKnown: false, due: {} }
   return {
     all,
     isFull: false,
@@ -165,7 +166,9 @@ export function memory(): Copies & { all: Map<string, Waiting>; isFull: boolean 
     file: async (project, id) => files.get(`${project}/${id}`),
     keepFile: async (project, id, file) => { files.set(`${project}/${id}`, file) },
     forgetFile: async (project, id) => { files.delete(`${project}/${id}`) },
+    noteLibrary: async (change) => structuredClone(library = change(structuredClone(library))),
     async clear() {
+      library = { isKnown: false, due: {} }
       me = null
       cards = []
       for (const one of [projects, all, files]) one.clear()

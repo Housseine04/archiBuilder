@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import type { Id, Project } from '../../core/types'
 import type { Online } from '../../online/online'
 import type { Site } from '../../online/site'
-import { hasPictures } from '../../sheets/packing'
 import { useStore } from '../store'
 import { blank, type Desk } from '../desk'
 import { EXAMPLES, type ExampleId } from '../examples'
@@ -21,6 +20,7 @@ import { duplicate, nameOf, readFile, remove, rename, saveCopy, takeBack } from 
 import { isLeaving } from './bring'
 import { Card } from './card'
 import { CopyKept } from './copy-dialog'
+import { hasBeside, type Came } from './file'
 import { NewProject } from './new-project'
 import { troubleOf, TROUBLES, type Trouble } from './trouble'
 
@@ -35,7 +35,8 @@ interface ProjectsProps {
   site: Site
   onOpen(spot: Spot): void
   /** A new project, or the one of a file: that one has a copy already. */
-  onMake(project: Project, views: SavedView[], where: Spot['where'], copied?: number): void
+  /** `came`: what a copy brought beside the project. */
+  onMake(project: Project, views: SavedView[], where: Spot['where'], copied?: number, came?: Came): void
   onBring(kept: Kept): void
   onSignIn(): void
   onAccount(): void
@@ -54,7 +55,7 @@ export function Projects({ shelf, desk, online, site, trouble, onTrouble, onOpen
   const [search, setSearch] = useState('')
   const [asked, setAsked] = useState<Asked | null>(null)
   const [refusal, setRefusal] = useState<string | null>(null)
-  /** Projects whose sheets have pictures: what goes into their files is said first. */
+  /** Projects whose sheets have pictures, or which have surroundings: what goes into their files is said first. */
   const [copied, setCopied] = useState<Kept[] | null>(null)
   const [isStarting, setIsStarting] = useState(false)
   const [isInstalling, setIsInstalling] = useState(false)
@@ -73,13 +74,13 @@ export function Projects({ shelf, desk, online, site, trouble, onTrouble, onOpen
   const examples = (Object.keys(EXAMPLES) as ExampleId[]).map((id) => all.get(id) ?? blank(id, id, null)).filter((kept) => isListed(kept, site))
   const broken = trouble && all.get(trouble.id)
 
-  const copy = (...kept: Kept[]) => (kept.some(({ project }) => hasPictures(project?.sheets ?? {})) ? setCopied(kept) : void saveCopy(shelf, ...kept))
+  const copy = (...kept: Kept[]) => (kept.some(({ project }) => hasBeside(project)) ? setCopied(kept) : void saveCopy(shelf, ...kept))
 
   async function take(chosen: File | undefined) {
     if (!chosen) return
     const copy = await readFile(chosen)
     if (typeof copy === 'string') setRefusal(copy)
-    else onMake(copy.project, copy.views, isIn && !isLost ? 'online' : 'here', Date.now())
+    else onMake(copy.project, copy.views, isIn && !isLost ? 'online' : 'here', Date.now(), copy)
   }
 
   if (isStarting) return <NewProject shelf={shelf} online={isIn ? online : null} onClose={() => setIsStarting(false)} onDone={(project, where) => onMake(project, [], where)} />

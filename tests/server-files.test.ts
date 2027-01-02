@@ -143,12 +143,17 @@ test('the complete copy opens with an ordinary unzip and holds everything', asyn
     const python = (code: string) => execFileSync('python3', ['-I', '-c', code, zip, folder], { encoding: 'utf8' })
     const names = JSON.parse(python('import json,sys,zipfile\nz=zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\nz.extractall(sys.argv[2])\nprint(json.dumps(z.namelist()))')) as string[]
     expect(names).toEqual([
-      '-Maison - « été ».archibuilder', 'versions/Avant - après.archibuilder', 'historique.json',
+      'LISEZ-MOI.txt', '-Maison - « été ».archibuilder', 'versions/Avant - après.archibuilder', 'historique.json', 'fichiers.json',
       'fichiers/plan.pdf', 'fichiers/PLAN (2).pdf', 'fichiers/-..-etc-passwd', 'fichiers/-x y',
     ])
     expect(readFileSync(join(folder, 'fichiers/plan.pdf')).equals(Buffer.from(bytes))).toBe(true)
-    expect(JSON.parse(readFileSync(join(folder, names[0]!), 'utf8'))).toMatchObject({ format: 'archibuilder', version: VERSION, project: { name: '../Maison : « été »' }, views: [] })
-    expect(JSON.parse(readFileSync(join(folder, names[1]!), 'utf8'))).toMatchObject({ project: { name: 'Maison inventée' } })
+    expect(readFileSync(join(folder, 'LISEZ-MOI.txt'), 'utf8')).toContain('« Ouvrir un fichier »')
+    // Each file under the name that the project has for it, which the names of the architect do not say.
+    const listed = JSON.parse(readFileSync(join(folder, 'fichiers.json'), 'utf8')) as Array<{ id: string; name: string; size: number; type: string }>
+    expect(listed.map(({ name, size, type }) => [name, size, type])).toEqual(names.slice(5).map((name) => [name, bytes.length, 'application/pdf']))
+    expect(new Set(listed.map(({ id }) => id)).size).toBe(4)
+    expect(JSON.parse(readFileSync(join(folder, names[1]!), 'utf8'))).toMatchObject({ format: 'archibuilder', version: VERSION, project: { name: '../Maison : « été »' }, views: [] })
+    expect(JSON.parse(readFileSync(join(folder, names[2]!), 'utf8'))).toMatchObject({ project: { name: 'Maison inventée' } })
     expect(JSON.parse(readFileSync(join(folder, 'historique.json'), 'utf8'))).toMatchObject([{ label: 'Nom', author: 'architect' }])
   } finally {
     rmSync(folder, { recursive: true })

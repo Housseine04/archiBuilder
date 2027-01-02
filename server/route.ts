@@ -4,7 +4,7 @@ import { FORMAT } from '../src/online/types'
 import { addressOf } from './connector/door'
 import { fields, flag, json, name, UUID, uuid, whole } from './given'
 import { answer, bytesOf, cookie, cookieOf, fileAnswer, jsonAnswer, privately, refusalAnswer, textOf } from './http'
-import { LARGEST_READING, LARGEST_REQUEST, LARGEST_TEXT, PIECE } from './limits'
+import { LARGEST_LIBRARY, LARGEST_READING, LARGEST_REQUEST, LARGEST_TEXT, PIECE } from './limits'
 import { invalid, missing, noLink, Refusal } from './refusal'
 import type { Online } from './online'
 import { printOf } from './secrets'
@@ -36,9 +36,9 @@ const ARCHITECT = { author: 'architect' } as const
  * A page of before does not know what was added to the project since. It would draw it wrongly without a word, and write over what it does not know:
  * it is told to load itself again, in the words that it shows. Nothing of the project is read by it or changed for it.
  */
-function checkFormat({ request, url }: Visit) {
+function checkFormat({ request, url }: Visit, text = "Ce projet vient d'une version plus récente d'archiBuilder. Rechargez la page, puis ouvrez-le à nouveau.") {
   const known = Number(request.headers.get(FORMAT.header) ?? url.searchParams.get(FORMAT.query))
-  if (!(known >= VERSION)) throw new Refusal('refused', "Ce projet vient d'une version plus récente d'archiBuilder. Rechargez la page, puis ouvrez-le à nouveau.")
+  if (!(known >= VERSION)) throw new Refusal('refused', text)
 }
 
 const small = (request: Request) => textOf(request, LARGEST_REQUEST)
@@ -118,6 +118,11 @@ const SIGNED: Record<string, Signed> = {
     return answer(null)
   },
 
+  // What it keeps goes into the projects: a page of before would take in, or write over, what it does not know.
+  'POST library': async (visit) => {
+    checkFormat(visit, "Votre bibliothèque vient d'une version plus récente d'archiBuilder. Rechargez la page.")
+    return answer(await visit.online.account.library.change(await textOf(visit.request, LARGEST_LIBRARY)))
+  },
   'GET projects': async ({ online }) => answer(await online.account.projects.all()),
   // The identifier may be new, or the one of a project that was deleted.
   'PUT projects/:': async ({ request, online, id }) => {

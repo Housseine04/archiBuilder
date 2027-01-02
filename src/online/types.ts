@@ -1,6 +1,7 @@
 import type {
   AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON,
 } from '@simplewebauthn/browser'
+import type { Mine } from '../app/mine'
 import type { HistoryEntry, Version } from '../core/session'
 import type { Collection, Command, Id, Project } from '../core/types'
 import type { ReadingApi } from '../reading/exchange'
@@ -235,6 +236,17 @@ export interface Shared {
   views: Views
 }
 
+// ---------------------------------------------------------------- the library of the architect
+
+/** What one device did to « Ma bibliothèque » since the server last answered it. A device never says what it has: what another one added stays. */
+export interface LibraryChange {
+  /** What it held before the account ever answered it. Each is added, unless the account has or had one under that identifier. */
+  had: Mine[]
+  /** Kept or changed here. */
+  put: Mine[]
+  removed: Id[]
+}
+
 // ---------------------------------------------------------------- addresses
 
 /** `takes` is the body, `gives` the answer. Everything needs a session, except what is marked. */
@@ -264,6 +276,9 @@ export interface Api extends ReadingApi {
   /** For a new owner. When it is used, every device, session, code, link and connection of the present one is gone. The projects stay. */
   'POST /api/handover': { takes: null; gives: Invitation }
   'DELETE /api/handover': { takes: null; gives: null }
+
+  /** Gives everything that the account keeps for every project, after what this device did. Sent again, it changes nothing. */
+  'POST /api/library': { takes: LibraryChange; gives: { library: Mine[] } }
 
   'GET /api/projects': { takes: null; gives: { projects: ProjectCard[]; storage: Storage } }
   'GET /api/projects/:id': { takes: null; gives: Opened }
