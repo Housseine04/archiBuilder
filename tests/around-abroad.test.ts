@@ -54,7 +54,7 @@ describe('an address outside Belgium', () => {
   test('that is unknown gives an empty list, and a service that fails says so', async () => {
     expect(await (await search([])).find('nulle part')).toEqual([])
     const { find, sent } = await search(null, 503)
-    await expect(find('rue des Essais')).rejects.toThrow('nominatim.openstreetmap.org a répondu par une erreur (503). Réessayez plus tard.')
+    await expect(find('rue des Essais')).rejects.toThrow("La recherche d'adresses (nominatim.openstreetmap.org) a répondu par une erreur (503). Réessayez plus tard.")
     // It was not answered: it can be asked again.
     const again = find('rue des Essais').catch(() => undefined)
     await vi.advanceTimersByTimeAsync(1000)

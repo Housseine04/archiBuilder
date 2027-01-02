@@ -1,4 +1,5 @@
 import type { Surroundings } from '../core/types'
+import { RELIEF_SOURCE } from './constants'
 import type { Extract } from './types'
 
 /** One line for each service, as its licence asks, without repeats. */
@@ -9,3 +10,6 @@ export const creditsOf = ({ sources }: Pick<Extract, 'sources'>): Surroundings['
 export function creditLine({ credits }: Pick<Surroundings, 'credits'>): string {
   return `Alentours : ${credits.map(({ text, link }) => (link.includes('openstreetmap.org') ? `${text} (openstreetmap.org/copyright)` : text)).join(', ')}`
 }
+
+/** Who is named where only the relief of the maps is drawn, as under a section. */
+export const reliefCredit = ({ sources }: Pick<Extract, 'sources'>): string => sources.find(({ id }) => id === RELIEF_SOURCE)?.credit ?? ''

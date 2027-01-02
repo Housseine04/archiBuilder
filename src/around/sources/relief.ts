@@ -1,4 +1,4 @@
-import { MARGIN, RADIUS, RELIEF_STEP } from '../constants'
+import { MARGIN, RADIUS, RELIEF_SOURCE, RELIEF_STEP } from '../constants'
 import { toGlobe, type Globe } from '../frame'
 import { get, MapTrouble, NothingThere, type Ask } from '../read/net'
 import { tilesOver, toSquare, type Tile } from '../read/tiles'
@@ -58,6 +58,6 @@ async function reliefAt(ask: Ask, read: ReadPicture, centre: Globe, zoom: number
 }
 
 export const reliefSource: Source = {
-  id: 'mapterhorn', gives: 'Relief', credit: 'Mapterhorn et ses sources', link: 'https://mapterhorn.com/attribution',
+  id: RELIEF_SOURCE, gives: 'Relief', credit: 'Mapterhorn et ses sources', link: 'https://mapterhorn.com/attribution',
   licence: 'Licences ouvertes', edition: '',
 }

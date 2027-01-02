@@ -1,5 +1,6 @@
 import { footprintOf, middleOf, orderOf } from '../../around/building'
 import { carriedNote, carriedTo, leftNote, placeAt } from '../../around/commands'
+import { reliefCredit } from '../../around/credits'
 import type { Globe } from '../../around/frame'
 import { createSurvey, type Survey } from '../../around/survey'
 import type { AroundModel, Extract, LandShape } from '../../around/types'
@@ -132,7 +133,7 @@ export function createAroundBench(desk: AroundDesk, extracts: Extracts, relay: (
     const { extract } = state.get()
     if (extract === told) return
     told = extract
-    desk.setHeights(extract && { id: extract.id, relief: extract.relief })
+    desk.setHeights(extract && { id: extract.id, relief: extract.relief, credit: reliefCredit(extract) })
   })
   forgetOthers()
   void follow()

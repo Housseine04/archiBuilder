@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { reliefFor } from '../../around/relief'
+import { keepMaps, mapsFor } from '../../around/relief'
 import { differences } from '../../core/outputs'
 import type { Id, OutputId, Project } from '../../core/types'
 import { loadForFiles } from '../../draw'
@@ -10,7 +10,7 @@ import { createShaper, type Shape } from '../../shapes'
 import { createCroquis } from './croquis'
 import { createDrawings } from './drawings'
 import { storeyMap } from './map'
-import type { About, Asks, FromWorker, MapHeights, ToWorker } from './messages'
+import type { About, Asks, FromWorker, ToWorker } from './messages'
 import { keepSame } from './same'
 
 /** Volumes, drawings and textures are calculated here, away from the page that shows them. */
@@ -18,20 +18,23 @@ const page = self as unknown as DedicatedWorkerGlobalScope
 const starting = createShaper()
 const landscaping = createLandscaper()
 let project: Project | null = null
-let heights: MapHeights | null = null
 
 const reply = (message: FromWorker, transfer: Transferable[] = []) => page.postMessage(message, transfer)
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 async function layLand(project: Project, changed?: readonly OutputId[]): Promise<void> {
-  const land = (await landscaping)(project, changed, heights ? reliefFor(heights, project) : undefined)
+  const land = (await landscaping)(project, changed, mapsFor(project)?.relief)
   if (land !== undefined) reply({ kind: 'land', land }, land ? buffersIn(land) : [])
 }
 
 async function handle(message: ToWorker): Promise<void> {
   if (message.kind === 'heights') {
-    heights = message.heights
-    return project ? layLand(project, []) : undefined
+    const before = project && mapsFor(project)?.relief
+    keepMaps(message.heights)
+    if (!project) return
+    // Sections and façades show the ground: with another relief, those that were made are out of date.
+    if (mapsFor(project)?.relief !== before) drawings.forget([...Object.keys(project.sections).map((id) => `section:${id}` as const), ...Object.keys(project.elevations).map((id) => `elevation:${id}` as const)])
+    return layLand(project, [])
   }
   if (message.kind === 'project') {
     const shaper = await starting

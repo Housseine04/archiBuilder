@@ -15,7 +15,7 @@ import { titlesOf } from '../titles'
 import type { Sheet } from '../worker/messages'
 import { NoDrawing, NotDrawn, type Ways } from './before'
 import { SheetView } from './sheet-view'
-import { groupsOf, pictureOf, useSheets, type DrawingId, type Known } from './sheets'
+import { groupsOf, pictureOf, useMaps, useSheets, type DrawingId, type Known } from './sheets'
 import { StyleView } from './style-view'
 
 type Asked = 'set' | 'image' | null
@@ -66,6 +66,7 @@ function Drawings({ chosen, setChosen, onStyle, onDraw, onStoreys }: DrawingsPro
 
   const all = groups.flatMap(({ ids }) => ids)
   const open = chosen !== null && all.includes(chosen) ? chosen : (all[0] ?? 'plan:')
+  useMaps()
   const sheets = useSheets(groups, open)
   const known = sheets.get(open)
   const isReady = all.length > 0 && missingForSheets(project.settings).length === 0

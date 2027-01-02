@@ -2,6 +2,7 @@ import { anything, choice, height, identifier, LIMITS, line, list, object, outli
 import type { Check } from './check'
 import { fieldName } from './french'
 import type { Dig, Ground, Settings, Value } from './types'
+import { known } from './values'
 
 const landHeight = object({ above: choice('zero', 'sea'), value: value('altitude') })
 
@@ -46,3 +47,6 @@ export function zeroOf({ around, ground }: Settings): Value {
   const given = [around?.zero, ground?.zero].filter((zero) => zero !== undefined)
   return given.find(({ status }) => status !== 'unknown') ?? given[0] ?? { status: 'unknown' }
 }
+
+/** The relief of the maps only shapes a land that was drawn without any height, in a project that gives none to its ground either. */
+export const isLeftToMaps = ({ ground, groundLevel }: Settings): boolean => ground?.marks.length === 0 && known(groundLevel) === undefined

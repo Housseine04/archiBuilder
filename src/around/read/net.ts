@@ -10,7 +10,23 @@ export class NoRealVolumes extends MapTrouble {}
 /** The service answers, but has nothing at this address. */
 export class NothingThere extends MapTrouble {}
 
-const trouble = (url: string, why: string) => new MapTrouble(`${new URL(url).hostname} ${why}`)
+/** The services by what they give, for who does not know their addresses. */
+const SERVICES: Record<string, string> = {
+  'best.pr.fedservices.be': 'Le registre des adresses',
+  'nominatim.openstreetmap.org': "La recherche d'adresses",
+  'geoservices-vector.irisnet.be': 'La carte de Bruxelles',
+  'stac.overturemaps.org': 'La carte du monde',
+  'overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com': 'La carte du monde',
+  'tiles.mapterhorn.com': 'La carte du relief',
+}
+
+function named(url: string): string {
+  const { hostname } = new URL(url)
+  const service = SERVICES[hostname]
+  return service ? `${service} (${hostname})` : hostname
+}
+
+const trouble = (url: string, why: string) => new MapTrouble(`${named(url)} ${why}`)
 
 async function asked(ask: Ask, url: string, headers: Record<string, string>, signal: AbortSignal | undefined, status: number): Promise<Response> {
   const answer = await ask(url, { headers, signal }).catch((error: unknown) => {
@@ -20,7 +36,7 @@ async function asked(ask: Ask, url: string, headers: Record<string, string>, sig
   if (answer.status === status) return answer
   // What follows is not read: without the status asked, it can be a whole file of hundreds of gigabytes.
   void answer.body?.cancel()
-  if (answer.status === 404) throw new NothingThere(`${new URL(url).hostname} ne trouve pas ces données.`)
+  if (answer.status === 404) throw new NothingThere(`${named(url)} ne trouve pas ces données.`)
   throw trouble(url, `a répondu par une erreur (${answer.status}). Réessayez plus tard.`)
 }
 
