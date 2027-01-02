@@ -3,7 +3,7 @@ import { newCode } from '../../src/reading/codes'
 import type { Connection, SheetState } from '../../src/reading/exchange'
 import type { KeptReading, Part } from '../../src/reading/types'
 import type { Source } from '../account/account'
-import { DAY } from '../limits'
+import { ATTEMPTS, DAY } from '../limits'
 import type { Store } from '../store'
 
 /** What the connector of Claude keeps beside the projects: who was let in, the lines given to Claude, the prepared pictures and the readings. */
@@ -34,6 +34,7 @@ export function createKeeping(store: Store, now: () => number) {
   store.all('CREATE TABLE IF NOT EXISTS errands (code TEXT PRIMARY KEY, project TEXT, kind TEXT, sheets TEXT, ends INTEGER) WITHOUT ROWID')
   store.all('CREATE TABLE IF NOT EXISTS requests (code TEXT, text TEXT, id TEXT, PRIMARY KEY (code, text)) WITHOUT ROWID')
   store.all('CREATE TABLE IF NOT EXISTS saves (code TEXT PRIMARY KEY, count INTEGER) WITHOUT ROWID')
+  store.all('CREATE TABLE IF NOT EXISTS wrong (connection TEXT PRIMARY KEY, count INTEGER, since INTEGER) WITHOUT ROWID')
   store.all('CREATE TABLE IF NOT EXISTS sheets (project TEXT, sheet TEXT, parts TEXT, lines TEXT, at INTEGER, used TEXT, PRIMARY KEY (project, sheet)) WITHOUT ROWID')
   store.all('CREATE TABLE IF NOT EXISTS pictures (project TEXT, sheet TEXT, n INTEGER, bytes BLOB, PRIMARY KEY (project, sheet, n))')
 
@@ -45,14 +46,33 @@ export function createKeeping(store: Store, now: () => number) {
     return { sheet: row.sheet, parts, missing: parts.flatMap((_, n) => (here.has(n) ? [] : [n])), reading: readingOf(row) }
   }
 
+  /** How many wrong codes in the pause that is running, and since when. */
+  const wrongOf = (connection: Id): { count: number; since: number } =>
+    store.all<{ count: number; since: number }>('SELECT count, since FROM wrong WHERE connection = ? AND since > ?', connection, now() - ATTEMPTS.pause)[0] ?? { count: 0, since: now() }
+
   return {
     connections: {
       add({ id, name, from, owner, session, device }: Omit<Kept, 'since' | 'used'>) { store.all('INSERT INTO connections VALUES (?, ?, ?, ?, NULL, ?, ?, ?)', id, name, from, now(), owner, session, device) },
       all: (): Kept[] => store.all<Kept>('SELECT id, name, device_name AS "from", since, used, owner, session, device FROM connections ORDER BY since'),
       use({ id, used }: Kept) { if (now() - (used ?? 0) > USED_EVERY) store.all('UPDATE connections SET used = ? WHERE id = ?', now(), id) },
-      end: (id: Id): boolean => store.all('DELETE FROM connections WHERE id = ? RETURNING id', id).length > 0,
+      end(id: Id): boolean {
+        store.all('DELETE FROM wrong WHERE connection = ?', id)
+        return store.all('DELETE FROM connections WHERE id = ? RETURNING id', id).length > 0
+      },
       /** Another architect took over. The lines given to the Claude of the earlier one end too. */
-      endAll() { for (const table of ['connections', 'errands', 'requests', 'saves']) store.all(`DELETE FROM ${table}`) },
+      endAll() { for (const table of ['connections', 'errands', 'requests', 'saves', 'wrong']) store.all(`DELETE FROM ${table}`) },
+    },
+
+    /**
+     * Codes that did not fit, by connection. They are written down, unlike the attempts to sign in: the object forgets its memory
+     * whenever it sleeps, a code is short, and only a connection that the architect let in can have one written.
+     */
+    wrong: {
+      of: wrongOf,
+      add(connection: Id) {
+        const { count, since } = wrongOf(connection)
+        store.all('INSERT OR REPLACE INTO wrong VALUES (?, ?, ?)', connection, count + 1, since)
+      },
     },
 
     errands: {

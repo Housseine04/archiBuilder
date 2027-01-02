@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { claudeText, linksText } from '../src/app/online/access'
 import { createGuestDesk, createOnlineDesk, createStillDesk } from '../src/app/online/desk'
 import { deviceName } from '../src/app/online/device'
 import { leftText, outdatedText } from '../src/app/online/frame'
@@ -74,6 +75,16 @@ test('on a page that the server finds too old, what was changed is promised to l
   expect(outdatedText(0)).toBe("Ce projet demande la nouvelle version d'archiBuilder. Il peut être regardé, pas changé.")
   expect(outdatedText(1)).toMatch(/pas changé\. Votre dernier changement partira avec elle\.$/)
   expect(outdatedText(3)).toMatch(/pas changé\. Vos 3 derniers changements partiront avec elle\.$/)
+})
+
+test('the account says in full sentences who comes in without being a device', () => {
+  expect(claudeText(0)).toBe("Aucun compte Claude n'est relié.")
+  expect(claudeText(1)).toBe('Un compte Claude est relié. Il ne lit et ne propose que dans un projet dont vous lui donnez la ligne.')
+  expect(claudeText(2)).toBe('2 comptes Claude sont reliés. Ils ne lisent et ne proposent que dans un projet dont vous leur donnez la ligne.')
+  expect(linksText([])).toBe("Aucun lien n'est ouvert.")
+  expect(linksText([{ project: 'a', name: 'Maison inventée', count: 1 }])).toBe('Un lien est ouvert, pour Maison inventée. Il se retire dans le menu de ce projet, avec « Liens pour vos clients ».')
+  expect(linksText([{ project: 'a', name: 'Maison inventée', count: 2 }, { project: 'b', name: 'Grange inventée', count: 1 }]))
+    .toBe('3 liens sont ouverts : Maison inventée (2), Grange inventée (1). Ils se retirent dans le menu de chaque projet, avec « Liens pour vos clients ».')
 })
 
 test('a client sees the title of the link, and can change nothing', () => {

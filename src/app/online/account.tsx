@@ -7,6 +7,7 @@ import { Dialog } from '../parts/dialog'
 import { later } from '../parts/later'
 import { createGate, type Ask } from '../reading/gate'
 import { useStore } from '../store'
+import { claudeText, linksText } from './access'
 import { NewCodes } from './codes'
 import { SendAddress } from './send-address'
 import { leavingNow, SignOut, type Leaving } from './sign-out'
@@ -27,16 +28,20 @@ type Shown =
   | ({ is: 'signing-out' } & Leaving)
   | { is: 'removing'; what: 'device' | 'session'; id: string; name: string }
 
-/** The devices and sessions of the account, the recovery codes, and the ways out. */
+/** Everything that opens the account or shows a project: devices, sessions, invitations, Claude, links and recovery codes, with the ways out. */
 export function AccountDialog({ online, onClose }: { online: Online; onClose(): void }) {
   const { client: { ask }, account } = online
   const me = useStore(account.state, (state) => state.me)
   const [known, setKnown] = useState<Api['GET /api/devices']['gives'] | null>(null)
   const [shown, setShown] = useState<Shown>({ is: 'list' })
   const [gate] = useState(() => createGate(ask as Ask))
+  const claude = useStore(gate.state, (state) => state.account)
   const { run, useReading, isBusy, refusal } = useTask()
 
-  const read = async () => setKnown(await ask('GET /api/devices'))
+  const read = async () => {
+    setKnown(await ask('GET /api/devices'))
+    await gate.refresh()
+  }
   useReading(online, read)
   // Removing this very device ends its session.
   useEffect(() => { if (me?.isSignedIn === false) onClose() }, [me])
@@ -50,11 +55,12 @@ export function AccountDialog({ online, onClose }: { online: Online; onClose(): 
     setShown({ is, invitation })
   })
 
-  const keepApp = () => run(async () => {
-    await ask('DELETE /api/handover')
+  const end = (invitation: 'DELETE /api/handover' | 'DELETE /api/devices/invitation') => run(async () => {
+    await ask(invitation)
     setShown({ is: 'list' })
     await read()
   })
+  const keepApp = () => end('DELETE /api/handover')
 
   const askToSignOut = () => run(async () => setShown({ is: 'signing-out', ...await leavingNow(online, gate) }))
 
@@ -138,6 +144,12 @@ export function AccountDialog({ online, onClose }: { online: Online; onClose(): 
         ))}
       </ul>
       <button type="button" className="link" disabled={isBusy} onClick={() => void invite('invitation')}>Ajouter un appareil</button>
+      {typeof known?.invitation === 'number' && (
+        <>
+          <p className="incomplete">Une invitation pour ajouter un appareil peut servir {until(known.invitation)}.</p>
+          <button type="button" className="link" disabled={isBusy} onClick={() => void end('DELETE /api/devices/invitation')}>Annuler l'invitation</button>
+        </>
+      )}
 
       <h3>Connexions ouvertes</h3>
       <ul className="rows is-plain account-rows">
@@ -150,9 +162,14 @@ export function AccountDialog({ online, onClose }: { online: Online; onClose(): 
       </ul>
 
       <h3>Claude</h3>
+      {claude && <p>{claudeText(claude.connections.length)}</p>}
       <button type="button" className="link" disabled={isBusy} onClick={() => setShown({ is: 'claude' })}>Votre compte Claude</button>
 
+      <h3>Liens pour vos clients</h3>
+      {known && <p>{typeset(linksText(known.links))}</p>}
+
       <h3>Codes de secours<span className="figure">{codesLeft === 1 ? 'il en reste 1' : `il en reste ${codesLeft}`}</span></h3>
+      {typeof known?.codeUsed === 'number' && <p>Un code de secours a ouvert votre compte {onDay(known.codeUsed)}. Si ce n'était pas vous, faites de nouveaux codes.</p>}
       {codesLeft < FEW && <p className="incomplete">Faites de nouveaux codes : sans eux, perdre vos appareils ferme votre compte.</p>}
       <button type="button" className="link" disabled={isBusy} onClick={() => setShown({ is: 'codes', after: null })}>Faire de nouveaux codes</button>
 

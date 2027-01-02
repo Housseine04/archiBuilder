@@ -111,6 +111,10 @@ const SIGNED: Record<string, Signed> = {
     return answer(null)
   },
   'POST devices/invitation': async ({ online, print }) => answer(await online.account.inviteDevice(print)),
+  'DELETE devices/invitation': async ({ online }) => {
+    await online.account.endInvitation()
+    return answer(null)
+  },
   'POST codes': async ({ online, print }) => answer(await online.account.renewCodes(print)),
   'POST handover': async ({ online, print }) => answer(await online.account.inviteOwner(print)),
   'DELETE handover': async ({ online }) => {

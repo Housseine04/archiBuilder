@@ -7,6 +7,8 @@ const PLACES = 5000
 /**
  * Wrong attempts, by place and by way of signing in. The pause is short and holds for that place only, so nobody can lock the architect out.
  * Kept in memory: an address is never written down, and a stranger cannot use up what may be written in a day.
+ * The object forgets it whenever it sleeps, so this only slows guessing down: what it guards has to be too long to be guessed,
+ * as a code of 100 random bits is. A short secret needs a count that is written, as the codes of the connector have.
  * `words` is what is said during the pause.
  */
 export function createAttempts(now: () => number, words: (minutes: number) => string) {

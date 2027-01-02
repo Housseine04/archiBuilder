@@ -127,6 +127,13 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
   }
 
   const isNewOwner = (grant: Grant) => grant === 'first' || grant === 'owner'
+  /** Until when an invitation that was not used yet can be, or null without one. */
+  const endOf = (grants: 'owner' | 'device') => store.all<{ ends: number }>('SELECT ends FROM invitations WHERE grants = ? AND ends > ?', grants, now())[0]?.ends ?? null
+  /** The links that open now, by project. Those of a deleted project open nothing. */
+  function openLinks() {
+    const counts = links.counts()
+    return projects.all().projects.flatMap(({ id, name, removed }) => (removed === null && counts.has(id) ? [{ project: id, name, count: counts.get(id)! }] : []))
+  }
   const limited = <T>(invitation: string | null, { from }: Asker, work: () => Promise<T>) => (invitation === null ? work() : attempts.count(`invitation ${from}`, work))
 
   async function invite(grants: 'owner' | 'device', print: string | null, lasts: number): Promise<Invitation> {
@@ -212,6 +219,7 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
       const print = await printOf(token)
       store.together(() => {
         if (store.all('DELETE FROM codes WHERE print = ? RETURNING print', given).length === 0) throw wrongCode()
+        facts.write('codeUsed', now())
         start(print, null, asker.print)
       })
       return { token, me: meOf(sessionOf(print)) }
@@ -247,6 +255,7 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
             for (const table of ['passkeys', 'sessions', 'codes', 'invitations', 'removed']) store.all(`DELETE FROM ${table}`)
             note(prints)
             links.forgetAll()
+            facts.remove('codeUsed')
             facts.write('owner', owner() + 1)
             codes.keep()
           } else {
@@ -271,7 +280,10 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
       devices: store.all<DeviceRow>('SELECT * FROM passkeys ORDER BY added').map(({ id, name, host, added, used }) => ({ id, name, host, added, used })),
       sessions: store.all<SessionRow>('SELECT * FROM sessions WHERE seen > ? ORDER BY seen DESC', now() - SESSION_IDLE)
         .map(({ id, device, since, seen, print: own }) => ({ id, device, since, seen, isThis: own === print })),
-      handover: store.all<{ ends: number }>("SELECT ends FROM invitations WHERE grants = 'owner' AND ends > ?", now())[0]?.ends ?? null,
+      handover: endOf('owner'),
+      invitation: endOf('device'),
+      codeUsed: facts.read<number>('codeUsed'),
+      links: openLinks(),
     }),
 
     /** Gives the sessions that ended with it. */
@@ -294,6 +306,7 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
     inviteDevice: (print: string) => invite('device', print, DEVICE_INVITATION),
     inviteOwner: (print: string) => invite('owner', print, HANDOVER_INVITATION),
     keepOwner() { store.all("DELETE FROM invitations WHERE grants = 'owner'") },
+    endInvitation() { store.all("DELETE FROM invitations WHERE grants = 'device'") },
 
     async renewCodes(print: string): Promise<{ codes: string[] }> {
       const { codes, keep } = await makeCodes()

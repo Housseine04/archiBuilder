@@ -6,8 +6,7 @@ import type { SheetState, Taken } from '../../src/reading/exchange'
 import { propose } from '../../src/reading/propose'
 import { recorded } from '../../src/reading/record'
 import type { Opened } from '../../src/online/types'
-import { createAttempts } from '../account/attempts'
-import { SAVES } from '../limits'
+import { ATTEMPTS, SAVES } from '../limits'
 import type { Online } from '../online'
 import { Refusal } from '../refusal'
 import type { Errand, Keeping } from './keeping'
@@ -65,7 +64,6 @@ const LONGEST_REQUEST = 200
 const TRIES = 4
 
 export function createTools(keeping: Keeping, online: Pick<Online, 'account' | 'room'>, now: () => number) {
-  const attempts = createAttempts(now, (minutes) => `Trop de codes qui ne conviennent pas. Attends ${minutes} min, puis demande à l'architecte la ligne qu'il a copiée dans archiBuilder.`)
   const open = async (project: Id) => JSON.parse(await online.room(project).open()) as Opened
 
   /** Makes the commands for the project as it is, and again when a change came from elsewhere in the meantime. */
@@ -103,11 +101,18 @@ export function createTools(keeping: Keeping, online: Pick<Online, 'account' | '
     return { things: made.things, problems: made.problems }
   }
 
-  /** The codes are short: nobody tries them one after the other. */
+  /** The codes are short: nobody tries them one after the other. After too many wrong ones, the right one waits too. */
   async function errandOf(connection: Id, { code: given }: Given): Promise<Errand> {
-    const succeeded = attempts.begin(connection)
-    const errand = keeping.errands.find(typeof given === 'string' ? given.trim().toUpperCase() : '') ?? refuse("Ce code ne convient pas ou n'est plus valable. Demande à l'architecte de copier une nouvelle ligne dans archiBuilder.")
-    succeeded()
+    const { count, since } = keeping.wrong.of(connection)
+    if (count >= ATTEMPTS.count) {
+      const wait = Math.ceil((since + ATTEMPTS.pause - now()) / 1000)
+      throw new Refusal('too-many', `Trop de codes qui ne conviennent pas. Attends ${Math.ceil(wait / 60)} min, puis demande à l'architecte la ligne qu'il a copiée dans archiBuilder.`, { wait })
+    }
+    const errand = keeping.errands.find(typeof given === 'string' ? given.trim().toUpperCase() : '')
+    if (!errand) {
+      keeping.wrong.add(connection)
+      throw no("Ce code ne convient pas ou n'est plus valable. Demande à l'architecte de copier une nouvelle ligne dans archiBuilder.")
+    }
     if (!await online.account.projects.isThere(errand.project)) throw no("Ce projet a été supprimé. L'architecte peut le reprendre dans archiBuilder.")
     return errand
   }

@@ -71,4 +71,6 @@ export interface Entrance {
   host: string
   /** A program on this very computer, whatever it calls itself. */
   isLocal: boolean
+  /** Where the program says who it is, when that is not at Claude: anybody can publish a program under any name. */
+  site?: string
 }

@@ -117,11 +117,14 @@ export function createFiles({ store, pieces, now, wakeAt }: { store: Store; piec
       return { file, bytes: streamOf(partsOf(row)) }
     },
 
-    /** The maps of the surroundings for a visitor. What the architect hid is taken out of the file itself, and a file that cannot be read is not sent. */
+    /**
+     * The maps of the surroundings for a visitor. What the architect hid is taken out of the file itself, and a file that cannot be read is not sent.
+     * Nor is any other file: whatever the project names as its maps, a drawing or a picture stays with the architect.
+     */
     async readWithout(id: string, hidden: string[]): Promise<{ file: StoredFile; bytes: ReadableStream<Uint8Array> }> {
       const row = find(id)
       const file = stored(row)
-      if (!file.isComplete) throw missing()
+      if (!file.isComplete || row.type !== 'application/vnd.archibuilder.surroundings') throw missing()
       if (hidden.length === 0) return { file, bytes: streamOf(partsOf(row)) }
       const parts: Uint8Array<ArrayBuffer>[] = []
       for await (const part of partsOf(row)) parts.push(part)
