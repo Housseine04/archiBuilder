@@ -200,12 +200,14 @@ describe('arriving on a half level', () => {
     expect(new Set(risersOn(up, half).map(([a]) => a[0].toFixed(4))).size).toBe(24)
   })
 
-  test('the plan depends on it, and no longer when the floor is elsewhere', () => {
+  test('the plan depends on it, also when the floor is elsewhere and it passes the storey, and no longer when it ends under the floor', () => {
     const house = project(up, half, element('slab', 'floor', { storey: 'first', outline: box(0, 2, 9, 4), holes: [], assembly: 'deck', top: at('above') }))
     const plans = (commands: Command[]) => outputs(after(house, commands)).get('plan:first')
     expect(plans([set('s', ['risers'], given(25))])).not.toBe(plans([]))
     const elsewhere = set('half', ['top'], at('above', 1))
-    expect(plans([elsewhere, set('s', ['risers'], given(25))])).toBe(plans([elsewhere]))
+    expect(plans([elsewhere, set('s', ['risers'], given(25))])).not.toBe(plans([elsewhere]))
+    const lower = [elsewhere, set('s', ['to'], at('floor', 2))]
+    expect(plans([...lower, set('s', ['risers'], given(25))])).toBe(plans(lower))
   })
 
   test('a stair that starts on a half level above the cut is cut above its own start', () => {

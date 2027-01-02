@@ -1,15 +1,17 @@
 import { decimal, squareMetres } from '../core/french'
 import type { Point, Room } from '../core/types'
 import type { Polygon } from '../plan'
-import { boxOf, contains } from '../plan/polygon'
+import { boxOf, contains, gapToRing } from '../plan/polygon'
 import { topsOfArcs } from './bows'
-import { chain } from './chain'
+import { chain, figureOf, SMALLEST } from './chain'
 import { uncovered } from './clip'
+import { printed } from './figures'
 import { settingsOf, settle, type Row } from './label'
 import type { Look } from './look'
 import { grown, line, moved, words, type Box } from './paper'
-import { bestPlace, fits, placesIn, WEIGHT, type Ground } from './place'
+import { bestPlace, fits, groundOf, placesIn, WEIGHT, type Ground } from './place'
 import { partsOf, ringsOf } from './region'
+import { LINE, listBeside, type Around } from './room-key'
 import { textWidth } from './text'
 import type { Mark, Spot } from './types'
 
@@ -19,10 +21,16 @@ const STEP = 1
 const OPEN = 25
 /** From this cost on, a name is easier to read beside the building. */
 const TOO_COVERED = 60
-/** From a wall to the dimension that runs along it, and the shortest one that is drawn. Its figure stands on one side of it: on the other one it may go nearer in a small room. */
+/** From a wall to the dimension that runs along it. Its figure stands on one side of it: on the other one it may go nearer in a small room. */
 const FROM_WALL = 5
 const NEAREST = 2.5
-const SHORTEST = 14
+/** From one line that is tried to the next, and twice as much in a room deeper than this: it has enough lines. */
+const APART = 0.5
+const DEEP = 30
+/** What a dimension keeps free on each side of its figure, with the stroke that ends it, for letters of the usual size. */
+const BESIDE = 1.6
+/** How many directions of the sides of a room are tried, when nothing is measured along the first ones. */
+const DIRECTIONS = 3
 /** What a dimension of a room may cross: a few light lines, but neither a text nor a wall. Furniture is never crossed: at most the line goes on behind it. */
 const TOO_HEAVY = 24
 /** What is seen of a dimension at each of its ends before it goes behind furniture. */
@@ -33,13 +41,25 @@ const END = 0.8
 const ASIDE = [-0.12, 0.12, -0.24, 0.24, -0.36, 0.36]
 /** More places for it, where a small or a furnished room has only a few white gaps: 0, 0.04, -0.04, 0.08… */
 const ANYWHERE = Array.from({ length: 21 }, (_, i) => Math.ceil(i / 2) * (i % 2 === 0 ? -0.04 : 0.04))
-/** How a dimension is drawn, from the clearest to the last one. */
+/** How a dimension is drawn, from the clearest to the last one: over the steps of a stair or the leaf of a door where nothing else is left. */
 const WAYS = [
-  { places: [0], isBehind: false, under: FROM_WALL },
-  { places: ASIDE, isBehind: false, under: FROM_WALL },
-  { places: ANYWHERE, isBehind: false, under: NEAREST },
-  { places: ANYWHERE, isBehind: true, under: NEAREST },
+  { places: [0], isBehind: false, under: FROM_WALL, isAcross: false },
+  { places: ASIDE, isBehind: false, under: FROM_WALL, isAcross: false },
+  { places: ANYWHERE, isBehind: false, under: NEAREST, isAcross: false },
+  { places: ANYWHERE, isBehind: true, under: NEAREST, isAcross: false },
+  { places: ANYWHERE, isBehind: true, under: NEAREST, isAcross: true },
 ]
+/** A size of a room is one of its longest: a length under this part of the longest one is the size of a recess. */
+const MAIN = 0.8
+/** A dimension this near to the line of the face of a wall would read as that wall, also when another wall stands between its end and that face. On paper. */
+const IN_LINE = 1
+const THICKEST = 6
+/** Two dimensions whose ends are this near, in two rooms without a wall between them, say the same thing. On paper. */
+const SAME_ENDS = 2.5
+/** Two rooms whose outlines are this near are open to each other. On paper. */
+const TOUCHING = 0.05
+/** Up to so many rooms, the sizes that have no place in them are written beside the plan. More of them are only counted. */
+const FEW = 10
 /** A wall of an old house may lean by 4 degrees and still be measured as if it were square to the dimension. */
 const SQUARE = Math.tan((4 * Math.PI) / 180)
 /** What a crossed line costs, compared with a millimetre of length. */
@@ -87,24 +107,87 @@ export interface PlanGround {
   texts: Ground
   /** The places that the furniture fills. */
   items: readonly Polygon[]
+  /** What draws the walls. */
+  walls: readonly Mark[]
 }
 
-/** The two main sizes of a room, each on the line where it crosses the least, and behind the furniture where no line is free. Left out when there is no room for them. */
-export function roomSizes({ boundary }: PlanRoom, ground: PlanGround, mm: number, look: Look): Mark[] {
-  if (!boundary) return []
-  for (const main of sidesOf(boundary.outer)) {
-    const sizes = [main, [-main[1], main[0]] as const].map(forwards).flatMap((direction) => {
-      let marks: Mark[] = []
-      for (const way of WAYS) if (marks.length === 0) marks = widestAcross(boundary, direction, way, ground, mm, look)
-      // The other size of the room crosses this one, but not its figure.
-      ground.all.add(marks, WEIGHT.furniture)
-      const figures = marks.filter(({ kind }) => kind === 'text')
-      for (const one of [ground.all, ground.texts]) one.add(figures, WEIGHT.text)
-      return marks
-    })
-    if (sizes.length > 0) return sizes
-  }
-  return []
+type Segment = readonly [Spot, Spot]
+
+/** A dimension that is drawn, with the room that it measures. */
+interface Shown {
+  ends: Segment
+  room: Polygon
+}
+
+/** One direction of a room: its dimension, and its length in metres. Without marks and not shown, it has no place in the room. */
+interface Size {
+  marks: Mark[]
+  length: number
+  /** By this dimension, or by the one of a room that is open to this one. */
+  isShown: boolean
+  /** Of the dimension, when it is drawn. */
+  ends?: Segment
+}
+
+/** A ground with what is tried on it, which is forgotten afterwards. */
+function tried(ground: Ground, box: Box): Ground {
+  const more = groundOf(box)
+  return { add: more.add, under: (at) => ground.under(at) + more.under(at), along: (from, to) => ground.along(from, to) + more.along(from, to) }
+}
+
+/** A dimension on a ground: the other size of its room crosses its line, but not its figure. */
+function put({ all, texts }: PlanGround, marks: readonly Mark[]) {
+  all.add(marks, WEIGHT.furniture)
+  for (const one of [all, texts]) one.add(marks.filter(({ kind }) => kind === 'text'), WEIGHT.text)
+}
+
+/**
+ * The two main sizes of each room, each on the line where it crosses the least, and behind the furniture where no line is free.
+ * Those that have no place in their room are written beside the plan, unless more sizes are left out than drawn: the scale is then too small for them, and nobody looks for them.
+ */
+export function roomSizes(rooms: readonly PlanRoom[], ground: PlanGround, around: Around, mm: number, look: Look): Mark[] {
+  const { font, size: { area: height }, dimensions: { unit } } = look
+  const faces = ground.walls.flatMap((mark) => (mark.kind === 'line' && mark.ink !== 'insulation' && mark.ink !== 'above'
+    ? mark.points.slice(mark.closed ? 0 : 1).map((to, i): Segment => [mark.points.at(mark.closed ? i - 1 : i)!, to]) : []))
+  const shown: Shown[] = []
+  const beside: [name: string, sizes: string][] = []
+  const all: Size[] = []
+  const marks = rooms.flatMap(({ room, boundary }) => {
+    for (const main of boundary ? sidesOf(boundary.outer) : []) {
+      const directions = [main, [-main[1], main[0]] as const].map(forwards)
+      const box = boxOf(boundary!.outer)
+      const inOrder = (order: readonly Spot[]) => {
+        const own = { ...ground, all: tried(ground.all, box), texts: tried(ground.texts, box) }
+        return order.flatMap((direction) => {
+          const size = sizeAcross(boundary!, direction, own, faces, shown, mm, look)
+          put(own, size?.marks ?? [])
+          return size ?? []
+        })
+      }
+      const count = (sizes: readonly Size[]) => sizes.filter(({ isShown }) => isShown).length
+      // The figure of the first size may stand in the only place of the second one: the other order is then tried.
+      const first = inOrder(directions)
+      const second = count(first) < first.length ? inOrder([...directions].reverse()).reverse() : first
+      const sizes = count(second) > count(first) ? second : first
+      if (sizes.length === 0) continue
+      for (const { marks, ends } of sizes) {
+        put(ground, marks)
+        if (ends) shown.push({ ends, room: boundary! })
+      }
+      all.push(...sizes)
+      if (room.name && room.use !== 'void' && sizes.some(({ isShown }) => !isShown)) beside.push([room.name, sizes.map(({ length }) => figureOf(printed([length])[0]!, unit)).join(' × ')])
+      return sizes.flatMap((size) => size.marks)
+    }
+    return []
+  })
+  if (beside.length === 0 || all.filter(({ isShown }) => !isShown).length * 2 > all.length) return marks
+  const rows = beside.length > FEW ? [[`${beside.length} pièces n'ont pas de place pour leurs cotes intérieures.`, '']] : [['Cotes intérieures sans place sur le plan', ''], ...beside.sort(([a], [b]) => a.localeCompare(b, 'fr'))]
+  const second = height + Math.max(...beside.map(([name]) => textWidth(name, height, { font })))
+  const list = rows.flatMap(([name, sizes], i) => [
+    words('text', [0, -i * height * LINE], name!, height, { align: 'left', font, strong: i === 0 && rows.length > 1 }),
+    ...(sizes ? [words('text', [second, -i * height * LINE], sizes, height, { align: 'left', font })] : []),
+  ])
+  return [...marks, ...listBeside(1, () => list, ground.all, around)]
 }
 
 /** The directions of the sides of a room, the longest first. */
@@ -115,15 +198,16 @@ function sidesOf(ring: readonly Point[]): Spot[] {
     return { at: [(nx - x) / length, (ny - y) / length], length }
   }).sort((a, b) => b.length - a.length)
   const isSame = ([ax, ay]: Spot, [bx, by]: Spot) => Math.min(Math.abs(ax * by - ay * bx), Math.abs(ax * bx + ay * by)) < SQUARE
-  return sides.filter(({ at, length }, i) => length > SHORTEST && !sides.slice(0, i).some((longer) => isSame(longer.at, at))).map(({ at }) => at)
+  return sides.filter(({ at, length }, i) => length > 0 && !sides.slice(0, i).some((longer) => isSame(longer.at, at))).map(({ at }) => at).slice(0, DIRECTIONS)
 }
 
 /** From left to right, or upwards, as the figures are read. */
 const forwards = ([x, y]: Spot): Spot => (x < -1e-6 || (Math.abs(x) <= 1e-6 && y < 0) ? [-x, -y] : [x, y])
 
-/** The dimension between two walls square to a direction, with its figure at one of some places along it. */
-function widestAcross(boundary: Polygon, [dx, dy]: Spot, { places, isBehind, under }: typeof WAYS[number], { all: ground, furniture, texts, items }: PlanGround, mm: number, look: Look): Mark[] {
+/** The dimension between two walls square to a direction, with its figure at one of some places along it. Null when nothing is measured that way. */
+function sizeAcross(boundary: Polygon, [dx, dy]: Spot, { all: ground, furniture, texts, items }: PlanGround, faces: readonly Segment[], shown: readonly Shown[], mm: number, look: Look): Size | null {
   const turn = ([x, y]: Point): Point => [x * dx + y * dy, y * dx - x * dy]
+  const back = (u: number, v: number): Spot => [u * dx - v * dy, u * dy + v * dx]
   const flat: Polygon = { outer: boundary.outer.map(turn), holes: boundary.holes.map((hole) => hole.map(turn)) }
   const box = boxOf(flat.outer)
   const walls = ringsOf(flat).flatMap((ring) => {
@@ -139,36 +223,73 @@ function widestAcross(boundary: Polygon, [dx, dy]: Spot, { places, isBehind, und
     const wall = walls.find((one) => Math.abs(one.x + (y - one.y) * one.lean - x) < 0.01 && y > one.low && y < one.high)
     return wall && (wall.top ?? x)
   }
-  let best: { marks: Mark[]; weight: number } | undefined
-  for (let y = box.minY + under; y <= box.maxY - FROM_WALL + 1e-6; y += 1) {
-    for (const part of partsOf([[box.minX - 1, y], [box.maxX + 1, y]], [flat], 'inside')) {
+  // A room too narrow for a line is still measured, through its middle.
+  const [first, last] = [box.minY + NEAREST, box.maxY - FROM_WALL + 1e-6]
+  const apart = last - first > DEEP ? 2 * APART : APART
+  const spans = (first > last ? [(box.minY + box.maxY) / 2] : Array.from({ length: Math.floor((last - first) / apart) + 1 }, (_, i) => first + i * apart)).flatMap((y) =>
+    partsOf([[box.minX - 1, y], [box.maxX + 1, y]], [flat], 'inside').flatMap((part) => {
       const [from, to] = [endAt(part[0]![0], y), endAt(part.at(-1)![0], y)]
-      if (from === undefined || to === undefined || to - from < SHORTEST * Math.max(1, look.texts)) continue
-      const back = (u: number, v: number): Spot => [u * dx - v * dy, u * dy + v * dx]
-      const at = back(from, y)
-      const met = [-1, 0, 1].reduce((total, aside) => total + furniture.along(back(from, y + aside), back(to, y + aside)), 0)
-      if (met > 0 && !isBehind) continue
-      if (isBehind && [[from, from + SEEN], [to - SEEN, to]].some(([a, b]) => partsOf([back(a!, y), back(b!, y)] as Point[], items, 'inside').length > 0)) continue
-      if ([at, back(to, y)].some(([u, v]) => texts.under(grown({ minX: u, minY: v, maxX: u, maxY: v }, END * look.texts)) > 0)) continue
-      // What the line crosses, and what it would run along.
-      const crossed = [-1, 0, 1].reduce((total, aside) => total + ground.along(back(from + 1.5, y + aside), back(to - 1.5, y + aside)), 0)
-      // The longest is the most useful, then the one nearest to a wall.
-      const weight = crossed * CROSSED - (to - from) + Math.min(y - box.minY, box.maxY - y) * 0.05
-      if (crossed - met > TOO_HEAVY || (best && weight >= best.weight)) continue
-      const marks = chain([0, (to - from) / mm], mm, { at, direction: [dx, dy], reach: 0 }, look)
-      const figure = marks.find((mark) => mark.kind === 'text')!
-      const middleAt = (aside: number) => back((from + to) / 2 + aside * (to - from), y + 0.7 + figure.size * 0.36)
-      const [width, height] = [textWidth(figure.text, figure.size, figure) / 2, figure.size * 0.45]
-      const [halfX, halfY] = [Math.abs(dx) * width + Math.abs(dy) * height, Math.abs(dy) * width + Math.abs(dx) * height]
-      const isFree = ([u, v]: Spot) => ground.under({ minX: u - halfX, maxX: u + halfX, minY: v - halfY, maxY: v + halfY }) === 0 && !items.some((item) => contains(item, [u, v]))
-      const aside = places.find((place) => isFree(middleAt(place)))
-      if (aside === undefined) continue
-      const along = aside * (to - from)
-      const placed = marks.map((mark) => (mark === figure ? moved([figure], [dx * along, dy * along])[0]! : mark))
-      best = { marks: isBehind ? uncovered(placed, items) : placed, weight }
-    }
+      return from !== undefined && to !== undefined && to - from > SMALLEST * mm ? [{ y, from, to }] : []
+    }))
+  if (spans.length === 0) return null
+  const longest = Math.max(...spans.map(({ from, to }) => to - from))
+  const size = { marks: [], length: longest / mm }
+  const lines = faces.map(([a, b]) => [turn(a), turn(b)] as const).filter(([[ax, ay], [bx, by]]) =>
+    Math.max(ax, bx) > box.minX - THICKEST && Math.min(ax, bx) < box.maxX + THICKEST && Math.max(ay, by) > box.minY - IN_LINE && Math.min(ay, by) < box.maxY + IN_LINE)
+  /** Where a line crosses the one that lies at a height, or the one that stands at a place. */
+  const crossing = ([a, b]: readonly [Point, Point], at: number, axis: 0 | 1) => {
+    const [from, to, other] = [a[axis] - at, b[axis] - at, 1 - axis]
+    return from > 0 !== to > 0 ? a[other]! + ((b[other]! - a[other]!) * from) / (from - to) : undefined
   }
-  return best?.marks ?? []
+  const isBetween = (at: number | undefined, a: number, b: number) => at !== undefined && at > Math.min(a, b) && at < Math.max(a, b)
+  // A room that is open to this one already shows this size: they touch, and no wall without thickness stands between both lines.
+  const beside = shown.filter(({ room }) => [[room, boundary], [boundary, room]].some(([a, b]) => a!.outer.some(([x, y]) => gapToRing(b!.outer, x, y) < TOUCHING)))
+    .map(({ ends: [a, b] }) => [turn(a), turn(b)] as const)
+  const isSaid = ({ y, from, to }: typeof spans[number]) => beside.some(([[ax, ay], [bx, by]]) =>
+    Math.abs(ay - by) < IN_LINE && Math.abs(Math.min(ax, bx) - from) < SAME_ENDS && Math.abs(Math.max(ax, bx) - to) < SAME_ENDS
+    && !lines.some((line) => isBetween(crossing(line, (from + to) / 2, 0), y, ay)))
+  // A line going on where the face of a wall ends would be read as that wall, and so would one that runs too near along a face.
+  const isInLine = ({ y, from, to }: typeof spans[number]) => lines.some(([[ax, ay], [bx, by]]) => {
+    const [left, right] = [Math.min(ax, bx), Math.max(ax, bx)]
+    const near = right > from + IN_LINE && left < to - IN_LINE ? NEAREST : IN_LINE
+    return Math.abs(ay - y) < near && Math.abs(by - y) < near && right - left > IN_LINE && right > from - THICKEST && left < to + THICKEST
+  })
+  const main = spans.filter(({ from, to }) => to - from >= longest * MAIN)
+  if (main.some(isSaid)) return { ...size, isShown: true }
+  const letters = look.size.dimension
+  const [width, height] = [textWidth(figureOf(printed([longest / mm])[0]!, look.dimensions.unit), letters, look) / 2, letters * 0.45]
+  const [halfX, halfY] = [Math.abs(dx) * width + Math.abs(dy) * height, Math.abs(dy) * width + Math.abs(dx) * height]
+  const isFree = ([u, v]: Spot) => ground.under({ minX: u - halfX, maxX: u + halfX, minY: v - halfY, maxY: v + halfY }) === 0 && !items.some((item) => contains(item, [u, v]))
+  const least = width + BESIDE * Math.max(1, look.texts)
+  const along = (one: Ground, { y, from, to }: typeof spans[number], inside = 0) => [-1, 0, 1].reduce((total, aside) => total + one.along(back(from + inside, y + aside), back(to - inside, y + aside)), 0)
+  // What each line meets is the same for every way of drawing it.
+  const free = main.filter((span) => span.y < last && span.to - span.from >= 2 * least && !isInLine(span)).flatMap((span) => {
+    const { y, from, to } = span
+    const ends: Segment = [back(from, y), back(to, y)]
+    if (ends.some(([u, v]) => texts.under(grown({ minX: u, minY: v, maxX: u, maxY: v }, END * look.texts)) > 0)) return []
+    const met = along(furniture, span)
+    const isSeen = met === 0 || ![[from, from + SEEN], [to - SEEN, to]].some(([a, b]) => partsOf([back(a!, y), back(b!, y)] as Point[], items, 'inside').length > 0)
+    // What the line crosses, and what it would run along.
+    const crossed = along(ground, span, 1.5)
+    // The longest is the most useful, then the one nearest to a wall.
+    return [{ ...span, ends, met, isSeen, crossed, weight: crossed * CROSSED - (to - from) + Math.min(y - box.minY, box.maxY - y) * 0.05 }]
+  })
+  for (const { places, isBehind, under, isAcross } of WAYS) {
+    let best: { marks: Mark[]; weight: number; ends: Segment } | undefined
+    for (const span of free) {
+      const { y, from, to, ends, met, crossed, weight } = span
+      if (y < box.minY + under - 1e-6 || (met > 0 && !(isBehind && span.isSeen)) || (best && weight >= best.weight)) continue
+      if (isAcross ? along(texts, span) > 0 || lines.some((line) => [-1, 0, 1].some((aside) => isBetween(crossing(line, y + aside, 1), from + IN_LINE, to - IN_LINE))) : crossed - met > TOO_HEAVY) continue
+      const middleAt = (aside: number) => back((from + to) / 2 + aside * (to - from), y + 0.7 + letters * 0.36)
+      const aside = places.find((place) => (0.5 - Math.abs(place)) * (to - from) >= least && isFree(middleAt(place)))
+      if (aside === undefined) continue
+      const moves = aside * (to - from)
+      const marks = chain([0, (to - from) / mm], mm, { at: ends[0], direction: [dx, dy], reach: 0 }, look).map((mark) => (mark.kind === 'text' ? moved([mark], [dx * moves, dy * moves])[0]! : mark))
+      best = { marks: isBehind ? uncovered(marks, items) : marks, weight, ends }
+    }
+    if (best) return { ...size, marks: best.marks, isShown: true, ends: best.ends }
+  }
+  return { ...size, isShown: false }
 }
 
 /** The sign of a floor level in plan: a circle with two filled quarters, and the height above level 0,00. Left out when it would cover a text. */

@@ -111,14 +111,15 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   })
   const headroom = known(project.settings.headroom)
   const limits = headroom === undefined ? [] : placed(headroomMarks(of('room').flatMap(({ id }) => rooms.get(id)?.under?.lines ?? []), headroom, onPaper, ground, look))
-  const names = placed(nameMarks(planRooms, ground, structureLines(plan, structure, box), { building: box, drawn: around, near: sheet, largest: largestOf(project, look) }, look))
+  const beside: Around = { building: box, drawn: around, near: sheet, largest: largestOf(project, look) }
+  const names = placed(nameMarks(planRooms, ground, structureLines(plan, structure, box), beside, look))
   const levels = look.hides.has('levels') ? [] : floors.flatMap(({ height, polygons }) => {
     const largest = height === undefined ? undefined : levelPlace(planRooms, polygons.map(shape))
     return largest ? placed(floorLevel(height!, largest.boundary, largest.at, ground, look)) : []
   })
   const symbols = groundOf(box)
   symbols.add(furniture, WEIGHT.furniture)
-  const sizes = look.dimensions.show === 'all' ? planRooms.filter(({ room }) => !isPartlyHidden(rooms.get(room.id), roofs.covers)).flatMap((room) => roomSizes(room, { all: ground, furniture: symbols, texts, items: items.flatMap((item) => areaOfItem(item) ?? []).map(shape) }, mm, look)) : []
+  const sizes = look.dimensions.show === 'all' ? roomSizes(planRooms.filter(({ room }) => !isPartlyHidden(rooms.get(room.id), roofs.covers)), { all: ground, furniture: symbols, texts, items: items.flatMap((item) => areaOfItem(item) ?? []).map(shape), walls }, beside, mm, look) : []
 
   // What hangs over makes room for the heights under the slopes, which stand right beside it.
   const behind = placesOf(limits)
@@ -126,7 +127,7 @@ export function planDrawing(project: Project, storeyId: Id, { openingLabels = fa
   const sections = look.hides.has('section-marks') ? [] : sectionMarks(project, mm, structure.walls.length > 0 ? outlines('cut', structure.walls.map((wall) => shape(wall.shape.outline))) : building, boxOf(drawn), placesOn(project), look)
   const shown = [
     ...plan.elements.filter((element) => element.storey === storey.id),
-    ...ways.arriving, ...ways.under.map(({ stair }) => stair), ...ways.lifts, ...roofs.shown, ...roofs.waiting.map(({ roof }) => roof), ...ways.railings, ...of('slab', neighbour(project, storey, 1)?.id ?? ''),
+    ...ways.arriving, ...[...ways.under, ...ways.passing].map(({ stair }) => stair), ...ways.lifts, ...roofs.shown, ...roofs.waiting.map(({ roof }) => roof), ...ways.railings, ...of('slab', neighbour(project, storey, 1)?.id ?? ''),
   ]
   const notes = notesFor(project, {
     elements: new Set(shown.map((element) => element.id)), storeys: new Set([storey.id]), levels: new Set([storey.level]),

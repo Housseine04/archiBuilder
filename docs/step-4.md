@@ -23,7 +23,7 @@ Each one is a file of `tests/`. Use them to look at a change.
 | Walls through storeys | A wall that the plan of another storey cuts is drawn there, with the openings above the floor of that storey, and it closes the rooms there. It is counted and edited in its own storey only |
 | High windows | Dashed on the plan, except when the floor of another storey lies between the cut and the sill: they are on its plan |
 | Double heights and ducts | `Room.use: 'void'`: a name, a cross in the plan, walls and ceiling with their finishes, no area, no floor and no furniture |
-| Stairs | Straight landings, arrival on a half level, railing that follows the steps, arrival in a doorway |
+| Stairs | Straight landings, arrival on a half level, railing that follows the steps, arrival in a doorway. A stair that passes a storey without stopping is on the plan of that storey with its railing: cut and dashed like one that leaves it, with its arrow, and under the floor only what a hole of the floor shows |
 | Cellars and land | The land is the same in sections, façades, croquis, 3D and the visit. One walks down to a cellar and out into its yard. Without `settings.ground`, the land is level at `groundLevel`, and at 0,00 with a note while that is unknown. A plot drawn without any height takes the relief of the maps of the surroundings in all of them, see [Around the building](#around-the-building) |
 | Roofs | One to all sides sloped, hips and half hips, mansards, flat top, overhangs, plumb or square eaves, roof windows, dormers, holes. Walls end under the slopes. A roof plan, and the heights of the ridge and the eaves |
 | Curves | Walls, slabs, railings and limits. Openings are dimensioned along the arc, with its radius |
@@ -38,7 +38,6 @@ Each one is a file of `tests/`. Use them to look at a change.
 - The steps of a stair are cut out of the earth along the line of their inside corners, not step by step. A stair whose steps cannot be placed yet leaves earth in its place and counts among the incomplete parts.
 - A cellar whose floor is not drawn is empty from the level of its storey only where a room is named between closed walls. Without a room, the earth stays between its walls.
 - Retaining walls end level with the ground. Wells and ramps are not drawn on the plans.
-- A stair that passes a storey without stopping shows no steps on the plan of that storey.
 - The underside of a landing in a curved stair can be up to 8 cm off.
 - Square eaves do not take the edge finish.
 - Written lengths are not compared with the height of a ridge.
