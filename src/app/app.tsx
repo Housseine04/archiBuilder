@@ -199,7 +199,7 @@ function Picture({ isCovered, onBegin, onLand }: { isCovered: boolean; onBegin(s
       {!isCovered && <CutSign />}
       {!isCovered && onLand && <LandSign onOpen={onLand} />}
       {PARTS.map(({ Over }, i) => Over && <Suspense key={i}><Over /></Suspense>)}
-      {mode === 'visit' && <Visit />}
+      {mode === 'visit' && <Visit canChoose />}
     </div>
   )
 }

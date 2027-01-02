@@ -299,7 +299,8 @@ export const createViewer: CreateViewer = (canvas, { texture }) => {
   // ---------------------------------------------------------------- views
 
   function standard(view: StandardView, shape = aspect()): View {
-    const visible = building.corners()
+    // A view of the whole shows what is dug beside the building as well: a yard belongs to it. A façade shows the building.
+    const visible = [...building.corners(), ...(typeof view === 'string' ? ground.corners() : [])]
     const points = visible.length > 0 ? visible : [building.centre()]
     if (view === 'top') return fit(points, Math.PI / 2, -STEEPEST, FIELD.maquette, shape)
     // The bottom of a plan is taken as the front, as architects usually draw it.

@@ -44,7 +44,6 @@ Each one is a file of `tests/`. Use them to look at a change.
 - The level signs of a plan stay black while the height of the floor is only proposed.
 - A door far above the land outside gives no warning. Sections and façades write « Seuil à … du sol ».
 - `scene.shell()` of src/edit leaves out the walls that only pass through a storey.
-- Standard views of the maquette can crop a large yard.
 
 ## For the screens
 

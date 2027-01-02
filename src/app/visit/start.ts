@@ -1,4 +1,5 @@
 import type { Id, Opening, Point, Project } from '../../core/types'
+import { find } from '../../core/values'
 import { projectRooms } from '../../plan'
 import { polygonOf } from '../../plan/rooms'
 import { boxOf, contains, gapToRing, type Polygon } from '../../plan/polygon'
@@ -106,4 +107,16 @@ export function entranceOf(project: Project, boxes: ReadonlyMap<Id, Box>, storey
     return inside && outside ? [{ at: inside.at, isToTerrace: terraces.some((terrace) => contains(terrace, outside.at)) }] : []
   })
   return (entrances.find(({ isToTerrace }) => !isToTerrace) ?? entrances[0])?.at ?? null
+}
+
+/**
+ * Where a visit of a storey begins: at the place that the architect chose, looking `towards`, as long as a room is still around it.
+ * Else in the room under or over `from` for who comes from another storey, or behind the front door.
+ */
+export function startOn(project: Project, stands: readonly Stand[], boxes: ReadonlyMap<Id, Box>, storey: Id, from?: Point): { at: Stand['at']; towards?: number } | null {
+  const chosen = find(project.storeys, storey)?.visit
+  const kept = chosen && placeOn(stands, storey, chosen.at)
+  if (chosen && kept && kept[0] === chosen.at[0] && kept[1] === chosen.at[1]) return { at: kept, towards: chosen.towards }
+  const at = from ? placeOn(stands, storey, from) : placeOn(stands, storey, null, entranceOf(project, boxes, storey))
+  return at && { at }
 }

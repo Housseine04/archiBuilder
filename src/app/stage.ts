@@ -10,7 +10,7 @@ import { MissingPart, needed } from './missing'
 import { sceneOf } from './scene'
 import type { Selection } from './selection'
 import { createStore, type Store } from './store'
-import { awayFrom, entranceOf, groundOf, placeOn, standsOf, type Stand } from './visit/start'
+import { awayFrom, groundOf, placeOn, standsOf, startOn, type Stand } from './visit/start'
 
 export interface StageState {
   display: Display
@@ -45,7 +45,10 @@ export interface Stage {
   allIncomplete(): Id[]
   /** Tells what was touched in the picture. One listens, or nobody. */
   onTouch(listener: ((id: Id | null) => void) | null): void
-  /** Without a storey, the visit starts behind the front door. */
+  /**
+   * Without a storey, the visit starts on the ground floor. Without a place, it starts where the architect chose for the storey. Else behind
+   * the front door, or for who comes from another storey in the room under or over.
+   */
   enter(storey: Id | null, at?: Point): void
   leave(): void
   /** Gives the viewer, now when there is one and again after each retry, to a part that shows something of its own in it. */
@@ -251,14 +254,16 @@ export function createStage(desk: Desk, selection: Selection): Stage {
       const floor = storey ?? (scene && groundOf(scene, stands))
       if (floor === null) return
       const { project } = desk.state.get()
-      const found = at ? placeOn(stands, floor, at) : placeOn(stands, floor, null, entranceOf(project, boxes, floor))
-      if (!found) return
+      const { visitor } = state.get()
+      const from = at ?? (visitor && storey !== null ? [visitor.at[0], visitor.at[1]] as const : undefined)
+      const start = at ? { at: placeOn(stands, floor, at) } : startOn(project, stands, boxes, floor, from)
+      if (!start?.at) return
       const people = Object.values(project.elements).flatMap((element) => (element.storey === floor && element.type === 'item' && shapes.get(element.id)?.isPerson ? [element.at] : []))
-      // A place that was touched on the plan stays where it was touched.
-      const place = at && found[0] === at[0] && found[1] === at[1] ? found : awayFrom(people, stands, found)
+      // A place that was chosen, or touched on the plan, stays where it is.
+      const isKept = 'towards' in start || (from && start.at[0] === from[0] && start.at[1] === from[1])
       // The building has its place before one goes in, so that one comes out in front of it.
       cover(false)
-      viewer?.enter(place)
+      viewer?.enter(isKept ? start.at : awayFrom(people, stands, start.at), 'towards' in start ? start.towards : undefined)
     },
     leave: () => viewer?.leave(),
     onViewer(listener) {

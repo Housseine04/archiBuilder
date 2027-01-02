@@ -1,4 +1,4 @@
-import { button, open, press, pressButton, see } from '../app.ts'
+import { button, needs, open, press, pressButton, see, seeGone } from '../app.ts'
 import { placeOf, type Spot } from '../hands.ts'
 import type { BrowserStep } from '../step.ts'
 import type { Visitor } from '../visitor.ts'
@@ -46,6 +46,30 @@ export const walking: BrowserStep[] = [
       await enterStudy(visitor)
       await visitor.page.keyboard.press('Escape')
       await see(button(visitor, 'Étages'), 'The view from outside')
+    },
+  },
+  {
+    name: 'a visit begins again where « Commencer ici » was pressed, until that start is removed', on: ['ipad'], sharpness: 0.2, limit: 120,
+    async run(visitor) {
+      await open(visitor)
+      await pressButton(visitor, 'Visite')
+      await see(map(visitor), 'The small plan')
+      await needs(button(visitor, 'Commencer ici'), 'the choice of where a visit begins')
+      const { x, y, width, height } = await placeOf(map(visitor), 'The small plan')
+      await visitor.page.touchscreen.tap(x + width * 0.27, y + height * 0.22)
+      await isIn(visitor, /^Cuisine ?RDC$/, 'a touch on the kitchen does not lead there')
+      await pressButton(visitor, 'Commencer ici')
+      await see(button(visitor, 'Retirer le départ'), 'The way to remove the start')
+      for (const [start, problem] of [[/^Cuisine ?RDC$/, 'the visit does not begin in the kitchen, where it was asked'], [/^Entrée ?RDC$/, 'without a start, the visit does not begin behind the front door']] as const) {
+        await pressButton(visitor, 'Quitter la visite')
+        await see(button(visitor, 'Étages'), 'The view from outside')
+        await pressButton(visitor, 'Visite')
+        await isIn(visitor, start, problem)
+        if (await button(visitor, 'Retirer le départ').isVisible()) {
+          await pressButton(visitor, 'Retirer le départ')
+          await seeGone(button(visitor, 'Retirer le départ'), '« Retirer le départ »')
+        }
+      }
     },
   },
   {

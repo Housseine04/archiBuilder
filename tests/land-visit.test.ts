@@ -1,11 +1,12 @@
 import { Scene as World, Vector3 } from 'three'
 import { describe, expect, test } from 'vitest'
+import { outsideOf } from '../src/app/people/enliven'
 import { sceneOf } from '../src/app/scene'
 import { createLandscaper } from '../src/ground'
 import { analyse, type Project } from '../src/project'
 import { createShaper } from '../src/shapes'
 import { createBuilding } from '../src/view/building'
-import { eyeOf, RAD, type Spot3 } from '../src/view/frame'
+import { eyeOf, fit, RAD, shows, STEEPEST, type Spot3 } from '../src/view/frame'
 import { createGround, cutOfLand } from '../src/view/ground'
 import type { Looks } from '../src/view/looks'
 import type { Shared } from '../src/view/materials'
@@ -14,7 +15,7 @@ import { firstHit } from '../src/view/solids'
 import { createVisit, whereIs } from '../src/view/visit'
 import { createFloor } from '../src/view/walk'
 import { at, box, build, levels, slab, walls } from './ground-building'
-import { ground, halvesIn, landOf } from './land-house'
+import { ground, halvesIn, landOf, yard } from './land-house'
 
 const [shaper, landscape] = [await createShaper(), await createLandscaper()]
 
@@ -169,6 +170,27 @@ test('a building that is all in the earth is framed by its place on the land', (
   ]))
   expect(new Set(cellar.corners().map(([, , z]) => z))).toEqual(new Set([0.4]))
 })
+
+test('people are placed on the land as it is outside, and not in the yard that is dug', () => {
+  const outside = outsideOf(land.land)
+  // The land is 0,30 m under the ground floor. The yard is between x = 2 and 7, y = 8 and 11, with a wall of 0,20 m around it.
+  expect([outside([6.5, -3]), outside([4, 9]), outside([7.1, 11.1]), outside([7.5, 12])]).toEqual([-0.3, null, null, -0.3])
+  expect(outsideOf(null)([6.5, -3])).toBe(0)
+})
+
+test('what is dug beside the house has corners to frame, which the house alone would leave out of a view', () => {
+  // A yard of 18 m by 14 m to the north of a house of 14 m by 8 m.
+  const large = show(halvesIn(ground(-0.3, [{ ...yard, outline: box(2, 8, 20, 22) } as typeof yard])))
+  const [house, dug] = [large.building.corners(), large.land.corners()]
+  expect(dug).toHaveLength(8)
+  // Down to its floor, and with its retaining walls of 0,20 m.
+  expect([Math.min(...dug.map(([, , z]) => z)), Math.max(...dug.map(([, y]) => y))]).toEqual([-3, 22.2])
+  for (const [yaw, pitch] of [[90 * RAD, -STEEPEST], [122 * RAD, -27 * RAD]] as const) {
+    expect(shows(fit(house, yaw, pitch, 30, 4 / 3), dug, 4 / 3)).toBe(false)
+    expect(shows(fit([...house, ...dug], yaw, pitch, 30, 4 / 3), dug, 4 / 3)).toBe(true)
+  }
+  expect(show(halvesIn(ground(-0.3, []))).land.corners()).toEqual([])
+}, 30_000)
 
 describe('storeys drawn apart', () => {
   const lifts = (apart: number) => {
