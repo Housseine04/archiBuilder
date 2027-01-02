@@ -19,9 +19,10 @@ export function openHoles(project: Project, rooms: ReadonlyMap<Id, RoomShape>): 
   const elements = Object.values(project.elements)
   const slabs = elements.filter((element) => element.type === 'slab')
   const inside = elements.filter((element): element is Room => element.type === 'room' && element.use === 'interior')
+  const fillers = elements.filter((element) => element.type === 'stair' || element.type === 'lift')
   return slabs.flatMap((slab) => slab.holes.flatMap((hole, index): Warning[] => {
     const [polygon, at] = [polygonOf(hole), middleOf(hole)]
-    if (!polygon || area(polygon) < SMALL || area(polygon) < LOOSE * takenIn(project, elements, polygon)) return []
+    if (!polygon || area(polygon) < SMALL || area(polygon) < LOOSE * takenIn(project, fillers, polygon)) return []
     // The floor of the other half of a split level can be in it.
     const isFloor = slabs.some((other) => other !== slab && other.storey === slab.storey && isOver(polygonOf(other.outline, other.holes), at))
     const room = isFloor ? undefined : inside.find(({ id, storey }) => storey === slab.storey && isOver(rooms.get(id)?.boundary, at))

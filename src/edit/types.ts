@@ -57,8 +57,8 @@ export type Overlay =
   | { kind: 'fault'; at: Point }
   /** A figure beside what it measures. `field` tells which one a typed number replaces. */
   | { kind: 'measure'; from: Point; to: Point; value: number; field: string | null }
-  /** Something to pull. */
-  | { kind: 'handle'; at: Point; id: string; shape: 'point' | 'side' | 'turn' }
+  /** Something to pull. `bend` curves the side beside it. */
+  | { kind: 'handle'; at: Point; id: string; shape: 'point' | 'side' | 'turn' | 'bend' }
 
 /** A figure that can be typed now, such as the length of the wall being drawn. */
 export interface Entry {

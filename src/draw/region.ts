@@ -20,8 +20,8 @@ export const region = (polygons: readonly Polygon[], without: readonly Polygon[]
     return made
   })
 
-/** Polygons that may touch each other, and what is taken from them. */
-interface Group { own: Polygon[]; less: Polygon[]; box: Box }
+/** Polygons that may touch each other, each with what is around it, and what is taken from them. */
+interface Group { own: Polygon[]; boxes: Box[]; less: Polygon[]; box: Box }
 
 /** After a change, most groups are what they were: only the part of a drawing where something moved is made again. */
 const known = new Map<string, Group & { made: Polygon[] }>()
@@ -35,11 +35,15 @@ function groupsOf(polygons: readonly Polygon[], without: readonly Polygon[]): Gr
     const box = boxOf(polygon.outer)
     const [near, far]: [Group[], Group[]] = [[], []]
     for (const group of groups) (boxesMeet(group.box, box, NEAR) ? near : far).push(group)
-    groups = [...far, { own: [...near.flatMap(({ own }) => own), polygon], less: [], box: near.reduce((all, group) => around(all, group.box), box) }]
+    groups = [...far, {
+      own: [...near.flatMap(({ own }) => own), polygon], boxes: [...near.flatMap(({ boxes }) => boxes), box], less: [],
+      box: near.reduce((all, group) => around(all, group.box), box),
+    }]
   }
+  // Only what reaches one of its polygons is taken from a group: a door that moves in a partition leaves the layers of the façades as they were.
   for (const polygon of without) {
     const box = boxOf(polygon.outer)
-    for (const group of groups) if (boxesMeet(group.box, box, NEAR)) group.less.push(polygon)
+    for (const group of groups) if (boxesMeet(group.box, box, NEAR) && group.boxes.some((own) => boxesMeet(own, box, NEAR))) group.less.push(polygon)
   }
   return groups
 }

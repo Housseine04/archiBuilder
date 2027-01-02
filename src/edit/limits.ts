@@ -54,8 +54,8 @@ export const MOST_SIDES = 4
 /** Beyond this many walls, those that change are shown without the cuts at their ends, so that the hand is followed. */
 export const MOST_JOINED = 8
 
-/** Marks drawn on the plan. */
-export const MARK = { name: 0.15, handle: 0.35, arrow: 0.4 }
+/** Marks drawn on the plan. `bend` is how far from a wall the hand takes it to curve it: clear of the middle that moves it aside. */
+export const MARK = { name: 0.15, handle: 0.35, arrow: 0.4, bend: 0.6 }
 
 /** The furthest wall whose distance to an item is written. */
 export const FAR = 8

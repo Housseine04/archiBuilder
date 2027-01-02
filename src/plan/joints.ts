@@ -2,7 +2,7 @@ import { lazy } from '../core/memo'
 import type { Point } from '../core/types'
 import { endsOf, free, outlineOf, piecesOf, stopAt, widthOf, type Body, type Piece, type Stop } from './body'
 import { boxesMeet, boxOf, contains, distanceTo, type Box, type Polygon } from './polygon'
-import { seamBetween } from './seam'
+import { leaveTogether, seamBetween } from './seam'
 import type { End } from './strip'
 
 /** An end that lies this close to another wall, or to another end, is joined to it: less than any gap left on purpose. */
@@ -133,7 +133,7 @@ function bestPair(node: Place[], bodies: Body[]): [Place, Place] | undefined {
   const areHeightsKnown = !heights.includes(undefined)
   node.forEach((a, i) => {
     for (const b of node.slice(i + 1)) {
-      if (!seamBetween(a.end, b.end)) continue
+      if (leaveTogether(a.end, b.end)) continue
       const [x, y] = [bodies[a.body]!, bodies[b.body]!]
       const straight = -(a.end.direction[0] * b.end.direction[0] + a.end.direction[1] * b.end.direction[1])
       const rank = [
@@ -192,8 +192,8 @@ export function shapesOf(bodies: Body[], joints: Array<[Joint, Joint]>): Piece[]
     const difference = widthOf(bodies[a]!) - widthOf(bodies[b]!)
     return Math.abs(difference) > 1e-6 ? difference > 0 : bodies[a]!.id < bodies[b]!.id
   }
-  const rivals = (end: StoppedEnd, body: number) =>
-    stopping.filter((other) => other.body === body && boxesMeet(other.mouth, end.mouth, MARGIN))
+  const stoppingOf = bodies.map((_, body) => stopping.filter((other) => other.body === body))
+  const rivals = (end: StoppedEnd, body: number) => stoppingOf[body]!.filter((other) => boxesMeet(other.mouth, end.mouth, MARGIN))
   /** The walls an end lies on, and those it would run into close to them, when it is the one to give way. */
   const obstaclesOf = (end: StoppedEnd) =>
     bodies.flatMap((_, other) => {

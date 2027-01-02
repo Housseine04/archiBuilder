@@ -218,7 +218,7 @@ export function createTrace(bench: { scene(): Held }, { least, stroke: drawn, ha
       const overlay: Overlay[] = [
         axis(...points.slice(0, 1), ...drawn, ...(isAhead ? [next.at] : [])),
         ...(from && !isCurve ? [measure(from, to, hasFreeEnd ? 'length' : null)] : []),
-        ...(press && pulling === null ? [] : sides().map((i): Overlay => ({ kind: 'handle', at: middleOfArc({ ...side(i), bulge: bends()[i] ?? 0 }), id: `side-${i}`, shape: 'point' }))),
+        ...(press && pulling === null ? [] : sides().map((i): Overlay => ({ kind: 'handle', at: middleOfArc({ ...side(i), bulge: bends()[i] ?? 0 }), id: `side-${i}`, shape: 'bend' }))),
         ...(next ? snapMarks(next) : [{ kind: 'snap', at: last, to: 'end' } satisfies Overlay]),
       ]
       return { overlay, entries: isCurve ? arcEntries(bent, hasFreeEnd) : from && hasFreeEnd ? lineEntries(from, to, 'Longueur') : [] }

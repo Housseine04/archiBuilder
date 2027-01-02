@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { belowOf, pictureOf } from '../src/app/draft/picture'
 import { analyse, type Point, type Wall } from '../src/project'
+import { cpuTime } from './cpu-time'
 import { site } from './edit-hand'
 import { villas } from './villas'
 
@@ -25,14 +26,13 @@ test('once the hand lets go of a wall of a large building, the page is held for 
     hand.move(aside(middle, step / 2))
     hand.move(aside(middle, step))
     const before = session.project
-    const [start, used] = [performance.now(), process.cpuUsage()]
+    const [start, used] = [performance.now(), cpuTime()]
     hand.release(aside(middle, step))
     const { project } = session
     const { rooms } = analyse(project)
     pictureOf(project, 'ground', rooms)
     belowOf(project, 'ground')
-    const { user, system } = process.cpuUsage(used)
-    times.push(Math.min(performance.now() - start, (user + system) / 1000))
+    times.push(Math.min(performance.now() - start, cpuTime() - used))
     if (project === before) throw new Error(JSON.stringify([i, wall.id, wall.path, hand.hint(), board.state().selected]))
   }
   // The quickest of them, because this machine may be busy with something else.

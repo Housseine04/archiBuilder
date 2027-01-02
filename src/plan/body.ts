@@ -1,6 +1,6 @@
 import type { Point } from '../core/types'
 import { cutAlong, edgesOf, union, type Line } from './arrangement'
-import { area, boxesMeet, boxOf, contains, longestInside, tidy, untilEdge, type Polygon } from './polygon'
+import { area, boxesMeet, boxOf, contains, isSame, longestInside, tidy, untilEdge, type Polygon } from './polygon'
 import { seamBetween } from './seam'
 import { endOf, lineAt, pointIn, ringOf, type End, type Strip } from './strip'
 
@@ -57,8 +57,31 @@ export function stopAt(end: End, seam: Point[][]): Stop {
   }
 }
 
+/** How a body was cut, with what stopped it then. After a change, most walls are cut as they were. */
+const known = new WeakMap<Body, Array<{ first: Stop; last: Stop; pieces: Piece[] }>>()
+/** A wall is cut a few times while its ends are settled. */
+const KEPT = 4
+
+const isSamePoint = (a: Point | undefined, b: Point | undefined): boolean => a === b || (a !== undefined && b !== undefined && a[0] === b[0] && a[1] === b[1])
+const isSameStop = (a: Stop, b: Stop): boolean =>
+  a === b || (a.beyond === b.beyond && a.lines.length === b.lines.length && a.obstacles.length === b.obstacles.length
+    && a.obstacles.every((obstacle, i) => isSame(obstacle, b.obstacles[i]!))
+    && a.lines.every(({ points, keep }, i) => {
+      const other = b.lines[i]!
+      return points.length === other.points.length && isSamePoint(keep, other.keep) && points.every((point, k) => isSamePoint(point, other.points[k]))
+    }))
+
 /** Cuts a body at its ends and at the corners of its own path. */
 export function piecesOf(body: Body, first: Stop, last: Stop): Piece[] {
+  const before = known.get(body) ?? []
+  const same = before.find((cut) => isSameStop(cut.first, first) && isSameStop(cut.last, last))
+  if (same) return same.pieces
+  const pieces = cut(body, first, last)
+  known.set(body, [{ first, last, pieces }, ...before.slice(0, KEPT - 1)])
+  return pieces
+}
+
+function cut(body: Body, first: Stop, last: Stop): Piece[] {
   const { strips, offsets } = body
   const corners = strips.slice(1).map((next, i): [Stop, Stop] => {
     const x = endOf(strips[i]!, offsets, 'end')
@@ -142,8 +165,13 @@ function between(strip: Strip, offset: number, before: number, after: number, cu
     .map(({ from, to }) => [at[0] + (dx * (from + to)) / 2, at[1] + (dy * (from + to)) / 2])
 }
 
+const outlines = new WeakMap<Piece[], Polygon>()
+
+/** The same pieces give the same polygon again, so that what is made from it can be kept. */
 export function outlineOf(pieces: Piece[]): Polygon {
-  return merge(pieces.map((piece) => piece.polygon))!
+  const outline = outlines.get(pieces) ?? merge(pieces.map((piece) => piece.polygon))!
+  outlines.set(pieces, outline)
+  return outline
 }
 
 /** Several parts of a wall as one polygon. Null when there is no part. */

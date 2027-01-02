@@ -1,5 +1,5 @@
-import { fileFrom, panel, press, pressButton, see } from '../app.ts'
-import { board, correct, drawnOn, give, goTo, pick, planFrom, redo, undo, type Plan } from '../board.ts'
+import { fileFrom, panel, press, pressButton, see, seeGone } from '../app.ts'
+import { board, correct, drawnOn, give, goTo, pick, planFrom, redo, tracing, undo, type Plan } from '../board.ts'
 import { areasAreRight, check, closePanel, openings, openPanel, startProject, usualName, type Start } from '../house.ts'
 import { readSvg, widthUnder } from '../ruler.ts'
 import { millimetres, must, type BrowserStep } from '../step.ts'
@@ -63,6 +63,23 @@ async function groundWalls(visitor: Visitor, plan: Plan) {
   // It ends against the other one.
   await plan.drag([0.1, 3], [4, 3])
   await pressButton(visitor, 'Terminer')
+  await bentAndBack(visitor, plan)
+}
+
+/** The partition that was just drawn is bent by the round handle under it, then by its radius, and « Annuler » makes it straight again. */
+async function bentAndBack(visitor: Visitor, plan: Plan) {
+  const radius = tracing(visitor).getByRole('button', { name: /^Rayon/ })
+  await pressButton(visitor, 'Sélection')
+  await plan.tap(2, 3)
+  await see(tracing(visitor).getByRole('button', { name: /^Longueur du mur/ }), 'Once the partition is selected, its length')
+  await plan.drag([2.1, 2.35], [2.1, 1.8])
+  await correct(visitor, 'Rayon', '4')
+  await see(radius.filter({ hasText: '4,00 m' }), 'The radius that was typed for the wall')
+  for (const what of ['the typed radius', 'the curve']) {
+    must(await undo(visitor).isEnabled(), `« Annuler » cannot take back ${what}`)
+    await press(visitor, undo(visitor), 'The button « Annuler »')
+  }
+  await seeGone(radius, 'After « Annuler », the radius of the wall')
 }
 
 async function groundFloor(visitor: Visitor, plan: Plan) {

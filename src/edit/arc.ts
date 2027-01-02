@@ -141,6 +141,34 @@ export function crossings(stretch: Stretch, a: Point, b: Point): number[] {
   })
 }
 
+/** Where a point stands beside a stretch: how far to its left, and how far along it, as a part of the whole that is between 0 and 1 beside it. */
+export function besideOf(stretch: Stretch, at: Point): { aside: number; part: number } {
+  const arc = segmentsOf(pathOf(stretch), false)[0]?.arc
+  if (!arc) {
+    const [direction, way] = [towards(stretch.from, stretch.to), minus(at, stretch.from)]
+    return { aside: cross(direction, way), part: dot(way, direction) / gap(stretch.from, stretch.to) }
+  }
+  const [x, y] = minus(at, arc.centre)
+  const turn = ((Math.atan2(y, x) - arc.start) * Math.sign(arc.sweep)) % (2 * Math.PI)
+  return { aside: Math.sign(stretch.bulge) * (Math.hypot(x, y) - arc.radius), part: (turn < 0 ? turn + 2 * Math.PI : turn) / Math.abs(arc.sweep) }
+}
+
+/** The point of a line that stands this far to the left of a stretch, as near as can be to where the line starts. Null when the line never comes there. */
+export function onLine(stretch: Stretch, aside: number, at: Point, direction: Point): Point | null {
+  const arc = segmentsOf(pathOf(stretch), false)[0]?.arc
+  if (!arc) {
+    const [along, way] = [towards(stretch.from, stretch.to), minus(stretch.from, at)]
+    const turn = cross(direction, along)
+    return Math.abs(turn) < 1e-9 ? null : going(at, direction, (cross(way, along) - aside) / turn)
+  }
+  const [way, reach] = [minus(at, arc.centre), arc.radius + Math.sign(stretch.bulge) * aside]
+  const near = -dot(way, direction)
+  const rest = near * near - dot(way, way) + reach * reach
+  if (reach <= 0 || rest < 0) return null
+  const root = Math.sqrt(rest)
+  return going(at, direction, Math.abs(near - root) < Math.abs(near + root) ? near - root : near + root)
+}
+
 /** An outline of short straight parts, with true arcs again where it follows one of these circles. */
 export function withArcs(ring: readonly Point[], circles: readonly { centre: Point; radius: number }[]): Path {
   const n = ring.length

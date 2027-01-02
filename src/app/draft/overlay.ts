@@ -159,12 +159,20 @@ function paintHandle(pen: Canvas, { at, shape }: Of<'handle'>, view: View) {
   const [x, y] = toScreen(view, at)
   pen.beginPath()
   if (shape === 'side') pen.rect(x - 5, y - 5, 10, 10)
-  else pen.arc(x, y, shape === 'turn' ? 9 : 6, 0, 2 * Math.PI)
+  else pen.arc(x, y, shape === 'point' ? 6 : 9, 0, 2 * Math.PI)
   pen.fillStyle = COLOUR.sheet
   pen.fill()
   pen.strokeStyle = COLOUR.accent
   pen.lineWidth = 1.6
   pen.stroke()
+  if (shape === 'bend') {
+    // A bow between its two ends.
+    pen.beginPath()
+    pen.moveTo(x - 5, y + 2.5)
+    pen.quadraticCurveTo(x, y - 6.5, x + 5, y + 2.5)
+    pen.lineWidth = 1.2
+    pen.stroke()
+  }
   if (shape !== 'turn') return
   // A turning arrow.
   pen.beginPath()

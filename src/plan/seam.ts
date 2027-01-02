@@ -16,6 +16,9 @@ const unit = (a: Point): Point => {
   return [a[0] / length, a[1] / length]
 }
 
+/** Whether two ends leave in the same direction: no seam can be between them. */
+export const leaveTogether = (x: End, y: End): boolean => dot(x.direction, y.direction) > 0 && Math.abs(cross(x.direction, y.direction)) < 1e-6
+
 /**
  * The lines that separate two walls whose ends meet: a mitre from corner to corner, that joins each layer to its
  * counterpart when the layers are equal. Very sharp corners are cut off, and walls of different thickness in line
@@ -24,7 +27,7 @@ const unit = (a: Point): Point => {
 export function seamBetween(x: End, y: End): Point[][] | null {
   const turn = cross(x.direction, y.direction)
   const facing = dot(x.direction, y.direction)
-  if (facing > 0 && Math.abs(turn) < 1e-6) return null
+  if (leaveTogether(x, y)) return null
 
   const centre: Point = [(x.at[0] + y.at[0]) / 2, (x.at[1] + y.at[1]) / 2]
   const apart = Math.hypot(...minus(x.at, y.at))
