@@ -1,8 +1,9 @@
 import type { Locator } from '@playwright/test'
 import { VERSION as KNOWN } from '../../src/app/version.ts'
 import { FORMAT } from '../../src/online/types.ts'
-import { button, dialog, fileFrom, openMenu, press, pressButton, see, seeGone, shown } from '../app.ts'
+import { button, dialog, fileFrom, openExample, openMenu, panel, press, pressButton, see, seeGone, shown } from '../app.ts'
 import { giveKeys, keepCredential, onlyForTests, readCredential, takeCredential, type Account } from '../credential.ts'
+import { openPanel } from '../house.ts'
 import { must, Skipped, until, type BrowserStep } from '../step.ts'
 import { visit, type Visitor } from '../visitor.ts'
 
@@ -141,6 +142,20 @@ async function lookAsClient(visitor: Visitor, link: string): Promise<Visitor> {
   return client
 }
 
+/** « Ma bibliothèque » of the villa, from the panel of the values. */
+async function openLibrary(visitor: Visitor) {
+  await openExample(visitor, 'villa')
+  await openPanel(visitor, 'Valeurs')
+  await press(visitor, panel(visitor).getByRole('button', { name: /^Ma bibliothèque/ }), '« Ma bibliothèque »')
+}
+
+/** What an earlier run left in the library of the account. */
+const cleanLibrary = (visitor: Visitor) => visitor.page.evaluate(async ({ mark, headers }) => {
+  const ask = async (removed: string[]) => (await (await fetch('/api/library', { method: 'POST', headers, body: JSON.stringify({ had: [], put: [], removed }) })).json()) as { library: Array<{ id: string; name: string }> }
+  const left = (await ask([])).library.filter(({ name }) => name.startsWith(mark)).map(({ id }) => id)
+  if (left.length > 0) await ask(left)
+}, { mark: MARK, headers: { [FORMAT.header]: String(KNOWN), 'Content-Type': 'application/json' } })
+
 /** These steps sign in, on the test address only, with a passkey that is kept outside the repository. */
 export const signedIn = (account: Account | null): BrowserStep[] => [
   {
@@ -230,8 +245,62 @@ export const signedIn = (account: Account | null): BrowserStep[] => [
       await press(visitor, visitor.page.getByText('Supprimés récemment'), '« Supprimés récemment »')
       await press(visitor, visitor.page.getByRole('listitem').filter({ hasText: COPY }).getByRole('button', { name: 'Reprendre' }).first(), 'The button « Reprendre »')
       await see(listed(visitor).getByText(COPY), 'The project that was taken back', PATIENCE)
+      // The complete copy opens as it was downloaded, as a project of its own.
+      await visitor.page.getByLabel('Fichier de projet').setInputFiles({ name, mimeType: 'application/zip', buffer: content })
+      await see(visitor.page.getByRole('banner').getByText(MARK, { exact: true }), 'The project of the complete copy, opened with « Ouvrir un fichier »', PATIENCE)
       await clean(visitor)
       return `${(content.length / 1000).toFixed(0)} KB`
+    },
+  },
+  {
+    name: 'online: « Ma bibliothèque » follows the account to a second device', on: ['ipad'], sharpness: 0, limit: 200,
+    async run(visitor) {
+      await signIn(visitor, account)
+      await cleanLibrary(visitor)
+      await pressButton(visitor, 'Compte et appareils')
+      await pressIn(visitor, 'Ajouter un appareil')
+      const code = dialog(visitor).locator('.invitation-code')
+      await see(code, 'The code for another device')
+      const other = await visit(visitor.page.context().browser()!, visitor.address, 'phone', { sharpness: 0 })
+      try {
+        await giveKeys(other, null)
+        await openSignIn(other)
+        await register(other, await code.innerText(), SECOND)
+        await see(button(other, 'Compte et appareils'), 'On the second device, the projects online')
+        await pressIn(visitor, 'Terminé')
+        await pressIn(visitor, 'Fermer')
+
+        // A finish of the villa is kept on the first device, under a name of these checks.
+        await openExample(visitor, 'villa')
+        await openPanel(visitor, 'Valeurs')
+        await press(visitor, panel(visitor).getByRole('button', { name: /^Finitions/ }), '« Finitions »')
+        await press(visitor, panel(visitor).getByRole('button', { name: /^Brique claire/ }), 'The finish « Brique claire »')
+        await pressButton(visitor, 'Garder dans ma bibliothèque')
+        await pressButton(visitor, 'Revenir à Finitions')
+        await pressButton(visitor, 'Revenir à Valeurs')
+        await press(visitor, panel(visitor).getByRole('button', { name: /^Ma bibliothèque/ }), '« Ma bibliothèque »')
+        await see(panel(visitor).getByText('Elle suit votre compte'), 'The words that the library follows the account')
+        await pressButton(visitor, 'Actions sur Brique claire')
+        await pressButton(visitor, 'Renommer')
+        await dialog(visitor).getByRole('textbox').fill(MARK)
+        await visitor.page.keyboard.press('Enter')
+
+        await openLibrary(other)
+        await see(button(other, `Actions sur ${MARK}`), 'On the second device, what the first one kept', PATIENCE)
+        // Removed there, it leaves the first device too.
+        await pressButton(other, `Actions sur ${MARK}`)
+        await pressButton(other, 'Supprimer')
+        await pressIn(other, 'Supprimer')
+        await seeGone(button(other, `Actions sur ${MARK}`), 'On the second device, what it removed')
+        await visitor.page.reload()
+        await openLibrary(visitor)
+        await see(panel(visitor).getByText('Elle suit votre compte'), 'On the first device, the library after a reload')
+        await seeGone(button(visitor, `Actions sur ${MARK}`), 'On the first device, what the second one removed', PATIENCE)
+      } finally {
+        await other.leave()
+        await cleanLibrary(visitor).catch(() => undefined)
+        await clean(visitor).catch(() => undefined)
+      }
     },
   },
   {

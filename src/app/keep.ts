@@ -1,6 +1,7 @@
-import type { DrawingStyle, Finish, Id, Item, Project } from '../core/types'
+import type { Id, Project } from '../core/types'
 import type { Display, SavedCamera } from '../view/types'
 import type { ExampleId } from './examples'
+import type { Mine } from './mine'
 import { VERSION } from './version'
 
 /** A view saved by the architect: where one looks from, and what is displayed. */
@@ -13,6 +14,7 @@ export interface SavedView {
 }
 
 export { VERSION }
+export type { Mine }
 
 /** What is kept of one project. Times are in milliseconds since 1970. */
 export interface Kept {
@@ -39,12 +41,6 @@ export interface Kept {
   sent?: { as: Id; changed: number }
 }
 
-/** Something that the architect keeps for every project: a finish, an object of the library with its own size and colour, or the style of the drawings. */
-export type Mine = { id: Id; name: string } & (
-  | { kind: 'finish'; finish: Pick<Finish, 'pattern' | 'colour'> }
-  | { kind: 'item'; item: Pick<Item, 'model' | 'variant' | 'colour' | 'scale'> }
-  | { kind: 'style'; style: DrawingStyle }
-)
 
 /** Somewhere that keeps projects, and what goes with the architect from one to the next. */
 export interface Place {

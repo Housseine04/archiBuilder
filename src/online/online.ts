@@ -5,6 +5,7 @@ import { isAway, isRefused, Lost, type Client } from './api'
 import { createConnection, type Connection, type Signals } from './connection'
 import type { Copies } from './copies'
 import { createFiles, type Files } from './files'
+import { createLibrary, type Library } from './library'
 import { createLine, type Line } from './line'
 import type { Socket } from './live'
 import type { ProjectCard, Storage, Views } from './types'
@@ -31,6 +32,7 @@ export interface Online {
   account: Account
   connection: Connection
   files: Files
+  library: Library
   state: Store<OnlineState>
   /** Asks who is signed in and what is online. Never fails: what this device knows stays. */
   refresh(): Promise<void>
@@ -60,11 +62,13 @@ export interface OnlineOutside {
   copies: Copies
   signals: Signals
   socket(project: Id, since: number): Socket
+  /** Does one thing at a time over all the tabs of this device. Without it, each tab goes by itself. */
+  alone?(work: () => Promise<void>): Promise<void>
 }
 
 const NOTHING: Omit<OnlineState, 'isOutdated'> = { cards: [], storage: null, offline: new Set(), left: new Set(), isTakenOut: false, lost: 0 }
 
-export function createOnline({ client: { ask: askServer }, passkeys, copies, signals, socket }: OnlineOutside): Online {
+export function createOnline({ client: { ask: askServer }, passkeys, copies, signals, socket, alone = (work) => work() }: OnlineOutside): Online {
   const client: Client = {
     ask: (what, ...order) => askServer(what, ...order).catch((error: unknown) => {
       if (isRefused(error, 'signed-out')) expire()
@@ -84,6 +88,7 @@ export function createOnline({ client: { ask: askServer }, passkeys, copies, sig
   /** Projects of the list that the server did not find when their last changes were sent: they are not asked again. */
   const unfound = new Set<Id>()
   const isIn = () => account.state.get().me?.isSignedIn === true
+  const library = createLibrary(client, copies, isIn, alone)
 
   /** The server no longer knows this session, and says whether the architect took this device out. */
   function expire() {
@@ -224,9 +229,13 @@ export function createOnline({ client: { ask: askServer }, passkeys, copies, sig
     await noteKept()
   }
 
-  connection.onBack(() => void list())
+  const askAgain = () => {
+    void list()
+    void library.refresh()
+  }
+  connection.onBack(askAgain)
   // An iPad keeps the app open for days, while another device changes the list.
-  signals.onChange(() => { if (!signals.isHidden() && !connection.state.get().isLost) void list() })
+  signals.onChange(() => { if (!signals.isHidden() && !connection.state.get().isLost) askAgain() })
   let wasIn = false
   /** Signed in on this device, until it is said to have been taken out. */
   let wasHere = false
@@ -238,13 +247,13 @@ export function createOnline({ client: { ask: askServer }, passkeys, copies, sig
     if (me?.isSignedIn === false) for (const line of lines) line.expire()
     if (now && !wasIn) {
       for (const line of lines) line.resume()
-      void list()
+      askAgain()
     }
     wasIn = now
   })
 
   return {
-    client, account, connection, state, open,
+    client, account, connection, state, open, library,
     files: createFiles(client, copies, connection),
     async refresh() {
       if (state.get().cards.length === 0) {

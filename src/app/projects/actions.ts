@@ -8,7 +8,8 @@ import { deliver } from '../export/deliver'
 import type { Kept, SavedView } from '../keep'
 import { PARTS } from '../part-list'
 import type { Shelf } from '../shelf'
-import { copyOf, parted, readCopy, type Copy } from './file'
+import { copyOf, mapsIn, parted, readCopy, type Copy, type Opened } from './file'
+import { unzipped } from './zip'
 
 /** Changes since the last copy that are worth a reminder. A copy in a file is the only one outside of this device. */
 const MANY = 50
@@ -79,15 +80,25 @@ export function noteCopied(shelf: Shelf, all: readonly Kept[]): void {
 /** Of the open project, wherever it is. */
 export const saveCopyOf = ({ project, views }: { project: Project; views: SavedView[] }) => deliver([copyOf(project.name, { project, views })])
 
-/** Gives the project of a file, or the reason in French why it is refused. The pictures of its sheets are then on this device. */
-export async function readFile(file: File, cabinet = openCabinet()): Promise<Copy | string> {
-  const read = await parted(file).then(async ({ line, rest }) => ({ rest, text: line.size > LARGEST ? null : await line.text() })).catch(() => null)
+/** Gives the project of a file or of a complete copy, or the reason in French why it is refused. The pictures of its sheets are then on this device. */
+export async function readFile(file: File, cabinet = openCabinet()): Promise<Opened | string> {
+  const read = await unzipped(file).then(async (zip) => {
+    if (typeof zip === 'string') return zip
+    const { line, rest, files } = zip ?? { ...await parted(file), files: null }
+    return { rest, files, text: line.size > LARGEST ? null : await line.text() }
+  }).catch(() => null)
   if (!read) return "Ce fichier n'a pas pu être lu. Choisissez-le à nouveau."
+  if (typeof read === 'string') return read
   if (read.text === null) return 'Ce fichier est trop lourd : un projet archiBuilder pèse moins de 100 Mo.'
   const copy = readCopy(read.text)
   if (typeof copy === 'string') return copy
-  const { project, views, files = [] } = copy
+  const { project, views } = copy
+  const files = read.files ?? copy.files ?? []
   // Without room for them the project still opens, and its sheets say what is missing.
   await unpack(project.sheets, files, read.rest, cabinet).catch(() => undefined)
-  return { project, views }
+  const maps = mapsIn(project, files, read.rest)
+  return { project, views, ...(maps && { maps }), ...(read.files && { note: LEFT }) }
 }
+
+/** What a complete copy does not give back to the app. */
+const LEFT = 'Le projet est revenu comme il était au moment de la copie. Ses versions et la liste de ses étapes ne reviennent pas : elles restent dans le fichier ZIP, gardez-le.'

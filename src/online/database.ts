@@ -1,5 +1,5 @@
 import type { Id } from '../core/types'
-import type { Copies, KeptFile, Waiting } from './copies'
+import type { Copies, KeptFile, LibraryDue, Waiting } from './copies'
 import type { Me, Opened, ProjectCard } from './types'
 
 const [NAME, VERSION] = ['archibuilder-online', 1]
@@ -76,6 +76,14 @@ export function openCopies(): Copies {
     file: (project, id) => read<KeptFile>('files', fileKey(project, id)),
     keepFile: (project, id, file) => put('files', fileKey(project, id), file),
     forgetFile: (project, id) => remove('files', fileKey(project, id)),
+    async noteLibrary(change) {
+      let next: LibraryDue = { isKnown: false, due: {} }
+      await run<void>('facts', 'readwrite', (store) => {
+        const reading: IDBRequest<LibraryDue | undefined> = store.get('library')
+        reading.onsuccess = () => { store.put(next = change(reading.result ?? next), 'library') }
+      })
+      return next
+    },
     async clear() {
       for (const name of STORES) await run<void>(name, 'readwrite', (store) => { store.clear() })
     },

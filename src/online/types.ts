@@ -1,6 +1,7 @@
 import type {
   AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON,
 } from '@simplewebauthn/browser'
+import type { Mine } from '../app/mine'
 import type { HistoryEntry, Version } from '../core/session'
 import type { Collection, Command, Id, Project } from '../core/types'
 import type { ReadingApi } from '../reading/exchange'
@@ -31,7 +32,7 @@ export interface Problem {
    * `signed-out` 401: show the sign-in screen. `confirm` 403: sign in again with the passkey, then send the same thing again.
    * `missing` 404. `behind` 409: take the `news` in, then send the change again. `refused` 422: the reason of the core, or a rule of the account.
    * `invalid` 400. `too-large` 413. `too-many` 429: wait `wait` seconds. `full` 507: no room left. `failed` 500: nothing was changed.
-   * `outdated` 422: the page knows an older format than the projects online have, and `text` is `OUTDATED`. Nothing works until the newer version is loaded.
+   * `outdated` 422: the page knows an older format than the projects online have, and for a project `text` is `OUTDATED`. Nothing works until the newer version is loaded.
    */
   code: 'signed-out' | 'confirm' | 'missing' | 'behind' | 'refused' | 'outdated' | 'invalid' | 'too-large' | 'too-many' | 'full' | 'failed'
   /** In French, ready to display. */
@@ -250,6 +251,17 @@ export interface Shared {
   views: Views
 }
 
+// ---------------------------------------------------------------- the library of the architect
+
+/** What one device did to « Ma bibliothèque » since the server last answered it. A device never says what it has: what another one added stays. */
+export interface LibraryChange {
+  /** What it held before the account ever answered it. Each is added, unless the account has or had one under that identifier. */
+  had: Mine[]
+  /** Kept or changed here. */
+  put: Mine[]
+  removed: Id[]
+}
+
 // ---------------------------------------------------------------- addresses
 
 /** `takes` is the body, `gives` the answer. Everything needs a session, except what is marked. */
@@ -284,6 +296,9 @@ export interface Api extends ReadingApi {
   /** Taking an invitation back asks for no passkey, like everything that takes access away. */
   'DELETE /api/handover': { takes: null; gives: null }
   'DELETE /api/devices/invitation': { takes: null; gives: null }
+
+  /** Gives everything that the account keeps for every project, after what this device did. Sent again, it changes nothing. */
+  'POST /api/library': { takes: LibraryChange; gives: { library: Mine[] } }
 
   'GET /api/projects': { takes: null; gives: { projects: ProjectCard[]; storage: Storage } }
   'GET /api/projects/:id': { takes: null; gives: Opened }

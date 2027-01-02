@@ -1,14 +1,15 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
-import { hasPictures } from '../sheets/packing'
 import { useDesk, useShelf, useStage, useWorkshop } from './context'
 import { EXAMPLES } from './examples'
 import { useNavigation } from './navigation'
+import { typeset } from './number'
 import type { PartEntry } from './part'
 import { PARTS } from './part-list'
 import { Icon } from './parts/icons'
 import { NameDialog } from './parts/name-dialog'
 import { needsCopy, saveCopy, saveCopyOf, uncopiedText } from './projects/actions'
 import { CopyKept, CopyOpen } from './projects/copy-dialog'
+import { hasBeside } from './projects/file'
 import { ResetDialog } from './projects/projects'
 import { SettingsDialog } from './projects/settings-form'
 import { useStore } from './store'
@@ -65,6 +66,7 @@ function ProjectMenu() {
   const workshop = useWorkshop()
   const { shelf, online, desk, line, leave } = workshop
   const isHereAlone = useStore(online.account.state, ({ me }) => !line && me?.isSignedIn === true)
+  const hasAccount = useStore(online.account.state, ({ me }) => me !== null)
   const { openPanel } = useNavigation()
   const example = useDesk((state) => state.example)
   const id = useDesk((state) => state.id)
@@ -91,15 +93,16 @@ function ProjectMenu() {
         <button type="button" onClick={choose(() => setAsked('settings'))}>Réglages du projet</button>
         {!example && <button type="button" onClick={choose(() => setAsked('rename'))}>Renommer</button>}
         {kept && (
-          <button type="button" onClick={choose(() => (hasPictures(kept.project?.sheets ?? {}) ? setAsked('copy') : void saveCopy(shelf, kept)))}>
+          <button type="button" onClick={choose(() => (hasBeside(kept.project) ? setAsked('copy') : void saveCopy(shelf, kept)))}>
             <span>Enregistrer une copie{isDue && <small>{uncopiedText(kept)}</small>}</span>
           </button>
         )}
-        {line && <button type="button" onClick={choose(() => (hasPictures(desk.state.get().project.sheets) ? setAsked('copy') : void saveCopyOf(desk.state.get())))}>Enregistrer une copie</button>}
+        {line && <button type="button" onClick={choose(() => (hasBeside(desk.state.get().project) ? setAsked('copy') : void saveCopyOf(desk.state.get())))}>Enregistrer une copie</button>}
         {ENTRIES.filter(({ isFor }) => isFor(workshop)).map((entry) => (
           <button key={entry.name} type="button" onClick={choose(() => (typeof entry.opens === 'string' ? openPanel(entry.opens) : setEntry(entry)))}>{entry.name}</button>
         ))}
         {example && <button type="button" onClick={choose(() => setAsked('reset'))}>Revenir à l'exemple d'origine</button>}
+        {!line && !example && hasAccount && <p className="note is-quiet">{typeset(`Les étapes, les versions et « Archiver » viennent avec « Mettre en ligne », dans la liste des projets${isHereAlone ? '' : ', une fois connecté'}.`)}</p>}
       </div>
       {asked === 'settings' && <SettingsDialog onClose={() => setAsked(null)} />}
       {asked === 'rename' && <NameDialog title="Renommer le projet" label="Nom du projet" name={name} onName={(next) => desk.run('Nom du projet', [{ do: 'rename', name: next }])} onClose={() => setAsked(null)} />}

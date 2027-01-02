@@ -6,7 +6,7 @@ import { invalid, missing, Refusal } from '../refusal'
 import type { Store } from '../store'
 import { kindOf } from './kinds'
 import type { Pieces } from './pieces'
-import { safeName, zipOf, type Packed } from './zip'
+import { freeName, safeName, zipOf, type Packed } from './zip'
 
 interface Row {
   id: string
@@ -28,6 +28,21 @@ interface Source {
   list(): Promise<StoredFile[]>
   piece(file: string, n: number): Promise<ArrayBuffer>
 }
+
+/** What the complete copy says of itself to who opens it without the app. */
+const NOTE = `Copie complète d'un projet archiBuilder.
+
+Pour retrouver le projet : dans archiBuilder, « Ouvrir un fichier », puis choisissez ce fichier ZIP tel quel, sans le décompresser.
+Le projet revient comme il était au moment de la copie, avec les images de ses feuilles et les cartes de ses alentours.
+Ses versions et la liste de ses étapes ne reviennent pas dans l'app : elles restent dans ce fichier.
+
+Ce que le ZIP contient :
+- le projet, dans le fichier .archibuilder à côté de cette note ;
+- « versions » : chaque version gardée sous un nom. Ouvert seul avec « Ouvrir un fichier », un de ces fichiers donne le projet tel qu'il était alors, sans les images de ses feuilles ni ses cartes ;
+- « historique.json » : la liste des étapes ;
+- « fichiers » : vos plans et vos images comme vous les avez donnés, les images que l'app en a tirées et les cartes des alentours ;
+- « fichiers.json » : le nom de chaque fichier dans le projet.
+`
 
 const countOf = (size: number) => Math.ceil(size / PIECE)
 const lengthOf = (size: number, n: number) => Math.min(PIECE, size - n * PIECE)
@@ -149,13 +164,18 @@ export function createFiles({ store, pieces, now, wakeAt }: { store: Store; piec
       }
     },
 
-    /** A complete copy of the project in one file. */
+    /** A complete copy of the project in one file, which « Ouvrir un fichier » takes as it is: see src/app/projects/zip.ts. */
     async copy(project: Papers): Promise<{ name: string; bytes: ReadableStream<Uint8Array> }> {
       const all = await project.papers()
+      const taken = new Set<string>()
+      const kept = rows().filter((row) => stored(row).isComplete).map((row) => ({ row, name: freeName(`fichiers/${safeName(row.name)}`, taken) }))
       async function* packed(): AsyncGenerator<Packed> {
+        yield paper('LISEZ-MOI.txt', NOTE)
         for (const { name, version } of all) yield paper(`${version === null ? '' : 'versions/'}${safeName(name)}.archibuilder`, await project.paper(version))
         yield paper('historique.json', await project.allSteps())
-        for (const row of rows()) if (stored(row).isComplete) yield { name: `fichiers/${safeName(row.name)}`, size: row.size, parts: () => partsOf(row) }
+        // Under which name the project knows each file: the ZIP only has those that the architect gave.
+        yield paper('fichiers.json', JSON.stringify(kept.map(({ row: { id, size, type }, name }) => ({ id, name, size, type }))))
+        for (const { row, name } of kept) yield { name, size: row.size, parts: () => partsOf(row) }
       }
       return { name: `${safeName(all[0]!.name)}.zip`, bytes: streamOf(zipOf(packed(), new Date(now()))) }
     },

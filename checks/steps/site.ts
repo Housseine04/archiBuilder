@@ -1,11 +1,11 @@
 import { BESIDE, EDGE, FOOT } from '../../src/app/draft/constants.ts'
 import { SITE_LOOK } from '../../src/app/around/constants.ts'
-import { button, fileFrom, open, openMenu, panel, press, pressButton, see, seeGone, type, valueOf } from '../app.ts'
+import { button, dialog, fileFrom, open, openMenu, panel, press, pressButton, see, seeGone, type, valueOf } from '../app.ts'
 import { fingers, placeOf, point, tip, type Spot } from '../hands.ts'
 import { openPanel } from '../house.ts'
 import { must, until, wait, type BrowserStep } from '../step.ts'
 import { TOWN, TOWN_FILE } from '../town.ts'
-import type { Visitor } from '../visitor.ts'
+import { visit, type Visitor } from '../visitor.ts'
 
 const NAME = 'Villa au bourg'
 const given = (value: number) => ({ status: 'confirmed', value, origin: { kind: 'architect' } })
@@ -192,6 +192,31 @@ export const surroundings: BrowserStep[] = [
       await see(panel(visitor).getByRole('listitem').filter({ hasText: 'Hauteur donnée par vous' }).getByText('2', { exact: true }), 'The workshop and the new building among the neighbours of the panel')
       await see(panel(visitor).getByRole('listitem').filter({ hasText: 'Contour ou place donnés par vous' }).getByText('1', { exact: true }), 'The outline given by the architect among the neighbours of the panel')
       return 'building of 12 × 8 m, tree'
+    },
+  },
+  {
+    name: 'a copy of a project with surroundings brings its maps to an empty browser', on: ['ipad'], sharpness: 0.2, limit: 150,
+    async run(visitor) {
+      await inTown(visitor)
+      await openMenu(visitor)
+      await press(visitor, visitor.page.getByRole('button', { name: /^Enregistrer une copie/ }), '« Enregistrer une copie »')
+      await see(dialog(visitor).getByText(/avec les cartes des alentours/), 'The words that the maps are in the copy')
+      const { name, content } = await fileFrom(visitor, () => press(visitor, dialog(visitor).getByRole('button', { name: 'Enregistrer', exact: true }), '« Enregistrer »'))
+      const other = await visit(visitor.page.context().browser()!, visitor.address, visitor.device, { sharpness: 0.2 })
+      try {
+        await open(other)
+        await openMenu(other)
+        await pressButton(other, 'Tous les projets')
+        await other.page.getByLabel('Fichier de projet').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: content })
+        await see(other.page.getByRole('banner').getByText(NAME), 'In the empty browser, the villa of the town')
+        await openPanel(other, 'Alentours')
+        // Without its maps, the panel would say that the place has to be chosen again.
+        await see(button(other, 'Placer le bâtiment sur le plan du site'), 'In the empty browser, the maps of the town')
+        await see(panel(other).getByRole('listitem').filter({ hasText: 'Hauteur mesurée' }).getByText('2', { exact: true }), 'In the empty browser, the two neighbours whose height the maps give')
+      } finally {
+        await other.leave()
+      }
+      return `a file of ${(content.length / 1000).toFixed(0)} KB`
     },
   },
 ]

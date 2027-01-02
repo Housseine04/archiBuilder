@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { quoted } from '../../core/french'
 import { modelOf } from '../../library'
 import { useDesk, useShelf, useWorkshop } from '../context'
@@ -9,15 +9,22 @@ import { Menu } from '../parts/menu'
 import { NameDialog } from '../parts/name-dialog'
 import { useRefusal } from '../parts/refusal'
 import { Swatch } from '../parts/swatch'
+import { useStore } from '../store'
 import { PATTERNS } from './finish-names'
 import { sizeText } from './item-commands'
 import { RemovalDialog } from './removal'
 import { useRun } from './run'
 import { newId } from './value-commands'
 
-/** What the architect keeps for every project on this device. */
+/** What the architect keeps for every project: with the account when somebody is signed in, and always on this device. */
 export function LibraryPage() {
-  const { shelf } = useWorkshop()
+  const { shelf, online } = useWorkshop()
+  /** Null where there is no account at all. */
+  const isIn = useStore(online.account.state, ({ me }) => me && me.isSignedIn)
+  const isLost = useStore(online.connection.state, (state) => state.isLost)
+  const unsent = useStore(online.library.state, (state) => state.refusal)
+  // What another device kept a moment ago.
+  useEffect(() => { void online.library.refresh() }, [online])
   const library = useShelf((state) => state.library)
   const finishes = useDesk((state) => state.project.finishes)
   const run = useRun()
@@ -52,7 +59,9 @@ export function LibraryPage() {
 
   return (
     <>
-      <p className="note is-quiet">Gardée sur cet appareil, pour tous vos projets. Une finition ou un meuble y entre depuis sa propre page.</p>
+      <p className="note is-quiet">{isIn ? 'Elle suit votre compte : la même sur tous vos appareils, pour tous vos projets. Cet appareil en garde une copie, pour travailler sans connexion.' : `Gardée sur cet appareil, pour tous vos projets.${isIn === false ? ' Connectez-vous pour la retrouver sur vos autres appareils.' : ''}`} Une finition ou un meuble y entre depuis sa propre page.</p>
+      {isIn && isLost && <p className="note">Sans connexion, ce que vous changez ici partira à son retour.</p>}
+      {isIn && unsent && <p className="refusal" role="alert">{typeset(`${unsent} En attendant, elle reste sur cet appareil.`)}</p>}
       {library.length === 0 && <p className="note">Elle est encore vide.</p>}
       {list('Finitions', 'finish')}
       {list('Mobilier', 'item')}

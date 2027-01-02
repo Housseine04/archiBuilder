@@ -5,6 +5,7 @@ import type { LineState } from '../../online/line'
 import type { Update } from '../../online/offline/update'
 import type { Online } from '../../online/online'
 import type { Site } from '../../online/site'
+import { keepMaps } from '../around/keeping'
 import { createWorkshop, WorkshopContext, type Workshop } from '../context'
 import { blank, createDesk } from '../desk'
 import { EXAMPLES, type ExampleId } from '../examples'
@@ -26,6 +27,7 @@ import { recall, remember } from '../remembered'
 import type { Shelf } from '../shelf'
 import { createStore, useStore, type Store } from '../store'
 import { add } from './actions'
+import type { Came } from './file'
 import { createBringer, isLeaving } from './bring'
 import { Projects } from './projects'
 import { troubleOf, troubleOfProject, TROUBLES, type Trouble } from './trouble'
@@ -132,21 +134,32 @@ export function Root({ shelf, online, site, update, first, invitation: invited, 
     showHere(spot.id)
   }
 
-  /** Whatever happens on the way, nothing that was made is lost: it then stays on this device. */
-  async function make(project: Project, views: SavedView[], where: Spot['where'], copied?: number) {
-    if (where === 'here') return showHere(add(shelf, project, views, copied))
+  /** Whatever happens on the way, nothing that was made is lost: it then stays on this device. `came`: what its file brought beside it. */
+  async function make(project: Project, views: SavedView[], where: Spot['where'], copied?: number, { maps, note }: Came = {}) {
+    const here = async () => {
+      const id = add(shelf, project, views, copied)
+      await keepMaps(id, project, maps, null)
+      return id
+    }
+    const told = () => { if (note) setProblem({ title: project.name, text: note }) }
+    if (where === 'here') {
+      showHere(await here())
+      return told()
+    }
     setIsOpening(true)
     const as = crypto.randomUUID()
     try {
       await online.bring({ ...project, id: as }, views)
     } catch (error) {
       setIsOpening(false)
-      setProblem({ title: 'Gardé sur cet appareil', text: `${reasonOf(error)} Le projet est sur cet appareil. Vous pourrez le mettre en ligne depuis la liste.` })
-      const id = add(shelf, project, views, copied)
+      setProblem({ title: 'Gardé sur cet appareil', text: `${reasonOf(error)} Le projet est sur cet appareil. Vous pourrez le mettre en ligne depuis la liste.${note ? ` ${note}` : ''}` })
+      const id = await here()
       if (isAway(error)) bringer.noteSent(id, as)
       return showHere(id)
     }
+    await keepMaps(as, project, maps, online)
     await showOnline(as)
+    told()
   }
 
   function signedIn(isNewDevice: boolean) {

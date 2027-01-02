@@ -22,5 +22,6 @@ export const startOnline = (): Online => createOnline({
   passkeys: { create: startRegistration, get: startAuthentication },
   copies: openCopies(),
   signals,
+  alone: (work) => (navigator.locks ? navigator.locks.request('archibuilder-library', work) : work()),
   socket: (project, since) => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/projects/${encodeURIComponent(project)}/live?since=${since}&${FORMAT.query}=${VERSION}`),
 })

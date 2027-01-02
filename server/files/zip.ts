@@ -68,7 +68,7 @@ export async function* zipOf(files: AsyncIterable<Packed>, at: Date): AsyncGener
 export const safeName = (name: string) => name.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069<>:"/\\|?*]/g, '-').replace(/^[. ]+|[. ]+$/g, '').slice(0, 120) || 'sans nom'
 
 /** Two files with the same name are numbered. Some systems do not tell capitals apart. */
-function freeName(name: string, taken: Set<string>): string {
+export function freeName(name: string, taken: Set<string>): string {
   const [, start, end] = /^(.*?)(\.[^./]*)?$/s.exec(name)!
   let free = name
   for (let n = 2; taken.has(free.toLowerCase()); n++) free = `${start} (${n})${end ?? ''}`

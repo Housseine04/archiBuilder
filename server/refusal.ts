@@ -14,7 +14,8 @@ export const invalid = () => new Refusal('invalid', "Cette demande n'est pas val
 export const missing = () => new Refusal('missing', "Ce que vous cherchez n'existe pas, ou n'existe plus.")
 /** The same words and the same code for a wrong, an ended and a revoked link, and for a project that is gone. */
 export const noLink = () => new Refusal('missing', "Ce lien ne fonctionne pas ou n'est plus valable. Demandez-en un nouveau à l'architecte.")
-export const outdated = () => new Refusal('outdated', OUTDATED)
+/** `text`: for what is not a project, the words that its own screen shows. */
+export const outdated = (text = OUTDATED) => new Refusal('outdated', text)
 
 export type Reply<T> = { ok: true; value: T } | { ok: false; problem: Problem }
 

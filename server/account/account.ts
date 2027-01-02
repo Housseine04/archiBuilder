@@ -6,6 +6,7 @@ import { base64url, codeOf, newCode, newToken, printOf, randomBytes, sealOf } fr
 import { createFacts, type Store } from '../store'
 import { createAttempts } from './attempts'
 import { createChallenges } from './challenges'
+import { createLibrary } from './library'
 import { createLinks } from './links'
 import { challengeIn, madePasskey, registrationOptions, signInOptions, usedPasskey, type Passkey, type Place } from './passkeys'
 import { createProjectList } from './project-list'
@@ -70,6 +71,7 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
   const attempts = createAttempts(now, (minutes) => `Trop d'essais. Réessayez dans ${minutes} min, ou utilisez un autre moyen de vous connecter.`)
   const projects = createProjectList(store, now, wakeAt)
   const links = createLinks(store, now)
+  const library = createLibrary(store, now)
 
   /** Counts the owners, one after the other. 0: nobody is registered yet. */
   const owner = () => facts.read<number>('owner') ?? 0
@@ -160,6 +162,7 @@ export function createAccount({ store, now, firstInvitation, wakeAt }: {
   return {
     projects,
     links,
+    library,
 
     me: ({ print }: Asker): Me => meOf(sessionOf(print), print),
 

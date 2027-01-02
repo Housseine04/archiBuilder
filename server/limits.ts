@@ -14,6 +14,8 @@ export const LARGEST_FORM = 4 * KB
 /** One message of Claude, or the lines of a sheet that the architect pastes. */
 export const LARGEST_READING = 256 * KB
 export const LARGEST_VIEWS = 1 * MB
+/** Everything that the architect keeps for every project, and what one device says of it at once. The logo of a style takes a third of it. */
+export const LARGEST_LIBRARY = 1 * MB
 
 /** Below the largest row of the database, and sent again in a few seconds when the connection drops. */
 export const PIECE = 1 * MB
