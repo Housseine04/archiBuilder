@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
+import type { Stored } from '../hosting/site'
 import { LIVE } from '../src/online/types'
 import { createAccount } from './account/account'
 import { createAccess, type AccessEnv } from './connector/access'
@@ -17,6 +18,8 @@ export interface Env extends AccessEnv {
   PROJECTS: DurableObjectNamespace<ProjectObject>
   FILES: DurableObjectNamespace<FilesObject>
   CLAUDE: DurableObjectNamespace<ClaudeObject>
+  /** The files of the app, kept beside the program. */
+  SITE: Stored
   /** SHA-256 of the first invitation, in hexadecimal. Without it nobody can register. */
   INVITATION?: string
   /** Set on the test address alone: the app then opens with its invented examples, without asking to sign in first. */

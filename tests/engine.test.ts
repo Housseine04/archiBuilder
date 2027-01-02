@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createEngine } from '../src/app/engine'
+import { createGuestDesk } from '../src/app/online/desk'
 import type { FromWorker, ToWorker } from '../src/app/worker/messages'
 import { sampleVilla } from '../src/samples/villa'
 
@@ -116,4 +117,12 @@ test('files that are refused for a moment are asked again, and nothing that was 
     vi.advanceTimersByTime(3000)
   }
   expect([Made.all.length, stopped.mock.calls.length]).toEqual([9, 1])
+})
+
+test('the page of a client says that it only looks, so that the worker loads nothing to make files', () => {
+  const { worker } = started()
+  expect(worker().got).toMatchObject([{ kind: 'project', isLooking: false }])
+  const desk = createGuestDesk({ title: 'Votre maison', project: sampleVilla(), views: [] })
+  expect(worker().got).toMatchObject([{ kind: 'project', isLooking: true }])
+  desk.dispose()
 })

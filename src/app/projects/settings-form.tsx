@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { facadesRenamed } from '../../edit'
+import { facadesRenamed } from '../../edit/start'
 import { useDesk, useWorkshop } from '../context'
 import { typeset } from '../number'
 import { Dialog } from '../parts/dialog'

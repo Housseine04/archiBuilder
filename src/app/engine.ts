@@ -33,7 +33,8 @@ interface Waiting {
 /** In seconds. A drawing takes a few of them at most: after this time without a word, the worker is lost in something without end. */
 const PATIENCE = 120
 
-export function createEngine({ shapes, land, stopped }: Listeners): Engine {
+/** `isLooking`: the page only shows the project, as for a client: nothing is loaded for the files that it never makes. */
+export function createEngine({ shapes, land, stopped }: Listeners, isLooking = false): Engine {
   const waiting = new Map<number, Waiting>()
   let count = 0
   let worker = start()
@@ -142,7 +143,7 @@ export function createEngine({ shapes, land, stopped }: Listeners): Engine {
   function send(project: Project) {
     sent = project
     isMaking = true
-    post({ kind: 'project', project })
+    post({ kind: 'project', project, isLooking })
   }
 
   function restart(project: Project) {
