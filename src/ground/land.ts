@@ -1,5 +1,5 @@
 import { decimal } from '../core/french'
-import { zeroOf } from '../core/ground'
+import { isLeftToMaps, zeroOf } from '../core/ground'
 import type { OutputId, Point, Project } from '../core/types'
 import { known } from '../core/values'
 import { region } from '../draw/region'
@@ -21,7 +21,7 @@ interface Found {
 /**
  * Gives the ground of a project, or undefined when it is the same as the last time. Null: nothing says how high it is and no floor lies
  * under it, so that a flat ground is enough. `changed` lists the outputs that a change listed, and spares the work when the ground is not
- * among them. `relief` is that of the surroundings: it counts where the architect drew the land without any height. Her drawings know only what she gave.
+ * among them. `relief` is that of the surroundings: it counts where the architect drew the land without any height, as in the drawings (`landOf` of src/draw/land.ts).
  */
 export type Landscaper = (project: Project, changed?: readonly OutputId[], relief?: Relief) => Land | null | undefined
 
@@ -59,7 +59,7 @@ function findLand(project: Project, relief: Relief | undefined): Found | null {
   const problems: string[] = []
   if (ground) {
     const isSilent = ground.marks.length === 0
-    const isMapped = isSilent && level === undefined && relief !== undefined
+    const isMapped = relief !== undefined && isLeftToMaps(project.settings)
     const given = readGround(project, isSilent && level !== undefined ? flat(ground, level) : ground, isMapped ? { ...sea, relief } : sea)
     if (given.terrain) return { terrain: given.terrain, beyond: level ?? 'land', notes: [...(isMapped ? ["Sol montré d'après la carte : ses hauteurs ne sont pas données."] : []), ...notesOf(given)] }
     problems.push(...given.problems)

@@ -7,6 +7,11 @@ import { boxOf } from '../plan/polygon'
 import { toProject } from './frame'
 import type { Extract, Relief } from './types'
 
+/** The heights of the ground in the maps of the surroundings, and who has to be named for them. */
+export interface MapHeights extends Pick<Extract, 'id' | 'relief'> {
+  credit?: string
+}
+
 const kept = memo<Relief, LandRelief>()
 
 /**
@@ -27,3 +32,19 @@ export function reliefFor({ id, relief }: Pick<Extract, 'id' | 'relief'>, projec
 
 const pointsOf = ({ reach, step, across, heights }: Relief, place: (at: Point) => Point) =>
   Array.from(heights, (height, i) => [...place([(i % across) * step - reach, Math.floor(i / across) * step - reach]), height] as const)
+
+let beside: MapHeights | null = null
+
+/**
+ * The maps that are read beside the open project, or null. Whoever makes its pictures says so once: the 3D, the sections, the façades and
+ * the croquis then take the ground from the same relief.
+ */
+export function keepMaps(maps: MapHeights | null): void {
+  beside = maps
+}
+
+/** The relief of the maps that were kept, for this project, and the credit to print with it. */
+export function mapsFor(project: Project): { relief: LandRelief; credit: string } | undefined {
+  const relief = beside ? reliefFor(beside, project) : undefined
+  return relief && { relief, credit: beside!.credit ?? '' }
+}

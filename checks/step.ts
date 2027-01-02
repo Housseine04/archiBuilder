@@ -25,6 +25,8 @@ export interface BrowserStep extends Common {
   sharpness: 0 | 0.2 | 0.3 | 0.5 | 1
   /** Gets exactly what the address answers. Every other step is shown the invented examples, also where one signs in first. */
   isStranger?: true
+  /** The services of maps may be asked, and may refuse: nothing of it counts as a complaint. */
+  asksMaps?: true
   run(visitor: Visitor): Promise<Note>
 }
 

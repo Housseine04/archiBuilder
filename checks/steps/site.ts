@@ -14,9 +14,9 @@ const unknown = { status: 'unknown' }
 /**
  * The villa in the invented town. Its copy is opened with the place written in it, as after « Chercher les alentours », and the maps are
  * put where the app keeps them on this device: nothing is asked from a map service. The villa is 14,90 m wide, with its middle on the
- * middle of the maps and north up.
+ * middle of the maps and north up. `more` is what the architect has said besides, in the settings of the project.
  */
-export async function inTown(visitor: Visitor) {
+export async function inTown(visitor: Visitor, more: Record<string, unknown> = {}) {
   const { page } = visitor
   await open(visitor)
   await openMenu(visitor)
@@ -29,6 +29,7 @@ export async function inTown(visitor: Visitor) {
       extract: TOWN.id, at: [-7, -4.5], zero: given(30), heights: { storey: unknown, building: unknown, tree: unknown }, corrections: {},
       credits: [{ text: "© les contributeurs d'OpenStreetMap", link: 'https://www.openstreetmap.org/copyright' }],
     },
+    ...more,
   })
   await openMenu(visitor)
   await pressButton(visitor, 'Tous les projets')

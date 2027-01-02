@@ -1,5 +1,6 @@
 import { elementNames } from '../core/french'
-import { zeroOf } from '../core/ground'
+import { mapsFor } from '../around/relief'
+import { isLeftToMaps, zeroOf } from '../core/ground'
 import { memo } from '../core/memo'
 import { extentOf } from '../core/sections'
 import type { Path, Point, Project, SectionLine } from '../core/types'
@@ -53,23 +54,27 @@ const FAR = 1000
 
 const kept = memo<Project['elements'], Reading>()
 
+/** Where the architect drew the land without any height, it is the relief of the maps beside the project, as in the 3D picture. */
 export function landOf(project: Project): Reading {
   const { elements, levels, storeys, assemblies, globals, settings: { ground, groundLevel, around } } = project
-  return kept(elements, [levels, storeys, assemblies, globals, ground, groundLevel, around], () => readLand(project))
+  const maps = isLeftToMaps(project.settings) ? mapsFor(project) : undefined
+  return kept(elements, [levels, storeys, assemblies, globals, ground, groundLevel, around, maps?.relief, maps?.credit], () => readLand(project, maps))
 }
 
-function readLand(project: Project): Reading {
+function readLand(project: Project, maps: ReturnType<typeof mapsFor>): Reading {
   const { ground } = project.settings
   const level = levelGround(project)
+  const sea = { zero: zeroOf(project.settings), ...(maps && { relief: maps.relief }) }
   // The height of the ground outside holds where the marks say nothing.
   const grounds = [...(ground && (ground.marks.length > 0 || !level) ? [ground] : []), ...(level ? [level] : [])]
-  const readings = grounds.map((one) => readGround(project, one, { zero: zeroOf(project.settings) }))
+  const readings = grounds.map((one) => readGround(project, one, sea))
   const [first] = readings
   const drawn = readings.find(({ terrain }) => terrain !== null)
   const waiting = drawn?.incomplete.flatMap((id) => find(project.elements, id) ?? []) ?? []
   return {
     land: drawn?.terrain ? { terrain: drawn.terrain, level: levelOf(drawn.terrain) } : null,
     notes: [
+      ...(maps && drawn ? [`Sol tracé d'après la carte${maps.credit && ` (${maps.credit})`} : ses hauteurs ne sont pas données.`] : []),
       ...(first?.questions.map(({ text }) => text) ?? []), ...(first?.problems ?? []),
       ...(waiting.length > 0 ? [`Il y a de la terre à la place de parties incomplètes : ${elementNames(project, waiting)}.`] : []),
     ],

@@ -1,3 +1,4 @@
+import { mapsFor } from '../around/relief'
 import type { CroquisId, Id, Project } from '../core/types'
 import { missingForSheets, pageSvg } from '../draw'
 import type { Page, Spot } from '../draw'
@@ -45,10 +46,10 @@ const NONE: readonly Neighbour[] = []
 /** `shapes` are those of the project that is asked for, and `dig` comes from `createDigger`. `neighbours` has to give the same list until they change. */
 export function createStudio(shapes: () => ReadonlyMap<Id, Shape>, dig: Digger, neighbours: () => readonly Neighbour[] = () => NONE): Studio {
   let drawn: { key: readonly unknown[]; subject: Subject; sketches: Map<CroquisId, Sketch> } | null = null
-  const made = new Map<CroquisId, { project: Project; beside: readonly Neighbour[]; croquis: Croquis; page: CroquisPage }>()
+  const made = new Map<CroquisId, { project: Project; beside: readonly Neighbour[]; relief: unknown; croquis: Croquis; page: CroquisPage }>()
 
   function sketched(project: Project, id: CroquisId): { subject: Subject; sketch: Sketch } {
-    const key = seenIn(project, neighbours())
+    const key = [...seenIn(project, neighbours()), mapsFor(project)?.relief]
     if (!drawn || drawn.key.some((value, i) => value !== key[i])) drawn = { key, subject: subjectOf(project, shapes(), dig, neighbours()), sketches: new Map() }
     const sketch = drawn.sketches.get(id) ?? sketchOf(drawn.subject, id)
     drawn.sketches.set(id, sketch)
@@ -58,10 +59,12 @@ export function createStudio(shapes: () => ReadonlyMap<Id, Shape>, dig: Digger, 
   function make(project: Project, id: CroquisId) {
     const known = made.get(id)
     const beside = neighbours()
-    if (known?.project === project && known.beside === beside) return known
+    // The maps can be read after the project: the ground is then another one.
+    const relief = mapsFor(project)?.relief
+    if (known?.project === project && known.beside === beside && known.relief === relief) return known
     const { subject, sketch } = sketched(project, id)
     const croquis = annotated(subject, id, sketch)
-    const one = { project, beside, croquis, page: croquisPage(project, croquis, analyse(project).questions.map(({ text }) => text)) }
+    const one = { project, beside, relief, croquis, page: croquisPage(project, croquis, analyse(project).questions.map(({ text }) => text)) }
     made.set(id, one)
     return one
   }

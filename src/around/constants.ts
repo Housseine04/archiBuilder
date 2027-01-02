@@ -17,3 +17,5 @@ export const STREET_WIDTHS: Record<string, number> = {
 }
 /** Of the file of an extract. The server knows it by its first bytes. */
 export const EXTRACT_TYPE = 'application/vnd.archibuilder.surroundings'
+/** The name of the source of the relief in the file of an extract. */
+export const RELIEF_SOURCE = 'mapterhorn'

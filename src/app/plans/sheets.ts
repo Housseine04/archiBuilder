@@ -24,6 +24,18 @@ export function groupsOf(project: Project): Group[] {
   ].filter(({ ids }) => ids.length > 0)
 }
 
+/** Sections and façades draw the ground of the maps: on a screen that shows nothing else of the surroundings, their file is read all the same. */
+export function useMaps(): void {
+  const workshop = useWorkshop()
+  const isSomewhere = useDesk((state) => state.project.settings.around !== undefined)
+  useEffect(() => {
+    if (!isSomewhere) return
+    let isGone = false
+    void import('../around/own').then(({ openAround }) => { if (!isGone) workshop.own(openAround) }, () => undefined)
+    return () => { isGone = true }
+  }, [workshop, isSomewhere])
+}
+
 /** A drawing with the address of its picture. */
 export interface Loaded {
   sheet: Sheet
@@ -44,6 +56,8 @@ const READING = 10_000
 export function useSheets(groups: Group[], open: DrawingId): ReadonlyMap<DrawingId, Known> {
   const { desk } = useWorkshop()
   const project = useDesk((state) => state.project)
+  // The ground can follow the project a little later, when the maps beside it are read: sections and façades are then asked again.
+  const land = useDesk((state) => state.land)
   const kept = useRef(new Map<DrawingId, Known>())
   const [sheets, setSheets] = useState<ReadonlyMap<DrawingId, Known>>(new Map())
   const all = groups.flatMap(({ ids }) => ids)
@@ -63,7 +77,7 @@ export function useSheets(groups: Group[], open: DrawingId): ReadonlyMap<Drawing
     }
     for (const id of wanted.current) desk.ask('sheet', { id }).then((sheet) => take(id, sheet), () => undefined)
     return () => { isGone = true }
-  }, [desk, project])
+  }, [desk, project, land])
 
   useEffect(() => {
     const { current } = kept

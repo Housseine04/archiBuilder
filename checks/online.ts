@@ -13,6 +13,7 @@ import { building } from './steps/building.ts'
 import { drawing } from './steps/drawing.ts'
 import { files } from './steps/files.ts'
 import { levels } from './steps/levels.ts'
+import { mapsDown, oneGround, realMaps } from './steps/maps.ts'
 import { offline } from './steps/offline.ts'
 import { wholePath } from './steps/path.ts'
 import { plans } from './steps/plans.ts'
@@ -31,6 +32,7 @@ import { launch, visit } from './visitor.ts'
  *   --json           for a machine
  *   --account <file> on the test address, also signs in with the passkey of this file, which stays outside the repository
  *   --invitation <code>  makes that file when it is not there yet, with a code of « Ajouter un appareil »
+ *   --maps           also asks the real map services for the surroundings of two public squares: by hand, a few times at most
  * It only reads: everything that it changes stays in a browser that is thrown away. With --account, what it makes online begins
  * with « Test automatique » and is deleted at the end.
  */
@@ -39,7 +41,7 @@ const DEVICES: DeviceName[] = ['ipad', 'laptop', 'phone']
 
 const { values: options, positionals: [given] } = parseArgs({
   allowPositionals: true,
-  options: { only: { type: 'string' }, shots: { type: 'string', default: join(tmpdir(), `archibuilder-${Date.now()}`) }, json: { type: 'boolean', default: false }, account: { type: 'string' }, invitation: { type: 'string' } },
+  options: { only: { type: 'string' }, shots: { type: 'string', default: join(tmpdir(), `archibuilder-${Date.now()}`) }, json: { type: 'boolean', default: false }, account: { type: 'string' }, invitation: { type: 'string' }, maps: { type: 'boolean', default: false } },
 })
 const { account, invitation } = options
 if (account && isInRepository(account)) {
@@ -47,7 +49,7 @@ if (account && isInRepository(account)) {
   process.exit(2)
 }
 const keys = account ? { file: account, invitation } : null
-const STEPS: Step[] = [...answers, ...building, ...values, ...walking, ...plans, ...files, ...offline, ...projects, ...sketching, ...drawing, ...levels, ...windows, ...surroundings, ...signedIn(keys), ...wholePath(keys)]
+const STEPS: Step[] = [...answers, ...building, ...values, ...walking, ...plans, ...files, ...offline, ...projects, ...sketching, ...drawing, ...levels, ...windows, ...surroundings, ...oneGround, ...mapsDown, ...(options.maps ? realMaps : []), ...signedIn(keys), ...wholePath(keys)]
 if (!given || !URL.canParse(given)) {
   console.error('Say which address to check: npm run check:online -- https://…')
   process.exit(2)

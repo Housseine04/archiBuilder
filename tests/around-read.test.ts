@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { Bytes, Writer } from '../src/around/read/bytes'
 import { filesIn } from '../src/around/read/archive'
 import { featuresOf, polygonsOf } from '../src/around/read/features'
-import { NothingThere, type Ask } from '../src/around/read/net'
+import { get, NothingThere, type Ask } from '../src/around/read/net'
 import { bandsOf, clipped, simpler } from '../src/around/read/outline'
 import { solidsIn } from '../src/around/read/solids'
 import { numberOf, openTiles, tilesOver } from '../src/around/read/tiles'
@@ -73,6 +73,12 @@ describe('an archive that stays on its server', () => {
   test('a service that gives the whole file instead of a part is refused in French', async () => {
     const ask: Ask = async () => new Response('everything', { status: 200 })
     await expect(filesIn(ask, 'https://maps.test/a.zip', ['.shp'])).rejects.toThrow('maps.test a répondu par une erreur (200). Réessayez plus tard.')
+  })
+
+  test('a service that is silent is named by what it gives, with what to do', async () => {
+    const silent: Ask = () => Promise.reject(new TypeError('Failed to fetch'))
+    await expect(get(silent, 'https://tiles.mapterhorn.com/14/8389/5495.webp')).rejects.toThrow('La carte du relief (tiles.mapterhorn.com) ne répond pas. Vérifiez la connexion et réessayez.')
+    await expect(get(silent, 'https://maps.test/a.zip')).rejects.toThrow('maps.test ne répond pas. Vérifiez la connexion et réessayez.')
   })
 
   test('a file that does not exist is not taken for a failure of the service', async () => {

@@ -1,4 +1,4 @@
-import type { Extract } from '../../around/types'
+import type { MapHeights } from '../../around/relief'
 import type { Finish, Id, Point, Project } from '../../core/types'
 import type { Drawing, NotYet } from '../../draw'
 import type { Land } from '../../ground/types'
@@ -53,8 +53,7 @@ export type About = keyof Asks
 
 export type AskMessage = { [K in About]: { kind: 'ask'; number: number; about: K; what: Asks[K]['ask'] } }[About]
 
-/** The heights of the ground in the maps of the surroundings. */
-export type MapHeights = Pick<Extract, 'id' | 'relief'>
+export type { MapHeights } from '../../around/relief'
 
 export type ToWorker =
   | { kind: 'project'; project: Project }
