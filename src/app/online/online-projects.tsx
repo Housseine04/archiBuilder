@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import type { Id, Project } from '../../core/types'
 import { addressOf } from '../../online/api'
 import type { Online } from '../../online/online'
@@ -7,11 +7,11 @@ import type { Kept } from '../keep'
 import { typeset } from '../number'
 import { Dialog } from '../parts/dialog'
 import { Icon } from '../parts/icons'
+import { later } from '../parts/later'
 import { Menu } from '../parts/menu'
 import { NameDialog } from '../parts/name-dialog'
 import { PlanPicture } from '../parts/plan-picture'
 import { useStore } from '../store'
-import { LinksDialog } from './links'
 import { sizeText } from './size'
 import { UndoDialog } from './undo-dialog'
 import { useTask } from './use-task'
@@ -28,6 +28,8 @@ interface OnlineProjectsProps {
   onSignIn(): void
   onAccount(): void
 }
+
+const LinksDialog = later(() => import('./links').then((made) => made.LinksDialog))
 
 const PERHAPS = "La connexion a été perdue en route. La liste montrera si c'est fait : regardez-la avant de recommencer."
 
@@ -123,7 +125,7 @@ export function OnlineProjects({ online, leaving, isFound, onOpen, onBring, onSi
       )}
       {storage && storage.used > 0 && <p className="note is-quiet">{`Place des fichiers : ${sizeText(storage.used)} sur ${sizeText(storage.limit)}.`}</p>}
 
-      {asked?.what === 'links' && <LinksDialog online={online} id={asked.card.id} project={asked.project} onClose={() => setAsked(null)} />}
+      {asked?.what === 'links' && <Suspense><LinksDialog online={online} id={asked.card.id} project={asked.project} onClose={() => setAsked(null)} /></Suspense>}
       {asked?.what === 'undo' && (
         <UndoDialog
           name={asked.card.name} opened={asked.opened} onClose={() => setAsked(null)}

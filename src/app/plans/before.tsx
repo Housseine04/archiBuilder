@@ -1,20 +1,16 @@
 import { useState } from 'react'
-import type { Id, Project } from '../../core/types'
+import type { Id } from '../../core/types'
 import type { NotYet } from '../../draw'
 import { missingFor, missingForSheets } from '../../draw/missing'
 import { useDesk, useStage } from '../context'
 import { typeset } from '../number'
 import { SettingsLink } from '../panels/settings-link'
 import { SettingsDialog } from '../projects/settings-form'
+import { awaited } from './awaited'
 import { SheetView } from './sheet-view'
 import type { TooLarge } from './sheets'
 
-/** What the whole set of drawings waits for, one sentence each. */
-export const awaited = ({ storeys, settings }: Pick<Project, 'storeys' | 'settings'>): string[] => [
-  ...(Object.keys(storeys).length === 0 ? [STOREY] : []),
-  ...missingForSheets(settings), ...missingFor('plan', settings), ...missingFor('section', settings), ...missingFor('elevation', settings),
-]
-const STOREY = 'Ajoutez un étage : chaque étage a son plan.'
+export { awaited }
 
 /** The ways to what a drawing waits for. */
 export interface Ways {

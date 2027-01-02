@@ -43,7 +43,7 @@ async function handle(message: ToWorker): Promise<void> {
     reply({ kind: 'shapes', shapes }, buffersOf(shapes))
     await layLand(project, changed ?? undefined)
     // What an export needs is there before the connection can be lost.
-    void loadForFiles(project.settings.style).catch(() => undefined)
+    if (!message.isLooking) void loadForFiles(project.settings.style).catch(() => undefined)
     return
   }
   try {

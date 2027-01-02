@@ -88,6 +88,17 @@ export const answers: ServerStep[] = [
     },
   },
   {
+    name: 'a file is reached at its own address only', on: 'server', limit: 20,
+    async run(address) {
+      // The files are stored beside the program under the name of their content, which is also their tag.
+      const tag = (await load(address, '/boot.js')).headers.get('etag')?.replaceAll('"', '')
+      must(tag !== undefined && tag !== '', 'boot.js has no tag')
+      const response = await fetch(new URL(`/${tag}`, address))
+      must(response.status === 404, `under the name of its content, a stored file answers ${response.status}`)
+      protects(response.headers, 'the answer for a stored file')
+    },
+  },
+  {
     name: 'an address that does not exist is answered in French', on: 'server', limit: 20,
     async run(address) {
       const response = await fetch(new URL('/cette-page-n-existe-pas', address))

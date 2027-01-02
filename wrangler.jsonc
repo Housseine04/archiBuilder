@@ -2,6 +2,9 @@
   // Served at app.<subdomain of the account>.workers.dev. CLOUDFLARE_ACCOUNT_ID gives the account.
   "name": "app",
   "main": ".site/index.ts",
+  // `npm run site` makes .site: the program, and beside it in `files` the files of the app, which do not count in the 3 MB that the free plan takes
+  // for a program. The program answers first at every address: nobody reaches a file but through it, with its headers.
+  "assets": { "directory": ".site/files", "binding": "SITE", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
   "compatibility_date": "2026-12-01",
   // Who a client of the connector says that it is, is read at an address that it gives: only public ones are asked.
   "compatibility_flags": ["global_fetch_strictly_public"],

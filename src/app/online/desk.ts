@@ -44,7 +44,7 @@ export function createGuestDesk({ project, title, views }: Shared): Desk {
 
 /** A project in which nothing can be changed. `why` is the answer to who tries. */
 export function createStillDesk(project: Project, views: Views, why: string): Desk {
-  const bench = createBench(project.id, project, viewsOf(views))
+  const bench = createBench(project.id, project, viewsOf(views), true)
   const nothing = () => undefined
   return { ...bench, run: () => why, undo: nothing, redo: nothing, saveViews: nothing, reset: nothing }
 }

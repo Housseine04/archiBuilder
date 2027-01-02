@@ -13,7 +13,7 @@ export interface Bench extends Pick<Desk, 'state' | 'ask' | 'setHeights' | 'retr
 
 const lookAt = (project: Project) => ({ project, ...analyse(project) })
 
-export function createBench(id: Id, start: Project, views: SavedView[]): Bench {
+export function createBench(id: Id, start: Project, views: SavedView[], isLooking = false): Bench {
   const shapes = new Map<Id, Shape>()
   let listener: Parameters<Desk['onShapes']>[0] | null = null
   const state = createStore<DeskState>({ id, example: null, views, ...lookAt(start), land: null, canUndo: false, canRedo: false, isStopped: false })
@@ -28,7 +28,7 @@ export function createBench(id: Id, start: Project, views: SavedView[]): Bench {
     },
     land: (land) => state.set({ land }),
     stopped: () => state.set({ isStopped: true }),
-  })
+  }, isLooking)
   engine.update(start)
 
   return {

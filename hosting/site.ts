@@ -1,18 +1,24 @@
 import { HEADERS } from './headers.ts'
 
 export interface SiteFile {
-  body: ArrayBuffer
   type: string
   /** The body is stored compressed with Brotli, which every browser that the app runs in can read. */
   isPacked?: boolean
-  /** Changes with the content, so that a browser asks only once for what it already has. */
+  /** Changes with the content, so that a browser asks only once for what it already has. The body is stored under this name. */
   tag: string
 }
 
-/** Answers with the files of the built app. They are packed in the program: see pack.ts. */
+/** Where the bodies are: the static files of the Worker, which only the program reaches. */
+export interface Stored {
+  fetch(address: string): Promise<Response>
+}
+
+const missing = () => new Response('Page introuvable', { status: 404, headers: { ...HEADERS, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } })
+
+/** Answers with the files of the built app. They are kept beside the program: see pack.ts. */
 export function siteOf(files: ReadonlyMap<string, SiteFile>) {
   return {
-    fetch(request: Request): Response {
+    async fetch(request: Request, stored: Stored): Promise<Response> {
       const url = new URL(request.url)
       // Only a developer's own computer is reached without encryption.
       if (url.protocol === 'http:' && url.hostname !== 'localhost') {
@@ -23,7 +29,7 @@ export function siteOf(files: ReadonlyMap<string, SiteFile>) {
       const path = url.pathname
       const file = files.get(path === '/' ? '/index.html' : path)
       // It may be there a moment later: for some seconds after an upload, the old version still answers too.
-      if (!file) return new Response('Page introuvable', { status: 404, headers: { ...HEADERS, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } })
+      if (!file) return missing()
       const headers = {
         ...HEADERS,
         'Content-Type': file.type,
@@ -36,7 +42,9 @@ export function siteOf(files: ReadonlyMap<string, SiteFile>) {
       if (known?.includes(`"${file.tag}"`)) return new Response(null, { status: 304, headers })
       // Without `manual`, Cloudflare would compress once more what is already compressed.
       const init: ResponseInit & { encodeBody?: 'manual' } = { headers, ...(file.isPacked && { encodeBody: 'manual' }) }
-      return new Response(request.method === 'HEAD' ? null : file.body, init)
+      if (request.method === 'HEAD') return new Response(null, init)
+      const kept = await stored.fetch(new URL(`/${file.tag}`, url).href).catch(() => null)
+      return kept?.ok ? new Response(kept.body, init) : missing()
     },
   }
 }

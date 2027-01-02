@@ -57,7 +57,8 @@ export type AskMessage = { [K in About]: { kind: 'ask'; number: number; about: K
 export type MapHeights = Pick<Extract, 'id' | 'relief'>
 
 export type ToWorker =
-  | { kind: 'project'; project: Project }
+  /** `isLooking`: nothing is exported from this page, so what a file is made with is not loaded ahead. */
+  | { kind: 'project'; project: Project; isLooking: boolean }
   /** Kept until the next one. Null without surroundings. */
   | { kind: 'heights'; heights: MapHeights | null }
   | AskMessage

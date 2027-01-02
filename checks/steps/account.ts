@@ -117,9 +117,14 @@ const openProject = async (visitor: Visitor) => {
   await see(visitor.page.getByRole('banner').getByText(MARK), 'The project online, opened', PATIENCE)
 }
 
+/** The app of the architect, and what makes a PDF or reads one: a client does neither. */
+const NOT_FOR_CLIENTS = /\/(?:start|app|jspdf|pdf)[-.][^/]*\.js$/
+
 /** Nothing but the picture of the project, on the phone of somebody else. */
 async function lookAsClient(visitor: Visitor, link: string): Promise<Visitor> {
   const client = await visit(visitor.page.context().browser()!, visitor.address, 'phone', { sharpness: 0.2 })
+  const loaded: string[] = []
+  client.page.context().on('request', (request) => loaded.push(new URL(request.url().replace(/^blob:/, '')).pathname))
   await client.page.goto(link)
   await see(title(client, MARK), 'For a client, the title of the link', PATIENCE)
   await shown(client)
@@ -129,6 +134,8 @@ async function lookAsClient(visitor: Visitor, link: string): Promise<Visitor> {
   await see(client.page.getByText('Brique claire'), 'For a client, the finishes')
   must(client.outside.length === 0, `the page for clients asks another site: ${client.outside.join(', ')}`)
   must(client.complaints.length === 0, `the page for clients complains: ${client.complaints.join(', ')}`)
+  const unused = loaded.filter((path) => NOT_FOR_CLIENTS.test(path))
+  must(unused.length === 0, `the page for clients loads what only the architect uses: ${unused.join(', ')}`)
   const { status } = await askOnline(client, 'GET /api/projects')
   must(status === 401, `a client who asks for the projects gets ${status} instead of a refusal`)
   return client
