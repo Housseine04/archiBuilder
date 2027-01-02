@@ -66,6 +66,8 @@ export interface Storey {
   /** 0 for the ground floor, negative for basements. */
   order: number
   level: Id
+  /** Where a visit of this storey begins, when the architect chose it. `towards` is the direction of sight in plan, in degrees from +x, anticlockwise. */
+  visit?: { at: Point; towards: number }
 }
 
 /** A height: a level, plus an offset when there is one. */

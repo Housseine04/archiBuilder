@@ -8,7 +8,7 @@ import { Switch } from '../parts/switch'
 import { useRefusal } from '../parts/refusal'
 import { tidied } from '../plans/styles'
 import { PeopleChooser } from './chooser'
-import { enliven } from './enliven'
+import { enliven, outsideOf } from './enliven'
 
 const NOBODY = "Personne à ajouter. Il faut une entrée, un séjour, une salle à manger ou une terrasse, avec de la place libre, où il n'y a encore personne."
 
@@ -18,6 +18,7 @@ export function PeoplePanel() {
   const { goTo } = useNavigation()
   const { hasPlan } = usePanel()
   const project = useDesk((state) => state.project)
+  const land = useDesk((state) => state.land)
   const isInPicture = useStage((state) => state.display.people)
   const kept = useShelf((state) => state.library).flatMap((one) => (one.kind === 'item' && isPerson(one.item.model) ? [{ id: one.id, name: one.name, choice: one.item }] : []))
   const { tell, refusal } = useRefusal()
@@ -28,7 +29,7 @@ export function PeoplePanel() {
   const { style } = project.settings
 
   function animate() {
-    const scene = enliven(project)
+    const scene = enliven(project, outsideOf(land))
     const reason = scene ? desk.run(scene.label, scene.commands) : NOBODY
     tell(reason)
     setIsPopulated(reason === null)

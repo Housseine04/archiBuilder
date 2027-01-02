@@ -234,6 +234,7 @@ const FIELDS: Record<string, string> = {
   at: 'emplacement',
   rotation: 'orientation',
   towards: 'direction',
+  visit: 'départ de la visite',
   wall: 'mur',
   line: 'côté du tracé',
   external: 'mur extérieur ou non',

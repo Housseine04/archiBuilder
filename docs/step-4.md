@@ -48,7 +48,6 @@ Each one is a file of `tests/`. Use them to look at a change.
 - A door of a façade that opens more than a step (0,32 m) over the ground outside, with no floor and no end of a stair in front of it, is named in « À vérifier » with that height (`doorsInTheAir` of src/ground/buried.ts). Windows and free openings are not. Sections and façades still write « Seuil à … du sol ».
 - A hole of a footing that leaves its outline is refused by the core as well, in the words « un vide sort du contour de la fondation ». A project that already has one still opens, and « À vérifier » says it.
 - `scene.shell()` of src/edit leaves out the walls that only pass through a storey.
-- Standard views of the maquette can crop a large yard.
 
 ## For the screens
 

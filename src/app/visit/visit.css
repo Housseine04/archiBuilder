@@ -1,0 +1,7 @@
+/* Where the visits of a storey begin */
+
+.map-start { fill: var(--accent); fill-rule: evenodd; }
+.map-start-ways { display: flex; flex-wrap: wrap; gap: 1px; padding-top: 1px; background: var(--rule); }
+.map-start-ways button { flex: 1 1 auto; min-height: var(--touch); padding: 4px 8px; background: var(--paper); font-size: 13px; line-height: 1.2; text-align: center; }
+.map-start-ways button[aria-pressed='true'] { background: var(--accent); color: var(--sheet); }
+.map .refusal { padding: 8px 10px; }

@@ -146,7 +146,7 @@ const ENTRIES: Record<Collection, Check> = {
     count: globalValue('count', 'count'),
   }),
   levels: object({ id: identifier, name: filled, elevation: value('distance') }),
-  storeys: object({ id: identifier, name: filled, order, level: ref('levels') }),
+  storeys: object({ id: identifier, name: filled, order, level: ref('levels') }, { visit: object({ at: point, towards: between(0, 360) }) }),
   assemblies: object({
     id: identifier,
     name: filled,

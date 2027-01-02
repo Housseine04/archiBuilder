@@ -11,7 +11,7 @@ import { createShaper } from '../src/shapes'
 import { makeItem } from '../src/shapes/items'
 import { isWithin, onFloor } from './furnish-checks'
 import { box, building, roomWith } from './furnish-rooms'
-import { known, straight } from './plan-building'
+import { known, straight, wall } from './plan-building'
 
 const villa = sampleVilla()
 const added = (project: Project): Item[] => (enliven(project)?.commands ?? []).map((command) => (command as unknown as { entry: Item }).entry)
@@ -143,10 +143,37 @@ describe('« Animer la scène » in one room', () => {
     expect(enliven(inside)).toBeNull()
   })
 
-  test('nobody stands in the air before a door that is not at the level of the ground', () => {
+  test('who walks to the door stands on the ground as it is there, and nowhere when it is too far from the floor behind the door', () => {
     const hall = building(roomWith('hall', 'Entrée', box(3, 4), [['door', 1, 1, 0.9]]))
+    const outside = (ground: (at: Point) => number | null, of = hall) => (enliven(of, ground)?.commands ?? []).map((command) => (command as unknown as { entry: Item }).entry.at).filter(([, y]) => y < 0)
     const raised = { ...hall, levels: { ...hall.levels, level: { ...hall.levels.level!, elevation: known(1.2) } } }
     expect(added(raised).map(({ model }) => model)).toEqual(['person-bag'])
+    // The land around a house that stands 1,20 m higher is as high on one side, and a flat ground 0,50 m under the door is too low.
+    expect(outside(() => 1.1, raised)).toEqual([[1.45, -2.4]])
+    expect(outside(() => -0.5)).toEqual([])
+    // Land that goes down by 10 cm each metre from the house: 0,24 m at the first place, which is too much.
+    expect(outside(([, y]) => y / 10)).toEqual([])
+    // A bank 0,30 m under the floor along the house, and land 0,10 m under it from 2,50 m on: the first place there is 2,60 m before the door.
+    expect(outside(([, y]) => (y > -2.5 ? -0.3 : -0.1))).toEqual([[1.45, -2.6]])
+    // Nobody in what is dug before the house, up to 2,90 m from it.
+    expect(outside(([, y]) => (y > -2.9 ? null : 0))).toEqual([[1.45, -3]])
+  })
+
+  test('who walks to the door has no wall on the way', () => {
+    const hall = building(roomWith('hall', 'Entrée', box(3, 4), [['door', 1, 1, 0.9]]))
+    const walking = (...more: Element[]) => added(withItems(hall, ...more)).filter(({ model }) => model === 'person-walking').map(({ at }) => at)
+    const garden = (from: number, to: number) => ({ ...wall('garden', straight([from, -1.5], [to, -1.5]), 'wall'), top: { level: 'top' } }) as Element
+    expect(walking()).toEqual([[1.45, -2.4]])
+    // A garden wall before the door, from x = 1 m on: one comes around its end.
+    expect(walking(garden(1, 8))).toEqual([[-0.15, -2.4]])
+    // All along the house, it leaves no way.
+    expect(walking(garden(-6, 8))).toEqual([])
+  })
+
+  test('nobody stands in the void over a living room', () => {
+    const living = building(roomWith('living', 'Vide sur séjour', box(5, 4.5), [['door', 1, 0.3, 0.9]]))
+    expect(added(living).length).toBeGreaterThan(0)
+    expect(enliven({ ...living, elements: { ...living.elements, living: { ...living.elements.living!, use: 'void' } as Element } })).toBeNull()
   })
 
   test('sits on the sofa of the living room, or talks when there is none', () => {
