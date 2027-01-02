@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { VERSION } from '../src/app/version'
-import type { Change, News, Opened, Operation, ProjectCard, Problem, StoredFile, Upload } from '../src/online/types'
+import { OUTDATED, type Change, type News, type Opened, type Operation, type ProjectCard, type Problem, type StoredFile, type Upload } from '../src/online/types'
 import { analyse, apply, emptyProject, type Command, type Project, type Value } from '../src/project'
 import { sampleVilla } from '../src/samples/villa'
 import { createBrowser, DAY, put, signedIn, type Browser } from './server-kit'
@@ -41,20 +41,26 @@ test('a project comes back as it was sent, in the same order', async () => {
   expect((await open(iPad, id)).project.name).toBe(villa.name)
 })
 
-test('a page of before, which does not know the format of today, is told to load itself again: it reads nothing of the project and changes nothing', async () => {
+test('a page of before, which does not know the format of today, is led to the newer version: it reads nothing of a project, changes nothing and puts nothing online', async () => {
   const { server, iPad, passkey } = await signedIn()
   const villa = sampleVilla()
   const id = await put(iPad, villa)
-  const newer = { code: 'refused', text: "Ce projet vient d'une version plus récente d'archiBuilder. Rechargez la page, puis ouvrez-le à nouveau." }
+  const newer = { code: 'outdated', text: OUTDATED }
+  // The words are all that such a page shows: they name the line that loads the newer version, which loading the page again does not.
+  expect(OUTDATED).toContain('touchez « Recharger » sur la ligne « Nouvelle version prête »')
   for (const knows of [null, VERSION - 1]) {
     const old = createBrowser(server, { knows })
     await old.signIn(passkey)
     expect(await old.ask(`GET /api/projects/${id}`)).toEqual(newer)
     expect(await change(old, id, 1, run('Nom du projet', { do: 'rename', name: 'Autre' }))).toEqual(newer)
     expect(await old.ask(`GET /api/projects/${id}/versions/${crypto.randomUUID()}`)).toEqual(newer)
-    expect((await old.send(`GET /api/projects/${id}/live?since=1`, undefined, LIVE)).status).toBe(422)
+    const live = await old.send(`GET /api/projects/${id}/live?since=1`, undefined, LIVE)
+    expect([live.status, await live.json()]).toEqual([422, newer])
+    // It could not open what it puts online: the project stays on its device, and is not in the list.
+    const own = crypto.randomUUID()
+    expect(await old.ask(`PUT /api/projects/${own}`, { project: { ...villa, id: own }, views: [] })).toEqual(newer)
     // What says nothing of what a project holds still answers: the list, and the way to sign out.
-    expect((await old.ask<{ projects: ProjectCard[] }>('GET /api/projects')).projects).toHaveLength(1)
+    expect((await old.ask<{ projects: ProjectCard[] }>('GET /api/projects')).projects.map((card) => card.id)).toEqual([id])
   }
   expect(server.screens).toEqual([])
   expect(await open(iPad, id)).toMatchObject({ version: 1, project: { name: villa.name } })

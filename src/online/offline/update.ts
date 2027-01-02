@@ -3,6 +3,8 @@ import { createStore, type Store } from '../../app/store'
 export interface Update {
   /** A newer version is on this device. The page keeps its own until it is loaded again. */
   state: Store<{ isReady: boolean }>
+  /** Looks for a newer version now, without waiting for the app to come back in front. */
+  look(): void
   /** Loads the newer version, once everything that was changed is kept. */
   take(): Promise<void>
 }
@@ -42,11 +44,12 @@ export function followUpdates(address: string, settle: () => Promise<unknown>, {
     isOwn = false
   })
 
-  page.addEventListener('visibilitychange', () => {
-    if (page.hidden || now() - looked < PAUSE) return
+  function look() {
     looked = now()
     void registration?.update().catch(() => undefined)
-  })
+  }
+
+  page.addEventListener('visibilitychange', () => { if (!page.hidden && now() - looked >= PAUSE) look() })
 
   container.controller?.postMessage('started')
   void container.register(address, { updateViaCache: 'none' }).then((found) => {
@@ -58,6 +61,7 @@ export function followUpdates(address: string, settle: () => Promise<unknown>, {
 
   return {
     state,
+    look,
     async take() {
       if (isTaking) return
       await settle()

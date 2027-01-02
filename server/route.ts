@@ -5,7 +5,7 @@ import { addressOf } from './connector/door'
 import { fields, flag, json, name, UUID, uuid, whole } from './given'
 import { answer, bytesOf, cookie, cookieOf, fileAnswer, jsonAnswer, privately, refusalAnswer, textOf } from './http'
 import { LARGEST_READING, LARGEST_REQUEST, LARGEST_TEXT, PIECE } from './limits'
-import { invalid, missing, noLink, Refusal } from './refusal'
+import { invalid, missing, noLink, outdated, Refusal } from './refusal'
 import type { Online } from './online'
 import { printOf } from './secrets'
 
@@ -34,11 +34,11 @@ const ARCHITECT = { author: 'architect' } as const
 
 /**
  * A page of before does not know what was added to the project since. It would draw it wrongly without a word, and write over what it does not know:
- * it is told to load itself again, in the words that it shows. Nothing of the project is read by it or changed for it.
+ * it is led to the newer version, in the words that it shows. Nothing of a project is read by it, changed for it or put online by it.
  */
 function checkFormat({ request, url }: Visit) {
   const known = Number(request.headers.get(FORMAT.header) ?? url.searchParams.get(FORMAT.query))
-  if (!(known >= VERSION)) throw new Refusal('refused', "Ce projet vient d'une version plus récente d'archiBuilder. Rechargez la page, puis ouvrez-le à nouveau.")
+  if (!(known >= VERSION)) throw outdated()
 }
 
 const small = (request: Request) => textOf(request, LARGEST_REQUEST)
@@ -120,7 +120,10 @@ const SIGNED: Record<string, Signed> = {
 
   'GET projects': async ({ online }) => answer(await online.account.projects.all()),
   // The identifier may be new, or the one of a project that was deleted.
-  'PUT projects/:': async ({ request, online, id }) => {
+  'PUT projects/:': async (visit) => {
+    // The page could not open what it puts online: until it is the newer one, the project stays whole on its device.
+    checkFormat(visit)
+    const { request, online, id } = visit
     const called = await online.room(id).create(id, await textOf(request, LARGEST_TEXT))
     return answer(await online.account.projects.add(id, called))
   },

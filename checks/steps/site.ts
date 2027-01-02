@@ -98,8 +98,8 @@ async function onSite(visitor: Visitor) {
   await inTown(visitor)
   await pressButton(visitor, 'Placer le bâtiment sur le plan du site')
   await see(site(visitor), 'The plan of the site')
-  // The plan takes its size with the next picture.
-  await wait(300)
+  // The plan takes its size with the next picture, which a busy machine draws late: a touch before it would fall elsewhere. Until then its canvas has the 300 × 150 of any new one.
+  await until(() => site(visitor).locator('canvas').evaluate(({ width, height }: HTMLCanvasElement) => width !== 300 || height !== 150), Boolean, () => 'the plan of the site has not taken its size')
   return sitePlan(visitor)
 }
 

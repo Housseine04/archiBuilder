@@ -17,6 +17,13 @@ import type { ReadingApi } from '../reading/exchange'
  */
 export const FORMAT = { header: 'Archibuilder-Format', query: 'format' } as const
 
+/**
+ * What a page of before is told, whatever it asks of a project online: it shows these words, and nothing else can reach it. They name the only way
+ * to the newer version: loaded again by the browser, such a page comes back as it is, and the line at its foot alone takes the newer one.
+ * A change that it kept as refused carries these very words, by which the newer page knows it: they stay as they are while such a page may be on a device.
+ */
+export const OUTDATED = "Les projets en ligne demandent la nouvelle version d'archiBuilder. Au bas de l'écran, touchez « Recharger » sur la ligne « Nouvelle version prête ». Si cette ligne n'y est pas, rechargez la page, ou fermez archiBuilder puis rouvrez-le : elle apparaît après quelques secondes. Rien n'est perdu : un changement refusé pour cela sera envoyé par la nouvelle version."
+
 // ---------------------------------------------------------------- refusals
 
 export interface Problem {
@@ -24,8 +31,9 @@ export interface Problem {
    * `signed-out` 401: show the sign-in screen. `confirm` 403: sign in again with the passkey, then send the same thing again.
    * `missing` 404. `behind` 409: take the `news` in, then send the change again. `refused` 422: the reason of the core, or a rule of the account.
    * `invalid` 400. `too-large` 413. `too-many` 429: wait `wait` seconds. `full` 507: no room left. `failed` 500: nothing was changed.
+   * `outdated` 422: the page knows an older format than the projects online have, and `text` is `OUTDATED`. Nothing works until the newer version is loaded.
    */
-  code: 'signed-out' | 'confirm' | 'missing' | 'behind' | 'refused' | 'invalid' | 'too-large' | 'too-many' | 'full' | 'failed'
+  code: 'signed-out' | 'confirm' | 'missing' | 'behind' | 'refused' | 'outdated' | 'invalid' | 'too-large' | 'too-many' | 'full' | 'failed'
   /** In French, ready to display. */
   text: string
   news?: News

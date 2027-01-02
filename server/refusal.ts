@@ -1,4 +1,4 @@
-import type { Problem } from '../src/online/types'
+import { OUTDATED, type Problem } from '../src/online/types'
 
 /** Something that is refused, with the sentence that the architect reads. Nothing was changed. */
 export class Refusal extends Error {
@@ -14,6 +14,7 @@ export const invalid = () => new Refusal('invalid', "Cette demande n'est pas val
 export const missing = () => new Refusal('missing', "Ce que vous cherchez n'existe pas, ou n'existe plus.")
 /** The same words and the same code for a wrong, an ended and a revoked link, and for a project that is gone. */
 export const noLink = () => new Refusal('missing', "Ce lien ne fonctionne pas ou n'est plus valable. Demandez-en un nouveau à l'architecte.")
+export const outdated = () => new Refusal('outdated', OUTDATED)
 
 export type Reply<T> = { ok: true; value: T } | { ok: false; problem: Problem }
 

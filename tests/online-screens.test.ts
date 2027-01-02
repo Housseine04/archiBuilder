@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { createGuestDesk, createOnlineDesk, createStillDesk } from '../src/app/online/desk'
 import { deviceName } from '../src/app/online/device'
-import { leftText } from '../src/app/online/frame'
+import { leftText, outdatedText } from '../src/app/online/frame'
 import { whereText } from '../src/app/online/guest-finishes'
 import { partsOf, seenIn } from '../src/app/online/links'
 import { leavingNow, signOut } from '../src/app/online/sign-out'
@@ -68,6 +68,12 @@ test('without a connection, a change is only promised to leave later when this d
   expect(leftText(3, 0)).toBe(' Vos 3 derniers changements partiront à son retour.')
   expect(leftText(1, 1)).toBe(" Votre dernier changement n'est pas gardé sur cet appareil : laissez cette page ouverte jusqu'à son retour.")
   expect(leftText(3, 1)).toBe(" Vos 3 derniers changements ne sont pas tous gardés sur cet appareil : laissez cette page ouverte jusqu'à son retour.")
+})
+
+test('on a page that the server finds too old, what was changed is promised to leave with the newer version', () => {
+  expect(outdatedText(0)).toBe("Ce projet demande la nouvelle version d'archiBuilder. Il peut être regardé, pas changé.")
+  expect(outdatedText(1)).toMatch(/pas changé\. Votre dernier changement partira avec elle\.$/)
+  expect(outdatedText(3)).toMatch(/pas changé\. Vos 3 derniers changements partiront avec elle\.$/)
 })
 
 test('a client sees the title of the link, and can change nothing', () => {

@@ -8,7 +8,7 @@ import type { Connection, Signals } from './connection'
 import type { Copies, Waiting } from './copies'
 import { createLive, type Socket } from './live'
 import { withNews } from './news'
-import type { Change, News, Opened, Operation, Step, Views } from './types'
+import { OUTDATED, type Change, type News, type Opened, type Operation, type Step, type Views } from './types'
 import { noteVanished, reasonAfter, type Vanished } from './vanished'
 
 export interface LineState {
@@ -27,9 +27,11 @@ export interface LineState {
   refused: readonly Waiting[]
   /** Something to know, in French. */
   notice: string | null
-  /** Why nothing can be changed any more. */
-  end: 'gone' | 'signed-out' | null
+  /** Why nothing can be changed any more. `outdated`: until the newer version of the app is loaded, which then sends what waits. */
+  end: End | null
 }
+
+export type End = 'gone' | 'signed-out' | 'outdated'
 
 /** One project that is online, open on this device. */
 export interface Line {
@@ -60,28 +62,33 @@ export interface LineOutside {
   copies: Pick<Copies, 'keepProject' | 'keepWaiting' | 'forgetWaiting'>
   connection: Connection
   signals: Signals
-  onEnd(why: 'gone' | 'signed-out'): void
+  onEnd(why: End): void
 }
 
 export const OFFLINE = 'Pas de connexion : le projet peut être regardé, pas changé.'
-const ENDED = {
+const ENDED: Record<End, string> = {
   gone: "Ce projet n'est plus en ligne.",
   'signed-out': 'Connectez-vous pour changer ce projet.',
+  outdated: "Ce projet demande la nouvelle version d'archiBuilder : il ne peut pas être changé avant.",
 }
 const OVERTAKEN = 'Le projet a changé entre-temps. Annulez ou rétablissez à nouveau si besoin.'
+const released = (count: number) => (count === 1 ? 'Un changement refusé avant la mise à jour de la page est envoyé maintenant.' : `${count} changements refusés avant la mise à jour de la page sont envoyés maintenant.`)
 /** Steps of this screen that can be taken back at once, before the server has answered. */
 const LONGEST_PAST = 100
 
 /** They speak of the last step that one saw. After a change made elsewhere, they would touch another one. */
 const isBlind = ({ change: { operation } }: Waiting) => ['undo', 'redo'].includes(operation.do)
 
-export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { send, read, copies, connection, signals, ...outside }: LineOutside): Line {
+export function createLine(id: Id, opened: Opened, kept: readonly Waiting[], { send, read, copies, connection, signals, ...outside }: LineOutside): Line {
+  // The server refused these without looking at them, because the page that made them was of before: they wait again.
+  const held = new Set(kept.filter(({ reason }) => reason === OUTDATED).map(({ id }) => id))
+  const left = kept.map((one) => (held.has(one.id) ? { ...one, reason: null } : one))
   let confirmed = opened
   let queue = left.filter((one) => one.reason === null && (!isBlind(one) || one.change.base === opened.version))
   let order = Math.max(0, ...left.map((one) => one.order))
   let isSending = false
   let isOver = false
-  let end: LineState['end'] = null
+  let end: End | null = null
   const sent = new Set(left.map((one) => one.id))
   /** Changes that this device has not finished writing down. */
   const writing = new Map<Id, Promise<void>>()
@@ -187,11 +194,12 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
       if (!(error instanceof Refused)) connection.failed()
       else if (error.problem.code === 'signed-out') finish('signed-out')
       else if (error.problem.code === 'missing') finish('gone')
+      else if (error.problem.code === 'outdated') finish('outdated')
       else if (error.problem.code === 'failed') await connection.check()
     }
   }
 
-  function finish(why: 'gone' | 'signed-out') {
+  function finish(why: End) {
     if (end || isOver) return
     end = why
     live.stop()
@@ -235,6 +243,7 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
           if (confirmed.version === version && ++attempts >= ATTEMPTS) refuse(first, text)
         } else if (code === 'signed-out') finish('signed-out')
         else if (code === 'missing') finish('gone')
+        else if (code === 'outdated') finish('outdated')
         else if (code === 'too-many') await pause(wait * 1000)
         else if (code === 'failed') {
           // A server that fails whatever it is asked is waited for like a connection. Otherwise it stumbles on this change alone.
@@ -252,7 +261,8 @@ export function createLine(id: Id, opened: Opened, left: readonly Waiting[], { s
   const offBack = connection.onBack(() => void sendAll())
   const offLost = connection.state.subscribe(() => show())
   for (const one of left) if (one.reason === null && !queue.includes(one)) forget(one.id)
-  show(queue.length + state.get().refused.length < left.length ? { notice: OVERTAKEN } : {})
+  const sentAgain = queue.filter((one) => held.has(one.id)).length
+  show(queue.length + state.get().refused.length < left.length ? { notice: OVERTAKEN } : sentAgain > 0 ? { notice: released(sentAgain) } : {})
   keep()
   void sendAll()
 
