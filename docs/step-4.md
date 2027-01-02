@@ -65,7 +65,7 @@ What one meets while drawing:
 | Tool | What it needs |
 |---|---|
 | « Toit » | In the choices: `form` (« Plat », « Un versant », « Deux versants », « Tous »), `slope`. With a roof selected: `draws` (« Trou », « Fenêtre de toit », « Lucarne ») |
-| Arcs | Walls and outlines are bent while they are drawn: pull the round handle in the middle of the last part, or type « Rayon ». **Still missing**: bending a wall, a railing or a limit that was drawn before |
+| Arcs | Walls and outlines are bent while they are drawn: pull the round handle in the middle of the last part, or type « Rayon ». Once drawn, a wall, a railing or a limit is bent with « Sélection » (src/edit/moving/bend.ts): each side has a round handle with a bow, 60 cm beside a wall on the face away from its length, and on the middle of a side of a railing or a limit. Its two ends stay. A bent side has « Rayon » among its figures, and the straight distance between its ends is then called « Corde ». The openings of the wall stay as far from its start, and a curve that leaves one of them outside the wall is refused with the reason. The walls that stop against the side follow it along their own line. **Still missing**: a railing or a limit cannot be bent while it is drawn, and the outline of a floor or a roof cannot be bent once it is drawn |
 | Land | `createLandBoard` of src/edit/land: heights, contour lines, flat areas, wells, ramps, limits of the plot |
 
 ### Fields

@@ -41,7 +41,7 @@ const MEASURED = { left: 'Longueur sur la face gauche', centre: 'Longueur au mil
 const BENT = 'Courber le mur'
 const BEND = 'Tirez le milieu du mur pour le courber.'
 
-const handleOn = (stretch: Stretch): Overlay => ({ kind: 'handle', at: middleOfArc(stretch), id: 'bend', shape: 'point' })
+const handleOn = (stretch: Stretch): Overlay => ({ kind: 'handle', at: middleOfArc(stretch), id: 'bend', shape: 'bend' })
 
 /** The storey as if some of its walls were not there. */
 const without = (scene: Scene, ids: readonly Id[]): Scene => ({ ...scene, walls: new Map([...scene.walls].filter(([id]) => !ids.includes(id))) })

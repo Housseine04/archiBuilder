@@ -12,6 +12,7 @@ import { sidesSeen } from '../seen'
 import { snap, snapMarks, type Aim, type Line } from '../snap'
 import type { Overlay, Touch } from '../types'
 import { namesOf, theElement } from '../words'
+import { bendHandles, bending, isBendable, middleOfSide, type Bendable } from './bend'
 import { asideFigures, figuresOf, type Figures } from './figures'
 import { leaningOf, standing, turnTowards } from './items'
 import { isClosed, isShaped, ringsOf, shifted, shiftedLine, withPoint, withRing, withSide, type Shaped } from './rings'
@@ -24,13 +25,15 @@ export type Grab =
   | { kind: 'corner'; at: Point }
   | { kind: 'point'; id: Id; ring: number; index: number }
   | { kind: 'side'; id: Id; ring: number; index: number }
+  /** The middle of a side of a wall, of a railing or of a limit, to bend it. */
+  | { kind: 'bend'; id: Id; index: number }
   | { kind: 'turn'; id: Id }
   /** All that is selected. */
   | { kind: 'whole' }
 
 export interface Handle {
   at: Point
-  shape: 'point' | 'side' | 'turn'
+  shape: 'point' | 'side' | 'turn' | 'bend'
   grab: Grab
 }
 
@@ -48,17 +51,20 @@ export interface Change extends Figures {
 const nothing = { sections: [], problem: null, marks: [], entries: [] }
 
 /** What can be pulled of the only thing that is selected. */
-export function handlesOf({ project }: Scene, selected: readonly Id[]): Handle[] {
+export function handlesOf(scene: Scene, selected: readonly Id[]): Handle[] {
+  const { project } = scene
   const [id, ...others] = selected
   if (id === undefined || others.length > 0) return []
   const section = find(project.sections, id)
   const element = find(project.elements, id)
   if (!element) return section ? [section.from, section.to].map((at, index) => ({ at, shape: 'point', grab: { kind: 'point', id, ring: 0, index } })) : []
+  const bends = isBendable(element) ? bendHandles(scene, element).map((at, index): Handle => ({ at, shape: 'bend', grab: { kind: 'bend', id, index } })) : []
   if (element.type === 'wall') {
     const { points, bulges } = element.path
     return [
       ...points.map((at): Handle => ({ at, shape: 'point', grab: { kind: 'corner', at } })),
       ...points.slice(1).map((to, index): Handle => ({ at: middleOfArc({ from: points[index]!, to, bulge: bulges?.[index] ?? 0 }), shape: 'side', grab: { kind: 'side', id, ring: 0, index } })),
+      ...bends,
     ]
   }
   if (element.type === 'item') {
@@ -69,7 +75,7 @@ export function handlesOf({ project }: Scene, selected: readonly Id[]): Handle[]
   if (!isShaped(element)) return []
   return ringsOf(element).flatMap(({ points, bulges }, ring) => [
     ...points.map((at, index): Handle => ({ at, shape: 'point', grab: { kind: 'point', id, ring, index } })),
-    ...(isClosed(element) ? points.map((from, index): Handle => ({ at: middleOfArc({ from, to: points[(index + 1) % points.length]!, bulge: bulges?.[index] ?? 0 }), shape: 'side', grab: { kind: 'side', id, ring, index } })) : []),
+    ...(isClosed(element) ? points.map((from, index): Handle => ({ at: middleOfArc({ from, to: points[(index + 1) % points.length]!, bulge: bulges?.[index] ?? 0 }), shape: 'side', grab: { kind: 'side', id, ring, index } })) : bends),
   ])
 }
 
@@ -80,6 +86,7 @@ export function movementOf(scene: Scene, selected: readonly Id[], grab: Grab, pr
   switch (grab.kind) {
     case 'corner': return cornerMovement(scene, grab.at, press)
     case 'turn': return turnMovement(scene, element as Extract<Element, { type: 'item' }>)
+    case 'bend': return bendMovement(scene, element as Bendable, grab.index, press)
     case 'side':
       if (element?.type === 'wall') return sideMovement(scene, [sidesOfWall(element)[grab.index]!], press)
       return outlineSideMovement(scene, element as Shaped, grab, press)
@@ -156,6 +163,16 @@ function sideMovement(scene: Scene, sides: readonly Side[], press: Touch): (hand
       marks: [...measured.flatMap((wall) => sidesSeen(scene, wall, changed).map(({ from, to }) => measure(from, to))), ...beside.marks, ...marks],
       entries: [{ field: 'shift', label: 'Déplacement', unit: 'm', value: Math.hypot(...by) }, ...beside.entries],
     }
+  }
+}
+
+/** A side whose middle follows the hand, between its two ends that stay. */
+function bendMovement(scene: Scene, element: Bendable, index: number, press: Touch): (hand: Touch) => Change {
+  const [bend, middle] = [bending(scene, element, index), middleOfSide(element, index)]
+  return (hand) => {
+    const { elements, problem, hint, entries } = bend(carried(hand, press, middle))
+    const walls = elements.filter((one) => one.type === 'wall')
+    return { ...nothing, label: `Courber ${theElement(element)}`, elements, problem, notice: misfit(scene, walls, elements) ?? hint, entries }
   }
 }
 

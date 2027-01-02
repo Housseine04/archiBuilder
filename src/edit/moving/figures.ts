@@ -1,5 +1,5 @@
 import { resolve } from '../../core/values'
-import type { Element, Item, Opening, Point, Wall } from '../../core/types'
+import type { Element, Item, Opening, Path, Point, Wall } from '../../core/types'
 import { given } from '../change'
 import { measure } from '../ghost'
 import { FINEST, MOST_SIDES } from '../limits'
@@ -8,6 +8,7 @@ import { dot, from as going, gap, minus, plus, times, towards, wholeTurn } from 
 import { pointOn, sidesOfWall, type Scene } from '../scene'
 import { sidesSeen } from '../seen'
 import type { Entry, Overlay, Typed } from '../types'
+import { isBendable, radiusEntries, typedRadius } from './bend'
 import { clearancesOf, spacesBeside } from './items'
 import { isClosed, rectangleOf, ringsOf, withRing, withSide, type Shaped } from './rings'
 import { pullSides, stopsAt, stretch, wallProblem, withOpenings } from './walls'
@@ -22,6 +23,8 @@ const NONE: Figures = { marks: [], entries: [] }
 const NEGATIVE = 'Il faut une distance positive.'
 const STOPPED = "Ce mur s'arrête contre un autre mur. Déplacez cet autre mur pour l'allonger."
 const ZERO = 'Il faut une longueur supérieure à zéro.'
+/** Between the two ends of what is bent: its own length is longer. */
+const CHORD = 'Corde'
 
 /** The figures of an element as it is, or as it will be with others that change with it. */
 export function figuresOf(scene: Scene, element: Element, changed: readonly Element[] = [element]): Figures {
@@ -30,7 +33,10 @@ export function figuresOf(scene: Scene, element: Element, changed: readonly Elem
     case 'opening': return openingFigures(scene, element)
     case 'item': return itemFigures(scene, element)
     case 'room': return NONE
-    default: return shapeFigures(element)
+    default: {
+      const { marks, entries } = shapeFigures(element)
+      return isBendable(element) ? { marks, entries: [...entries, ...radiusEntries(element.path)] } : { marks, entries }
+    }
   }
 }
 
@@ -40,6 +46,7 @@ export function typedOn(scene: Scene, element: Element, { field, value, stays }:
   switch (element.type) {
     case 'wall': {
       if (value <= 0) return ZERO
+      if (field.startsWith('radius')) return typedRadius(scene, element, index, value)
       const walls = field.startsWith('aside') ? wallAside(scene, element, index, value) : wallOfLength(scene, element, index, value, stays)
       return typeof walls === 'string' ? walls : wallProblem(scene, walls, true) ?? withOpenings(scene, walls)
     }
@@ -51,7 +58,9 @@ export function typedOn(scene: Scene, element: Element, { field, value, stays }:
       return [{ ...element, at: going(element.at, direction, now - value) }]
     }
     case 'room': return []
-    default: return value <= 0 ? ZERO : [typedShape(element, index, value)]
+    default:
+      if (value <= 0) return ZERO
+      return isBendable(element) && field.startsWith('radius') ? typedRadius(scene, element, index, value) : [typedShape(element, index, value)]
   }
 }
 
@@ -66,11 +75,14 @@ function lengths(sides: ReadonlyArray<{ from: Point; to: Point }>, label: string
 
 function wallFigures(scene: Scene, wall: Wall, changed: readonly Wall[]): Figures {
   const sides = sidesSeen(scene, wall, changed)
-  const { marks, entries } = lengths(sides, 'Longueur du mur')
+  const { marks, entries } = lengths(sides, wall.path.bulges?.[0] ? CHORD : 'Longueur du mur')
   const beside = asideFigures(scene, wall)
   return {
     marks: [...marks, ...beside.marks],
-    entries: [...entries.map((entry, i): Entry => ({ ...entry, ends: [sideOf(times(sides[i]!.direction, -1)), sideOf(sides[i]!.direction)] })), ...beside.entries],
+    entries: [
+      ...entries.map((entry, i): Entry => ({ ...entry, ends: [sideOf(times(sides[i]!.direction, -1)), sideOf(sides[i]!.direction)] })),
+      ...radiusEntries(wall.path), ...beside.entries,
+    ],
   }
 }
 
@@ -108,9 +120,9 @@ function wallAside(scene: Scene, wall: Wall, index: number, value: number): Wall
 }
 
 function shapeFigures(element: Shaped): Figures {
-  const [{ points }] = ringsOf(element) as [{ points: Point[] }]
+  const [{ points, bulges }] = ringsOf(element) as [Path]
   const sides = points.slice(1).map((to, i) => ({ from: points[i]!, to }))
-  if (!isClosed(element)) return lengths(sides, 'Longueur')
+  if (!isClosed(element)) return lengths(sides, bulges?.[0] ? CHORD : 'Longueur')
   return 'outline' in element && rectangleOf(element.outline) ? lengths(sides.slice(0, 2), '') : NONE
 }
 

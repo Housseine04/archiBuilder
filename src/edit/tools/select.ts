@@ -131,7 +131,7 @@ export const selectTool: MakeTool = (bench) => {
       const next = typedOn(bench.scene(), element, { field, value, stays })
       if (typeof next === 'string') return next
       stroke = null
-      bench.put(change?.label ?? `Modifier ${theElement(element)}`, next)
+      bench.put(change?.label ?? `${field.startsWith('radius') ? 'Courber' : 'Modifier'} ${theElement(element)}`, next)
       return null
     },
     finish() {
@@ -163,13 +163,16 @@ function keep(bench: Bench, { label, elements, sections }: Change): void {
   bench.run(label, commands)
 }
 
-/** The points of a shape are taken before the middles of its sides. */
+/** The points of a shape are taken before the middles of its sides, and before what bends them. */
 function handleAt(handles: readonly Handle[], { at, reach }: Touch): Handle | undefined {
-  const near = (wanted: boolean) => nearest(handles.filter(({ shape }) => (shape !== 'side') === wanted), reach, (handle) => gap(handle.at, at))
+  const near = (wanted: boolean) => nearest(handles.filter(({ shape }) => (shape === 'point' || shape === 'turn') === wanted), reach, (handle) => gap(handle.at, at))
   return near(true) ?? near(false)
 }
 
-const nameOf = (grab: Grab): string => ('ring' in grab ? `${grab.kind}-${grab.ring}-${grab.index}` : grab.kind === 'corner' ? `corner-${grab.at.join('-')}` : grab.kind)
+function nameOf(grab: Grab): string {
+  if ('ring' in grab) return `${grab.kind}-${grab.ring}-${grab.index}`
+  return grab.kind === 'corner' ? `corner-${grab.at.join('-')}` : grab.kind === 'bend' ? `bend-${grab.index}` : grab.kind
+}
 
 /** What a touch selects. With the key that adds, it joins the others, or leaves them when it was there. */
 export function chosenAt(scene: Scene, selected: readonly Id[], touch: Touch): readonly Id[] {
@@ -202,7 +205,8 @@ function hintFor(element: Element | undefined, selected: readonly Id[]): string 
   if (!element) return 'Tirez pour déplacer.'
   if ('holes' in element && element.holes!.length > 0) return `Tirez pour déplacer, tirez un point, ou ${holeWords(element.type).choose}.`
   switch (element.type) {
-    case 'wall': return 'Tirez le mur de côté, tirez un angle, ou tapez une longueur.'
+    case 'wall': return 'Tirez le mur de côté, un angle ou la poignée ronde pour le courber, ou tapez une longueur.'
+    case 'railing': case 'limit': return "Tirez pour déplacer, tirez un point, ou tirez le milieu d'un côté pour le courber."
     case 'opening': return 'Faites glisser le long du mur ou vers un autre mur, ou tapez une distance.'
     case 'item': return "Tirez pour déplacer, et tirez la poignée ronde pour tourner."
     case 'room': return 'Tirez pour déplacer le nom de la pièce.'

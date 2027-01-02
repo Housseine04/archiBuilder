@@ -1,10 +1,11 @@
 import type { Element, Limit, Opening, Path, Point, Railing, Wall } from '../../core/types'
-import { arcEntries, besideOf, middleOfArc, onLine, typed, type Stretch } from '../arc'
+import { arcEntries, besideOf, headingsOf, middleOfArc, onLine, pulled, pullHint, typed, type Stretch } from '../arc'
 import { JOINED, MARK } from '../limits'
+import { leaving } from '../new-walls'
 import { openingProblem } from '../openings'
-import { cleaned, from as going, gap, leftOf, towards } from '../plane'
+import { cleaned, from as going, gap, leftOf, times, towards } from '../plane'
 import { placeOf, sidesOfWall, type Scene } from '../scene'
-import type { Entry } from '../types'
+import type { Entry, Touch } from '../types'
 import { withPoint } from './rings'
 import { wallProblem, withOpenings } from './walls'
 
@@ -13,19 +14,23 @@ export type Bendable = Wall | Railing | Limit
 
 export const isBendable = (element: Element): element is Bendable => element.type === 'wall' || element.type === 'railing' || element.type === 'limit'
 
-export const stretchOf = ({ points, bulges }: Path, index: number): Stretch => ({ from: points[index]!, to: points[index + 1]!, bulge: bulges?.[index] ?? 0 })
+const stretchOf = ({ points, bulges }: Path, index: number): Stretch => ({ from: points[index]!, to: points[index + 1]!, bulge: bulges?.[index] ?? 0 })
+const fieldOf = (index: number) => (index === 0 ? 'radius' : `radius-${index}`)
 
 /**
- * Where the hand takes a side to bend it: at its middle. The middle of a wall moves it aside, and its length is written
- * above it or to its left: the hand takes the wall beside its other face.
+ * Where the hand takes each side to bend it. The middle of a wall moves it aside, and its length is written above it or to
+ * its left: the hand takes the wall beside its other face.
  */
-export function bendHandle(scene: Scene, element: Bendable, index: number): Point {
-  const stretch = stretchOf(element.path, index)
-  const [middle, place] = [middleOfArc(stretch), scene.walls.get(element.id)]
-  if (!place) return middle
-  const [x, y] = towards(stretch.from, stretch.to)
-  const isLeft = x < -0.05 || (Math.abs(x) <= 0.05 && y < 0)
-  return going(middle, leftOf([x, y]), isLeft ? place.left + MARK.handle : place.right - MARK.handle)
+export function bendHandles(scene: Scene, element: Bendable): Point[] {
+  const place = scene.walls.get(element.id)
+  return element.path.points.slice(1).map((_, index) => {
+    const stretch = stretchOf(element.path, index)
+    const middle = middleOfArc(stretch)
+    if (!place) return middle
+    const [x, y] = towards(stretch.from, stretch.to)
+    const isLeft = x < -0.05 || (Math.abs(x) <= 0.05 && y < 0)
+    return going(middle, leftOf([x, y]), isLeft ? place.left + MARK.bend : place.right - MARK.bend)
+  })
 }
 
 function withBulge({ bulges, ...path }: Path, index: number, bulge: number): Path {
@@ -35,10 +40,10 @@ function withBulge({ bulges, ...path }: Path, index: number, bulge: number): Pat
 }
 
 /**
- * An element with one of its sides bent, and what goes with it. The openings of a wall keep their part of its length, and
+ * An element with one of its sides bent, and what goes with it. The openings of a wall stay as far from its start, and
  * the walls that stop against that side follow it along their own line.
  */
-export function bent(scene: Scene, element: Bendable, index: number, bulge: number): { elements: Element[]; problem: string | null } {
+function bent(scene: Scene, element: Bendable, index: number, bulge: number): { elements: Element[]; problem: string | null } {
   const next = { ...element, path: withBulge(element.path, index, bulge) }
   const home = scene.walls.get(element.id)
   if (next.type !== 'wall' || !home) return { elements: [next], problem: null }
@@ -61,10 +66,32 @@ export function bent(scene: Scene, element: Bendable, index: number, bulge: numb
   return { elements, problem: wallProblem(scene, walls, true) ?? openings.map((opening) => openingProblem(after, place, opening)).find((problem) => problem !== null) ?? null }
 }
 
+/** The directions of travel that come to the start of a side and leave its end: those of the sides beside it, and of the walls that end there. */
+function waysAt(scene: Scene, element: Bendable, index: number): [before: Point[], after: Point[]] {
+  const { path, id } = element
+  const { from, to } = stretchOf(path, index)
+  const [before, after] = [index > 0 ? [headingsOf(stretchOf(path, index - 1))[1]] : [], index < path.points.length - 2 ? [headingsOf(stretchOf(path, index + 1))[0]] : []]
+  if (element.type !== 'wall') return [before, after]
+  return [[...before, ...leaving(scene, from, [id]).map((way) => times(way, -1))], [...after, ...leaving(scene, to, [id])]]
+}
+
+/** What a side becomes while the hand pulls its middle, with what is said of it. */
+export function bending(scene: Scene, element: Bendable, index: number): (hand: Touch) => { elements: Element[]; problem: string | null; hint: string; entries: Entry[] } {
+  const stretch = stretchOf(element.path, index)
+  const [before, after] = waysAt(scene, element, index)
+  return (hand) => {
+    const { stretch: { bulge }, hold } = pulled(stretch, hand, before, after)
+    return { ...bent(scene, element, index, bulge), hint: pullHint(hold, element.type === 'wall' ? 'le mur' : 'le tracé'), entries: radiusEntries(withBulge(element.path, index, bulge)) }
+  }
+}
+
+/** The middle of a side, which the hand pulls. */
+export const middleOfSide = (element: Bendable, index: number): Point => middleOfArc(stretchOf(element.path, index))
+
 /** The radius of each side that is bent. */
 export function radiusEntries(path: Path): Entry[] {
   const sides = path.points.slice(1).flatMap((_, i) => (path.bulges?.[i] ? [i] : []))
-  return sides.map((i) => ({ ...arcEntries(stretchOf(path, i), false)[0]!, field: i === 0 ? 'radius' : `radius-${i}`, ...(path.points.length > 2 && { label: `Rayon du côté ${i + 1}` }) }))
+  return sides.map((i) => ({ ...arcEntries(stretchOf(path, i), false)[0]!, field: fieldOf(i), ...(path.points.length > 2 && { label: `Rayon ${i + 1}` }) }))
 }
 
 /** The same element with a typed radius for one of its sides, and what goes with it, or the reason why it cannot be. */
