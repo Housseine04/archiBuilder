@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Element, Id, Point, Project } from '../src/core/types'
-import { pageOf, planDrawing, type Drawing, type Mark } from '../src/draw'
+import { pageOf, planDrawing, type Drawing, type Ink, type Mark } from '../src/draw'
 import { boxOf } from '../src/draw/paper'
 import { projectRooms } from '../src/plan'
 import { contains } from '../src/plan/polygon'
@@ -100,6 +100,10 @@ describe('the inside dimensions of the rooms', () => {
     return { plan, rooms, beside: heading < 0 ? [] : written.slice(heading) }
   }
   const figuresIn = (rooms: ReturnType<typeof sizesOn>['rooms']) => Object.fromEntries(rooms.map(({ name, figures }) => [name, figures]))
+  const atScale = (project: Project, plan: number): Project => ({ ...project, settings: { ...project.settings, scales: { ...project.settings.scales, plan } } })
+  /** The straight lines of one ink, on paper. */
+  const linesOf = ({ marks }: Drawing, ink: Ink) => marks.flatMap((mark) => (mark.kind === 'line' && mark.ink === ink
+    ? mark.points.map((from, i) => [from, mark.points[(i + 1) % mark.points.length]!] as const).slice(0, mark.closed ? undefined : -1) : []))
 
   // The cloakroom is 1.375 m wide behind its wardrobe and its door: its depth has no line that is free.
   test.each([['ground', ['Vestiaire', '2,35 × 1,375']], ['first', []], ['second', []]] as const)('each rectangular room of the villa has its two sizes on the plan of the storey %s at 1:50, in it or beside the plan', (storeyId, listed) => {
@@ -111,6 +115,35 @@ describe('the inside dimensions of the rooms', () => {
     // The stairwell is 2.50 by 4.40 m on every storey.
     expect(figuresIn(rooms)["Cage d'escalier"]).toEqual(['2,50', '4,40'])
     expect(crossedFigures(plan)).toEqual([])
+  })
+
+  test('at 1:100, a room of the villa without a place for a size is in the list', () => {
+    const { plan, rooms, beside } = sizesOn(atScale(sampleVilla(), 100), 'ground')
+    const listed = beside.slice(1).map(({ text }) => text)
+    for (const { name, figures } of rooms.filter(({ isRectangle }) => isRectangle)) expect(figures.length === 2 || listed.includes(name ?? ''), name).toBe(true)
+    expect(listed.filter((_, i) => i % 2 === 0)).toEqual(["Cage d'escalier", 'Entrée', 'Vestiaire', 'WC'])
+    // The figure of its length would stand in the only place of its depth: the depth is placed first.
+    expect(figuresIn(rooms).Séjour).toEqual(['6,40', '8,45'])
+    expect(crossedFigures(plan)).toEqual([])
+  })
+
+  test.each([50, 100])('at 1:%i, no dimension of the villa runs nearer than 2,5 mm along the face of a wall', (scale) => {
+    for (const storeyId of ['ground', 'first', 'second']) {
+      const { plan } = sizesOn(atScale(sampleVilla(), scale), storeyId)
+      const faces = linesOf(plan, 'cut')
+      // Longer than the strokes of a chain.
+      for (const [[ax, ay], [bx, by]] of linesOf(plan, 'dimension')) {
+        const length = Math.hypot(bx - ax, by - ay)
+        if (length < 8) continue
+        const [dx, dy] = [(bx - ax) / length, (by - ay) / length]
+        const beside = faces.filter(([[px, py], [qx, qy]]) => {
+          const [from, to] = [(px - ax) * dx + (py - ay) * dy, (qx - ax) * dx + (qy - ay) * dy].sort((a, b) => a - b) as [number, number]
+          const [away, other] = [(px - ax) * dy - (py - ay) * dx, (qx - ax) * dy - (qy - ay) * dx]
+          return Math.abs(away - other) < 1e-6 && Math.min(to, length) - Math.max(from, 0) > 1.5 && Math.abs(away) < 2.49
+        })
+        expect(beside, `${storeyId}: a dimension of ${(length * scale) / 1000} m`).toEqual([])
+      }
+    }
   })
 
   /** Rooms with their own walls of 0.20 m, and a passage of 0.80 m from the bedroom to the hall. */

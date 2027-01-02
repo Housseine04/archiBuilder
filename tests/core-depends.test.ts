@@ -111,7 +111,10 @@ describe('what follows something else', () => {
     ])
     // 3,05 + 1,40 = 4,45.
     expect(of('plan', changed(split, set('stair', ['risers'], given(18))))).toEqual(['plan:S0', 'plan:S1'])
-    expect(of('plan', changed(after(split, [set('high', ['top', 'offset'], given(1.2))]), set('stair', ['risers'], given(18))))).toEqual(['plan:S0'])
+    // With that floor elsewhere, the stair passes the storey: it is still on its plan, cut and dashed. One that ends under the floor is not.
+    const passing = after(split, [set('high', ['top', 'offset'], given(1.2))])
+    expect(of('plan', changed(passing, set('stair', ['risers'], given(18))))).toEqual(['plan:S0', 'plan:S1'])
+    expect(of('plan', changed(after(passing, [set('stair', ['to'], at('L0', 2))]), set('stair', ['risers'], given(18))))).toEqual(['plan:S0'])
   })
 
   test('a railing beside a stair changes with its steps', () => {

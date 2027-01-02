@@ -7,8 +7,8 @@ import type { PlanRoom } from './plan-rooms'
 import { textWidth } from './text'
 import type { Mark, Spot } from './types'
 
-/** From one line of the list to the next, as a part of the size. */
-const LINE = 1.5
+/** From one line of a list to the next, as a part of the size. */
+export const LINE = 1.5
 /** Radius of the circle around a number, as a part of its size, for one figure and for two. */
 const CIRCLE = [0.72, 0.88] as const
 /** Smaller numbers, where a room has little room. Large letters end with the smallest number of the usual ones. */

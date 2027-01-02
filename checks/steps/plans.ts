@@ -11,6 +11,11 @@ const SHEET = { width: 594, height: 420 }
 /** What a good ruler shows, in millimetres. */
 const PRECISION = 0.2
 
+/** Inside sizes of rooms of the ground floor that no chain around the villa repeats. */
+const INSIDE = ['4,90', '2,50', '8,45', '6,50', '2,95', '3,95', '1,425']
+/** The cloakroom has no free line for its depth: the sheet says its two sizes under the plan. */
+const BESIDE = ['Cotes intérieures sans place sur le plan', '2,35 × 1,375']
+
 /** The width of the villa on a sheet, in millimetres, once it is checked. */
 function measured(sheet: Sheet, kind: string): number {
   must(Math.abs(sheet.width - SHEET.width) < PRECISION && Math.abs(sheet.height - SHEET.height) < PRECISION, `the ${kind} is ${millimetres(sheet.width)} by ${millimetres(sheet.height)} instead of an A2 sheet`)
@@ -45,6 +50,16 @@ export const plans: BrowserStep[] = [
       // At 300 pixels per inch: 594 / 25,4 × 300 = 7016.
       must(content.readUInt32BE(16) === 7016 && content.readUInt32BE(20) === 4961, `the image is ${content.readUInt32BE(16)} × ${content.readUInt32BE(20)} pixels instead of 7016 × 4961`)
       return `14,90 m at 1:50: ${millimetres(inSvg)} in the SVG, ${millimetres(inPdf)} in the PDF`
+    },
+  },
+  {
+    name: 'the exported plan says the inside sizes of its rooms, and beside it those that have no place', on: ['ipad'], sharpness: 0, limit: 60,
+    async run(visitor) {
+      await openPlan(visitor)
+      const written = readSvg((await exported(visitor, 'SVG')).content.toString()).texts.map(({ text }) => text)
+      const missing = [...INSIDE, ...BESIDE].filter((text) => !written.includes(text))
+      must(missing.length === 0, `the plan does not say ${missing.map((text) => `« ${text} »`).join(', ')}`)
+      return `${INSIDE.length} sizes in the rooms, and the cloakroom under the plan`
     },
   },
   {

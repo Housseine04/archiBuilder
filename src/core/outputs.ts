@@ -10,7 +10,7 @@ import { extentOf, isInSection, type Extent } from './sections'
 import { sightOf, type Curtain, type Placed } from './sight'
 import { ceilingsOf, edgesOf, encloses, floorUnder, outOf, solidOf, wallSolid, type Solid, type Upright } from './solids'
 import { shaftOf } from './shaft'
-import { arrivesOn, railingsOf } from './stairs'
+import { arrivesOn, passesStorey, railingsOf } from './stairs'
 import { belowSlopes, passingBy, storeysOf, type Passing } from './storeys'
 import type { Accepted, Element, ElevationView, Height, Id, Item, Lift, OutputId, Point, Project, Roof, Slab, Storey, Wall } from './types'
 import { byId, clean, find, groupBy, heightOf, known, layersOf, resolve } from './values'
@@ -31,7 +31,7 @@ export function outputs(project: Project): Map<OutputId, string> {
   const stairs = elements.filter((element) => element.type === 'stair')
   const arrivingOn = (storey: Storey, own: readonly Element[]) => {
     const floors = own.filter((element) => element.type === 'slab')
-    return stairs.filter((stair) => arrivesOn(project, stair, storey) || wellsOver(project, stair, storey, floors).length > 0)
+    return stairs.filter((stair) => arrivesOn(project, stair, storey) || wellsOver(project, stair, storey, floors).length > 0 || passesStorey(project, stair, storey))
   }
   const near = new Map(storeys.map((storey): [Id, Near] => [storey.id, {
     own: onStorey.get(storey.id) ?? [], arriving: arrivingOn(storey, onStorey.get(storey.id) ?? []), ...passing(storey),

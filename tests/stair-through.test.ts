@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Project } from '../src/core'
 import { planDrawing, type Drawing } from '../src/draw'
-import { add, given } from './core-sample'
+import { add, done, given, set } from './core-sample'
 import { drawn, segmentsOf } from './draw-reading'
 import { at, box, house, path, shell, slab, stair } from './levels-house'
 
@@ -17,6 +17,8 @@ const tower = (...holes: ReturnType<typeof box>[]): Project => house(
   ...shell('ground'), ...shell('first', [0, 12], { storey: 'et', base: at('high'), top: at('top') }),
   slab('floor', box(-0.34, -0.34, 12.34, 6.34), at('high'), { storey: 'et', holes }),
   stair('long', path([2, 3], [10, 3]), { risers: given(34), to: at('top') }),
+  // A railing of 0,05 m along the stair, from y = 3,445 to y = 3,495.
+  add('elements', { id: 'rail', type: 'railing', storey: 'rdc', path: path([2, 3.47], [10, 3.47]), base: at('zero'), height: given(1), style: 'bars', stair: 'long' }),
 )
 
 /** The risers that a plan shows in some inks, by their number from the foot of the stair. */
@@ -52,6 +54,24 @@ describe('a stair that passes a storey without stopping', () => {
     // A hole from x = 3 to the end of the stair: risers 5 to 16 are under the floor and in the hole.
     const open = drawn(planDrawing(tower(box(3, 2.5, 10.2, 3.5)), 'et'))
     expect(risers(open, 'far-edge')).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
+  })
+
+  /** From where to where the railing is drawn in one ink. */
+  const railing = (drawing: Drawing, ink: Parameters<typeof segmentsOf>[1]) => {
+    const xs = segmentsOf(drawing, ink).filter((ends) => ends.every(([, y]) => Math.abs(y - 3.495) < 1e-6)).flat().map(([x]) => x)
+    return xs.length > 0 ? [Math.min(...xs), Math.max(...xs)] : []
+  }
+  const near = (...places: number[]) => places.map((place) => expect.closeTo(place, 4))
+
+  test('has its railing beside it: from the floor to the cut, dashed above, and under the floor in a hole only', () => {
+    expect(railing(plan, 'edge')).toEqual(near(ON_FLOOR, CUT))
+    expect(railing(plan, 'above')).toEqual(near(CUT, 10))
+    expect(railing(drawn(planDrawing(tower(box(3, 2.5, 10.2, 3.5)), 'et')), 'edge')).toEqual(near(3, CUT))
+  })
+
+  test('the plan of that storey changes with it and with its railing, also without a hole in the floor', () => {
+    expect(done(tower(), [set('long', ['risers'], given(36))]).changed).toContain('plan:et')
+    expect(done(tower(), [set('rail', ['style'], 'solid')]).changed).toContain('plan:et')
   })
 
   test('is whole on the plans of the storeys where it starts and where it ends', () => {

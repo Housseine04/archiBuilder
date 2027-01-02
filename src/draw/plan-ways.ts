@@ -1,4 +1,4 @@
-import { arrivesOn, placeAfter, railingsOf } from '../core/stairs'
+import { arrivesOn, passesStorey, placeAfter, railingsOf } from '../core/stairs'
 import type { Path, Point, Railing, Stair } from '../core/types'
 import { resolve } from '../core/values'
 import { wellsOver } from '../core/wells'
@@ -39,13 +39,13 @@ export function waysOf({ project, storey, elements, of, above, compare }: PlanSt
     const holes = wellsOver(project, stair, storey, of('slab').filter(({ top }) => above(top)! > above(stair.to)!))
     return holes.length > 0 ? [{ stair, holes }] : []
   })
+  const passing = stairs.filter((stair) => under.every((one) => one.stair !== stair) && passesStorey(project, stair, storey))
+    .map((stair) => ({ stair, holes: wellsOver(project, stair, storey, of('slab')) }))
   return {
-    leaving, arriving, under,
-    passing: stairs.filter((stair) => stair.storey !== storey.id && !arriving.includes(stair) && under.every((one) => one.stair !== stair) && above(stair.from)! < 0 && above(stair.to)! > 0)
-      .map((stair) => ({ stair, holes: wellsOver(project, stair, storey, of('slab')) })),
+    leaving, arriving, under, passing,
     lifts: elements.filter((element) => element.type === 'lift')
       .filter((lift) => lift.storey === storey.id || ['cut', 'unknown'].includes(compare(lift.base, lift.top))),
-    railings: [...of('railing'), ...railingsOf(elements, [...leaving, ...arriving]).filter((railing) => railing.storey !== storey.id)],
+    railings: [...of('railing'), ...railingsOf(elements, [...leaving, ...arriving, ...passing.map(({ stair }) => stair)]).filter((railing) => railing.storey !== storey.id)],
   }
 }
 
@@ -60,7 +60,10 @@ export function wayMarks(plan: PlanStorey, { leaving, arriving, under, passing, 
     ...under.flatMap(({ stair, holes }) => inHoles(plan, holes, [...stairMarks(project, [], [stair], storey.level, cut, [], onPaper).marks, ...unfinished([stair])])),
     ...passing.flatMap(({ stair, holes }) => [...throughFloor(plan, stair, holes, walls), ...unfinished([stair])]),
     ...lifts.flatMap(({ outline, base, top }) => liftMarks(onPaper(flatten(outline, true)), compare(base, top) === 'unknown')),
-    ...railings.flatMap((railing) => railingMarks(plan, railing, followed(railing), stairs)),
+    ...railings.flatMap((railing) => {
+      const through = passing.find(({ stair }) => stair.id === railing.stair)
+      return railingMarks(plan, railing, followed(railing), stairs, through && ((marks) => inHoles(plan, through.holes, marks)))
+    }),
   ]
 }
 

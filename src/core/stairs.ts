@@ -196,6 +196,13 @@ export function arrivesOn(project: Project, { storey, to }: Pick<Stair, 'storey'
   return end !== undefined && [{ level }, ...floorsOn(project, id)].some((floor) => Math.abs((heightOf(project, floor) ?? Infinity) - end) < SAME_FLOOR)
 }
 
+/** Whether a stair of another storey goes through this one without stopping: it starts under its floor and ends above it. */
+export function passesStorey(project: Project, stair: Pick<Stair, 'storey' | 'from' | 'to'>, storey: Storey): boolean {
+  if (stair.storey === storey.id || arrivesOn(project, stair, storey)) return false
+  const [from, to, floor] = [stair.from, stair.to, { level: storey.level }].map((height) => heightOf(project, height))
+  return from !== undefined && to !== undefined && floor !== undefined && from < floor && to > floor
+}
+
 const keptFloors = new WeakMap<Project, Map<Id, Slab[]>>()
 
 /** The heights of the floors of a storey. Every stair is compared with them, so they are looked for once. */
