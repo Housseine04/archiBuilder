@@ -2,8 +2,12 @@ import { describe, expect, test } from 'vitest'
 import type { Opening } from '../src/core/types'
 import { heightOf } from '../src/project'
 import { accepted, findingsOf, rejected } from '../src/reading'
+import { createConnector } from '../server/connector/connector'
+import { printOf } from '../server/secrets'
+import type { Work } from '../src/reading/exchange'
 import { connected, MINUTE, pictureNumber } from './connector-kit'
 import { emptyVilla, firstLines, groundLines, OVERVIEW, sectionLines } from './reading-villa'
+import { createStore, put, signedIn } from './server-kit'
 
 const two = [OVERVIEW, { box: [0, 0, 1000, 800], width: 1400, height: 1120, code: 'M4XC' }] as const
 const parts = [...two]
@@ -296,6 +300,30 @@ describe('who can come in', () => {
     expect((await (await app.claude(await app.letIn())).use('get_work', { code })).isRefused).toBe(false)
     app.server.wait(10 * MINUTE)
     expect((await use('get_work', { code })).isRefused).toBe(false)
+  })
+
+  test('the wait after ten wrong codes goes on when the object has slept, and ends with the connection', async () => {
+    const { server, iPad } = await signedIn()
+    const id = await put(iPad, emptyVilla())
+    const store = createStore()
+    // Cloudflare makes the object again from what it wrote, some seconds after its last request.
+    const awake = () => createConnector({ store, now: server.now, online: server.online })
+    const source = await server.online.account.source(await printOf(iPad.cookie!))
+    const entry = awake().connect('Claude', source)
+    const { code } = await awake().start(id, JSON.stringify({ kind: 'change' })) as Work
+    const ask = async (given: string, as = entry) => {
+      const answer = await awake().answer(as, JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_work', arguments: { code: given } } }))
+      return (JSON.parse(answer!.body!) as { result: { content: [{ text: string }] } }).result.content[0].text
+    }
+    for (let n = 0; n < 10; n++) expect(await ask('AAAAAA')).toMatch(/^Ce code ne convient pas/)
+    expect(await ask(code)).toMatch(/^Trop de codes qui ne conviennent pas. Attends 10 min/)
+    server.wait(9 * MINUTE)
+    expect(await ask(code)).toMatch(/^Trop de codes qui ne conviennent pas. Attends 1 min/)
+    // A connection that the architect ends and lets in again starts from nothing.
+    awake().disconnect(entry.connection)
+    expect(await ask(code, awake().connect('Claude', source))).toContain("L'architecte demande un changement")
+    server.wait(MINUTE)
+    expect(store.all('SELECT * FROM wrong')).toEqual([])
   })
 
   test('another site, another method, another version', async () => {

@@ -42,6 +42,7 @@ export function Entrance({ query, ask, onClose, go = (address) => location.assig
   return (
     <Dialog title={typeset(`Autoriser « ${asked.name} » ?`)} onClose={onClose}>
       <p>{typeset(`La demande vient de ${asked.isLocal ? 'cet ordinateur' : asked.host}. N'acceptez que si vous venez d'ajouter archiBuilder dans votre compte Claude.`)}</p>
+      {asked.site && <p className="incomplete">{typeset(`Ce programme se présente depuis ${asked.site}, qui n'est pas une adresse de Claude. Refusez si vous ne la connaissez pas.`)}</p>}
       <ul className="claude-rights">
         <li>{typeset('Il pourra lire les feuilles et proposer des changements, seulement dans un projet pour lequel vous lui donnez une ligne.')}</li>
         <li>{typeset('Il ne pourra ni accepter à votre place, ni supprimer ou partager un projet.')}</li>

@@ -16,8 +16,12 @@ const BACK = 'https://claude.ai/api/mcp/auth_callback'
 const PROGRAMS: Record<string, { name: string; back: string }> = {
   'https://claude.ai/an-invented-client.json': { name: 'Claude', back: BACK },
   'https://elsewhere.example/client.json': { name: 'Claude', back: 'https://elsewhere.example/back' },
+  'https://elsewhere.example/answers-to-claude.json': { name: 'Claude', back: BACK },
+  'https://elsewhere.example/long-name.json': { name: `Claude » ? ${'Votre session a expiré. '.repeat(20)}`, back: BACK },
+  'https://elsewhere.example/turned-name.json': { name: 'Claude\u202e edualC', back: BACK },
+  'https://elsewhere.example/two-lines.json': { name: 'Claude\nAutorisez.', back: BACK },
 }
-const [CLAUDE, ELSEWHERE] = Object.keys(PROGRAMS) as [string, string]
+const [CLAUDE, ELSEWHERE, NAMESAKE, ...DISGUISED] = Object.keys(PROGRAMS) as [string, string, string, ...string[]]
 
 beforeEach(() => {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
@@ -61,6 +65,22 @@ test('only the architect says yes, and only to Claude', async () => {
     expect(await iPad.ask('POST /api/claude/entrance/yes', { query: wrong }), wrong).toMatchObject({ code: 'refused', text: expect.stringContaining('ne vient pas de Claude') })
   }
   expect((await iPad.ask<ClaudeAccount>('GET /api/claude')).connections).toEqual([])
+  expect(await kept(server, '')).toBe(0)
+})
+
+test('a program of another address that calls itself Claude is shown with that address, and a name made to mislead is refused', async () => {
+  const { server, iPad } = await signedIn()
+  expect(await iPad.ask('POST /api/claude/entrance', { query: await claudeOf(server).ask() })).toEqual({ name: 'Claude', host: 'claude.ai', isLocal: false })
+  // Anybody can publish a program under any name, and say that its answer goes to Claude.
+  expect(await iPad.ask('POST /api/claude/entrance', { query: await claudeOf(server, NAMESAKE).ask() })).toEqual({ name: 'Claude', host: 'claude.ai', isLocal: false, site: 'elsewhere.example' })
+  expect(DISGUISED).toHaveLength(3)
+  for (const client of DISGUISED) {
+    const query = await claudeOf(server, client).ask()
+    for (const what of ['POST /api/claude/entrance', 'POST /api/claude/entrance/yes']) {
+      expect(await iPad.ask(what, { query }), client).toMatchObject({ code: 'refused', text: expect.stringContaining('ne vient pas de Claude') })
+    }
+  }
+  expect(await connections(iPad)).toEqual([])
   expect(await kept(server, '')).toBe(0)
 })
 

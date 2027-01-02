@@ -23,7 +23,7 @@ export const DAY = 24 * 60 * MINUTE
 /** In bytes: a row of a Durable Object holds no more. https://developers.cloudflare.com/durable-objects/platform/limits/ */
 const LARGEST_CELL = 2 * 1024 * 1024
 
-function createStore(): Store {
+export function createStore(): Store {
   const database = new DatabaseSync(':memory:')
   return {
     all<Row>(query: string, ...values: (string | number | null | ArrayBuffer)[]) {

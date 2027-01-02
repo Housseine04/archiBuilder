@@ -190,6 +190,30 @@ test('the surroundings tell where the building is: they only go with a link that
   expect((await shown(true)).location).toBeNull()
 })
 
+test('a link that shows the surroundings sends the maps, and no drawing that the project would name in their place', async () => {
+  const { server, iPad } = await signedIn()
+  const unknown = { status: 'unknown' }
+  const [drawing, maps] = [crypto.randomUUID(), crypto.randomUUID()]
+  const around = (extract: string): Command => ({ do: 'settings', field: ['around'], to: { extract, at: [0, 0], zero: unknown, heights: { storey: unknown, building: unknown, tree: unknown }, corrections: {}, credits: [] } })
+  const project = await put(iPad, sampleVilla())
+  const contents = { [drawing]: new TextEncoder().encode('%PDF-1.7 un plan inventé'), [maps]: Uint8Array.from([0x1f, 0x8b, 8, 0, 1, 2, 3]) }
+  for (const [id, bytes] of Object.entries(contents)) {
+    await iPad.ask(`POST /api/projects/${project}/files`, { id, name: 'fichier', size: bytes.length })
+    expect((await iPad.send(`PUT /api/projects/${project}/files/${id}/pieces/0`, bytes)).status).toBe(200)
+  }
+  const { token } = await link(iPad, project)
+  const sent = async (extract: string, base: number) => {
+    expect(await iPad.ask(`POST /api/projects/${project}/changes`, { id: crypto.randomUUID(), base, operation: { do: 'run', label: 'Alentours', commands: [around(extract)] } })).toMatchObject({ version: base + 1 })
+    return createBrowser(server).send('GET /api/shared/surroundings', undefined, { Authorization: `Bearer ${token}` })
+  }
+  const shown = await sent(maps, 1)
+  expect([shown.status, shown.headers.get('Content-Type')]).toEqual([200, 'application/vnd.archibuilder.surroundings'])
+  const refused = await sent(drawing, 2)
+  expect([refused.status, await refused.text()]).toEqual([404, expect.not.stringContaining('PDF')])
+  // The architect still reads it.
+  expect((await iPad.send(`GET /api/projects/${project}/files/${drawing}`)).status).toBe(200)
+})
+
 test('a house with roofs, a stair with a railing and a land has the same areas and the same ground', async () => {
   const { iPad } = await signedIn()
   const house = wholeHouse()

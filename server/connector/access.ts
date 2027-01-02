@@ -26,6 +26,9 @@ const USER = 'architect'
 const HOSTS = ['claude.ai', 'claude.com']
 const DAY_SECONDS = DAY / 1000
 
+/** What a program calls itself is read by the architect, who decides on it: a few words, and nothing that hides or turns them around. */
+const isPlain = (name: string) => name.length <= 60 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name)
+
 const notFromClaude = () => new Refusal('refused', "Cette demande ne vient pas de Claude, ou elle est trop ancienne. Recommencez l'ajout depuis Claude.")
 
 export function createAccess<Env extends AccessEnv>(connectorOf: (env: Env) => Far<Connector>) {
@@ -69,6 +72,7 @@ export function createAccess<Env extends AccessEnv>(connectorOf: (env: Env) => F
       const consent = await helpers.describeConsent(request)
       const isHere = new URL(origin).hostname === 'localhost'
       if (!HOSTS.includes(consent.redirectHost) && !(isHere && consent.redirectIsLoopback)) throw notFromClaude()
+      if (!isPlain(consent.clientName)) throw notFromClaude()
       return { helpers, request, consent }
     } catch (error) {
       if (error instanceof AuthorizationError || error instanceof CimdFetchError) throw notFromClaude()
@@ -111,7 +115,8 @@ export function createAccess<Env extends AccessEnv>(connectorOf: (env: Env) => F
     /** Who asks to come in, for the architect to decide. */
     async entrance(origin: string, query: string, env: Env): Promise<Entrance> {
       const { consent } = await asked(origin, query, env)
-      return { name: consent.clientName, host: consent.redirectHost, isLocal: consent.redirectIsLoopback }
+      const site = consent.clientDomain
+      return { name: consent.clientName, host: consent.redirectHost, isLocal: consent.redirectIsLoopback, ...(site !== undefined && !HOSTS.includes(site) && { site }) }
     },
 
     /** Where the browser goes then. Only for an architect who said yes, from there. */

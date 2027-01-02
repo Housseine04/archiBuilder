@@ -110,7 +110,19 @@ Sections, façades and the roof plan print only the questions that touch them. 3
 
 ### Server
 
-`reduced`, in server/project/reduce.ts, gives a shared link the settings that its areas need: `headroom`, `roomStep`, `stairsInRooms` and `groundLevel`. It gives `ground`, which shows the shape of the plot, only where the link shows sections, façades or the surroundings; without the surroundings, its heights are counted from level 0,00 and not from the sea.
+`reduced`, in server/project/reduce.ts, makes the copy of a project that a client link receives. The copy starts empty and takes only what the link shows and what that needs, so a field that nobody thought of is left out. The architect chooses for each link: which storeys, furniture, people, finishes, names of the rooms, sections, façades, kept views, and the surroundings.
+
+| What | In the copy |
+|---|---|
+| Storeys and elements | Those of the chosen storeys, with the levels, compositions and finishes that they use. An opening goes with its wall, a railing with its stair. Furniture and people only when chosen |
+| Finishes | Only when chosen. Without them the building has one neutral tone |
+| Names | Those of the storeys, of the sections, façades and finishes that are shown, of the rooms when chosen, and of the levels with sections or façades. An element, a composition and its layers have no name, and identifiers are replaced by numbers, because they are words that somebody chose |
+| Values | The figure, and whether it is confirmed, proposed or unknown. Never where it comes from. A global value is written in its place |
+| Sections, façades, views | Only when chosen |
+| Settings | What the areas and the drawings need: north, `areaRule`, `headroom`, `roomStep`, `stairsInRooms`, `groundLevel`, the sheet format, the scales, the plan cut, the tolerance, and the style of the drawings without the title block |
+| Land | `ground`, which shows the shape of the plot, only where the link shows sections, façades or the surroundings. Without the surroundings, its heights are counted from level 0,00 and not from the sea |
+| Surroundings | `around` only when chosen, with what the architect changed. Of a neighbour or a tree that is hidden, only that it is hidden. The maps are a file that the link downloads apart, written again without what is hidden. A link downloads no other file |
+| Never | Sheets, written dimensions, questions and their answers, history, the address, the title block, printed areas, the name of the project: the visitor sees the title of the link |
 
 The server accepts the new fields: it checks a project with the core.
 
@@ -128,7 +140,7 @@ The server accepts the new fields: it checks a project with the core.
 
 ## Questions for the architect
 
-The app works with the answer in the last column until she says otherwise.
+The app works with the answer in the last column until the architect says otherwise.
 
 | Question | Today |
 |---|---|

@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { claudeText, linksText } from '../src/app/online/access'
 import { createGuestDesk, createOnlineDesk, createStillDesk } from '../src/app/online/desk'
 import { deviceName } from '../src/app/online/device'
 import { leftText } from '../src/app/online/frame'
@@ -68,6 +69,16 @@ test('without a connection, a change is only promised to leave later when this d
   expect(leftText(3, 0)).toBe(' Vos 3 derniers changements partiront à son retour.')
   expect(leftText(1, 1)).toBe(" Votre dernier changement n'est pas gardé sur cet appareil : laissez cette page ouverte jusqu'à son retour.")
   expect(leftText(3, 1)).toBe(" Vos 3 derniers changements ne sont pas tous gardés sur cet appareil : laissez cette page ouverte jusqu'à son retour.")
+})
+
+test('the account says in full sentences who comes in without being a device', () => {
+  expect(claudeText(0)).toBe("Aucun compte Claude n'est relié.")
+  expect(claudeText(1)).toBe('Un compte Claude est relié. Il ne lit et ne propose que dans un projet dont vous lui donnez la ligne.')
+  expect(claudeText(2)).toBe('2 comptes Claude sont reliés. Ils ne lisent et ne proposent que dans un projet dont vous leur donnez la ligne.')
+  expect(linksText([])).toBe("Aucun lien n'est ouvert.")
+  expect(linksText([{ project: 'a', name: 'Maison inventée', count: 1 }])).toBe('Un lien est ouvert, pour Maison inventée. Il se retire dans le menu de ce projet, avec « Liens pour vos clients ».')
+  expect(linksText([{ project: 'a', name: 'Maison inventée', count: 2 }, { project: 'b', name: 'Grange inventée', count: 1 }]))
+    .toBe('3 liens sont ouverts : Maison inventée (2), Grange inventée (1). Ils se retirent dans le menu de chaque projet, avec « Liens pour vos clients ».')
 })
 
 test('a client sees the title of the link, and can change nothing', () => {

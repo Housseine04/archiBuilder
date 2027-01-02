@@ -221,6 +221,13 @@ export interface Link {
   ends: number | null
 }
 
+/** The links of one project that a client can open now: neither ended, nor of a deleted project. */
+export interface OpenLinks {
+  project: Id
+  name: string
+  count: number
+}
+
 /** The address to send is `/#lien=<token>`. The app reads the token there and sends it in the header `Authorization: Bearer <token>`. */
 export interface NewLink {
   link: Link
@@ -253,8 +260,11 @@ export interface Api extends ReadingApi {
   'GET /api/shared/surroundings': { takes: null; gives: Blob }
 
   'POST /api/sign-out': { takes: null; gives: null }
-  /** `handover`: until when the invitation of a new owner can be used, or null without one. */
-  'GET /api/devices': { takes: null; gives: { devices: Device[]; sessions: SignedIn[]; handover: number | null } }
+  /**
+   * Everything that opens the account or shows a project, beside the connections of Claude. `handover`, `invitation`: until when the invitation of a new owner,
+   * and the one of another device, can be used, or null without one. `codeUsed`: when a recovery code last opened a session. `links`: see `OpenLinks`.
+   */
+  'GET /api/devices': { takes: null; gives: { devices: Device[]; sessions: SignedIn[]; handover: number | null; invitation: number | null; codeUsed: number | null; links: OpenLinks[] } }
   /** Also ends its sessions. Both end the connections of Claude that were let in from there, and every invitation that was not used yet. Signing out does not. */
   'DELETE /api/devices/:device': { takes: null; gives: null }
   'DELETE /api/sessions/:session': { takes: null; gives: null }
@@ -263,7 +273,9 @@ export interface Api extends ReadingApi {
   'POST /api/codes': { takes: null; gives: { codes: string[] } }
   /** For a new owner. When it is used, every device, session, code, link and connection of the present one is gone. The projects stay. */
   'POST /api/handover': { takes: null; gives: Invitation }
+  /** Taking an invitation back asks for no passkey, like everything that takes access away. */
   'DELETE /api/handover': { takes: null; gives: null }
+  'DELETE /api/devices/invitation': { takes: null; gives: null }
 
   'GET /api/projects': { takes: null; gives: { projects: ProjectCard[]; storage: Storage } }
   'GET /api/projects/:id': { takes: null; gives: Opened }

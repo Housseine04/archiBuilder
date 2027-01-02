@@ -50,6 +50,9 @@ export function createLinks(store: Store, now: () => number) {
       if (!row || (row.ends !== null && row.ends <= now()) || !isThere(row.project)) throw noLink()
       return { project: row.project, title: row.title, shows: linkOf(row).shows }
     },
+    /** How many links of each project have not ended. */
+    counts: (): Map<string, number> =>
+      new Map(store.all<{ project: string; count: number }>('SELECT project, count(*) AS count FROM links WHERE ends IS NULL OR ends > ? GROUP BY project', now()).map(({ project, count }) => [project, count])),
     forget(project: string) { store.all('DELETE FROM links WHERE project = ?', project) },
     forgetAll() { store.all('DELETE FROM links') },
   }

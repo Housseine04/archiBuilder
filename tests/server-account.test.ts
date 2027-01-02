@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest'
-import type { Device, Invitation, Me, SignedIn } from '../src/online/types'
+import type { Api, Invitation, Me, NewLink } from '../src/online/types'
 import { createBrowser, createServer, DAY, INVITATION, MINUTE, put, signedIn } from './server-kit'
 import { createPasskey, type Options } from './server-passkey'
 import { emptyProject } from '../src/project'
 
-type Devices = { devices: Device[]; sessions: SignedIn[]; handover: number | null }
+type Devices = Api['GET /api/devices']['gives']
 
 test('the first registration needs the invitation, and gives ten recovery codes', async () => {
   const server = createServer()
@@ -274,6 +274,65 @@ test('a handover that is taken back changes nothing', async () => {
   expect((await iPad.ask<Devices>('GET /api/devices')).handover).toBeNull()
   expect((await createBrowser(server).register({ invitation: code })).code).toBe('refused')
   expect((await iPad.send('GET /api/projects')).status).toBe(200)
+})
+
+test('a recovery code that someone found leaves a trace, and the invitation made with it can be seen and ended', async () => {
+  const { server, iPad, codes } = await signedIn()
+  expect(await iPad.ask<Devices>('GET /api/devices')).toMatchObject({ invitation: null, handover: null, codeUsed: null })
+  const thief = createBrowser(server, { address: '198.51.100.7' })
+  await thief.ask('POST /api/sign-in/code', { code: codes[0] })
+  const used = server.now()
+  const [device, owner] = [await thief.ask<Invitation>('POST /api/devices/invitation'), await thief.ask<Invitation>('POST /api/handover')]
+  // Signed out, the thief is in no list any more: what was left behind still is.
+  await thief.send('POST /api/sign-out')
+  server.wait(MINUTE)
+  const seen = await iPad.ask<Devices>('GET /api/devices')
+  expect(seen).toMatchObject({ invitation: device.ends, handover: owner.ends, codeUsed: used })
+  expect(seen.sessions).toHaveLength(1)
+
+  // The architect ends both without the passkey: taking access away is never held back.
+  server.wait(10 * MINUTE)
+  expect(await iPad.ask('DELETE /api/devices/invitation')).toBeNull()
+  expect((await iPad.ask<Devices>('GET /api/devices')).invitation).toBeNull()
+  expect((await createBrowser(server).register({ invitation: device.code })).code).toBe('refused')
+  expect((await iPad.ask<Devices>('GET /api/devices')).handover).toBe(owner.ends)
+  expect(await iPad.ask('DELETE /api/handover')).toBeNull()
+  expect((await createBrowser(server).register({ invitation: owner.code })).code).toBe('refused')
+  expect((await createBrowser(server).ask('DELETE /api/devices/invitation')).code).toBe('signed-out')
+  expect((await iPad.ask('DELETE /api/devices/invitation', undefined, { Origin: 'https://evil.example' })).code).toBe('invalid')
+})
+
+test('an invitation that ended by itself is not shown any more', async () => {
+  const { server, iPad } = await signedIn()
+  const { ends } = await iPad.ask<Invitation>('POST /api/devices/invitation')
+  expect((await iPad.ask<Devices>('GET /api/devices')).invitation).toBe(ends)
+  server.wait(15 * MINUTE)
+  expect((await iPad.ask<Devices>('GET /api/devices')).invitation).toBeNull()
+})
+
+test('the account says which projects a client can still open, and a new owner starts with nothing of it', async () => {
+  const { server, iPad, codes } = await signedIn()
+  const [house, barn, shed] = [await put(iPad, emptyProject('a', 'Maison inventée')), await put(iPad, emptyProject('b', 'Grange inventée')), await put(iPad, emptyProject('c', 'Remise inventée'))]
+  const shows = { storeys: null, furniture: true, people: false, finishes: true, surroundings: false, rooms: true, sections: true, elevations: true, views: true }
+  const link = (project: string, ends: number | null = null) => iPad.ask<NewLink>(`POST /api/projects/${project}/links`, { id: crypto.randomUUID(), title: 'Visite', ends, shows })
+  const open = async (browser = iPad) => (await browser.ask<Devices>('GET /api/devices')).links
+  expect(await open()).toEqual([])
+
+  const [, revoked] = [await link(house), await link(house), await link(house, server.now() + DAY), await link(barn, server.now() + DAY), await link(shed)]
+  expect(new Set(await open())).toEqual(new Set([{ project: house, name: 'Maison inventée', count: 3 }, { project: barn, name: 'Grange inventée', count: 1 }, { project: shed, name: 'Remise inventée', count: 1 }]))
+  // Ended, taken back, or of a project that was deleted: it opens nothing, and is not counted.
+  server.wait(DAY)
+  await iPad.send(`DELETE /api/projects/${house}/links/${revoked!.link.id}`)
+  await iPad.send(`DELETE /api/projects/${shed}`)
+  expect(await open()).toEqual([{ project: house, name: 'Maison inventée', count: 1 }])
+  await iPad.send(`POST /api/projects/${shed}/back`)
+  expect((await open()).map(({ name }) => name).sort()).toEqual(['Maison inventée', 'Remise inventée'])
+
+  await iPad.ask('POST /api/sign-in/code', { code: codes[0] })
+  expect((await iPad.ask<Devices>('GET /api/devices')).codeUsed).toBe(server.now())
+  const hers = createBrowser(server)
+  await hers.register({ invitation: (await iPad.ask<Invitation>('POST /api/handover')).code }, createPasskey(), 'iPad de la propriétaire')
+  expect(await hers.ask<Devices>('GET /api/devices')).toMatchObject({ links: [], codeUsed: null, invitation: null, handover: null })
 })
 
 test('the same passkey is not known at a second address, where a recovery code opens the door', async () => {

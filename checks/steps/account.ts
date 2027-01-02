@@ -194,6 +194,11 @@ export const signedIn = (account: Account | null): BrowserStep[] => [
       const client = await lookAsClient(visitor, await address.inputValue())
       try {
         await pressIn(visitor, 'Terminé')
+        await pressIn(visitor, 'Fermer')
+        await pressButton(visitor, 'Compte et appareils')
+        await see(dialog(visitor).getByText(new RegExp(`liens? (est ouvert|sont ouverts).*${MARK}`)), 'In « Votre compte », the project that a client can open')
+        await pressIn(visitor, 'Fermer')
+        await choose(visitor, MARK, 'Liens pour vos clients')
         await pressIn(visitor, `Retirer le lien ${MARK}`)
         await pressIn(visitor, 'Retirer')
         await seeGone(inDialog(visitor, `Retirer le lien ${MARK}`), 'The link that was taken back')
@@ -246,6 +251,13 @@ export const signedIn = (account: Account | null): BrowserStep[] => [
         await other.page.reload()
         await see(title(other, 'Connexion fermée'), 'On the device that was taken out, the word about it')
         const { status } = await until(() => askOnline(other, 'GET /api/projects'), (answer) => answer.status !== 200, () => 'the device that was taken out still reads the projects')
+        // An invitation that nobody used stays in sight until it is taken back.
+        await pressIn(visitor, 'Ajouter un appareil')
+        await pressIn(visitor, 'Terminé')
+        const waiting = dialog(visitor).getByText(/^Une invitation pour ajouter un appareil peut servir/)
+        await see(waiting, 'In « Votre compte », the invitation that was not used')
+        await pressIn(visitor, "Annuler l'invitation")
+        await seeGone(waiting, 'The invitation that was taken back')
         return `it then gets ${status}`
       } finally {
         await other.leave()

@@ -1,6 +1,6 @@
 # archiBuilder: from drawings to an editable 3D maquette
 
-Status: agreed, step 1 can start. The few items still marked **(to confirm)** do not block it. They are gathered under [Decisions still needed](#decisions-still-needed).
+Status on 1 January 2027: agreed, and built. The code of the four steps is in this repository with its tests, and [README.md](../README.md) says how to run it. What is left to do is listed in `.beads/issues.jsonl`, and for the shapes of step 4 in [step-4.md](step-4.md). The few items still marked **(to confirm)** are gathered under [Decisions still needed](#decisions-still-needed).
 
 "The reference" means the existing one-off maquette whose results this app must come near. It is used only to judge results. No building value (dimension, level, area, position) may ever be taken from it.
 
@@ -406,7 +406,12 @@ Connector contract:
 - Sign-in uses Face ID, a fingerprint or the device's code. Several devices can be registered.
 - The second way in is a set of single-use recovery codes, shown at first sign-in and renewable.
 - The first account is created with a one-time invitation. Registration is then closed.
-- A shared link receives a reduced copy made for it. Sheets, question details, origins, history, address and anything hidden by the architect are removed before sending, not only hidden on screen: the file of the maps that a link downloads is written again without the neighbours and the trees that the architect hid. Incomplete parts stay marked as incomplete. Surroundings are left out unless the architect adds them, because they reveal the location.
+- A shared link receives a reduced copy made for it. Sheets, question details, origins, history, address and anything hidden by the architect are removed before sending, not only hidden on screen: the file of the maps that a link downloads is written again without the neighbours and the trees that the architect hid. Incomplete parts stay marked as incomplete. Surroundings are left out unless the architect adds them, because they reveal the location. A link downloads no other file of the project than these maps.
+- Whatever gives access to the account asks for the passkey again after ten minutes: another device, new recovery codes, the handover, a Claude account. A client link does not: it only shows the reduced copy of one project. Whatever takes access away never asks for the passkey.
+- « Votre compte » says what still has access, and each line has its way out: the devices, the open sessions, an invitation that was not used yet, the address of a handover, the Claude accounts, the projects that a client link still opens, and when a recovery code last opened the account.
+- A recovery code alone opens the account, as the passkey of a device does. It is long enough not to be guessed, and is kept away from the devices.
+- Wrong attempts are followed by a pause. For what is long enough not to be guessed, the pause is kept in memory only. For the short codes of the lines given to Claude, the count is written down and holds for the Claude account that sent them.
+- Every address of the server is closed to a stranger, to a client with a link and to Claude, except the few that are named as open. A test asks each of them as each kind of visitor.
 
 ### Before each step
 
@@ -422,7 +427,8 @@ Five unknowns could change the design, so they are tried on a real iPad and a re
 
 - Step 2 is tried with three Claude accounts, in this order: the owner's, a Free one, then the architect's own. A step is ready for the architect only when the Free account can read the whole reference project, even if that takes several sessions.
 - Changing the Claude account takes one action in the app. The previous connection is revoked, and nothing from it remains except the history of the changes it made.
-- At handover the architect registers her own devices and receives new recovery codes. The owner's devices and Claude connections are removed, and the projects stay in place.
+- At handover the architect registers their own devices and receives new recovery codes. The owner's devices, client links and Claude connections are removed, and the projects stay in place.
+- A program that asks to be connected shows a short name in plain signs, or is refused. When it does not present itself from an address of Claude, the app says from which address it does, before the architect answers.
 
 ## Testing Decisions
 
@@ -483,7 +489,11 @@ The rule given is that, from any given plan, section or façade, the result must
 
 ### Prior art
 
-None. The repository contains no code yet, so these seams set the pattern.
+The repository itself. The three seams are in use, and a new test follows the nearest one:
+
+- The core: `tests/core-*.test.ts`, and `tests/whole-house.test.ts`, which takes one invented house with every shape through areas, tables, 3D, drawings, questions and a visit. The invented buildings are files of `tests/` and `src/samples/villa.ts`.
+- The server: `tests/server-*.test.ts` and `tests/connector*.test.ts` send real requests to the code of `server/`, run in Node. `tests/server-kit.ts` gives a server whose clock can be moved and a browser with a software passkey. `tests/connector-kit.ts` adds a real MCP client. `tests/server-visitors.test.ts` asks every address as a stranger, as a client with a link and as Claude.
+- The browser: `checks/online.ts` uses a running app at the sizes of the iPad, a laptop and a phone, on a computer or online.
 
 ## Out of Scope
 
