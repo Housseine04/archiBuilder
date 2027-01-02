@@ -39,9 +39,11 @@ export async function inTown(visitor: Visitor, more: Record<string, unknown> = {
   await until(() => page.evaluate(keepMaps, { town: TOWN.id, file: TOWN_FILE }), Boolean, () => 'the project of the town is not kept on this device')
   await openPanel(visitor, 'Alentours')
   const again = panel(visitor).getByRole('button', { name: 'Réessayer' })
-  await see(again.or(button(visitor, 'Placer le bâtiment sur le plan du site')), 'The surroundings of the villa')
-  if (await again.isVisible()) await press(visitor, again, '« Réessayer »')
-  await see(button(visitor, 'Placer le bâtiment sur le plan du site'), 'The maps of the town')
+  const placing = button(visitor, 'Placer le bâtiment sur le plan du site')
+  await see(again.or(placing), 'The surroundings of the villa')
+  // The app reads the maps again by itself when the land of a plot arrives: « Réessayer » may be gone before it is touched.
+  if (await again.isVisible()) await press(visitor, again, '« Réessayer »').catch(async (error: unknown) => { if (!(await placing.isVisible())) throw error })
+  await see(placing, 'The maps of the town')
 }
 
 /** Runs in the page. False while the project is not kept yet. */

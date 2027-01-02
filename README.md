@@ -57,7 +57,7 @@ npm run check:online -- http://localhost:8787 --account /tmp/archibuilder-accoun
 - `--only <words>` keeps the steps whose name contains these words, `--shots <folder>` says where the last picture of each step goes, `--json` is for a machine. Without a right name, it lists the steps.
 - `--maps` adds two steps that ask the real map services for the surroundings of two public squares. It is for a run by hand, a few times at most: every other step uses an invented town and asks no service.
 - With `--account`, on a copy for tests only, the steps named « online: … » also sign in, put a project online, share it with a client and add a device. The file holds a passkey, so it must be outside the repository. The first time it does not exist: `--invitation` makes it, with the first invitation of a new copy, or with a code of « Ajouter un appareil ». What these steps make begins with « Test automatique » and is deleted at the end.
-- Against `npm run dev`, the browser steps work, with `--only`. The four steps that question the server (headers, files, unknown addresses) are wrong there: they are for the packed app.
+- Against `npm run dev`, the browser steps work, with `--only`. The steps that question the server (headers, files, unknown addresses) are wrong there: they are for the packed app.
 
 It is slow without a graphics card: the whole check takes many minutes.
 
